@@ -1,7 +1,7 @@
 -- This module's own tables. No migrations, ever - this file is the single
 -- source of truth for this module's schema, edited directly (same rule as
 -- mff-core's own App_backend/install/schema.sql). Every table MUST be
--- prefixed with module.manifest.json's tablePrefix ("example_" by default -
+-- prefixed with module.manifest.json's tablePrefix ("cryoem_" -
 -- rename both together if you rename the module).
 --
 -- Imported by mff-core's own moduleDatabaseProvisioner.js, against this
@@ -10,7 +10,7 @@
 -- dev, dev/db/dev-setup.js imports this same file against a throwaway
 -- <id>_dev database instead - a separate, non-interacting system.
 
-CREATE TABLE IF NOT EXISTS example_things (
+CREATE TABLE IF NOT EXISTS cryoem_things (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(255) NOT NULL,
   owner_id BIGINT NOT NULL,
@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS example_things (
 -- this module's own tabs. A row's presence means that role has access to
 -- that page_key - no row for a page means nobody but staff (who bypass this
 -- check entirely via checkRole in pageAccessRoutes.js) can see it.
-CREATE TABLE IF NOT EXISTS example_page_access (
+CREATE TABLE IF NOT EXISTS cryoem_page_access (
   page_key VARCHAR(100) NOT NULL,
   role VARCHAR(50) NOT NULL,
   PRIMARY KEY (page_key, role)

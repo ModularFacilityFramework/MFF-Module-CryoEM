@@ -1,9 +1,9 @@
 {
-  "id": "example",
-  "label": "Example Module",
+  "id": "cryoem",
+  "label": "CryoEM",
   "version": "0.1.16",
-  "tablePrefix": "example_",
-  "mountPath": "/example",
+  "tablePrefix": "cryoem_",
+  "mountPath": "/cryoem",
   "backendEntry": "backend/index.js",
   "frontendEntry": "frontend/index.js"
 }
