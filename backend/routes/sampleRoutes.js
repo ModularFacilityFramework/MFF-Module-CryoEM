@@ -7,10 +7,11 @@ const { computeNomenclature } = require('../utils/nomenclature');
 
 async function fetchComponentsBySampleId(conn, sampleIds) {
   if (sampleIds.length === 0) return new Map();
+  const placeholders = sampleIds.map(() => '?').join(', ');
   const rows = await conn.query(
     `SELECT id, sample_id, component_type, name, function_description, kda, sequence, copies, sort_order
-     FROM cryoem_sample_components WHERE sample_id IN (?) ORDER BY sample_id, sort_order`,
-    [sampleIds]
+     FROM cryoem_sample_components WHERE sample_id IN (${placeholders}) ORDER BY sample_id, sort_order`,
+    sampleIds
   );
   const bySample = new Map();
   for (const row of rows) {

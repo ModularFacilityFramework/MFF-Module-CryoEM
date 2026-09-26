@@ -301,8 +301,8 @@ function SampleTab({ coreApi }) {
       .finally(() => setSaving(false));
   }
 
-  if (samples === null) return <div style={loadingStyle}>Loading...</div>;
   if (error) return <div style={errorStyle}>{error}</div>;
+  if (samples === null) return <div style={loadingStyle}>Loading...</div>;
 
   return (
     <div>
