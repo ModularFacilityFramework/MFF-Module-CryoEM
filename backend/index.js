@@ -3,13 +3,13 @@
 // for the full coreApi contract. This file is the ONLY place this module talks to core.
 const express = require('express');
 const manifest = require('../module.manifest.json');
-const modulePool = require('./config/database');
+const createPool = require('./config/database');
 const buildExampleRouter = require('./routes/exampleRoutes');
 const buildPageAccessRouter = require('./routes/pageAccessRoutes');
 const buildSampleRouter = require('./routes/sampleRoutes');
 
 module.exports = function register(coreApi) {
-  const moduleApi = { ...coreApi, pool: modulePool };
+  const moduleApi = { ...coreApi, pool: createPool(coreApi) };
   const router = express.Router();
   router.use(buildExampleRouter(moduleApi));
   router.use(buildPageAccessRouter(moduleApi));
