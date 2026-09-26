@@ -32,3 +32,53 @@ CREATE TABLE IF NOT EXISTS cryoem_page_access (
   role VARCHAR(50) NOT NULL,
   PRIMARY KEY (page_key, role)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Backs SampleTab.js / sampleRoutes.js: one row per sample submitted to the
+-- facility. Composition (DNA/RNA/protein present) and the nomenclature
+-- (homodimer/heterodimer/etc + stoichiometry code) are deliberately NOT
+-- columns here - both are computed live from cryoem_sample_components by
+-- backend/utils/nomenclature.js, never stored, so they can't go stale as
+-- components are added/edited. nomenclature_override is the one exception:
+-- a user-typed replacement for the auto-computed term, for the assemblies
+-- it doesn't fit.
+CREATE TABLE IF NOT EXISTS cryoem_samples (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  acronym VARCHAR(50) NOT NULL,
+  assembly_size_angstrom DECIMAL(10,2) NULL,
+  symmetry VARCHAR(20) NULL,
+  nomenclature_override VARCHAR(150) NULL,
+  buffer_description TEXT NULL,
+  ph DECIMAL(4,2) NULL,
+  quantity_amount DECIMAL(10,3) NULL,
+  quantity_unit VARCHAR(20) NOT NULL DEFAULT 'µL',
+  concentration_amount DECIMAL(10,3) NULL,
+  concentration_unit VARCHAR(20) NOT NULL DEFAULT 'mg/mL',
+  leftover_disposition ENUM('removed_by_user', 'stored_minus80') NULL,
+  leftover_notes TEXT NULL,
+  scientific_question TEXT NULL,
+  tundra_expectation TEXT NULL,
+  owner_id BIGINT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_owner_id (owner_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- One row per DNA/RNA/protein component of a sample's assembly. `copies` is
+-- how many identical copies of this exact component the assembly contains
+-- (e.g. 2 for the repeated chain in a homodimer) - this is what
+-- nomenclature.js uses to build the stoichiometry code (A2B1, etc.) and the
+-- homo-/hetero- term. sort_order preserves the order components were added
+-- in, since that order becomes the A/B/C.. lettering.
+CREATE TABLE IF NOT EXISTS cryoem_sample_components (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  sample_id BIGINT NOT NULL,
+  component_type ENUM('dna', 'rna', 'protein') NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  function_description TEXT NULL,
+  kda DECIMAL(10,2) NULL,
+  sequence MEDIUMTEXT NULL,
+  copies INT NOT NULL DEFAULT 1,
+  sort_order INT NOT NULL DEFAULT 0,
+  KEY idx_sample_id (sample_id),
+  FOREIGN KEY (sample_id) REFERENCES cryoem_samples(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
