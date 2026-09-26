@@ -6,12 +6,14 @@ const manifest = require('../module.manifest.json');
 const modulePool = require('./config/database');
 const buildExampleRouter = require('./routes/exampleRoutes');
 const buildPageAccessRouter = require('./routes/pageAccessRoutes');
+const buildSampleRouter = require('./routes/sampleRoutes');
 
 module.exports = function register(coreApi) {
   const moduleApi = { ...coreApi, pool: modulePool };
   const router = express.Router();
   router.use(buildExampleRouter(moduleApi));
   router.use(buildPageAccessRouter(moduleApi));
+  router.use(buildSampleRouter(moduleApi));
   return {
     router,
     moduleId: manifest.id,

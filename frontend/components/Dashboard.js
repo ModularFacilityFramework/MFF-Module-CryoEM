@@ -13,6 +13,7 @@
 // genuinely reusable pattern (gate this module's own tabs by role), not
 // template filler - keep it as new tabs get added.
 import React, { useEffect, useState } from 'react';
+import SampleTab from './SampleTab';
 import OverviewTab from './OverviewTab';
 import PageAccessTab from './PageAccessTab';
 
@@ -20,6 +21,7 @@ import PageAccessTab from './PageAccessTab';
 // canManageUsers check that gates editing it in PageAccessTab.js, not
 // something the access list itself can grant/revoke.
 const TABS = [
+  { key: 'sample', label: 'Sample', component: SampleTab },
   { key: 'overview', label: 'Overview', component: OverviewTab }
 ];
 
