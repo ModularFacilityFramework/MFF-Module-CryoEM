@@ -1,9 +1,31 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "backendEntry": "backend/index.js",
-  "frontendEntry": "frontend/index.js"
+  "frontendEntry": "frontend/index.js",
+  "config": [
+    {
+      "key": "DB_HOST",
+      "required": true,
+      "description": "MariaDB host for this module's own database, written automatically by core's database provisioner - not something an admin types in by hand."
+    },
+    {
+      "key": "DB_USER",
+      "required": true,
+      "description": "MariaDB user for this module's own database, written automatically by core's database provisioner - not something an admin types in by hand."
+    },
+    {
+      "key": "DB_PASSWORD",
+      "required": true,
+      "description": "MariaDB password for this module's own database, written automatically by core's database provisioner - not something an admin types in by hand."
+    },
+    {
+      "key": "DB_NAME",
+      "required": true,
+      "description": "This module's own database name, written automatically by core's database provisioner - not something an admin types in by hand."
+    }
+  ]
 }
