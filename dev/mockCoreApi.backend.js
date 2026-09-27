@@ -48,22 +48,6 @@ async function getUserWorkspacePath(user) {
   return { active: true, path: `/mock/workspace/${user.id}`, reason: null };
 }
 
-// Stands in for the real coreApi.getModuleConfig() (see
-// docs/MFF-Core_module-core-api.md) - in a real install this strips the
-// MODULE_CRYOEM_ prefix off values read from core's one App_backend/.env.
-// Here there's no such prefix to strip - dev/.env.dev's own DB_* variables
-// (already loaded via dotenv.config() above) are handed back as-is, so
-// backend/config/database.js's createPool(coreApi) works identically
-// whether coreApi is this mock or the real thing.
-function getModuleConfig() {
-  return {
-    DB_HOST: process.env.DB_HOST,
-    DB_USER: process.env.DB_USER,
-    DB_PASSWORD: process.env.DB_PASSWORD,
-    DB_NAME: process.env.DB_NAME || 'cryoem_dev'
-  };
-}
-
 module.exports = {
   authenticateToken,
   authenticateTokenFromHeaderOrQuery,
@@ -72,7 +56,6 @@ module.exports = {
   listUsers,
   getUserWorkspacePath,
   callModule,
-  getModuleConfig,
   pool,
   apiBasePath: '/api',
   config: {
