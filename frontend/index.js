@@ -3,25 +3,19 @@
 // docs/MFF-Core_module-core-api.md for the full coreApi contract. This file is the ONLY place
 // this module's frontend talks to core.
 //
-// registerDashboardTab and registerMenuPage are independent, not exclusive -
-// a module may use either or both:
-//   - registerDashboardTab: embeds as an extra tab inside the existing
-//     Dashboard tab bar. Good for something small/contextual.
-//   - registerMenuPage: gets its own standalone page, reached via a button in
-//     the left-hand sidebar and its own route. Good for a module with enough
-//     of its own UI to deserve a full page.
-// This template registers both, pointed at the same Dashboard component
-// (see frontend/components/Dashboard.js - the module's own tab bar,
-// styled per docs/MFF-Core_module-ui-guide.md), so both wiring paths are exercised.
-// Delete whichever this module doesn't need.
+// registerDashboardTab with sidebarEntry: true is the default wiring - one
+// call gives both a sidebar button and a Dashboard tab, landing on
+// Dashboard with this tab already selected when the sidebar button is
+// clicked. registerMenuPage (a fully separate page, never inside
+// Dashboard) is only for content that genuinely can't live inside
+// Dashboard's shared tab bar - not this module's case, so it isn't used
+// here. See docs/MFF-Core_module-ui-guide.md.
 //
-// `position` below is NOT part of coreApi today - registerDashboardTab only
-// reads {key, label, component}, so this field is currently a no-op. It's
-// left in as the shape of a pending core feature request (numeric ordering
-// for the Dashboard tab bar, WordPress-style magic numbers, so a module can
-// land e.g. right after the File Upload tab). Remove it if that request
-// gets dropped; update the value once core actually implements and
-// publishes real position numbers.
+// `position` sets this tab's default place in the bar (lower = further
+// left; core's own tabs use 5/10/15, so this lands in the gap right after
+// 10). An admin running this deployment can override it without touching
+// this code: MODULE_CRYOEM_DASHBOARD_POSITION=<number> in
+// App_backend/.env wins over whatever's hardcoded here.
 import Dashboard from './components/Dashboard';
 import manifest from '../module.manifest.json';
 
@@ -30,13 +24,7 @@ export function register(coreApi) {
     key: manifest.id,
     label: manifest.label,
     component: () => <Dashboard coreApi={coreApi} />,
-    position: 11 // placeholder - see comment above; real value depends on core's published numbers
-  });
-
-  coreApi.registerMenuPage(manifest.id, {
-    key: manifest.id,
-    label: manifest.label,
-    path: `/${manifest.id}`,
-    component: () => <Dashboard coreApi={coreApi} />
+    sidebarEntry: true,
+    position: 11
   });
 }
