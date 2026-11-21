@@ -16,6 +16,7 @@ import React, { useEffect, useState } from 'react';
 import SampleTab from './SampleTab';
 import OverviewTab from './OverviewTab';
 import PageAccessTab from './PageAccessTab';
+import { usePageState } from '../usePageState';
 
 // 'page-access' is deliberately not in here - it's staff-only by the same
 // canManageUsers check that gates editing it in PageAccessTab.js, not
@@ -62,7 +63,7 @@ function Dashboard({ coreApi }) {
   // (same as elsewhere in this module), everyone else only sees a tab once
   // one of their roles has been explicitly granted it there.
   const [access, setAccess] = useState(null);
-  const [activeTab, setActiveTab] = useState(null);
+  const [activeTab, setActiveTab] = usePageState(coreApi, 'activeTab', null);
 
   useEffect(() => {
     api.get('/cryoem/page-access')

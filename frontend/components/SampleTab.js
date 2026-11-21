@@ -7,6 +7,7 @@
 // Styling matches docs/MFF-Core_module-ui-guide.md (same table/panel/button
 // patterns as PageAccessTab.js).
 import React, { useEffect, useState } from 'react';
+import { usePageState } from '../usePageState';
 
 const SYMMETRY_OPTIONS = [
   'C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11', 'C12',
@@ -258,8 +259,10 @@ function SampleTab({ coreApi }) {
   const [samples, setSamples] = useState(null);
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
-  const [editing, setEditing] = useState(null); // null | 'new' | sample id
-  const [form, setForm] = useState(EMPTY_FORM);
+  // Kept across leaving the tab and reloading, per user: which sample is open
+  // (null | 'new' | sample id) and the unsaved form draft.
+  const [editing, setEditing] = usePageState(coreApi, 'sample.editing', null);
+  const [form, setForm] = usePageState(coreApi, 'sample.form', EMPTY_FORM);
   const [saving, setSaving] = useState(false);
 
   function loadSamples() {
@@ -269,6 +272,14 @@ function SampleTab({ coreApi }) {
   }
 
   useEffect(loadSamples, [api]);
+
+  // A restored edit of a sample that has since been deleted: drop it quietly.
+  useEffect(() => {
+    if (samples && editing !== null && editing !== 'new' && !samples.some(s => s.id === editing)) {
+      setEditing(null);
+      setForm(EMPTY_FORM);
+    }
+  }, [samples, editing, setEditing, setForm]);
 
   function startNew() {
     setForm(EMPTY_FORM);
@@ -282,6 +293,7 @@ function SampleTab({ coreApi }) {
   }
   function cancelEdit() {
     setEditing(null);
+    setForm(EMPTY_FORM); // discard the stored draft too
   }
 
   function handleSave() {
@@ -296,7 +308,7 @@ function SampleTab({ coreApi }) {
       ? api.post('/cryoem/samples', payload)
       : api.put(`/cryoem/samples/${editing}`, payload);
     request
-      .then(() => { setEditing(null); loadSamples(); })
+      .then(() => { setEditing(null); setForm(EMPTY_FORM); loadSamples(); })
       .catch(err => setFormError(err.response?.data?.error || err.message))
       .finally(() => setSaving(false));
   }
