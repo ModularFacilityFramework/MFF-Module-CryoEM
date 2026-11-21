@@ -261,8 +261,12 @@ function SampleTab({ coreApi }) {
   const [formError, setFormError] = useState('');
   // Kept across leaving the tab and reloading, per user: which sample is open
   // (null | 'new' | sample id) and the unsaved form draft.
-  const [editing, setEditing] = usePageState(coreApi, 'sample.editing', null);
-  const [form, setForm] = usePageState(coreApi, 'sample.form', EMPTY_FORM);
+  const [editing, setEditing, resetEditing] = usePageState(
+    coreApi, 'sample.editing', null, v => v === null || v === 'new' || typeof v === 'number'
+  );
+  const [form, setForm, resetForm] = usePageState(
+    coreApi, 'sample.form', EMPTY_FORM, v => v !== null && typeof v === 'object' && Array.isArray(v.components)
+  );
   const [saving, setSaving] = useState(false);
 
   function loadSamples() {
@@ -276,10 +280,10 @@ function SampleTab({ coreApi }) {
   // A restored edit of a sample that has since been deleted: drop it quietly.
   useEffect(() => {
     if (samples && editing !== null && editing !== 'new' && !samples.some(s => s.id === editing)) {
-      setEditing(null);
-      setForm(EMPTY_FORM);
+      resetEditing();
+      resetForm();
     }
-  }, [samples, editing, setEditing, setForm]);
+  }, [samples, editing, resetEditing, resetForm]);
 
   function startNew() {
     setForm(EMPTY_FORM);
@@ -292,8 +296,8 @@ function SampleTab({ coreApi }) {
     setEditing(sample.id);
   }
   function cancelEdit() {
-    setEditing(null);
-    setForm(EMPTY_FORM); // discard the stored draft too
+    resetEditing();
+    resetForm(); // discard the stored draft too
   }
 
   function handleSave() {
@@ -308,7 +312,7 @@ function SampleTab({ coreApi }) {
       ? api.post('/cryoem/samples', payload)
       : api.put(`/cryoem/samples/${editing}`, payload);
     request
-      .then(() => { setEditing(null); setForm(EMPTY_FORM); loadSamples(); })
+      .then(() => { resetEditing(); resetForm(); loadSamples(); })
       .catch(err => setFormError(err.response?.data?.error || err.message))
       .finally(() => setSaving(false));
   }
