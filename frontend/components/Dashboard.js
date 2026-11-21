@@ -63,7 +63,9 @@ function Dashboard({ coreApi }) {
   // (same as elsewhere in this module), everyone else only sees a tab once
   // one of their roles has been explicitly granted it there.
   const [access, setAccess] = useState(null);
-  const [activeTab, setActiveTab] = usePageState(coreApi, 'activeTab', null);
+  const [activeTab, setActiveTab] = usePageState(
+    coreApi, 'dashboard.activeTab', null, v => v === null || typeof v === 'string'
+  );
 
   useEffect(() => {
     api.get('/cryoem/page-access')
