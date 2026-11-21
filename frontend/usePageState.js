@@ -79,7 +79,9 @@ export function usePageState(coreApi, key, initial, validate) {
   const fullKey = `${manifest.id}.${key}`;
   // Which implementation runs is fixed for the whole session (it depends only
   // on the core version), so the hook order never changes between renders.
+  // eslint-disable-next-line react-hooks/rules-of-hooks
   if (coreApi.usePageState) return useCorePageState(coreApi, fullKey, initial, validate);
+  // eslint-disable-next-line react-hooks/rules-of-hooks
   return useLocalPageState(coreApi, fullKey, initial, validate);
 }
 
