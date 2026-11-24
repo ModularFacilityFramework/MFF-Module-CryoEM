@@ -87,13 +87,33 @@ function userLabel(u) {
 
 // Checks the chosen applicant against core's user list and fills applicant_name.
 // Returns an error message or null.
+// The applicant's job status and group come from core: the user's own record
+// wins; where core has none, the chosen value is kept only if it is one of
+// core's own job positions / groups (never free text). Looked up without a
+// status filter, so an applicant stored earlier stays valid if they have since
+// been set inactive.
 async function resolveApplicant(coreApi, fields) {
-  if (fields.applicant_user_id === null) return null;
-  const users = await coreApi.listUsers();
+  if (fields.applicant_user_id === null) {
+    fields.applicant_job_position = null;
+    fields.applicant_group = null;
+    return null;
+  }
+  const [users, groups] = await Promise.all([coreApi.listUsers(), listGroupsOf(coreApi)]);
   const user = users.find(u => Number(u.id) === fields.applicant_user_id);
   if (!user) return 'applicant is not a known user';
   fields.applicant_name = userLabel(user);
+
+  const jobPositions = new Set(users.map(u => u.job_position).filter(Boolean));
+  const groupNames = new Set(groups.map(g => g.group_name));
+  const ownGroup = user.group_id == null ? null : (groups.find(g => Number(g.id) === Number(user.group_id)) || {}).group_name || null;
+  fields.applicant_job_position = user.job_position || (jobPositions.has(fields.applicant_job_position) ? fields.applicant_job_position : null);
+  fields.applicant_group = ownGroup || (groupNames.has(fields.applicant_group) ? fields.applicant_group : null);
   return null;
+}
+
+// older core without listGroups(): no group names
+async function listGroupsOf(coreApi) {
+  return typeof coreApi.listGroups === 'function' ? coreApi.listGroups() : [];
 }
 
 function exportFilename(title) {
@@ -105,26 +125,26 @@ module.exports = function buildRouter(coreApi) {
   const router = express.Router();
 
   // GET /api/cryoem/applicants - who can be named as the applicant, from core:
-  // active standard accounts (first name, last name, username order - the core
-  // rule for lists of people) with job position and group name, the job
-  // positions in use, the active groups, and the caller's own user id.
+  // every user core lists except pending self-registrations (no-login accounts
+  // included - they are real people; `active: false` marks accounts an admin
+  // disabled, which the page offers only when already chosen), in first name,
+  // last name, username order, with job position and group name; core's job
+  // positions, its non-archived groups, and the caller's own user id.
   router.get('/applicants', coreApi.authenticateToken, async (req, res) => {
     try {
-      const [users, groups] = await Promise.all([
-        coreApi.listUsers(),
-        typeof coreApi.listGroups === 'function' ? coreApi.listGroups() : [] // older core: no group names
-      ]);
+      const [users, groups] = await Promise.all([coreApi.listUsers(), listGroupsOf(coreApi)]);
       const groupName = new Map(groups.map(g => [Number(g.id), g.group_name]));
       const cmp = (a, b) => String(a || '').localeCompare(String(b || ''), undefined, { sensitivity: 'base' });
       const list = users
-        .filter(u => Number(u.id) === Number(req.user.id)
-          || (u.status === 'active' && u.account_type !== 'no_login' && !u.registration_pending))
+        .filter(u => Number(u.id) === Number(req.user.id) || !u.registration_pending)
         .map(u => ({
           id: Number(u.id),
           username: u.username,
           first_name: u.first_name || '',
           last_name: u.last_name || '',
           label: userLabel(u),
+          active: u.status === 'active',
+          no_login: u.account_type === 'no_login',
           job_position: u.job_position || null,
           group: u.group_id == null ? null : (groupName.get(Number(u.group_id)) || null)
         }))
@@ -132,7 +152,7 @@ module.exports = function buildRouter(coreApi) {
       res.json({
         currentUserId: Number(req.user.id),
         users: list,
-        jobPositions: [...new Set(list.map(u => u.job_position).filter(Boolean))].sort(cmp),
+        jobPositions: [...new Set(users.map(u => u.job_position).filter(Boolean))].sort(cmp),
         groups: groups.filter(g => !g.archived_at).map(g => g.group_name).sort(cmp)
       });
     } catch (err) {
