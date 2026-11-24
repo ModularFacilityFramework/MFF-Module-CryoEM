@@ -57,6 +57,16 @@ const GRID_OPTIONS = {
   grid_holes: ['R1.2/1.3', 'R2/2', 'R2/1']
 };
 
+// The "particles per grid / micrographs OR tomograms" question: short values
+// (the form's wording is kept for the lines). Empty -> null.
+function collectionLines(a) {
+  return [
+    ['Number of particles per grid', a.particles_per_grid],
+    ['Requested number of micrographs', a.micrographs_requested],
+    ['Requested number of tomograms', a.tomograms_requested]
+  ].filter(([, v]) => has(v)).map(([label, v]) => ({ text: `${label}: ${String(v).trim()}` }));
+}
+
 function gridLine(a) {
   return [a.grid_foil, a.grid_metal, a.grid_mesh ? `${a.grid_mesh} mesh` : '', a.grid_holes]
     .filter(has).map(v => String(v).trim()).join(' ');
@@ -128,6 +138,11 @@ function pictureParagraph(img, relId, docPrId) {
 // An empty list means: leave the template's own blank paragraph alone.
 function sectionBlocks(section, answers, imagesBy) {
   let blocks = section.pictureOnly ? [] : textLines(answers[section.key]).map(text => ({ text }));
+  if (section.key === 'collection_request') {
+    // the short fields win; free text from before they existed is only a fallback
+    const lines = collectionLines(answers);
+    if (lines.length) blocks = lines;
+  }
   if (section.key === 'grid_type') {
     // the menu choices win; free text from before the menus existed is only a fallback
     const line = gridLine(answers);

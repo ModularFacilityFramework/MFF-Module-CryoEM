@@ -16,6 +16,8 @@ const MAX_IMAGES_PER_SECTION = 12;
 // Short text fields of the safety declaration (eBIC / Diamond): column -> max length
 const SAFETY_KEYS = { protein_acronym: 100, protein_function: 500, expression_organism: 200 };
 const NUMBER_KEYS = ['particle_size_angstrom', 'particle_mass_kda'];
+// Short values of the "particles / micrographs / tomograms" question
+const COLLECTION_KEYS = ['particles_per_grid', 'micrographs_requested', 'tomograms_requested'];
 // Point groups accepted by RELION / cryoSPARC: C1, Cn, Dn, T, O, I
 const SYMMETRY_RE = /^(C([2-9]|[1-9]\d)|D([2-9]|[1-9]\d)|T|O|I)$/;
 // The applicant: a core user (applicant_user_id; applicant_name is the
@@ -23,7 +25,7 @@ const SYMMETRY_RE = /^(C([2-9]|[1-9]\d)|D([2-9]|[1-9]\d)|T|O|I)$/;
 // plus their job status and group as printed on the form - prefilled from
 // core by the page, editable.
 const APPLICANT_KEYS = ['applicant_user_id', 'applicant_name', 'applicant_job_position', 'applicant_group'];
-const EXTRA_KEYS = [...Object.keys(SAFETY_KEYS), ...NUMBER_KEYS, 'symmetry', ...Object.keys(GRID_OPTIONS), ...APPLICANT_KEYS];
+const EXTRA_KEYS = [...Object.keys(SAFETY_KEYS), ...NUMBER_KEYS, 'symmetry', ...Object.keys(GRID_OPTIONS), ...COLLECTION_KEYS, ...APPLICANT_KEYS];
 const ALL_KEYS = [...FIELD_KEYS, ...EXTRA_KEYS];
 
 function isEmpty(v) {
@@ -52,6 +54,9 @@ function fieldsFromBody(body) {
     if (!allowed.includes(v)) return { error: `${key} must be one of ${allowed.join(', ')}` };
     fields[key] = v;
   }
+  for (const key of COLLECTION_KEYS) fields[key] = isEmpty(body[key]) ? null : String(body[key]).trim().slice(0, 20);
+  // once the short fields are used, the old free-text answer is superseded
+  if (COLLECTION_KEYS.some(k => fields[k] !== null)) fields.collection_request = null;
   // UltrAuFoil grids are gold only (gold foil on a gold mesh)
   if (fields.grid_foil === 'UltrAuFoil') fields.grid_metal = 'Au';
   // once the menus are used, the old free-text grid type is superseded
