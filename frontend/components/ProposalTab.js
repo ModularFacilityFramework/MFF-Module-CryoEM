@@ -72,7 +72,7 @@ const EMPTY_DRAFT = {
   grid_metal: '',
   grid_mesh: '',
   grid_holes: '',
-  applicant_user_id: '', // core user id; job status and group are prefilled from core, editable
+  applicant_user_id: '', // core user id; job status and group come from core (see applicantFor)
   applicant_job_position: '',
   applicant_group: '',
   ...SECTIONS.reduce((d, s) => ({ ...d, [s.key]: '' }), { title: '' }),
@@ -496,7 +496,9 @@ function ProposalTab({ coreApi }) {
       .catch(err => setFormError(err.response?.data?.error || err.message));
   }
 
-  // Picking an applicant fills job status and group from core (editable afterwards).
+  // Picking an applicant fills job status and group from core's record of that
+  // user. Where core has none, the user picks from core's own values (below).
+  // Job status and group are never typed.
   function pickApplicant(value) {
     const user = applicants && applicants.users.find(u => String(u.id) === value);
     setDraft(d => ({
@@ -528,6 +530,9 @@ function ProposalTab({ coreApi }) {
       </div>
     );
   }
+
+  // the chosen applicant's core record (null when none is chosen)
+  const selectedApplicant = (applicants && applicants.users.find(u => u.id === draft.applicant_user_id)) || null;
 
   function sectionHeading(title, hint) {
     return (
@@ -593,25 +598,33 @@ function ProposalTab({ coreApi }) {
         <input style={inputStyle} value={draft.title} onChange={e => setField('title', e.target.value)} />
 
         <div style={{ ...hintTextStyle, marginTop: '14px', marginBottom: 0 }}>
-          Applicant - printed under "Nature of sample". Job status and group are filled in from the user's record; change them if they are missing or out of date.
+          Applicant - printed under "Nature of sample". Job status and group come from the applicant's record in the app; you only choose them when the app has none for that person.
         </div>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 260px' }}>
             <label style={{ ...labelStyle, marginTop: '4px' }}>Applicant</label>
             <select style={inputStyle} value={draft.applicant_user_id} onChange={e => pickApplicant(e.target.value)} disabled={!applicants}>
               <option value="">{applicants ? 'Choose a person…' : 'Loading…'}</option>
-              {applicants && applicants.users.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}
+              {applicants && applicants.users
+                .filter(u => u.active || u.id === draft.applicant_user_id)
+                .map(u => <option key={u.id} value={u.id}>{u.label}</option>)}
             </select>
           </div>
           <div style={{ flex: '1 1 160px' }}>
             <label style={{ ...labelStyle, marginTop: '4px' }}>Job status</label>
-            <input style={inputStyle} list="cryoem-job-positions" value={draft.applicant_job_position} onChange={e => setField('applicant_job_position', e.target.value)} placeholder="PI, PhD, postdoc…" />
-            <datalist id="cryoem-job-positions">{applicants && applicants.jobPositions.map(j => <option key={j} value={j} />)}</datalist>
+            <select style={inputStyle} value={(selectedApplicant && selectedApplicant.job_position) || draft.applicant_job_position} disabled={!selectedApplicant || !!selectedApplicant.job_position}
+              onChange={e => setField('applicant_job_position', e.target.value)}>
+              <option value="">{selectedApplicant ? '—' : 'Choose an applicant first'}</option>
+              {applicants && applicants.jobPositions.map(j => <option key={j} value={j}>{j}</option>)}
+            </select>
           </div>
           <div style={{ flex: '1 1 200px' }}>
             <label style={{ ...labelStyle, marginTop: '4px' }}>Group</label>
-            <input style={inputStyle} list="cryoem-groups" value={draft.applicant_group} onChange={e => setField('applicant_group', e.target.value)} />
-            <datalist id="cryoem-groups">{applicants && applicants.groups.map(g => <option key={g} value={g} />)}</datalist>
+            <select style={inputStyle} value={(selectedApplicant && selectedApplicant.group) || draft.applicant_group} disabled={!selectedApplicant || !!selectedApplicant.group}
+              onChange={e => setField('applicant_group', e.target.value)}>
+              <option value="">{selectedApplicant ? '—' : 'Choose an applicant first'}</option>
+              {applicants && applicants.groups.map(g => <option key={g} value={g}>{g}</option>)}
+            </select>
           </div>
         </div>
 
