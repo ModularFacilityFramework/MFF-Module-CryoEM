@@ -98,8 +98,31 @@ CREATE TABLE IF NOT EXISTS cryoem_proposals (
   collection_request TEXT NULL,
   number_of_samples TEXT NULL,
   grid_type TEXT NULL,
+  protein_acronym VARCHAR(100) NULL,
+  protein_function VARCHAR(500) NULL,
+  expression_organism VARCHAR(200) NULL,
+  particle_size_angstrom DOUBLE NULL,
+  particle_mass_kda DOUBLE NULL,
+  symmetry VARCHAR(10) NULL,
   owner_id BIGINT NOT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   KEY idx_owner_id (owner_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Images attached to a proposal (atlas, micrographs, 2D classes, 3D maps),
+-- stored with the proposal and written into the exported .docx.
+CREATE TABLE IF NOT EXISTS cryoem_proposal_images (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  proposal_id BIGINT NOT NULL,
+  section VARCHAR(20) NOT NULL,
+  filename VARCHAR(255) NOT NULL,
+  mime_type VARCHAR(50) NOT NULL,
+  width_px INT NOT NULL,
+  height_px INT NOT NULL,
+  size_bytes INT NOT NULL,
+  data LONGBLOB NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_proposal_id (proposal_id),
+  FOREIGN KEY (proposal_id) REFERENCES cryoem_proposals(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
