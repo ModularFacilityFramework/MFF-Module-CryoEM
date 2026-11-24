@@ -83,6 +83,10 @@ const EMPTY_DRAFT = {
   symmetry_n: ''
 };
 
+// What a NEW proposal starts with in the grid type menus. Only new proposals:
+// an existing one keeps exactly what it has (including old free text).
+const NEW_PROPOSAL_DRAFT = { ...EMPTY_DRAFT, grid_foil: 'Quantifoil', grid_metal: 'Cu', grid_mesh: '300', grid_holes: 'R1.2/1.3' };
+
 function splitSymmetry(sym) {
   const m = /^([CD])(\d+)$/.exec(sym || '');
   if (!m) return ['T', 'O', 'I'].includes(sym) ? { symmetry_type: sym, symmetry_n: '' } : { symmetry_type: 'C1', symmetry_n: '' };
@@ -383,7 +387,7 @@ function ProposalTab({ coreApi }) {
   }, [proposals, editing, resetEditing, resetDraft]);
 
   function startNew() {
-    resetDraft();
+    setDraft(NEW_PROPOSAL_DRAFT);
     setFormError('');
     setSavedNote(false);
     setEditing('new');
