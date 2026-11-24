@@ -16,10 +16,6 @@ import { usePageState } from '../usePageState';
 // `hint` is the guidance printed on the form itself.
 const SECTIONS = [
   { key: 'nature_of_sample', label: 'Nature of sample', rows: 4, fromSample: true },
-  { key: 'atlas_screening', label: 'Atlas and screening micrograph', rows: 3,
-    hint: 'The bare minimum to request time is an atlas and a screening micrograph showing particles/cells. Describe them here; add the pictures below.' },
-  { key: 'preliminary_data', label: 'Preliminary processed data', rows: 4,
-    hint: 'Ideally 2D classes/tomograms, Rosenthal-Henderson plots or maps - routinely generated during sample optimisation. Add the pictures in the boxes below.' },
   { key: 'pixel_size', label: 'Requested pixel size', rows: 1 },
   { key: 'collection_request', label: 'Particles / micrographs (single-particle) or tomograms', rows: 3,
     hint: 'If doing single-particle analysis provide number of particles per grids and requested number of micrographs OR if doing tomography provide requested number of tomograms.' },
@@ -145,7 +141,6 @@ function btnStyle(color) {
 const thumbStyle = { position: 'relative', display: 'inline-block', margin: '0 8px 8px 0', border: '1px solid #ddd', borderRadius: '4px', padding: '4px', backgroundColor: '#fff', verticalAlign: 'top' };
 const thumbImgStyle = { display: 'block', maxWidth: '160px', maxHeight: '120px' };
 const dropZoneStyle = { border: '2px dashed #bbb', borderRadius: '4px', padding: '10px', fontSize: '12px', color: '#555', backgroundColor: '#fafafa', outlineColor: '#007bff' };
-const warnStyle = { fontSize: '12px', color: '#856404', backgroundColor: '#fff3cd', border: '1px solid #ffeeba', borderRadius: '4px', padding: '6px 10px', marginBottom: '6px' };
 
 // One stored picture. The server only serves pictures to the signed-in owner,
 // so it is fetched through coreApi.api and shown from a blob URL.
@@ -424,7 +419,14 @@ function ProposalTab({ coreApi }) {
     setSavedNote(false);
   }
 
-  const noPictures = images.length === 0;
+  function sectionHeading(title, hint) {
+    return (
+      <div style={{ marginTop: '18px' }}>
+        <div style={{ fontSize: '13px', fontWeight: 'bold' }}>{title}</div>
+        <div style={hintTextStyle}>{hint}</div>
+      </div>
+    );
+  }
 
   function textSection(key) {
     const s = SECTIONS.find(sec => sec.key === key);
@@ -517,17 +519,11 @@ function ProposalTab({ coreApi }) {
 
         {textSection('nature_of_sample')}
 
-        {textSection('atlas_screening')}
-        {noPictures && (
-          <div style={{ ...warnStyle, marginTop: '6px' }}>
-            No pictures yet. The facility asks for at least an atlas and a screening micrograph (the atlas is optional
-            when you provide micrographs, 2D classes or 3D maps).
-          </div>
-        )}
+        {sectionHeading('Atlas and screening micrograph', 'The bare minimum to request time is an atlas and a screening micrograph showing particles/cells.')}
         {imageBox('atlas')}
         {imageBox('micrograph')}
 
-        {textSection('preliminary_data')}
+        {sectionHeading('Preliminary processed data', 'Ideally 2D classes/tomograms, Rosenthal-Henderson plots or maps - routinely generated during sample optimisation.')}
         {imageBox('class2d')}
 
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end' }}>

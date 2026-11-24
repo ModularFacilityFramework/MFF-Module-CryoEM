@@ -27,8 +27,11 @@ const TEMPLATE_PATH = path.join(__dirname, '..', 'templates', 'bag-form.docx');
 // and hints - keep the two in step.)
 const SECTIONS = [
   { key: 'nature_of_sample', heading: 'Nature of sample' },
-  { key: 'atlas_screening', heading: 'Atlas and screening micrograph' },
-  { key: 'preliminary_data', heading: 'Preliminary processed data' },
+  // pictureOnly: the page offers no text box here, only pictures (and, under
+  // "Preliminary processed data", the particle line); the columns remain for
+  // proposals saved before that and are not exported.
+  { key: 'atlas_screening', heading: 'Atlas and screening micrograph', pictureOnly: true },
+  { key: 'preliminary_data', heading: 'Preliminary processed data', pictureOnly: true },
   { key: 'pixel_size', heading: 'Requested pixel size' },
   {
     key: 'collection_request',
@@ -110,7 +113,7 @@ function has(v) {
 //   { text, bold } | { image }
 // An empty list means: leave the template's own blank paragraph alone.
 function sectionBlocks(section, answers, imagesBy) {
-  const blocks = textLines(answers[section.key]).map(text => ({ text }));
+  const blocks = section.pictureOnly ? [] : textLines(answers[section.key]).map(text => ({ text }));
   const pictures = (kind, label) => {
     const list = imagesBy[kind] || [];
     if (!list.length) return;
