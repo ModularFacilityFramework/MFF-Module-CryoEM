@@ -18,7 +18,7 @@ const SECTIONS = [
   { key: 'nature_of_sample', label: 'Nature of sample', rows: 4, fromSample: true },
   { key: 'pixel_size', label: 'Requested pixel size', rows: 1 },
   { key: 'collection_request', label: 'Particles / micrographs (single-particle) or tomograms', rows: 3,
-    hint: 'If doing single-particle analysis provide number of particles per grids and requested number of micrographs OR if doing tomography provide requested number of tomograms.' },
+    hint: 'If doing single-particle analysis provide number of particles per micrograph and requested number of micrographs OR if doing tomography provide requested number of tomograms.' },
   { key: 'number_of_samples', label: 'Number of samples', rows: 1 },
   { key: 'grid_type', label: 'Grid type', rows: 1 }
 ];
@@ -49,9 +49,9 @@ const IMAGE_BOXES = {
 };
 
 // Short values of the "particles / micrographs / tomograms" question
-// (the form's wording is kept for the printed lines)
+// (the form says "per grids"; the user chose "per micrograph"; the column is still particles_per_grid)
 const COLLECTION_FIELDS = [
-  { key: 'particles_per_grid', label: 'Number of particles per grid' },
+  { key: 'particles_per_grid', label: 'Number of particles per micrograph' },
   { key: 'micrographs_requested', label: 'Requested number of micrographs' },
   { key: 'tomograms_requested', label: 'Requested number of tomograms' }
 ];
@@ -663,9 +663,9 @@ function ProposalTab({ coreApi }) {
 
         {shortField('pixel_size', 'Requested pixel size')}
 
-        <label style={labelStyle}>Particles per grid and requested micrographs, or tomograms</label>
+        <label style={labelStyle}>Particles per micrograph and requested micrographs, or tomograms</label>
         <div style={{ ...hintTextStyle, marginBottom: '4px' }}>
-          If doing single-particle analysis provide number of particles per grids and requested number of micrographs OR if doing tomography provide requested number of tomograms.
+          If doing single-particle analysis provide number of particles per micrograph and requested number of micrographs OR if doing tomography provide requested number of tomograms.
         </div>
         <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
           {COLLECTION_FIELDS.map(f => (
