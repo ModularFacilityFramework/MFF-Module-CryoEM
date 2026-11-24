@@ -22,10 +22,12 @@ const COLLECTION_KEYS = ['particles_per_grid', 'micrographs_requested', 'tomogra
 const SYMMETRY_RE = /^(C([2-9]|[1-9]\d)|D([2-9]|[1-9]\d)|T|O|I)$/;
 // The applicant: a core user (applicant_user_id; applicant_name is the
 // "First Last (username)" label, filled in by the server from coreApi.listUsers),
-// plus their job status and group as printed on the form. Those two come from
-// core: the user's own record, or - where core has none for that person - a
-// choice among core's own job positions / groups, kept as ids
-// (applicant_job_position_id, applicant_group_id) with the names printed.
+// who may also be someone who is not in the app: then there is no id and
+// applicant_name is the name as typed. Job status and group are each picked
+// from core's own values (id kept: applicant_job_position_id,
+// applicant_group_id) or typed freely; the text as typed is what is printed.
+// The page prefills them from the picked person's core record and never locks
+// them.
 const APPLICANT_KEYS = [
   'applicant_user_id', 'applicant_name',
   'applicant_job_position_id', 'applicant_job_position',
@@ -72,9 +74,9 @@ function fieldsFromBody(body) {
     if (id !== null && (!Number.isInteger(id) || id <= 0)) return { error: `${key} must be an id` };
     fields[key] = id;
   }
-  fields.applicant_job_position = null; // names are set by resolveApplicant
-  fields.applicant_group = null;
-  fields.applicant_name = null; // set by resolveApplicant
+  fields.applicant_job_position = isEmpty(body.applicant_job_position) ? null : String(body.applicant_job_position).trim().slice(0, 100);
+  fields.applicant_group = isEmpty(body.applicant_group) ? null : String(body.applicant_group).trim().slice(0, 200);
+  fields.applicant_name = isEmpty(body.applicant_name) ? null : String(body.applicant_name).trim().slice(0, 200); // typed name; the label of a picked user replaces it
   if (isEmpty(body.applicant_user_id)) {
     fields.applicant_user_id = null;
   } else {
@@ -127,35 +129,36 @@ async function applicantRecord(coreApi, userId) {
   };
 }
 
-// Fills applicant_name, job position and group (ids and names) for the chosen
-// applicant: core's record of that user wins; where core has none, the chosen
-// id is kept only if it is one of core's own job positions / groups (never
-// free text). Returns an error message or null.
+// Settles the applicant fields before saving.
+// - A picked user (applicant_user_id) must exist in core; the stored name is
+//   then that user's "First Last (username)" label. With no picked user the
+//   name is the text as typed (or none).
+// - Job status and group: the text as typed is what is stored and printed. A
+//   picked core id is kept only if it is one of core's own job positions /
+//   groups; with no text, a valid id supplies core's name. Nothing is taken
+//   from the user's core record here (the page prefills from it, and the user
+//   may change it), so clearing a field stays cleared.
+// Returns an error message or null.
 async function resolveApplicant(coreApi, fields) {
-  if (fields.applicant_user_id === null) {
-    Object.assign(fields, { applicant_name: null, applicant_job_position_id: null, applicant_job_position: null, applicant_group_id: null, applicant_group: null });
-    return null;
-  }
-  const rec = await applicantRecord(coreApi, fields.applicant_user_id);
-  if (!rec) return 'applicant is not a known user';
-  fields.applicant_name = userLabel(rec.user);
+  const [users, positions, groups] = await Promise.all([
+    fields.applicant_user_id === null ? [] : coreApi.listUsers(),
+    listJobPositionsOf(coreApi),
+    listGroupsOf(coreApi)
+  ]);
 
-  if (rec.job_position) {
-    fields.applicant_job_position_id = rec.job_position_id;
-    fields.applicant_job_position = rec.job_position;
-  } else {
-    const chosen = rec.positions.find(p => Number(p.id) === fields.applicant_job_position_id);
-    fields.applicant_job_position_id = chosen ? Number(chosen.id) : null;
-    fields.applicant_job_position = chosen ? chosen.name : null;
+  if (fields.applicant_user_id !== null) {
+    const user = users.find(u => Number(u.id) === fields.applicant_user_id);
+    if (!user) return 'applicant is not a known user';
+    fields.applicant_name = userLabel(user);
   }
-  if (rec.group) {
-    fields.applicant_group_id = rec.group_id;
-    fields.applicant_group = rec.group;
-  } else {
-    const chosen = rec.groups.find(g => Number(g.id) === fields.applicant_group_id);
-    fields.applicant_group_id = chosen ? Number(chosen.id) : null;
-    fields.applicant_group = chosen ? chosen.group_name : null;
-  }
+
+  const position = positions.find(p => Number(p.id) === fields.applicant_job_position_id);
+  fields.applicant_job_position_id = position ? Number(position.id) : null;
+  if (!fields.applicant_job_position && position) fields.applicant_job_position = position.name;
+
+  const group = groups.find(g => Number(g.id) === fields.applicant_group_id);
+  fields.applicant_group_id = group ? Number(group.id) : null;
+  if (!fields.applicant_group && group) fields.applicant_group = group.group_name;
   return null;
 }
 
