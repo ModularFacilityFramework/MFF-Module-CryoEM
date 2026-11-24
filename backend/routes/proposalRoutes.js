@@ -22,9 +22,15 @@ const COLLECTION_KEYS = ['particles_per_grid', 'micrographs_requested', 'tomogra
 const SYMMETRY_RE = /^(C([2-9]|[1-9]\d)|D([2-9]|[1-9]\d)|T|O|I)$/;
 // The applicant: a core user (applicant_user_id; applicant_name is the
 // "First Last (username)" label, filled in by the server from coreApi.listUsers),
-// plus their job status and group as printed on the form - prefilled from
-// core by the page, editable.
-const APPLICANT_KEYS = ['applicant_user_id', 'applicant_name', 'applicant_job_position', 'applicant_group'];
+// plus their job status and group as printed on the form. Those two come from
+// core: the user's own record, or - where core has none for that person - a
+// choice among core's own job positions / groups, kept as ids
+// (applicant_job_position_id, applicant_group_id) with the names printed.
+const APPLICANT_KEYS = [
+  'applicant_user_id', 'applicant_name',
+  'applicant_job_position_id', 'applicant_job_position',
+  'applicant_group_id', 'applicant_group'
+];
 const EXTRA_KEYS = [...Object.keys(SAFETY_KEYS), ...NUMBER_KEYS, 'symmetry', ...Object.keys(GRID_OPTIONS), ...COLLECTION_KEYS, ...APPLICANT_KEYS];
 const ALL_KEYS = [...FIELD_KEYS, ...EXTRA_KEYS];
 
@@ -61,8 +67,13 @@ function fieldsFromBody(body) {
   if (fields.grid_foil === 'UltrAuFoil') fields.grid_metal = 'Au';
   // once the menus are used, the old free-text grid type is superseded
   if (Object.keys(GRID_OPTIONS).some(k => fields[k] !== null)) fields.grid_type = null;
-  fields.applicant_job_position = isEmpty(body.applicant_job_position) ? null : String(body.applicant_job_position).trim().slice(0, 100);
-  fields.applicant_group = isEmpty(body.applicant_group) ? null : String(body.applicant_group).trim().slice(0, 200);
+  for (const key of ['applicant_job_position_id', 'applicant_group_id']) {
+    const id = isEmpty(body[key]) ? null : Number(body[key]);
+    if (id !== null && (!Number.isInteger(id) || id <= 0)) return { error: `${key} must be an id` };
+    fields[key] = id;
+  }
+  fields.applicant_job_position = null; // names are set by resolveApplicant
+  fields.applicant_group = null;
   fields.applicant_name = null; // set by resolveApplicant
   if (isEmpty(body.applicant_user_id)) {
     fields.applicant_user_id = null;
@@ -87,33 +98,65 @@ function userLabel(u) {
 
 // Checks the chosen applicant against core's user list and fills applicant_name.
 // Returns an error message or null.
-// The applicant's job status and group come from core: the user's own record
-// wins; where core has none, the chosen value is kept only if it is one of
-// core's own job positions / groups (never free text). Looked up without a
-// status filter, so an applicant stored earlier stays valid if they have since
-// been set inactive.
-async function resolveApplicant(coreApi, fields) {
-  if (fields.applicant_user_id === null) {
-    fields.applicant_job_position = null;
-    fields.applicant_group = null;
-    return null;
-  }
-  const [users, groups] = await Promise.all([coreApi.listUsers(), listGroupsOf(coreApi)]);
-  const user = users.find(u => Number(u.id) === fields.applicant_user_id);
-  if (!user) return 'applicant is not a known user';
-  fields.applicant_name = userLabel(user);
-
-  const jobPositions = new Set(users.map(u => u.job_position).filter(Boolean));
-  const groupNames = new Set(groups.map(g => g.group_name));
-  const ownGroup = user.group_id == null ? null : (groups.find(g => Number(g.id) === Number(user.group_id)) || {}).group_name || null;
-  fields.applicant_job_position = user.job_position || (jobPositions.has(fields.applicant_job_position) ? fields.applicant_job_position : null);
-  fields.applicant_group = ownGroup || (groupNames.has(fields.applicant_group) ? fields.applicant_group : null);
-  return null;
+// Core's own job positions / groups (older core without the function: none).
+async function listJobPositionsOf(coreApi) {
+  return typeof coreApi.listJobPositions === 'function' ? coreApi.listJobPositions() : [];
 }
-
-// older core without listGroups(): no group names
 async function listGroupsOf(coreApi) {
   return typeof coreApi.listGroups === 'function' ? coreApi.listGroups() : [];
+}
+
+// A user's job position and group as core records them: { job_position_id,
+// job_position, group_id, group } (null where core has none). Looked up
+// without a status filter, so an applicant stored earlier stays valid if they
+// have since been set inactive. Returns null for an unknown user.
+async function applicantRecord(coreApi, userId) {
+  const [users, positions, groups] = await Promise.all([coreApi.listUsers(), listJobPositionsOf(coreApi), listGroupsOf(coreApi)]);
+  const user = users.find(u => Number(u.id) === Number(userId));
+  if (!user) return null;
+  const position = user.job_position ? positions.find(p => p.name === user.job_position) : null;
+  const group = user.group_id == null ? null : groups.find(g => Number(g.id) === Number(user.group_id));
+  return {
+    user,
+    positions,
+    groups,
+    job_position_id: position ? Number(position.id) : null,
+    job_position: user.job_position || null,
+    group_id: group ? Number(group.id) : null,
+    group: group ? group.group_name : null
+  };
+}
+
+// Fills applicant_name, job position and group (ids and names) for the chosen
+// applicant: core's record of that user wins; where core has none, the chosen
+// id is kept only if it is one of core's own job positions / groups (never
+// free text). Returns an error message or null.
+async function resolveApplicant(coreApi, fields) {
+  if (fields.applicant_user_id === null) {
+    Object.assign(fields, { applicant_name: null, applicant_job_position_id: null, applicant_job_position: null, applicant_group_id: null, applicant_group: null });
+    return null;
+  }
+  const rec = await applicantRecord(coreApi, fields.applicant_user_id);
+  if (!rec) return 'applicant is not a known user';
+  fields.applicant_name = userLabel(rec.user);
+
+  if (rec.job_position) {
+    fields.applicant_job_position_id = rec.job_position_id;
+    fields.applicant_job_position = rec.job_position;
+  } else {
+    const chosen = rec.positions.find(p => Number(p.id) === fields.applicant_job_position_id);
+    fields.applicant_job_position_id = chosen ? Number(chosen.id) : null;
+    fields.applicant_job_position = chosen ? chosen.name : null;
+  }
+  if (rec.group) {
+    fields.applicant_group_id = rec.group_id;
+    fields.applicant_group = rec.group;
+  } else {
+    const chosen = rec.groups.find(g => Number(g.id) === fields.applicant_group_id);
+    fields.applicant_group_id = chosen ? Number(chosen.id) : null;
+    fields.applicant_group = chosen ? chosen.group_name : null;
+  }
+  return null;
 }
 
 function exportFilename(title) {
@@ -124,39 +167,16 @@ function exportFilename(title) {
 module.exports = function buildRouter(coreApi) {
   const router = express.Router();
 
-  // GET /api/cryoem/applicants - who can be named as the applicant, from core:
-  // every user core lists except pending self-registrations (no-login accounts
-  // included - they are real people; `active: false` marks accounts an admin
-  // disabled, which the page offers only when already chosen), in first name,
-  // last name, username order, with job position and group name; core's job
-  // positions, its non-archived groups, and the caller's own user id.
-  router.get('/applicants', coreApi.authenticateToken, async (req, res) => {
+  // GET /api/cryoem/applicants/:userId - the person's job position and group as
+  // core records them (the page locks those pickers when core has a value).
+  // Who can be chosen is core's own UserPicker; nothing here lists people.
+  router.get('/applicants/:userId', coreApi.authenticateToken, async (req, res) => {
     try {
-      const [users, groups] = await Promise.all([coreApi.listUsers(), listGroupsOf(coreApi)]);
-      const groupName = new Map(groups.map(g => [Number(g.id), g.group_name]));
-      const cmp = (a, b) => String(a || '').localeCompare(String(b || ''), undefined, { sensitivity: 'base' });
-      const list = users
-        .filter(u => Number(u.id) === Number(req.user.id) || !u.registration_pending)
-        .map(u => ({
-          id: Number(u.id),
-          username: u.username,
-          first_name: u.first_name || '',
-          last_name: u.last_name || '',
-          label: userLabel(u),
-          active: u.status === 'active',
-          no_login: u.account_type === 'no_login',
-          job_position: u.job_position || null,
-          group: u.group_id == null ? null : (groupName.get(Number(u.group_id)) || null)
-        }))
-        .sort((a, b) => cmp(a.first_name, b.first_name) || cmp(a.last_name, b.last_name) || cmp(a.username, b.username));
-      res.json({
-        currentUserId: Number(req.user.id),
-        users: list,
-        jobPositions: [...new Set(users.map(u => u.job_position).filter(Boolean))].sort(cmp),
-        groups: groups.filter(g => !g.archived_at).map(g => g.group_name).sort(cmp)
-      });
+      const rec = await applicantRecord(coreApi, req.params.userId);
+      if (!rec) return res.status(404).json({ error: 'User not found' });
+      res.json({ job_position_id: rec.job_position_id, job_position: rec.job_position, group_id: rec.group_id, group: rec.group });
     } catch (err) {
-      res.status(500).json({ error: 'Failed to fetch users', message: err.message });
+      res.status(500).json({ error: 'Failed to fetch user', message: err.message });
     }
   });
 
