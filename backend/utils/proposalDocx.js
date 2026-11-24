@@ -49,6 +49,19 @@ const EMU_PER_PX = 9525; // 96 dpi
 const MAX_WIDTH_EMU = 15.5 * 360000;
 const MAX_HEIGHT_EMU = 10 * 360000;
 
+// Grid type menus (one line on the form, e.g. "Quantifoil Au 300 mesh R1.2/1.3").
+const GRID_OPTIONS = {
+  grid_foil: ['Quantifoil', 'UltrAuFoil'],
+  grid_metal: ['Cu', 'Au'],
+  grid_mesh: ['200', '300'],
+  grid_holes: ['R1.2/1.3', 'R2/2', 'R2/1']
+};
+
+function gridLine(a) {
+  return [a.grid_foil, a.grid_metal, a.grid_mesh ? `${a.grid_mesh} mesh` : '', a.grid_holes]
+    .filter(has).map(v => String(v).trim()).join(' ');
+}
+
 const PARAGRAPH_RE = /<w:p[ >][\s\S]*?<\/w:p>/g;
 
 function paragraphText(xml) {
@@ -71,6 +84,10 @@ function escapeXml(text) {
 }
 
 const ARIAL = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>';
+
+function has(v) {
+  return v !== undefined && v !== null && String(v).trim() !== '';
+}
 
 function textParagraph(line, bold) {
   const rpr = `<w:rPr>${ARIAL}${bold ? '<w:b/><w:bCs/>' : ''}</w:rPr>`;
@@ -105,15 +122,17 @@ function pictureParagraph(img, relId, docPrId) {
     + '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
 }
 
-function has(v) {
-  return v !== undefined && v !== null && String(v).trim() !== '';
-}
 
 // What goes under one heading, as blocks:
 //   { text, bold } | { image }
 // An empty list means: leave the template's own blank paragraph alone.
 function sectionBlocks(section, answers, imagesBy) {
-  const blocks = section.pictureOnly ? [] : textLines(answers[section.key]).map(text => ({ text }));
+  let blocks = section.pictureOnly ? [] : textLines(answers[section.key]).map(text => ({ text }));
+  if (section.key === 'grid_type') {
+    // the menu choices win; free text from before the menus existed is only a fallback
+    const line = gridLine(answers);
+    if (line) blocks = [{ text: line }];
+  }
   const pictures = (kind, label) => {
     const list = imagesBy[kind] || [];
     if (!list.length) return;
@@ -234,4 +253,4 @@ async function buildProposalDocx(answers, images = []) {
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
 
-module.exports = { SECTIONS, IMAGE_SECTIONS, buildProposalDocx };
+module.exports = { SECTIONS, IMAGE_SECTIONS, GRID_OPTIONS, buildProposalDocx };

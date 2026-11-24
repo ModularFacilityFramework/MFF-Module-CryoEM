@@ -48,7 +48,19 @@ const IMAGE_BOXES = {
   map3d: { label: '3D maps' }
 };
 
+// Grid type menus (same values as backend/utils/proposalDocx.js GRID_OPTIONS)
+const GRID_MENUS = [
+  { key: 'grid_foil', label: 'Grid', options: ['Quantifoil', 'UltrAuFoil'] },
+  { key: 'grid_metal', label: 'Metal', options: ['Cu', 'Au'] },
+  { key: 'grid_mesh', label: 'Mesh', options: ['200', '300'] },
+  { key: 'grid_holes', label: 'Holes', options: ['R1.2/1.3', 'R2/2', 'R2/1'] }
+];
+
 const EMPTY_DRAFT = {
+  grid_foil: '',
+  grid_metal: '',
+  grid_mesh: '',
+  grid_holes: '',
   applicant_user_id: '', // core user id; job status and group are prefilled from core, editable
   applicant_job_position: '',
   applicant_group: '',
@@ -71,6 +83,7 @@ function proposalToDraft(p) {
   const draft = { ...EMPTY_DRAFT, title: p.title || '', ...splitSymmetry(p.symmetry) };
   for (const s of SECTIONS) draft[s.key] = p[s.key] || '';
   for (const f of SAFETY_FIELDS) draft[f.key] = p[f.key] || '';
+  for (const m of GRID_MENUS) draft[m.key] = p[m.key] || '';
   draft.applicant_user_id = p.applicant_user_id == null ? '' : Number(p.applicant_user_id);
   draft.applicant_job_position = p.applicant_job_position || '';
   draft.applicant_group = p.applicant_group || '';
@@ -478,6 +491,12 @@ function ProposalTab({ coreApi }) {
     setSavedNote(false);
   }
 
+  // UltrAuFoil grids are gold only, so choosing it fixes Metal to Au.
+  function setGridMenu(key, value) {
+    setDraft(d => ({ ...d, [key]: value, ...(key === 'grid_foil' && value === 'UltrAuFoil' ? { grid_metal: 'Au' } : {}) }));
+    setSavedNote(false);
+  }
+
   function setField(key, value) {
     setDraft(d => ({ ...d, [key]: value }));
     setSavedNote(false);
@@ -615,7 +634,31 @@ function ProposalTab({ coreApi }) {
 
         {imageBox('map3d')}
 
-        {['pixel_size', 'collection_request', 'number_of_samples', 'grid_type'].map(textSection)}
+        {['pixel_size', 'collection_request', 'number_of_samples'].map(textSection)}
+
+        <label style={labelStyle}>Grid type</label>
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          {GRID_MENUS.map(m => {
+            const goldOnly = m.key === 'grid_metal' && draft.grid_foil === 'UltrAuFoil';
+            return (
+              <div key={m.key} style={{ flex: '1 1 120px' }}>
+                <div style={hintTextStyle}>{m.label}</div>
+                <select style={inputStyle} value={draft[m.key]} disabled={goldOnly}
+                  title={goldOnly ? 'UltrAuFoil grids are gold only' : undefined}
+                  aria-label={`Grid type - ${m.label}`}
+                  onChange={e => setGridMenu(m.key, e.target.value)}>
+                  <option value="">—</option>
+                  {m.options.map(o => <option key={o} value={o}>{m.key === 'grid_mesh' ? `${o} mesh` : o}</option>)}
+                </select>
+              </div>
+            );
+          })}
+        </div>
+        {draft.grid_type && !GRID_MENUS.some(m => draft[m.key]) && (
+          <div style={{ ...hintTextStyle, marginTop: '6px' }}>
+            Entered earlier as text (read-only): <strong>{draft.grid_type}</strong> - choose from the menus above to replace it.
+          </div>
+        )}
 
         <div style={{ marginTop: '16px' }}>
           <button type="button" style={btnStyle('#007bff')} onClick={save} disabled={busy}>{busy ? 'Working...' : 'Save draft'}</button>
