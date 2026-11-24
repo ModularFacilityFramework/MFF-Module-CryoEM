@@ -72,9 +72,15 @@ const EMPTY_DRAFT = {
   grid_metal: '',
   grid_mesh: '',
   grid_holes: '',
-  applicant_user_id: '', // core user id (core's UserPicker); job status and group come from core's record
-  applicant_job_position_id: '', // core job position id (JobPositionPicker) - only chosen when core has none
-  applicant_group_id: '', // core group id (GroupPicker) - only chosen when core has none
+  // Applicant, job status and group: each is picked from core (an id) OR typed
+  // freely (text, no id) - never both. The id/text pair is what core's pickers
+  // (coreApi.ui, with allowFreeText) read and write.
+  applicant_user_id: '', // core user id (UserPicker)
+  applicant_name: '', // a person not in the app, typed by name
+  applicant_job_position_id: '', // core job position id (JobPositionPicker)
+  applicant_job_position: '', // typed job status
+  applicant_group_id: '', // core group id (GroupPicker)
+  applicant_group: '', // typed group
   ...SECTIONS.reduce((d, s) => ({ ...d, [s.key]: '' }), { title: '' }),
   ...SAFETY_FIELDS.reduce((d, f) => ({ ...d, [f.key]: '' }), {}),
   particle_size_angstrom: '',
@@ -100,9 +106,13 @@ function proposalToDraft(p) {
   for (const f of SAFETY_FIELDS) draft[f.key] = p[f.key] || '';
   for (const m of GRID_MENUS) draft[m.key] = p[m.key] || '';
   for (const f of COLLECTION_FIELDS) draft[f.key] = p[f.key] || '';
+  // a stored id wins over the stored text (the text is then just core's name for it)
   draft.applicant_user_id = p.applicant_user_id == null ? '' : Number(p.applicant_user_id);
+  draft.applicant_name = p.applicant_user_id == null ? (p.applicant_name || '') : '';
   draft.applicant_job_position_id = p.applicant_job_position_id == null ? '' : Number(p.applicant_job_position_id);
+  draft.applicant_job_position = p.applicant_job_position_id == null ? (p.applicant_job_position || '') : '';
   draft.applicant_group_id = p.applicant_group_id == null ? '' : Number(p.applicant_group_id);
+  draft.applicant_group = p.applicant_group_id == null ? (p.applicant_group || '') : '';
   draft.particle_size_angstrom = p.particle_size_angstrom == null ? '' : String(p.particle_size_angstrom);
   draft.particle_mass_kda = p.particle_mass_kda == null ? '' : String(p.particle_mass_kda);
   return draft;
@@ -359,8 +369,6 @@ function ProposalTab({ coreApi }) {
   const { UserPicker, GroupPicker, JobPositionPicker } = coreApi.ui || {};
   const { userData } = coreApi.useAuth();
   const myId = userData && userData.user ? Number(userData.user.id) : null;
-  // the chosen applicant's job position / group as core records them ({job_position_id, group_id, ...} or null)
-  const [record, setRecord] = useState(null);
   const [images, setImages] = useState([]); // server-side pictures of the open proposal
   const imageLoadSeq = useRef(0);
 
@@ -390,33 +398,10 @@ function ProposalTab({ coreApi }) {
 
   // A new proposal starts with the logged-in user as the applicant.
   useEffect(() => {
-    if (editing !== 'new' || storedDraft.applicant_user_id || !myId) return;
-    setDraft(d => ({ ...d, applicant_user_id: myId }));
+    if (editing !== 'new' || storedDraft.applicant_user_id || storedDraft.applicant_name || !myId) return;
+    pickApplicant(myId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing, myId]);
-
-  // Job status and group come from core's record of the chosen applicant. When
-  // core has a value it is shown and locked; otherwise the user picks one of
-  // core's own values.
-  const applicantId = storedDraft.applicant_user_id;
-  useEffect(() => {
-    if (editing === null || !applicantId) { setRecord(null); return undefined; }
-    let alive = true;
-    setRecord(null);
-    api.get(`/cryoem/applicants/${applicantId}`)
-      .then(res => {
-        if (!alive) return;
-        setRecord(res.data);
-        setDraft(d => {
-          const job = res.data.job_position_id != null ? res.data.job_position_id : d.applicant_job_position_id;
-          const group = res.data.group_id != null ? res.data.group_id : d.applicant_group_id;
-          return job === d.applicant_job_position_id && group === d.applicant_group_id ? d : { ...d, applicant_job_position_id: job, applicant_group_id: group };
-        });
-      })
-      .catch(() => { if (alive) setRecord(null); });
-    return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, editing, applicantId]);
 
   // The open proposal's pictures live on the server: list them again whenever
   // another proposal is opened (or the page is reloaded with one open).
@@ -550,11 +535,28 @@ function ProposalTab({ coreApi }) {
       .catch(err => setFormError(err.response?.data?.error || err.message));
   }
 
-  // Choosing another applicant clears job status and group; core's record of the
-  // new person fills them in again (see the effect above).
+  // Picking a person from the app fills job status and group from core's record
+  // of that person (they stay editable: pick another value or type one). Picking
+  // nobody (the picker switching to typed text) leaves them as they are.
   function pickApplicant(id) {
-    setDraft(d => ({ ...d, applicant_user_id: id || '', applicant_job_position_id: '', applicant_group_id: '' }));
     setSavedNote(false);
+    if (!id) {
+      setDraft(d => ({ ...d, applicant_user_id: '' }));
+      return;
+    }
+    setDraft(d => ({ ...d, applicant_user_id: id, applicant_name: '', applicant_job_position_id: '', applicant_job_position: '', applicant_group_id: '', applicant_group: '' }));
+    api.get(`/cryoem/applicants/${id}`)
+      .then(res => {
+        const rec = (res && res.data) || {};
+        setDraft(d => (d.applicant_user_id !== id ? d : {
+          ...d,
+          applicant_job_position_id: rec.job_position_id != null ? rec.job_position_id : '',
+          applicant_job_position: rec.job_position_id == null && rec.job_position ? rec.job_position : '',
+          applicant_group_id: rec.group_id != null ? rec.group_id : '',
+          applicant_group: rec.group_id == null && rec.group ? rec.group : ''
+        }));
+      })
+      .catch(() => {}); // no record: the user picks or types them
   }
 
   // UltrAuFoil grids are gold only, so choosing it fixes Metal to Au.
@@ -642,25 +644,26 @@ function ProposalTab({ coreApi }) {
         <input style={inputStyle} value={draft.title} onChange={e => setField('title', e.target.value)} />
 
         <div style={{ ...hintTextStyle, marginTop: '14px', marginBottom: 0 }}>
-          Applicant - printed under "Nature of sample". Job status and group come from the applicant's record in the app; you only choose them when the app has none for that person.
+          Applicant - printed under "Nature of sample". Pick the person from the app, or type a name for someone who is not in it. Job status and group are filled in from the app's record of the person; change them by picking another value or typing one.
         </div>
         {!UserPicker || !JobPositionPicker || !GroupPicker ? (
           <div style={errorStyle}>The applicant pickers need a newer MFF-core (v0.1.213 or later).</div>
         ) : (
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             <div style={{ flex: '2 1 260px' }}>
-              <UserPicker mode="single" includeNoLogin label="Applicant" placeholder="Choose a person…"
-                value={draft.applicant_user_id || null} onChange={id => pickApplicant(id)} />
+              <UserPicker mode="single" includeNoLogin allowFreeText label="Applicant" placeholder="Choose a person…"
+                value={draft.applicant_user_id || null} text={draft.applicant_name}
+                onChange={id => pickApplicant(id)} onTextChange={t => setField('applicant_name', t)} />
             </div>
             <div style={{ flex: '1 1 160px' }}>
-              <JobPositionPicker label="Job status" allowEmpty value={draft.applicant_job_position_id || null}
-                disabled={!draft.applicant_user_id || !!(record && record.job_position)}
-                onChange={id => setField('applicant_job_position_id', id || '')} />
+              <JobPositionPicker label="Job status" allowEmpty allowFreeText
+                value={draft.applicant_job_position_id || null} text={draft.applicant_job_position}
+                onChange={id => setField('applicant_job_position_id', id || '')} onTextChange={t => setField('applicant_job_position', t)} />
             </div>
             <div style={{ flex: '1 1 200px' }}>
-              <GroupPicker label="Group" allowEmpty value={draft.applicant_group_id || null}
-                disabled={!draft.applicant_user_id || !!(record && record.group)}
-                onChange={id => setField('applicant_group_id', id || '')} />
+              <GroupPicker label="Group" allowEmpty allowFreeText
+                value={draft.applicant_group_id || null} text={draft.applicant_group}
+                onChange={id => setField('applicant_group_id', id || '')} onTextChange={t => setField('applicant_group', t)} />
             </div>
           </div>
         )}
