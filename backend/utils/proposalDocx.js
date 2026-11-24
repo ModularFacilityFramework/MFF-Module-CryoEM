@@ -35,7 +35,9 @@ const SECTIONS = [
   { key: 'pixel_size', heading: 'Requested pixel size' },
   {
     key: 'collection_request',
-    heading: 'If doing single-particle analysis provide number of particles per grids and requested number of micrographs OR if doing tomography provide requested number of tomograms'
+    heading: 'If doing single-particle analysis provide number of particles per micrograph and requested number of micrographs OR if doing tomography provide requested number of tomograms',
+    // the form's original wording, accepted too in case the template file is ever swapped back
+    alsoMatches: ['If doing single-particle analysis provide number of particles per grids and requested number of micrographs OR if doing tomography provide requested number of tomograms']
   },
   { key: 'number_of_samples', heading: 'Number of samples' },
   { key: 'grid_type', heading: 'Grid type' }
@@ -228,7 +230,7 @@ async function buildProposalDocx(answers, images = []) {
 
   const edits = [];
   for (const section of SECTIONS) {
-    const idx = paragraphs.findIndex(p => p.text === section.heading);
+    const idx = paragraphs.findIndex(p => p.text === section.heading || (section.alsoMatches || []).includes(p.text));
     if (idx === -1) throw new Error(`BAG form template changed: heading not found - "${section.heading}"`);
     const target = paragraphs[idx + 1];
     if (!target || target.text !== '') throw new Error(`BAG form template changed: no empty answer paragraph after "${section.heading}"`);
