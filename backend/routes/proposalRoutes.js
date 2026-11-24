@@ -1,21 +1,54 @@
 // BAG time-request proposals (Northern cryo-EM BAG form): a user keeps
-// drafts of their own proposals, edits them, and exports the filled form as
-// a .docx. Experimental first step - each user only ever sees their own
-// proposals. Everything this module needs from core comes through coreApi -
+// drafts of their own proposals, edits them, attaches pictures (atlas,
+// micrographs, 2D classes, 3D maps - stored in cryoem_proposal_images, not in
+// the page state) and exports the filled form as a .docx. Experimental first
+// step - each user only ever sees their own proposals. Everything this module needs from core comes through coreApi -
 // see docs/MFF-Core_module-core-api.md.
 const express = require('express');
-const { SECTIONS, buildProposalDocx } = require('../utils/proposalDocx');
+const { SECTIONS, IMAGE_SECTIONS, buildProposalDocx } = require('../utils/proposalDocx');
+const { imageInfo } = require('../utils/imageInfo');
 
 const FIELD_KEYS = SECTIONS.map(s => s.key);
 const MAX_FIELD_LENGTH = 20000;
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const MAX_IMAGES_PER_SECTION = 12;
 
+// Short text fields of the safety declaration (eBIC / Diamond): column -> max length
+const SAFETY_KEYS = { protein_acronym: 100, protein_function: 500, expression_organism: 200 };
+const NUMBER_KEYS = ['particle_size_angstrom', 'particle_mass_kda'];
+// Point groups accepted by RELION / cryoSPARC: C1, Cn, Dn, T, O, I
+const SYMMETRY_RE = /^(C([2-9]|[1-9]\d)|D([2-9]|[1-9]\d)|T|O|I)$/;
+const EXTRA_KEYS = [...Object.keys(SAFETY_KEYS), ...NUMBER_KEYS, 'symmetry'];
+const ALL_KEYS = [...FIELD_KEYS, ...EXTRA_KEYS];
+
+function isEmpty(v) {
+  return v === undefined || v === null || String(v).trim() === '';
+}
+
+// Returns { fields } or { error }.
 function fieldsFromBody(body) {
   const fields = { title: String(body.title || '').trim().slice(0, 200) };
   for (const key of FIELD_KEYS) {
     const value = body[key];
     fields[key] = value === undefined || value === null || value === '' ? null : String(value).slice(0, MAX_FIELD_LENGTH);
   }
-  return fields;
+  for (const [key, max] of Object.entries(SAFETY_KEYS)) {
+    fields[key] = isEmpty(body[key]) ? null : String(body[key]).trim().slice(0, max);
+  }
+  for (const key of NUMBER_KEYS) {
+    if (isEmpty(body[key])) { fields[key] = null; continue; }
+    const n = Number(String(body[key]).trim().replace(',', '.'));
+    if (!Number.isFinite(n) || n < 0 || n > 1e9) return { error: `${key} must be a positive number` };
+    fields[key] = n;
+  }
+  if (isEmpty(body.symmetry)) {
+    fields.symmetry = null;
+  } else {
+    const sym = String(body.symmetry).trim().toUpperCase();
+    if (sym !== 'C1' && !SYMMETRY_RE.test(sym)) return { error: 'symmetry must be C1, Cn, Dn (n = 2 or more), T, O or I' };
+    fields.symmetry = sym;
+  }
+  return { fields };
 }
 
 function exportFilename(title) {
@@ -41,14 +74,15 @@ module.exports = function buildRouter(coreApi) {
 
   // POST /api/cryoem/proposals
   router.post('/proposals', coreApi.authenticateToken, async (req, res) => {
-    const fields = fieldsFromBody(req.body || {});
+    const { fields, error } = fieldsFromBody(req.body || {});
+    if (error) return res.status(400).json({ error });
     if (!fields.title) return res.status(400).json({ error: 'title is required' });
     const conn = await coreApi.pool.getConnection();
     try {
       const result = await conn.query(
-        `INSERT INTO cryoem_proposals (title, ${FIELD_KEYS.join(', ')}, owner_id)
-         VALUES (?, ${FIELD_KEYS.map(() => '?').join(', ')}, ?)`,
-        [fields.title, ...FIELD_KEYS.map(k => fields[k]), req.user.id]
+        `INSERT INTO cryoem_proposals (title, ${ALL_KEYS.join(', ')}, owner_id)
+         VALUES (?, ${ALL_KEYS.map(() => '?').join(', ')}, ?)`,
+        [fields.title, ...ALL_KEYS.map(k => fields[k]), req.user.id]
       );
       const [row] = await conn.query('SELECT * FROM cryoem_proposals WHERE id = ?', [result.insertId]);
       res.status(201).json(row);
@@ -61,14 +95,15 @@ module.exports = function buildRouter(coreApi) {
 
   // PUT /api/cryoem/proposals/:id - owner only
   router.put('/proposals/:id', coreApi.authenticateToken, async (req, res) => {
-    const fields = fieldsFromBody(req.body || {});
+    const { fields, error } = fieldsFromBody(req.body || {});
+    if (error) return res.status(400).json({ error });
     if (!fields.title) return res.status(400).json({ error: 'title is required' });
     const conn = await coreApi.pool.getConnection();
     try {
       const result = await conn.query(
-        `UPDATE cryoem_proposals SET title = ?, ${FIELD_KEYS.map(k => `${k} = ?`).join(', ')}
+        `UPDATE cryoem_proposals SET title = ?, ${ALL_KEYS.map(k => `${k} = ?`).join(', ')}
          WHERE id = ? AND owner_id = ?`,
-        [fields.title, ...FIELD_KEYS.map(k => fields[k]), req.params.id, req.user.id]
+        [fields.title, ...ALL_KEYS.map(k => fields[k]), req.params.id, req.user.id]
       );
       if (!result.affectedRows) return res.status(404).json({ error: 'Proposal not found' });
       const [row] = await conn.query('SELECT * FROM cryoem_proposals WHERE id = ?', [req.params.id]);
@@ -100,7 +135,11 @@ module.exports = function buildRouter(coreApi) {
     try {
       const [row] = await conn.query('SELECT * FROM cryoem_proposals WHERE id = ? AND owner_id = ?', [req.params.id, req.user.id]);
       if (!row) return res.status(404).json({ error: 'Proposal not found' });
-      const buffer = await buildProposalDocx(row);
+      const images = await conn.query(
+        `SELECT section, filename, mime_type, width_px, height_px, data
+         FROM cryoem_proposal_images WHERE proposal_id = ? ORDER BY id`, [row.id]
+      );
+      const buffer = await buildProposalDocx(row, images);
       res.set({
         'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         'Content-Disposition': `attachment; filename="${exportFilename(row.title)}"`
@@ -111,6 +150,109 @@ module.exports = function buildRouter(coreApi) {
     } finally {
       conn.release();
     }
+  });
+
+  // ---- pictures attached to a proposal (owner only) ----
+
+  // Resolves to the proposal row when it exists and belongs to the caller.
+  async function ownProposal(conn, id, user) {
+    const [row] = await conn.query('SELECT id FROM cryoem_proposals WHERE id = ? AND owner_id = ?', [id, user.id]);
+    return row || null;
+  }
+
+  // GET /api/cryoem/proposals/:id/images - list (no picture data)
+  router.get('/proposals/:id/images', coreApi.authenticateToken, async (req, res) => {
+    const conn = await coreApi.pool.getConnection();
+    try {
+      if (!await ownProposal(conn, req.params.id, req.user)) return res.status(404).json({ error: 'Proposal not found' });
+      const rows = await conn.query(
+        `SELECT id, section, filename, mime_type, width_px, height_px, size_bytes
+         FROM cryoem_proposal_images WHERE proposal_id = ? ORDER BY id`, [req.params.id]
+      );
+      res.json(rows);
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to fetch images', message: err.message });
+    } finally {
+      conn.release();
+    }
+  });
+
+  // POST /api/cryoem/proposals/:id/images?section=atlas&name=file.png
+  // The body is the raw picture file (Content-Type: image/*), at most 8 MB.
+  router.post(
+    '/proposals/:id/images',
+    coreApi.authenticateToken,
+    express.raw({ type: ['image/*', 'application/octet-stream'], limit: MAX_IMAGE_BYTES }),
+    async (req, res) => {
+      const section = String(req.query.section || '');
+      if (!IMAGE_SECTIONS.includes(section)) return res.status(400).json({ error: `section must be one of ${IMAGE_SECTIONS.join(', ')}` });
+      if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'The request body must be the image file' });
+      const info = imageInfo(req.body);
+      if (!info) return res.status(400).json({ error: 'Only PNG, JPEG and GIF images are supported' });
+      // eslint-disable-next-line no-control-regex
+      const filename = String(req.query.name || `pasted-image.${info.ext}`).replace(/[\u0000-\u001F\u007F]/g, '').slice(0, 255) || `image.${info.ext}`;
+
+      const conn = await coreApi.pool.getConnection();
+      try {
+        if (!await ownProposal(conn, req.params.id, req.user)) return res.status(404).json({ error: 'Proposal not found' });
+        const [{ n }] = await conn.query(
+          'SELECT COUNT(*) AS n FROM cryoem_proposal_images WHERE proposal_id = ? AND section = ?', [req.params.id, section]
+        );
+        if (Number(n) >= MAX_IMAGES_PER_SECTION) return res.status(400).json({ error: `At most ${MAX_IMAGES_PER_SECTION} images per section` });
+        const result = await conn.query(
+          `INSERT INTO cryoem_proposal_images (proposal_id, section, filename, mime_type, width_px, height_px, size_bytes, data)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [req.params.id, section, filename, info.mime, info.width, info.height, req.body.length, req.body]
+        );
+        res.status(201).json({
+          id: Number(result.insertId), section, filename, mime_type: info.mime,
+          width_px: info.width, height_px: info.height, size_bytes: req.body.length
+        });
+      } catch (err) {
+        res.status(500).json({ error: 'Failed to store image', message: err.message });
+      } finally {
+        conn.release();
+      }
+    }
+  );
+
+  // GET /api/cryoem/proposals/:id/images/:imageId - the picture itself
+  router.get('/proposals/:id/images/:imageId', coreApi.authenticateToken, async (req, res) => {
+    const conn = await coreApi.pool.getConnection();
+    try {
+      if (!await ownProposal(conn, req.params.id, req.user)) return res.status(404).json({ error: 'Proposal not found' });
+      const [row] = await conn.query(
+        'SELECT mime_type, data FROM cryoem_proposal_images WHERE id = ? AND proposal_id = ?', [req.params.imageId, req.params.id]
+      );
+      if (!row) return res.status(404).json({ error: 'Image not found' });
+      res.set({ 'Content-Type': row.mime_type, 'Cache-Control': 'private, max-age=3600' });
+      res.send(Buffer.from(row.data));
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to fetch image', message: err.message });
+    } finally {
+      conn.release();
+    }
+  });
+
+  // DELETE /api/cryoem/proposals/:id/images/:imageId
+  router.delete('/proposals/:id/images/:imageId', coreApi.authenticateToken, async (req, res) => {
+    const conn = await coreApi.pool.getConnection();
+    try {
+      if (!await ownProposal(conn, req.params.id, req.user)) return res.status(404).json({ error: 'Proposal not found' });
+      const result = await conn.query('DELETE FROM cryoem_proposal_images WHERE id = ? AND proposal_id = ?', [req.params.imageId, req.params.id]);
+      if (!result.affectedRows) return res.status(404).json({ error: 'Image not found' });
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to delete image', message: err.message });
+    } finally {
+      conn.release();
+    }
+  });
+
+  // body-parser errors from the upload route (picture over the size limit)
+  router.use((err, req, res, next) => {
+    if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'Image is larger than 8 MB' });
+    return next(err);
   });
 
   return router;

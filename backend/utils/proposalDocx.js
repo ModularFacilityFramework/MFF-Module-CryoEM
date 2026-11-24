@@ -8,6 +8,13 @@
 // result is the official form, filled in. If the facility updates the form,
 // replace the template file; headings are matched by their text, so the
 // only thing to keep in step is SECTIONS below.
+//
+// Beyond the form's own seven questions, the answer under a heading can also
+// carry what the module collects separately (see sectionBlocks): the safety
+// declaration under "Nature of sample"; the atlas and screening micrographs
+// (pictures) under "Atlas and screening micrograph"; the 2D classes, the
+// particle size / mass / symmetry line and the 3D maps under "Preliminary
+// processed data". Pictures are embedded in the .docx (word/media).
 const fs = require('fs');
 const path = require('path');
 const JSZip = require('jszip');
@@ -31,6 +38,14 @@ const SECTIONS = [
   { key: 'grid_type', heading: 'Grid type' }
 ];
 
+// Picture sections. key = cryoem_proposal_images.section.
+const IMAGE_SECTIONS = ['atlas', 'micrograph', 'class2d', 'map3d'];
+
+// Layout of embedded pictures: the page text width of the template is 15.9 cm.
+const EMU_PER_PX = 9525; // 96 dpi
+const MAX_WIDTH_EMU = 15.5 * 360000;
+const MAX_HEIGHT_EMU = 10 * 360000;
+
 const PARAGRAPH_RE = /<w:p[ >][\s\S]*?<\/w:p>/g;
 
 function paragraphText(xml) {
@@ -48,29 +63,100 @@ function escapeXml(text) {
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 const ARIAL = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>';
 
-function answerParagraph(line) {
-  const ppr = `<w:pPr><w:rPr>${ARIAL}</w:rPr></w:pPr>`;
+function textParagraph(line, bold) {
+  const rpr = `<w:rPr>${ARIAL}${bold ? '<w:b/><w:bCs/>' : ''}</w:rPr>`;
+  const ppr = `<w:pPr>${rpr}</w:pPr>`;
   if (line === '') return `<w:p>${ppr}</w:p>`;
-  return `<w:p>${ppr}<w:r><w:rPr>${ARIAL}</w:rPr><w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r></w:p>`;
+  return `<w:p>${ppr}<w:r>${rpr}<w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r></w:p>`;
 }
 
-function answerParagraphs(answer) {
-  const text = String(answer || '').replace(/\r\n?/g, '\n').replace(/\s+$/, '');
-  if (!text) return null; // leave the template's own blank paragraph alone
-  return text.split('\n').map(answerParagraph).join('');
+function textLines(text) {
+  const t = String(text || '').replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+  return t ? t.split('\n') : [];
 }
 
-// answers: { [section.key]: string }. Returns the .docx as a Buffer.
-async function buildProposalDocx(answers) {
+function pictureParagraph(img, relId, docPrId) {
+  let cx = img.width_px * EMU_PER_PX;
+  let cy = img.height_px * EMU_PER_PX;
+  const scale = Math.min(1, MAX_WIDTH_EMU / cx, MAX_HEIGHT_EMU / cy);
+  cx = Math.max(1, Math.round(cx * scale));
+  cy = Math.max(1, Math.round(cy * scale));
+  const name = escapeXml(img.filename || 'image');
+  return '<w:p><w:r><w:drawing>'
+    + `<wp:inline distT="0" distB="0" distL="0" distR="0" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">`
+    + `<wp:extent cx="${cx}" cy="${cy}"/>`
+    + `<wp:docPr id="${docPrId}" name="Picture ${docPrId}" descr="${name}"/>`
+    + '<wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr>'
+    + '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+    + '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+    + '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+    + `<pic:nvPicPr><pic:cNvPr id="${docPrId}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr>`
+    + `<pic:blipFill><a:blip r:embed="${relId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
+    + `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>`
+    + '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+}
+
+function has(v) {
+  return v !== undefined && v !== null && String(v).trim() !== '';
+}
+
+// What goes under one heading, as blocks:
+//   { text, bold } | { image }
+// An empty list means: leave the template's own blank paragraph alone.
+function sectionBlocks(section, answers, imagesBy) {
+  const blocks = textLines(answers[section.key]).map(text => ({ text }));
+  const pictures = (kind, label) => {
+    const list = imagesBy[kind] || [];
+    if (!list.length) return;
+    blocks.push({ text: label, bold: true });
+    for (const image of list) blocks.push({ image });
+  };
+
+  if (section.key === 'nature_of_sample') {
+    const safety = [
+      ['Protein acronym', answers.protein_acronym],
+      ['Function', answers.protein_function],
+      ['Expression organism', answers.expression_organism]
+    ].filter(([, v]) => has(v));
+    if (safety.length) {
+      if (blocks.length) blocks.push({ text: '' });
+      blocks.push({ text: 'Safety declaration (eBIC / Diamond)', bold: true });
+      for (const [label, v] of safety) blocks.push({ text: `${label}: ${String(v).trim()}` });
+    }
+  } else if (section.key === 'atlas_screening') {
+    pictures('atlas', 'Atlas');
+    pictures('micrograph', 'Screening micrographs');
+  } else if (section.key === 'preliminary_data') {
+    pictures('class2d', '2D classes');
+    const bits = [];
+    if (has(answers.particle_size_angstrom)) bits.push(`Particle size: ${Number(answers.particle_size_angstrom)} Å`);
+    if (has(answers.particle_mass_kda)) bits.push(`Particle mass: ${Number(answers.particle_mass_kda)} kDa`);
+    const hasData = blocks.length || bits.length || (imagesBy.class2d || []).length || (imagesBy.map3d || []).length;
+    if (has(answers.symmetry) && hasData) bits.push(`Symmetry: ${String(answers.symmetry).trim()}`);
+    if (bits.length) blocks.push({ text: bits.join('; ') });
+    pictures('map3d', '3D map');
+  }
+  return blocks;
+}
+
+// answers: { [section.key]: string, protein_acronym, ..., symmetry }
+// images:  [{ section, filename, mime_type, width_px, height_px, data: Buffer }]
+//          (cryoem_proposal_images rows, oldest first)
+// Returns the .docx as a Buffer.
+async function buildProposalDocx(answers, images = []) {
   const zip = await JSZip.loadAsync(fs.readFileSync(TEMPLATE_PATH), { createFolders: false });
   const docFile = zip.file('word/document.xml');
   if (!docFile) throw new Error('BAG form template has no word/document.xml');
   const xml = await docFile.async('string');
+
+  const imagesBy = {};
+  for (const img of images) (imagesBy[img.section] = imagesBy[img.section] || []).push(img);
 
   const paragraphs = [];
   let m;
@@ -79,14 +165,29 @@ async function buildProposalDocx(answers) {
     paragraphs.push({ start: m.index, end: m.index + m[0].length, text: paragraphText(m[0]) });
   }
 
+  // pictures are numbered across the whole document
+  const rels = [];
+  const extsUsed = new Set();
+  const embed = image => {
+    const n = rels.length + 1;
+    const ext = image.mime_type === 'image/png' ? 'png' : image.mime_type === 'image/gif' ? 'gif' : 'jpeg';
+    const relId = `rIdProposalImage${n}`;
+    rels.push({ relId, target: `media/proposal_image${n}.${ext}`, data: image.data });
+    extsUsed.add(ext);
+    return pictureParagraph(image, relId, 100 + n);
+  };
+
   const edits = [];
   for (const section of SECTIONS) {
     const idx = paragraphs.findIndex(p => p.text === section.heading);
     if (idx === -1) throw new Error(`BAG form template changed: heading not found - "${section.heading}"`);
     const target = paragraphs[idx + 1];
     if (!target || target.text !== '') throw new Error(`BAG form template changed: no empty answer paragraph after "${section.heading}"`);
-    const replacement = answerParagraphs(answers[section.key]);
-    if (replacement) edits.push({ start: target.start, end: target.end, replacement });
+    const blocks = sectionBlocks(section, answers, imagesBy);
+    if (blocks.length) {
+      const replacement = blocks.map(b => (b.image ? embed(b.image) : textParagraph(b.text, b.bold))).join('');
+      edits.push({ start: target.start, end: target.end, replacement });
+    }
   }
 
   let out = xml;
@@ -94,7 +195,30 @@ async function buildProposalDocx(answers) {
     out = out.slice(0, e.start) + e.replacement + out.slice(e.end);
   }
   zip.file('word/document.xml', out, { createFolders: false });
+
+  if (rels.length) {
+    for (const r of rels) zip.file(`word/${r.target}`, r.data, { createFolders: false });
+
+    const relsFile = zip.file('word/_rels/document.xml.rels');
+    const typesFile = zip.file('[Content_Types].xml');
+    if (!relsFile || !typesFile) throw new Error('BAG form template has no relationships or content types part');
+    const relsXml = await relsFile.async('string');
+    const relsAdd = rels.map(r =>
+      `<Relationship Id="${r.relId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${r.target}"/>`
+    ).join('');
+    zip.file('word/_rels/document.xml.rels', relsXml.replace('</Relationships>', `${relsAdd}</Relationships>`), { createFolders: false });
+
+    let typesXml = await typesFile.async('string');
+    const mimeOf = { png: 'image/png', gif: 'image/gif', jpeg: 'image/jpeg' };
+    for (const ext of extsUsed) {
+      if (!new RegExp(`<Default[^>]*Extension="${ext}"`, 'i').test(typesXml)) {
+        typesXml = typesXml.replace(/(<Types[^>]*>)/, `$1<Default Extension="${ext}" ContentType="${mimeOf[ext]}"/>`);
+      }
+    }
+    zip.file('[Content_Types].xml', typesXml, { createFolders: false });
+  }
+
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
 
-module.exports = { SECTIONS, buildProposalDocx };
+module.exports = { SECTIONS, IMAGE_SECTIONS, buildProposalDocx };
