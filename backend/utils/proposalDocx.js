@@ -57,11 +57,13 @@ const GRID_OPTIONS = {
   grid_holes: ['R1.2/1.3', 'R2/2', 'R2/1']
 };
 
-// The "particles per grid / micrographs OR tomograms" question: short values
-// (the form's wording is kept for the lines). Empty -> null.
+// The "particles / micrographs OR tomograms" question: short values. The form
+// says "particles per grids"; the user chose "per micrograph" (the column keeps
+// its original name particles_per_grid - schema changes only ever add columns).
+// Empty -> null.
 function collectionLines(a) {
   return [
-    ['Number of particles per grid', a.particles_per_grid],
+    ['Number of particles per micrograph', a.particles_per_grid],
     ['Requested number of micrographs', a.micrographs_requested],
     ['Requested number of tomograms', a.tomograms_requested]
   ].filter(([, v]) => has(v)).map(([label, v]) => ({ text: `${label}: ${String(v).trim()}` }));
