@@ -7,6 +7,7 @@ const createPool = require('./config/database');
 const buildExampleRouter = require('./routes/exampleRoutes');
 const buildPageAccessRouter = require('./routes/pageAccessRoutes');
 const buildSampleRouter = require('./routes/sampleRoutes');
+const buildProposalRouter = require('./routes/proposalRoutes');
 
 module.exports = function register(coreApi) {
   const moduleApi = { ...coreApi, pool: createPool(coreApi) };
@@ -14,6 +15,7 @@ module.exports = function register(coreApi) {
   router.use(buildExampleRouter(moduleApi));
   router.use(buildPageAccessRouter(moduleApi));
   router.use(buildSampleRouter(moduleApi));
+  router.use(buildProposalRouter(moduleApi));
   return {
     router,
     moduleId: manifest.id,
