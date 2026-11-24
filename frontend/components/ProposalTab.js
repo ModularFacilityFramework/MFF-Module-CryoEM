@@ -53,6 +53,9 @@ const IMAGE_BOXES = {
 };
 
 const EMPTY_DRAFT = {
+  applicant_user_id: '', // core user id; job status and group are prefilled from core, editable
+  applicant_job_position: '',
+  applicant_group: '',
   ...SECTIONS.reduce((d, s) => ({ ...d, [s.key]: '' }), { title: '' }),
   ...SAFETY_FIELDS.reduce((d, f) => ({ ...d, [f.key]: '' }), {}),
   particle_size_angstrom: '',
@@ -72,6 +75,9 @@ function proposalToDraft(p) {
   const draft = { ...EMPTY_DRAFT, title: p.title || '', ...splitSymmetry(p.symmetry) };
   for (const s of SECTIONS) draft[s.key] = p[s.key] || '';
   for (const f of SAFETY_FIELDS) draft[f.key] = p[f.key] || '';
+  draft.applicant_user_id = p.applicant_user_id == null ? '' : Number(p.applicant_user_id);
+  draft.applicant_job_position = p.applicant_job_position || '';
+  draft.applicant_group = p.applicant_group || '';
   draft.particle_size_angstrom = p.particle_size_angstrom == null ? '' : String(p.particle_size_angstrom);
   draft.particle_mass_kda = p.particle_mass_kda == null ? '' : String(p.particle_mass_kda);
   return draft;
@@ -231,6 +237,7 @@ function ProposalTab({ coreApi }) {
   const [busy, setBusy] = useState(false);
   const [savedNote, setSavedNote] = useState(false);
   const [sampleChoice, setSampleChoice] = useState('');
+  const [applicants, setApplicants] = useState(null); // { currentUserId, users, jobPositions, groups } from core
   const [images, setImages] = useState([]); // server-side pictures of the open proposal
   const imageLoadSeq = useRef(0);
 
@@ -251,12 +258,22 @@ function ProposalTab({ coreApi }) {
 
   useEffect(() => {
     fetchProposals().then(setProposals).catch(err => setError(err.message));
+    // who can be the applicant, with job position and group (from core) - not essential
+    api.get('/cryoem/applicants').then(res => setApplicants(res.data)).catch(() => setApplicants({ currentUserId: null, users: [], jobPositions: [], groups: [] }));
     // the Sample tab's samples, for "fill from a sample" (not essential - ignore failures)
     api.get('/cryoem/samples')
       .then(res => setSamples([...res.data].sort((a, b) => String(a.acronym).localeCompare(String(b.acronym), undefined, { sensitivity: 'base' }))))
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api]);
+
+  // A new proposal starts with the logged-in user as the applicant.
+  useEffect(() => {
+    if (!applicants || editing !== 'new' || storedDraft.applicant_user_id) return;
+    const me = applicants.users.find(u => u.id === applicants.currentUserId);
+    if (me) setDraft(d => ({ ...d, applicant_user_id: me.id, applicant_job_position: me.job_position || '', applicant_group: me.group || '' }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [applicants, editing]);
 
   // The open proposal's pictures live on the server: list them again whenever
   // another proposal is opened (or the page is reloaded with one open).
@@ -390,6 +407,18 @@ function ProposalTab({ coreApi }) {
       .catch(err => setFormError(err.response?.data?.error || err.message));
   }
 
+  // Picking an applicant fills job status and group from core (editable afterwards).
+  function pickApplicant(value) {
+    const user = applicants && applicants.users.find(u => String(u.id) === value);
+    setDraft(d => ({
+      ...d,
+      applicant_user_id: user ? user.id : '',
+      applicant_job_position: user ? user.job_position || '' : '',
+      applicant_group: user ? user.group || '' : ''
+    }));
+    setSavedNote(false);
+  }
+
   function setField(key, value) {
     setDraft(d => ({ ...d, [key]: value }));
     setSavedNote(false);
@@ -450,6 +479,29 @@ function ProposalTab({ coreApi }) {
 
         <label style={{ ...labelStyle, marginTop: 0 }}>Proposal title (for your own reference)</label>
         <input style={inputStyle} value={draft.title} onChange={e => setField('title', e.target.value)} />
+
+        <div style={{ ...hintTextStyle, marginTop: '14px', marginBottom: 0 }}>
+          Applicant - printed under "Nature of sample". Job status and group are filled in from the user's record; change them if they are missing or out of date.
+        </div>
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <div style={{ flex: '2 1 260px' }}>
+            <label style={{ ...labelStyle, marginTop: '4px' }}>Applicant</label>
+            <select style={inputStyle} value={draft.applicant_user_id} onChange={e => pickApplicant(e.target.value)} disabled={!applicants}>
+              <option value="">{applicants ? 'Choose a person…' : 'Loading…'}</option>
+              {applicants && applicants.users.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}
+            </select>
+          </div>
+          <div style={{ flex: '1 1 160px' }}>
+            <label style={{ ...labelStyle, marginTop: '4px' }}>Job status</label>
+            <input style={inputStyle} list="cryoem-job-positions" value={draft.applicant_job_position} onChange={e => setField('applicant_job_position', e.target.value)} placeholder="PI, PhD, postdoc…" />
+            <datalist id="cryoem-job-positions">{applicants && applicants.jobPositions.map(j => <option key={j} value={j} />)}</datalist>
+          </div>
+          <div style={{ flex: '1 1 200px' }}>
+            <label style={{ ...labelStyle, marginTop: '4px' }}>Group</label>
+            <input style={inputStyle} list="cryoem-groups" value={draft.applicant_group} onChange={e => setField('applicant_group', e.target.value)} />
+            <datalist id="cryoem-groups">{applicants && applicants.groups.map(g => <option key={g} value={g} />)}</datalist>
+          </div>
+        </div>
 
         <div style={{ ...hintTextStyle, marginTop: '14px', marginBottom: 0 }}>
           Safety declaration (eBIC / Diamond) - printed under "Nature of sample"

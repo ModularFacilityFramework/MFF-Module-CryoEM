@@ -18,7 +18,12 @@ const SAFETY_KEYS = { protein_acronym: 100, protein_function: 500, expression_or
 const NUMBER_KEYS = ['particle_size_angstrom', 'particle_mass_kda'];
 // Point groups accepted by RELION / cryoSPARC: C1, Cn, Dn, T, O, I
 const SYMMETRY_RE = /^(C([2-9]|[1-9]\d)|D([2-9]|[1-9]\d)|T|O|I)$/;
-const EXTRA_KEYS = [...Object.keys(SAFETY_KEYS), ...NUMBER_KEYS, 'symmetry'];
+// The applicant: a core user (applicant_user_id; applicant_name is the
+// "First Last (username)" label, filled in by the server from coreApi.listUsers),
+// plus their job status and group as printed on the form - prefilled from
+// core by the page, editable.
+const APPLICANT_KEYS = ['applicant_user_id', 'applicant_name', 'applicant_job_position', 'applicant_group'];
+const EXTRA_KEYS = [...Object.keys(SAFETY_KEYS), ...NUMBER_KEYS, 'symmetry', ...APPLICANT_KEYS];
 const ALL_KEYS = [...FIELD_KEYS, ...EXTRA_KEYS];
 
 function isEmpty(v) {
@@ -41,6 +46,16 @@ function fieldsFromBody(body) {
     if (!Number.isFinite(n) || n < 0 || n > 1e9) return { error: `${key} must be a positive number` };
     fields[key] = n;
   }
+  fields.applicant_job_position = isEmpty(body.applicant_job_position) ? null : String(body.applicant_job_position).trim().slice(0, 100);
+  fields.applicant_group = isEmpty(body.applicant_group) ? null : String(body.applicant_group).trim().slice(0, 200);
+  fields.applicant_name = null; // set by resolveApplicant
+  if (isEmpty(body.applicant_user_id)) {
+    fields.applicant_user_id = null;
+  } else {
+    const id = Number(body.applicant_user_id);
+    if (!Number.isInteger(id) || id <= 0) return { error: 'applicant_user_id must be a user id' };
+    fields.applicant_user_id = id;
+  }
   if (isEmpty(body.symmetry)) {
     fields.symmetry = null;
   } else {
@@ -51,6 +66,21 @@ function fieldsFromBody(body) {
   return { fields };
 }
 
+function userLabel(u) {
+  return `${[u.first_name, u.last_name].filter(Boolean).join(' ') || u.username} (${u.username})`;
+}
+
+// Checks the chosen applicant against core's user list and fills applicant_name.
+// Returns an error message or null.
+async function resolveApplicant(coreApi, fields) {
+  if (fields.applicant_user_id === null) return null;
+  const users = await coreApi.listUsers();
+  const user = users.find(u => Number(u.id) === fields.applicant_user_id);
+  if (!user) return 'applicant is not a known user';
+  fields.applicant_name = userLabel(user);
+  return null;
+}
+
 function exportFilename(title) {
   const slug = String(title || 'proposal').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'proposal';
   return `BAG_time_request_${slug}.docx`;
@@ -58,6 +88,42 @@ function exportFilename(title) {
 
 module.exports = function buildRouter(coreApi) {
   const router = express.Router();
+
+  // GET /api/cryoem/applicants - who can be named as the applicant, from core:
+  // active standard accounts (first name, last name, username order - the core
+  // rule for lists of people) with job position and group name, the job
+  // positions in use, the active groups, and the caller's own user id.
+  router.get('/applicants', coreApi.authenticateToken, async (req, res) => {
+    try {
+      const [users, groups] = await Promise.all([
+        coreApi.listUsers(),
+        typeof coreApi.listGroups === 'function' ? coreApi.listGroups() : [] // older core: no group names
+      ]);
+      const groupName = new Map(groups.map(g => [Number(g.id), g.group_name]));
+      const cmp = (a, b) => String(a || '').localeCompare(String(b || ''), undefined, { sensitivity: 'base' });
+      const list = users
+        .filter(u => Number(u.id) === Number(req.user.id)
+          || (u.status === 'active' && u.account_type !== 'no_login' && !u.registration_pending))
+        .map(u => ({
+          id: Number(u.id),
+          username: u.username,
+          first_name: u.first_name || '',
+          last_name: u.last_name || '',
+          label: userLabel(u),
+          job_position: u.job_position || null,
+          group: u.group_id == null ? null : (groupName.get(Number(u.group_id)) || null)
+        }))
+        .sort((a, b) => cmp(a.first_name, b.first_name) || cmp(a.last_name, b.last_name) || cmp(a.username, b.username));
+      res.json({
+        currentUserId: Number(req.user.id),
+        users: list,
+        jobPositions: [...new Set(list.map(u => u.job_position).filter(Boolean))].sort(cmp),
+        groups: groups.filter(g => !g.archived_at).map(g => g.group_name).sort(cmp)
+      });
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to fetch users', message: err.message });
+    }
+  });
 
   // GET /api/cryoem/proposals - the caller's own proposals, newest edit first
   router.get('/proposals', coreApi.authenticateToken, async (req, res) => {
@@ -79,6 +145,8 @@ module.exports = function buildRouter(coreApi) {
     if (!fields.title) return res.status(400).json({ error: 'title is required' });
     const conn = await coreApi.pool.getConnection();
     try {
+      const applicantError = await resolveApplicant(coreApi, fields);
+      if (applicantError) return res.status(400).json({ error: applicantError });
       const result = await conn.query(
         `INSERT INTO cryoem_proposals (title, ${ALL_KEYS.join(', ')}, owner_id)
          VALUES (?, ${ALL_KEYS.map(() => '?').join(', ')}, ?)`,
@@ -100,6 +168,8 @@ module.exports = function buildRouter(coreApi) {
     if (!fields.title) return res.status(400).json({ error: 'title is required' });
     const conn = await coreApi.pool.getConnection();
     try {
+      const applicantError = await resolveApplicant(coreApi, fields);
+      if (applicantError) return res.status(400).json({ error: applicantError });
       const result = await conn.query(
         `UPDATE cryoem_proposals SET title = ?, ${ALL_KEYS.map(k => `${k} = ?`).join(', ')}
          WHERE id = ? AND owner_id = ?`,
