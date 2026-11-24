@@ -10,8 +10,8 @@
 // only thing to keep in step is SECTIONS below.
 //
 // Beyond the form's own seven questions, the answer under a heading can also
-// carry what the module collects separately (see sectionBlocks): the safety
-// declaration under "Nature of sample"; the atlas and screening micrographs
+// carry what the module collects separately (see sectionBlocks): the applicant
+// and the safety declaration under "Nature of sample"; the atlas and screening micrographs
 // (pictures) under "Atlas and screening micrograph"; the 2D classes, the
 // particle size / mass / symmetry line and the 3D maps under "Preliminary
 // processed data". Pictures are embedded in the .docx (word/media).
@@ -119,6 +119,16 @@ function sectionBlocks(section, answers, imagesBy) {
   };
 
   if (section.key === 'nature_of_sample') {
+    const applicant = [
+      ['Name', answers.applicant_name],
+      ['Job status', answers.applicant_job_position],
+      ['Group', answers.applicant_group]
+    ].filter(([, v]) => has(v));
+    if (applicant.length) {
+      if (blocks.length) blocks.push({ text: '' });
+      blocks.push({ text: 'Applicant', bold: true });
+      for (const [label, v] of applicant) blocks.push({ text: `${label}: ${String(v).trim()}` });
+    }
     const safety = [
       ['Protein acronym', answers.protein_acronym],
       ['Function', answers.protein_function],
