@@ -21,7 +21,7 @@ const COLLECTION_KEYS = ['particles_per_grid', 'micrographs_requested', 'tomogra
 // Point groups accepted by RELION / cryoSPARC: C1, Cn, Dn, T, O, I
 const SYMMETRY_RE = /^(C([2-9]|[1-9]\d)|D([2-9]|[1-9]\d)|T|O|I)$/;
 // The applicant: a core user (applicant_user_id; applicant_name is the
-// "First Last (username)" label, filled in by the server from coreApi.listUsers),
+// "First Last" name, filled in by the server from coreApi.listUsers),
 // who may also be someone who is not in the app: then there is no id and
 // applicant_name is the name as typed. Job status and group are each picked
 // from core's own values (id kept: applicant_job_position_id,
@@ -94,8 +94,15 @@ function fieldsFromBody(body) {
   return { fields };
 }
 
+// The person's name as printed: first and last name, never the login username
+// (the username only stands in when core has no name for the person).
 function userLabel(u) {
-  return `${[u.first_name, u.last_name].filter(Boolean).join(' ') || u.username} (${u.username})`;
+  return [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username;
+}
+
+// A proposal saved before the username was dropped holds "First Last (username)".
+function withoutUsername(name) {
+  return typeof name === 'string' ? name.replace(/\s*\([^()]*\)\s*$/, '') : name;
 }
 
 // Checks the chosen applicant against core's user list and fills applicant_name.
@@ -131,7 +138,7 @@ async function applicantRecord(coreApi, userId) {
 
 // Settles the applicant fields before saving.
 // - A picked user (applicant_user_id) must exist in core; the stored name is
-//   then that user's "First Last (username)" label. With no picked user the
+//   then that user's "First Last" name. With no picked user the
 //   name is the text as typed (or none).
 // - Job status and group: the text as typed is what is stored and printed. A
 //   picked core id is kept only if it is one of core's own job positions /
@@ -267,6 +274,8 @@ module.exports = function buildRouter(coreApi) {
         `SELECT section, filename, mime_type, width_px, height_px, data
          FROM cryoem_proposal_images WHERE proposal_id = ? ORDER BY id`, [row.id]
       );
+      // older saves hold "First Last (username)": print the name only
+      if (row.applicant_user_id != null) row.applicant_name = withoutUsername(row.applicant_name);
       const buffer = await buildProposalDocx(row, images);
       res.set({
         'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
