@@ -82,3 +82,24 @@ CREATE TABLE IF NOT EXISTS cryoem_sample_components (
   KEY idx_sample_id (sample_id),
   FOREIGN KEY (sample_id) REFERENCES cryoem_samples(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Backs ProposalTab.js / proposalRoutes.js: drafts of Northern cryo-EM BAG
+-- time requests (the form in backend/templates/bag-form.docx). One column per
+-- question on the form, all free text; `title` is only our own label for
+-- finding a draft again - it is not printed on the form. Experimental first
+-- step: each user only sees their own proposals (owner_id).
+CREATE TABLE IF NOT EXISTS cryoem_proposals (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(200) NOT NULL,
+  nature_of_sample TEXT NULL,
+  atlas_screening TEXT NULL,
+  preliminary_data TEXT NULL,
+  pixel_size TEXT NULL,
+  collection_request TEXT NULL,
+  number_of_samples TEXT NULL,
+  grid_type TEXT NULL,
+  owner_id BIGINT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_owner_id (owner_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

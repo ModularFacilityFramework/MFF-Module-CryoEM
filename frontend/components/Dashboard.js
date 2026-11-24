@@ -14,6 +14,7 @@
 // template filler - keep it as new tabs get added.
 import React, { useEffect, useState } from 'react';
 import SampleTab from './SampleTab';
+import ProposalTab from './ProposalTab';
 import OverviewTab from './OverviewTab';
 import PageAccessTab from './PageAccessTab';
 import { usePageState } from '../usePageState';
@@ -23,6 +24,7 @@ import { usePageState } from '../usePageState';
 // something the access list itself can grant/revoke.
 const TABS = [
   { key: 'sample', label: 'Sample', component: SampleTab },
+  { key: 'proposal', label: 'Proposal', component: ProposalTab },
   { key: 'overview', label: 'Overview', component: OverviewTab }
 ];
 
