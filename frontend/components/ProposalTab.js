@@ -48,6 +48,14 @@ const IMAGE_BOXES = {
   map3d: { label: '3D maps' }
 };
 
+// Short values of the "particles / micrographs / tomograms" question
+// (the form's wording is kept for the printed lines)
+const COLLECTION_FIELDS = [
+  { key: 'particles_per_grid', label: 'Number of particles per grid' },
+  { key: 'micrographs_requested', label: 'Requested number of micrographs' },
+  { key: 'tomograms_requested', label: 'Requested number of tomograms' }
+];
+
 // Grid type menus (same values as backend/utils/proposalDocx.js GRID_OPTIONS)
 const GRID_MENUS = [
   { key: 'grid_foil', label: 'Grid', options: ['Quantifoil', 'UltrAuFoil'] },
@@ -57,6 +65,9 @@ const GRID_MENUS = [
 ];
 
 const EMPTY_DRAFT = {
+  particles_per_grid: '',
+  micrographs_requested: '',
+  tomograms_requested: '',
   grid_foil: '',
   grid_metal: '',
   grid_mesh: '',
@@ -84,6 +95,7 @@ function proposalToDraft(p) {
   for (const s of SECTIONS) draft[s.key] = p[s.key] || '';
   for (const f of SAFETY_FIELDS) draft[f.key] = p[f.key] || '';
   for (const m of GRID_MENUS) draft[m.key] = p[m.key] || '';
+  for (const f of COLLECTION_FIELDS) draft[f.key] = p[f.key] || '';
   draft.applicant_user_id = p.applicant_user_id == null ? '' : Number(p.applicant_user_id);
   draft.applicant_job_position = p.applicant_job_position || '';
   draft.applicant_group = p.applicant_group || '';
@@ -167,6 +179,7 @@ const zoneStyle = {
 const zoneReadyStyle = { borderColor: '#007bff', borderStyle: 'solid', backgroundColor: '#eef6ff', boxShadow: '0 0 0 3px rgba(0,123,255,0.25)' };
 const zoneDragStyle = { borderColor: '#28a745', borderStyle: 'solid', backgroundColor: '#e9f7ec', boxShadow: '0 0 0 3px rgba(40,167,69,0.25)' };
 const zonePromptStyle = { flex: '1 1 100%', alignSelf: 'center', textAlign: 'center', color: '#6c757d', fontSize: '12px', padding: '8px' };
+const shortWidth = '150px';
 const thumbStyle = { position: 'relative', border: '1px solid #ccc', borderRadius: '4px', padding: '4px', backgroundColor: '#fff' };
 const thumbImgStyle = { display: 'block', maxWidth: '160px', maxHeight: '120px' };
 const thumbRemoveStyle = {
@@ -502,6 +515,16 @@ function ProposalTab({ coreApi }) {
     setSavedNote(false);
   }
 
+  // a short single-line value (about 15 characters wide)
+  function shortField(key, label) {
+    return (
+      <div key={key}>
+        <label style={labelStyle}>{label}</label>
+        <input style={{ ...inputStyle, width: shortWidth }} maxLength={20} value={draft[key]} onChange={e => setField(key, e.target.value)} />
+      </div>
+    );
+  }
+
   function sectionHeading(title, hint) {
     return (
       <div style={{ marginTop: '18px' }}>
@@ -593,7 +616,7 @@ function ProposalTab({ coreApi }) {
         </div>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           {SAFETY_FIELDS.map(f => (
-            <div key={f.key} style={{ flex: f.key === 'protein_function' ? '2 1 260px' : '1 1 160px' }}>
+            <div key={f.key} style={{ flex: f.key === 'protein_function' ? '1 1 300px' : '0 1 200px' }}>
               <label style={{ ...labelStyle, marginTop: '4px' }}>{f.label}</label>
               <input style={inputStyle} value={draft[f.key]} onChange={e => setField(f.key, e.target.value)} />
             </div>
@@ -610,13 +633,13 @@ function ProposalTab({ coreApi }) {
         {imageBox('class2d')}
 
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          <div style={{ flex: '1 1 140px' }}>
+          <div>
             <label style={labelStyle}>Particle size (Å)</label>
-            <input style={inputStyle} inputMode="decimal" value={draft.particle_size_angstrom} onChange={e => setField('particle_size_angstrom', e.target.value)} />
+            <input style={{ ...inputStyle, width: shortWidth }} inputMode="decimal" value={draft.particle_size_angstrom} onChange={e => setField('particle_size_angstrom', e.target.value)} />
           </div>
-          <div style={{ flex: '1 1 140px' }}>
+          <div>
             <label style={labelStyle}>Particle mass (kDa)</label>
-            <input style={inputStyle} inputMode="decimal" value={draft.particle_mass_kda} onChange={e => setField('particle_mass_kda', e.target.value)} />
+            <input style={{ ...inputStyle, width: shortWidth }} inputMode="decimal" value={draft.particle_mass_kda} onChange={e => setField('particle_mass_kda', e.target.value)} />
           </div>
           <div style={{ flex: '1 1 180px' }}>
             <label style={labelStyle}>Symmetry</label>
@@ -634,7 +657,27 @@ function ProposalTab({ coreApi }) {
 
         {imageBox('map3d')}
 
-        {['pixel_size', 'collection_request', 'number_of_samples'].map(textSection)}
+        {shortField('pixel_size', 'Requested pixel size')}
+
+        <label style={labelStyle}>Particles per grid and requested micrographs, or tomograms</label>
+        <div style={{ ...hintTextStyle, marginBottom: '4px' }}>
+          If doing single-particle analysis provide number of particles per grids and requested number of micrographs OR if doing tomography provide requested number of tomograms.
+        </div>
+        <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
+          {COLLECTION_FIELDS.map(f => (
+            <div key={f.key}>
+              <div style={hintTextStyle}>{f.label}</div>
+              <input style={{ ...inputStyle, width: shortWidth }} maxLength={20} value={draft[f.key]} aria-label={f.label} onChange={e => setField(f.key, e.target.value)} />
+            </div>
+          ))}
+        </div>
+        {draft.collection_request && !COLLECTION_FIELDS.some(f => draft[f.key]) && (
+          <div style={{ ...hintTextStyle, marginTop: '6px' }}>
+            Entered earlier as text (read-only): <strong>{draft.collection_request}</strong> - fill in the fields above to replace it.
+          </div>
+        )}
+
+        {shortField('number_of_samples', 'Number of samples')}
 
         <label style={labelStyle}>Grid type</label>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
