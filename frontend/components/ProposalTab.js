@@ -671,7 +671,7 @@ function ProposalTab({ coreApi }) {
         ) : (
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             <div style={{ flex: '2 1 260px' }}>
-              <UserPicker mode="single" includeNoLogin allowFreeText label="Applicant" placeholder="Choose a person…"
+              <UserPicker mode="single" includeNoLogin allowFreeText showUsername={false} label="Applicant" placeholder="Choose a person…"
                 value={draft.applicant_user_id || null} text={draft.applicant_name}
                 onChange={id => pickApplicant(id)} onTextChange={t => setField('applicant_name', t)} />
             </div>
