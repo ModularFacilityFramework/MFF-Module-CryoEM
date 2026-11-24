@@ -377,9 +377,28 @@ function ProposalTab({ coreApi }) {
   const [editing, setEditing, resetEditing] = usePageState(
     coreApi, 'proposal.editing', null, v => v === null || v === 'new' || typeof v === 'number'
   );
-  const [storedDraft, setDraft, resetDraft] = usePageState(
+  const [storedDraft, setStoredDraft, resetStoredDraft] = usePageState(
     coreApi, 'proposal.draft', EMPTY_DRAFT, v => v !== null && typeof v === 'object' && typeof v.title === 'string'
   );
+  // Several updates can arrive in the same tick (core's pickers call onChange and
+  // onTextChange back to back). Each one is applied to the newest draft, kept in
+  // a ref, instead of to the last rendered one, so none of them overwrites another
+  // (a typed applicant name must not be undone by the id change that comes with it).
+  const latestDraft = useRef(storedDraft);
+  const renderedDraft = useRef(storedDraft);
+  if (renderedDraft.current !== storedDraft) {
+    renderedDraft.current = storedDraft;
+    latestDraft.current = storedDraft;
+  }
+  function setDraft(next) {
+    const resolved = typeof next === 'function' ? next(latestDraft.current) : next;
+    latestDraft.current = resolved;
+    setStoredDraft(resolved);
+  }
+  function resetDraft() {
+    latestDraft.current = EMPTY_DRAFT;
+    resetStoredDraft();
+  }
   // a draft saved by an older version of this page lacks the newer fields
   const draft = { ...EMPTY_DRAFT, ...storedDraft };
 
@@ -423,7 +442,8 @@ function ProposalTab({ coreApi }) {
       resetEditing();
       resetDraft();
     }
-  }, [proposals, editing, resetEditing, resetDraft]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [proposals, editing]);
 
   function startNew() {
     setDraft(NEW_PROPOSAL_DRAFT);
