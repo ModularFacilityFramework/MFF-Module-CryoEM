@@ -5,7 +5,7 @@
 // step - each user only ever sees their own proposals. Everything this module needs from core comes through coreApi -
 // see docs/MFF-Core_module-core-api.md.
 const express = require('express');
-const { SECTIONS, IMAGE_SECTIONS, buildProposalDocx } = require('../utils/proposalDocx');
+const { SECTIONS, IMAGE_SECTIONS, GRID_OPTIONS, buildProposalDocx } = require('../utils/proposalDocx');
 const { imageInfo } = require('../utils/imageInfo');
 
 const FIELD_KEYS = SECTIONS.map(s => s.key);
@@ -23,7 +23,7 @@ const SYMMETRY_RE = /^(C([2-9]|[1-9]\d)|D([2-9]|[1-9]\d)|T|O|I)$/;
 // plus their job status and group as printed on the form - prefilled from
 // core by the page, editable.
 const APPLICANT_KEYS = ['applicant_user_id', 'applicant_name', 'applicant_job_position', 'applicant_group'];
-const EXTRA_KEYS = [...Object.keys(SAFETY_KEYS), ...NUMBER_KEYS, 'symmetry', ...APPLICANT_KEYS];
+const EXTRA_KEYS = [...Object.keys(SAFETY_KEYS), ...NUMBER_KEYS, 'symmetry', ...Object.keys(GRID_OPTIONS), ...APPLICANT_KEYS];
 const ALL_KEYS = [...FIELD_KEYS, ...EXTRA_KEYS];
 
 function isEmpty(v) {
@@ -46,6 +46,16 @@ function fieldsFromBody(body) {
     if (!Number.isFinite(n) || n < 0 || n > 1e9) return { error: `${key} must be a positive number` };
     fields[key] = n;
   }
+  for (const [key, allowed] of Object.entries(GRID_OPTIONS)) {
+    if (isEmpty(body[key])) { fields[key] = null; continue; }
+    const v = String(body[key]).trim();
+    if (!allowed.includes(v)) return { error: `${key} must be one of ${allowed.join(', ')}` };
+    fields[key] = v;
+  }
+  // UltrAuFoil grids are gold only (gold foil on a gold mesh)
+  if (fields.grid_foil === 'UltrAuFoil') fields.grid_metal = 'Au';
+  // once the menus are used, the old free-text grid type is superseded
+  if (Object.keys(GRID_OPTIONS).some(k => fields[k] !== null)) fields.grid_type = null;
   fields.applicant_job_position = isEmpty(body.applicant_job_position) ? null : String(body.applicant_job_position).trim().slice(0, 100);
   fields.applicant_group = isEmpty(body.applicant_group) ? null : String(body.applicant_group).trim().slice(0, 200);
   fields.applicant_name = null; // set by resolveApplicant
