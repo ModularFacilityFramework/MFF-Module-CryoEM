@@ -184,8 +184,20 @@ const zoneReadyStyle = { borderColor: '#007bff', borderStyle: 'solid', backgroun
 const zoneDragStyle = { borderColor: '#28a745', borderStyle: 'solid', backgroundColor: '#e9f7ec', boxShadow: '0 0 0 3px rgba(40,167,69,0.25)' };
 const zonePromptStyle = { flex: '1 1 100%', alignSelf: 'center', textAlign: 'center', color: '#6c757d', fontSize: '12px', padding: '8px' };
 const shortWidth = '150px';
-const thumbStyle = { position: 'relative', border: '1px solid #ccc', borderRadius: '4px', padding: '4px', backgroundColor: '#fff' };
-const thumbImgStyle = { display: 'block', maxWidth: '160px', maxHeight: '120px' };
+// Pictures are shown 500 px wide (smaller only when the area is narrower), height in
+// proportion, wrapping onto the next line; a click opens one at 100% (its
+// natural resolution, scrollable when larger than the window). (They used to be
+// thumbnails of at most 160 x 120 px.)
+const THUMB_WIDTH = 500;
+const thumbStyle = { position: 'relative', border: '1px solid #ccc', borderRadius: '4px', padding: '4px', backgroundColor: '#fff', maxWidth: '100%', boxSizing: 'border-box' };
+const thumbButtonStyle = { display: 'block', padding: 0, margin: 0, border: 'none', background: 'none', cursor: 'zoom-in', maxWidth: '100%' };
+const thumbImgStyle = { display: 'block', width: `${THUMB_WIDTH}px`, maxWidth: '100%', height: 'auto' };
+const lightboxStyle = {
+  position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, zIndex: 10000, backgroundColor: 'rgba(0,0,0,0.8)',
+  display: 'flex', overflow: 'auto', cursor: 'zoom-out', padding: '16px', boxSizing: 'border-box'
+};
+// natural size, no cap; margin:auto centres it while it fits and lets the overlay scroll when it does not
+const lightboxImgStyle = { display: 'block', flexShrink: 0, margin: 'auto', maxWidth: 'none', backgroundColor: '#fff', boxShadow: '0 4px 24px rgba(0,0,0,0.5)' };
 const thumbRemoveStyle = {
   position: 'absolute', top: '-8px', right: '-8px', width: '20px', height: '20px', lineHeight: '16px', padding: 0,
   borderRadius: '50%', border: '1px solid #fff', backgroundColor: '#dc3545', color: '#fff', cursor: 'pointer', fontSize: '14px', textAlign: 'center'
@@ -206,6 +218,15 @@ function PictureIcon() {
 // so it is fetched through coreApi.api and shown from a blob URL.
 function ImageThumb({ api, proposalId, image, onRemove, disabled }) {
   const [url, setUrl] = useState(null);
+  const [open, setOpen] = useState(false);
+
+  // Esc closes the full-size view
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = e => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
   useEffect(() => {
     let alive = true;
     let objectUrl = null;
@@ -224,11 +245,19 @@ function ImageThumb({ api, proposalId, image, onRemove, disabled }) {
 
   return (
     <div style={thumbStyle}>
-      {url ? <img src={url} alt={image.filename} title={image.filename} style={thumbImgStyle} />
-        : <div style={{ ...thumbImgStyle, width: '120px', height: '80px', color: '#999', fontSize: '11px' }}>Loading...</div>}
-      <div style={{ fontSize: '10px', color: '#777', maxWidth: '160px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+      {url ? (
+        <button type="button" style={thumbButtonStyle} onClick={() => setOpen(true)} aria-label={`View ${image.filename} full size`} title="Click to view full size">
+          <img src={url} alt={image.filename} style={thumbImgStyle} />
+        </button>
+      ) : <div style={{ width: '120px', height: '80px', color: '#999', fontSize: '11px' }}>Loading...</div>}
+      <div style={{ fontSize: '11px', color: '#777', maxWidth: `${THUMB_WIDTH}px`, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {image.filename} ({image.width_px}x{image.height_px})
       </div>
+      {open && url && (
+        <div style={lightboxStyle} role="dialog" aria-modal="true" aria-label={image.filename} onClick={() => setOpen(false)}>
+          <img src={url} alt={image.filename} style={lightboxImgStyle} />
+        </div>
+      )}
       <button type="button" style={thumbRemoveStyle} onClick={() => onRemove(image)} disabled={disabled}
         aria-label={`Remove ${image.filename}`} title="Remove">×</button>
     </div>
