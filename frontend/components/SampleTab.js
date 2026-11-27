@@ -9,6 +9,10 @@
 import React, { useEffect, useState } from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
+import {
+  ProjectField, ReadOnlyNote, WarningNote, WriteButton,
+  draftProjectId, isOldRecord, isReadOnly, projectText, projectColumn
+} from '../projects';
 
 const SYMMETRY_OPTIONS = [
   'C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11', 'C12',
@@ -28,6 +32,7 @@ const LEFTOVER_LABELS = { stored_minus80: 'Stored -80°C', removed_by_user: 'Rem
 // (an empty value always sorts last).
 const SAMPLE_COLUMNS = {
   acronym: { value: s => s.acronym, type: 'text' },
+  project: projectColumn,
   composition: { value: s => (s.components && s.components.length ? s.composition_summary : ''), type: 'text' },
   nomenclature: { value: s => [s.nomenclature, s.stoichiometry_code].filter(Boolean).join(' '), type: 'text' },
   symmetry: { value: s => s.symmetry, type: 'text' },
@@ -36,7 +41,7 @@ const SAMPLE_COLUMNS = {
   created: { value: s => s.created_at, type: 'date' }
 };
 const SAMPLE_HEADINGS = [
-  ['acronym', 'Acronym'], ['composition', 'Composition'], ['nomenclature', 'Nomenclature'], ['symmetry', 'Symmetry'],
+  ['acronym', 'Acronym'], ['project', 'Project'], ['composition', 'Composition'], ['nomenclature', 'Nomenclature'], ['symmetry', 'Symmetry'],
   ['concentration', 'Concentration'], ['leftover', 'Leftover'], ['created', 'Created']
 ];
 
@@ -64,6 +69,7 @@ function computeNomenclaturePreview(components) {
 
 const EMPTY_FORM = {
   acronym: '',
+  project_id: '',
   components: [],
   assembly_size_angstrom: '',
   symmetry: '',
@@ -86,6 +92,7 @@ function sampleToForm(sample) {
   return {
     ...EMPTY_FORM,
     ...sample,
+    project_id: draftProjectId(sample),
     components: (sample.components || []).map(c => ({ ...c, copies: c.copies || 1 })),
     symmetry: sample.symmetry ? (isPreset ? sample.symmetry : 'Other') : '',
     symmetryOther: sample.symmetry && !isPreset ? sample.symmetry : '',
@@ -107,6 +114,7 @@ const tdStyle = { padding: '12px', textAlign: 'left', borderBottom: '1px solid #
 const loadingStyle = { textAlign: 'center', padding: '20px' };
 const errorStyle = { textAlign: 'center', padding: '20px', color: 'red', backgroundColor: '#ffeeee', borderRadius: '4px', margin: '10px 0' };
 const emptyStyle = { padding: '20px', color: '#999', fontStyle: 'italic', border: '1px solid #ddd', borderRadius: '4px' };
+const readOnlyRowStyle = { color: '#888', backgroundColor: '#f8f9fa' };
 const labelStyle = { display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px', marginTop: '14px' };
 const inputStyle = { width: '100%', padding: '6px 8px', fontSize: '13px', border: '1px solid #ddd', borderRadius: '4px', boxSizing: 'border-box' };
 const rowStyle = { display: 'flex', gap: '12px' };
@@ -160,7 +168,7 @@ function ComponentRow({ component, onChange, onRemove }) {
   );
 }
 
-function SampleForm({ form, setForm, onSave, onCancel, saving, error }) {
+function SampleForm({ coreApi, record, rememberAs, form, setForm, onSave, onCancel, saving, error }) {
   const preview = computeNomenclaturePreview(form.components);
 
   function addComponent(type) {
@@ -176,6 +184,10 @@ function SampleForm({ form, setForm, onSave, onCancel, saving, error }) {
   return (
     <div style={panelStyle}>
       {error && <div style={errorStyle}>{error}</div>}
+      <ReadOnlyNote record={record} />
+
+      <ProjectField coreApi={coreApi} record={record} rememberAs={rememberAs} value={form.project_id}
+        onChange={id => setForm(f => ({ ...f, project_id: id }))} />
 
       <Field label="Acronym">
         <input style={inputStyle} value={form.acronym} onChange={e => setForm(f => ({ ...f, acronym: e.target.value }))} />
@@ -266,7 +278,7 @@ function SampleForm({ form, setForm, onSave, onCancel, saving, error }) {
       </Field>
 
       <div style={{ marginTop: '16px' }}>
-        <button type="button" style={btnStyle('#007bff')} onClick={onSave} disabled={saving}>{saving ? 'Saving...' : 'Save'}</button>
+        <WriteButton record={record} style={btnStyle('#007bff')} onClick={onSave} disabled={saving}>{saving ? 'Saving...' : 'Save'}</WriteButton>
         <button type="button" style={btnStyle('#6c757d')} onClick={onCancel} disabled={saving}>Cancel</button>
       </div>
     </div>
@@ -287,6 +299,9 @@ function SampleTab({ coreApi }) {
     coreApi, 'sample.form', EMPTY_FORM, v => v !== null && typeof v === 'object' && Array.isArray(v.components)
   );
   const [saving, setSaving] = useState(false);
+  const [warning, setWarning] = useState('');
+  // the saved sample being edited (null for a new one)
+  const record = typeof editing === 'number' && samples ? samples.find(s => s.id === editing) || null : null;
   const table = useTableSort(coreApi, samples || [], SAMPLE_COLUMNS, 'cryoem.sample.samples');
 
   function loadSamples() {
@@ -322,8 +337,10 @@ function SampleTab({ coreApi }) {
 
   function handleSave() {
     if (!form.acronym) return setFormError('Acronym is required.');
+    if (!form.project_id && !isOldRecord(record)) return setFormError('Pick a project.');
     setSaving(true);
     setFormError('');
+    setWarning('');
     const payload = {
       ...form,
       symmetry: form.symmetry === 'Other' ? form.symmetryOther : form.symmetry
@@ -332,7 +349,12 @@ function SampleTab({ coreApi }) {
       ? api.post('/cryoem/samples', payload)
       : api.put(`/cryoem/samples/${editing}`, payload);
     request
-      .then(() => { resetEditing(); resetForm(); loadSamples(); })
+      .then(res => {
+        setWarning((res.data && res.data.project_item_warning) || '');
+        resetEditing();
+        resetForm();
+        loadSamples();
+      })
       .catch(err => setFormError(err.response?.data?.error || err.message))
       .finally(() => setSaving(false));
   }
@@ -342,6 +364,7 @@ function SampleTab({ coreApi }) {
 
   return (
     <div>
+      <WarningNote text={warning} />
       {editing === null && (
         <div style={{ marginBottom: '16px' }}>
           <button type="button" style={btnStyle('#28a745')} onClick={startNew}>+ New Sample</button>
@@ -349,7 +372,7 @@ function SampleTab({ coreApi }) {
       )}
 
       {editing !== null && (
-        <SampleForm form={form} setForm={setForm} onSave={handleSave} onCancel={cancelEdit} saving={saving} error={formError} />
+        <SampleForm coreApi={coreApi} record={record} rememberAs={editing === 'new' ? 'cryoem.sample.projectNew' : 'cryoem.sample.projectEdit'} form={form} setForm={setForm} onSave={handleSave} onCancel={cancelEdit} saving={saving} error={formError} />
       )}
 
       {samples.length === 0 ? (
@@ -367,8 +390,9 @@ function SampleTab({ coreApi }) {
             </thead>
             <tbody>
               {table.rows.map(s => (
-                <tr key={s.id}>
+                <tr key={s.id} style={isReadOnly(s) ? readOnlyRowStyle : undefined}>
                   <td style={tdStyle}>{s.acronym}</td>
+                  <td style={tdStyle}>{projectText(s) || '—'}</td>
                   <td style={tdStyle}>{s.composition_summary}</td>
                   <td style={tdStyle}>{s.nomenclature}{s.stoichiometry_code ? ` (${s.stoichiometry_code})` : ''}</td>
                   <td style={tdStyle}>{s.symmetry || '—'}</td>
@@ -379,7 +403,10 @@ function SampleTab({ coreApi }) {
                     {!s.leftover_disposition && '—'}
                   </td>
                   <td style={tdStyle}>{new Date(s.created_at).toLocaleDateString()}</td>
-                  <td style={tdStyle}><button type="button" style={btnStyle('#007bff')} onClick={() => startEdit(s)}>Edit</button></td>
+                  <td style={tdStyle}>
+                    <WriteButton record={s} style={btnStyle('#007bff')} onClick={() => startEdit(s)}>Edit</WriteButton>
+                    {isReadOnly(s) && <div style={hintTextStyle}>{s.read_only_reason}</div>}
+                  </td>
                 </tr>
               ))}
             </tbody>

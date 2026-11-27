@@ -1,9 +1,12 @@
-// Sample intake: any authenticated user can list/create/edit - this is a
-// scientist recording their own submission, not a staff-only action (unlike
-// exampleRoutes.js's POST /things demo). Everything this module needs from
-// core comes through coreApi - see docs/MFF-Core_module-core-api.md.
+// Sample intake: scientists record their own submissions (not a staff-only
+// action, unlike exampleRoutes.js's POST /things demo). Each sample belongs to
+// a project: read access shows it, write access creates or changes it (see
+// ../utils/projects.js). Everything this module needs from core comes through
+// coreApi - see docs/MFF-Core_module-core-api.md.
 const express = require('express');
 const { computeNomenclature } = require('../utils/nomenclature');
+const { recordRights, withRights, targetProject } = require('../utils/projects');
+const { syncItem, moveOldRecords } = require('../utils/projectItems');
 
 async function fetchComponentsBySampleId(conn, sampleIds) {
   if (sampleIds.length === 0) return new Map();
@@ -73,13 +76,37 @@ function sampleFieldsFromBody(body) {
 module.exports = function buildRouter(coreApi) {
   const router = express.Router();
 
-  // GET /api/cryoem/samples - any authenticated user, full list
+  // A sample from before projects stays as it was: any signed-in user may see
+  // and edit it, and may move it into a project they can write to.
+  const rightsFor = user => recordRights(coreApi, user, () => ({ canRead: true, canWrite: true, reason: null }));
+
+  // Lists the saved sample on its project's page and answers with it.
+  async function sendSaved(req, res, conn, id, status) {
+    const [sample] = await conn.query('SELECT * FROM cryoem_samples WHERE id = ?', [id]);
+    const savedComponents = await conn.query(
+      `SELECT id, sample_id, component_type, name, function_description, kda, sequence, copies, sort_order
+       FROM cryoem_sample_components WHERE sample_id = ? ORDER BY sort_order`,
+      [id]
+    );
+    const warning = await syncItem(coreApi, conn, req.headers.authorization, 'sample', sample);
+    const rights = await rightsFor(req.user)(sample);
+    res.status(status).json({ ...serializeSample(withRights(sample, rights), savedComponents), project_item_warning: warning });
+  }
+
+  // GET /api/cryoem/samples - every sample the caller may see
   router.get('/samples', coreApi.authenticateToken, async (req, res) => {
     const conn = await coreApi.pool.getConnection();
     try {
+      await moveOldRecords(coreApi, conn, req.headers.authorization);
       const samples = await conn.query('SELECT * FROM cryoem_samples ORDER BY created_at DESC');
       const componentsBySample = await fetchComponentsBySampleId(conn, samples.map(s => s.id));
-      res.json(samples.map(s => serializeSample(s, componentsBySample.get(s.id) || [])));
+      const rights = rightsFor(req.user);
+      const visible = [];
+      for (const s of samples) {
+        const r = await rights(s);
+        if (r.canRead) visible.push(serializeSample(withRights(s, r), componentsBySample.get(s.id) || []));
+      }
+      res.json(visible);
     } catch (err) {
       res.status(500).json({ error: 'Failed to fetch samples', message: err.message });
     } finally {
@@ -87,7 +114,7 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
-  // POST /api/cryoem/samples - any authenticated user
+  // POST /api/cryoem/samples - in a project the caller may write to
   router.post('/samples', coreApi.authenticateToken, async (req, res) => {
     const fields = sampleFieldsFromBody(req.body);
     if (!fields.acronym) return res.status(400).json({ error: 'acronym is required' });
@@ -95,31 +122,26 @@ module.exports = function buildRouter(coreApi) {
 
     const conn = await coreApi.pool.getConnection();
     try {
+      const target = await targetProject(coreApi, req, req.body.project_id, null);
+      if (target.error) return res.status(target.status).json({ error: target.error });
       await conn.beginTransaction();
       const result = await conn.query(
         `INSERT INTO cryoem_samples
          (acronym, assembly_size_angstrom, symmetry, nomenclature_override, buffer_description, ph,
           quantity_amount, quantity_unit, concentration_amount, concentration_unit,
-          leftover_disposition, leftover_notes, scientific_question, tundra_expectation, owner_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          leftover_disposition, leftover_notes, scientific_question, tundra_expectation, project_id, owner_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           fields.acronym, fields.assembly_size_angstrom, fields.symmetry, fields.nomenclature_override,
           fields.buffer_description, fields.ph, fields.quantity_amount, fields.quantity_unit,
           fields.concentration_amount, fields.concentration_unit, fields.leftover_disposition,
-          fields.leftover_notes, fields.scientific_question, fields.tundra_expectation, req.user.id
+          fields.leftover_notes, fields.scientific_question, fields.tundra_expectation, target.projectId, req.user.id
         ]
       );
       const sampleId = result.insertId;
       await replaceComponents(conn, sampleId, components);
       await conn.commit();
-
-      const [sample] = await conn.query('SELECT * FROM cryoem_samples WHERE id = ?', [sampleId]);
-      const savedComponents = await conn.query(
-        `SELECT id, sample_id, component_type, name, function_description, kda, sequence, copies, sort_order
-         FROM cryoem_sample_components WHERE sample_id = ? ORDER BY sort_order`,
-        [sampleId]
-      );
-      res.status(201).json(serializeSample(sample, savedComponents));
+      await sendSaved(req, res, conn, Number(sampleId), 201);
     } catch (err) {
       await conn.rollback();
       res.status(500).json({ error: 'Failed to create sample', message: err.message });
@@ -128,7 +150,8 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
-  // PUT /api/cryoem/samples/:id - any authenticated user
+  // PUT /api/cryoem/samples/:id - needs write access to its project (and to the
+  // new one when it is moved)
   router.put('/samples/:id', coreApi.authenticateToken, async (req, res) => {
     const fields = sampleFieldsFromBody(req.body);
     if (!fields.acronym) return res.status(400).json({ error: 'acronym is required' });
@@ -137,19 +160,26 @@ module.exports = function buildRouter(coreApi) {
 
     const conn = await coreApi.pool.getConnection();
     try {
+      const [current] = await conn.query('SELECT * FROM cryoem_samples WHERE id = ?', [sampleId]);
+      const rights = current ? await rightsFor(req.user)(current) : null;
+      if (!rights || !rights.canRead) return res.status(404).json({ error: 'Sample not found' });
+      if (!rights.canWrite) return res.status(403).json({ error: rights.reason });
+      const target = await targetProject(coreApi, req, req.body.project_id, current);
+      if (target.error) return res.status(target.status).json({ error: target.error });
       await conn.beginTransaction();
       const result = await conn.query(
         `UPDATE cryoem_samples SET
            acronym = ?, assembly_size_angstrom = ?, symmetry = ?, nomenclature_override = ?,
            buffer_description = ?, ph = ?, quantity_amount = ?, quantity_unit = ?,
            concentration_amount = ?, concentration_unit = ?, leftover_disposition = ?,
-           leftover_notes = ?, scientific_question = ?, tundra_expectation = ?
+           leftover_notes = ?, scientific_question = ?, tundra_expectation = ?, project_id = ?, in_template = ?
          WHERE id = ?`,
         [
           fields.acronym, fields.assembly_size_angstrom, fields.symmetry, fields.nomenclature_override,
           fields.buffer_description, fields.ph, fields.quantity_amount, fields.quantity_unit,
           fields.concentration_amount, fields.concentration_unit, fields.leftover_disposition,
-          fields.leftover_notes, fields.scientific_question, fields.tundra_expectation, sampleId
+          fields.leftover_notes, fields.scientific_question, fields.tundra_expectation, target.projectId,
+          target.inTemplate ? 1 : null, sampleId
         ]
       );
       if (result.affectedRows === 0) {
@@ -158,14 +188,7 @@ module.exports = function buildRouter(coreApi) {
       }
       await replaceComponents(conn, sampleId, components);
       await conn.commit();
-
-      const [sample] = await conn.query('SELECT * FROM cryoem_samples WHERE id = ?', [sampleId]);
-      const savedComponents = await conn.query(
-        `SELECT id, sample_id, component_type, name, function_description, kda, sequence, copies, sort_order
-         FROM cryoem_sample_components WHERE sample_id = ? ORDER BY sort_order`,
-        [sampleId]
-      );
-      res.json(serializeSample(sample, savedComponents));
+      await sendSaved(req, res, conn, Number(sampleId), 200);
     } catch (err) {
       await conn.rollback();
       res.status(500).json({ error: 'Failed to update sample', message: err.message });
