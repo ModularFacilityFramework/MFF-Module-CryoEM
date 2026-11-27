@@ -57,6 +57,14 @@ CREATE TABLE IF NOT EXISTS cryoem_samples (
   leftover_notes TEXT NULL,
   scientific_question TEXT NULL,
   tundra_expectation TEXT NULL,
+  -- The Science project this sample belongs to. A sample from before projects
+  -- is in Science's template project (in_template = 1; project_id stays NULL
+  -- until Science has taken it) and keeps its old access rule. item_* say where
+  -- it is listed as a project item (backend/utils/projectItems.js).
+  project_id BIGINT NULL,
+  in_template TINYINT NULL,
+  item_project_id BIGINT NULL,
+  item_in_template TINYINT NULL,
   owner_id BIGINT NOT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -86,8 +94,9 @@ CREATE TABLE IF NOT EXISTS cryoem_sample_components (
 -- Backs ProposalTab.js / proposalRoutes.js: drafts of Northern cryo-EM BAG
 -- time requests (the form in backend/templates/bag-form.docx). One column per
 -- question on the form, all free text; `title` is only our own label for
--- finding a draft again - it is not printed on the form. Experimental first
--- step: each user only sees their own proposals (owner_id).
+-- finding a draft again - it is not printed on the form. Who sees and changes a
+-- proposal follows its project (project_id); one from before projects
+-- (in_template, or no project yet) stays its owner's only.
 CREATE TABLE IF NOT EXISTS cryoem_proposals (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   title VARCHAR(200) NOT NULL,
@@ -117,6 +126,11 @@ CREATE TABLE IF NOT EXISTS cryoem_proposals (
   applicant_job_position VARCHAR(100) NULL,
   applicant_group_id BIGINT NULL,
   applicant_group VARCHAR(200) NULL,
+  -- As in cryoem_samples: the proposal's project and where it is listed as an item.
+  project_id BIGINT NULL,
+  in_template TINYINT NULL,
+  item_project_id BIGINT NULL,
+  item_in_template TINYINT NULL,
   owner_id BIGINT NOT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

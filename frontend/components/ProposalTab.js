@@ -12,6 +12,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
+import {
+  ProjectField, ReadOnlyNote, WarningNote, WriteButton,
+  draftProjectId, isOldRecord, isReadOnly, projectText, projectColumn
+} from '../projects';
 
 // Same sections as backend/utils/proposalDocx.js SECTIONS (key = column name).
 // `hint` is the guidance printed on the form itself.
@@ -76,6 +80,7 @@ const EMPTY_DRAFT = {
   // Applicant, job status and group: each is picked from core (an id) OR typed
   // freely (text, no id) - never both. The id/text pair is what core's pickers
   // (coreApi.ui, with allowFreeText) read and write.
+  project_id: '', // the Science project (core's ProjectPicker)
   applicant_user_id: '', // core user id (UserPicker)
   applicant_name: '', // a person not in the app, typed by name
   applicant_job_position_id: '', // core job position id (JobPositionPicker)
@@ -107,6 +112,7 @@ function proposalToDraft(p) {
   for (const f of SAFETY_FIELDS) draft[f.key] = p[f.key] || '';
   for (const m of GRID_MENUS) draft[m.key] = p[m.key] || '';
   for (const f of COLLECTION_FIELDS) draft[f.key] = p[f.key] || '';
+  draft.project_id = draftProjectId(p);
   // a stored id wins over the stored text (the text is then just core's name for it)
   draft.applicant_user_id = p.applicant_user_id == null ? '' : Number(p.applicant_user_id);
   draft.applicant_name = p.applicant_user_id == null ? (p.applicant_name || '') : '';
@@ -134,6 +140,7 @@ function draftToBody(draft) {
 // What each column of the proposal list sorts by (raw values)
 const PROPOSAL_COLUMNS = {
   title: { value: p => p.title, type: 'text' },
+  project: projectColumn,
   edited: { value: p => p.updated_at, type: 'date' }
 };
 
@@ -378,6 +385,7 @@ function ProposalTab({ coreApi }) {
   const myId = userData && userData.user ? Number(userData.user.id) : null;
   const [images, setImages] = useState([]); // server-side pictures of the open proposal
   const imageLoadSeq = useRef(0);
+  const [warning, setWarning] = useState('');
   const table = useTableSort(coreApi, proposals || [], PROPOSAL_COLUMNS, 'cryoem.proposal.proposals');
 
   // Kept across leaving the tab and reloading, per user: which proposal is
@@ -409,6 +417,9 @@ function ProposalTab({ coreApi }) {
   }
   // a draft saved by an older version of this page lacks the newer fields
   const draft = { ...EMPTY_DRAFT, ...storedDraft };
+  // the saved proposal being edited (null for a new one)
+  const record = typeof editing === 'number' && proposals ? proposals.find(p => p.id === editing) || null : null;
+  const readOnly = isReadOnly(record);
 
   function fetchProposals() {
     return api.get('/cryoem/proposals').then(res => res.data);
@@ -481,6 +492,10 @@ function ProposalTab({ coreApi }) {
       setFormError('A title is required (it is only for finding this draft again - it is not printed on the form).');
       return Promise.resolve(null);
     }
+    if (!draft.project_id && !isOldRecord(record)) {
+      setFormError('Pick a project.');
+      return Promise.resolve(null);
+    }
     const body = draftToBody(draft);
     if (!body) {
       setFormError('Enter n for the Cn / Dn symmetry (a whole number from 2 to 99), or choose C1.');
@@ -488,11 +503,13 @@ function ProposalTab({ coreApi }) {
     }
     setBusy(true);
     setFormError('');
+    setWarning('');
     const request = editing === 'new' ? api.post('/cryoem/proposals', body) : api.put(`/cryoem/proposals/${editing}`, body);
     return request
       .then(res => fetchProposals().then(list => {
         setProposals(list);
         setEditing(res.data.id);
+        setWarning(res.data.project_item_warning || '');
         setSavedNote(true);
         return res.data.id;
       }))
@@ -515,8 +532,9 @@ function ProposalTab({ coreApi }) {
 
   function remove(p) {
     if (!window.confirm(`Delete the proposal "${p.title}"? This cannot be undone.`)) return;
+    setWarning('');
     api.delete(`/cryoem/proposals/${p.id}`)
-      .then(() => fetchProposals())
+      .then(res => { setWarning((res.data && res.data.project_item_warning) || ''); return fetchProposals(); })
       .then(setProposals)
       .catch(err => setError(err.response?.data?.error || err.message));
   }
@@ -531,6 +549,7 @@ function ProposalTab({ coreApi }) {
   // Pictures: stored on the server straight away. A proposal that has not
   // been saved yet is saved first (the pictures belong to it).
   async function addImages(section, files) {
+    if (readOnly) return;
     const list = Array.from(files || []).filter(f => /^image\//.test(f.type));
     if (!list.length) { setFormError('No image found - choose PNG, JPEG or GIF files, or paste a screenshot.'); return; }
     let id = editing;
@@ -651,7 +670,7 @@ function ProposalTab({ coreApi }) {
         images={images.filter(i => i.section === section)}
         onAdd={files => addImages(section, files)}
         onRemove={removeImage}
-        busy={busy}
+        busy={busy || readOnly}
       />
     );
   }
@@ -669,8 +688,13 @@ function ProposalTab({ coreApi }) {
           draft you can come back to; "Save and export" produces the filled form as a Word file.
         </div>
         {formError && <div style={errorStyle}>{formError}</div>}
+        <WarningNote text={warning} />
+        <ReadOnlyNote record={record} />
 
-        <label style={{ ...labelStyle, marginTop: 0 }}>Proposal title (for your own reference)</label>
+        <ProjectField coreApi={coreApi} record={record} rememberAs={editing === 'new' ? 'cryoem.proposal.projectNew' : 'cryoem.proposal.projectEdit'} value={draft.project_id}
+          onChange={id => setDraft(d => ({ ...d, project_id: id }))} />
+
+        <label style={labelStyle}>Proposal title (for your own reference)</label>
         <input style={inputStyle} value={draft.title} onChange={e => setField('title', e.target.value)} />
 
         <div style={{ ...hintTextStyle, marginTop: '14px', marginBottom: 0 }}>
@@ -791,8 +815,11 @@ function ProposalTab({ coreApi }) {
         )}
 
         <div style={{ marginTop: '16px' }}>
-          <button type="button" style={btnStyle('#007bff')} onClick={save} disabled={busy}>{busy ? 'Working...' : 'Save draft'}</button>
-          <button type="button" style={btnStyle('#28a745')} onClick={saveAndExport} disabled={busy}>Save and export .docx</button>
+          <WriteButton record={record} style={btnStyle('#007bff')} onClick={save} disabled={busy}>{busy ? 'Working...' : 'Save draft'}</WriteButton>
+          <WriteButton record={record} style={btnStyle('#28a745')} onClick={saveAndExport} disabled={busy}>Save and export .docx</WriteButton>
+          {readOnly && (
+            <button type="button" style={btnStyle('#28a745')} onClick={() => exportDocx(record.id, record.title)} disabled={busy}>Export .docx</button>
+          )}
           <button type="button" style={btnStyle('#6c757d')} onClick={closeEditor} disabled={busy}>Close</button>
           {savedNote && <span style={savedChipStyle}>Saved</span>}
         </div>
@@ -802,6 +829,7 @@ function ProposalTab({ coreApi }) {
 
   return (
     <div>
+      <WarningNote text={warning} />
       <div style={{ marginBottom: '16px' }}>
         <button type="button" style={btnStyle('#28a745')} onClick={startNew}>+ New proposal</button>
       </div>
@@ -813,19 +841,22 @@ function ProposalTab({ coreApi }) {
             <thead style={theadStyle}>
               <tr>
                 <SortTh coreApi={coreApi} table={table} column="title" label="Title" style={thStyle}>Title</SortTh>
+                <SortTh coreApi={coreApi} table={table} column="project" label="Project" style={thStyle}>Project</SortTh>
                 <SortTh coreApi={coreApi} table={table} column="edited" label="Last edited" style={thStyle}>Last edited</SortTh>
                 <th style={thStyle}></th>
               </tr>
             </thead>
             <tbody>
               {table.rows.map(p => (
-                <tr key={p.id}>
+                <tr key={p.id} style={isReadOnly(p) ? { color: '#888', backgroundColor: '#f8f9fa' } : undefined}>
                   <td style={tdStyle}>{p.title}</td>
+                  <td style={tdStyle}>{projectText(p) || '—'}</td>
                   <td style={tdStyle}>{new Date(p.updated_at).toLocaleString()}</td>
                   <td style={tdStyle}>
-                    <button type="button" style={btnStyle('#007bff')} onClick={() => startEdit(p)}>Edit</button>
+                    <button type="button" style={btnStyle('#007bff')} onClick={() => startEdit(p)}>{isReadOnly(p) ? 'View' : 'Edit'}</button>
                     <button type="button" style={btnStyle('#28a745')} onClick={() => exportDocx(p.id, p.title)} disabled={busy}>Export .docx</button>
-                    <button type="button" style={btnStyle('#dc3545')} onClick={() => remove(p)}>Delete</button>
+                    <WriteButton record={p} style={btnStyle('#dc3545')} onClick={() => remove(p)}>Delete</WriteButton>
+                    {isReadOnly(p) && <div style={hintTextStyle}>{p.read_only_reason}</div>}
                   </td>
                 </tr>
               ))}

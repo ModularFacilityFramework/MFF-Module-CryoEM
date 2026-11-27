@@ -1,12 +1,15 @@
-// BAG time-request proposals (Northern cryo-EM BAG form): a user keeps
-// drafts of their own proposals, edits them, attaches pictures (atlas,
+// BAG time-request proposals (Northern cryo-EM BAG form): users keep drafts
+// of proposals, each in a project (read access shows a proposal, write access
+// changes it - see ../utils/projects.js), edit them, attach pictures (atlas,
 // micrographs, 2D classes, 3D maps - stored in cryoem_proposal_images, not in
-// the page state) and exports the filled form as a .docx. Experimental first
-// step - each user only ever sees their own proposals. Everything this module needs from core comes through coreApi -
-// see docs/MFF-Core_module-core-api.md.
+// the page state) and export the filled form as a .docx. Everything this
+// module needs from core comes through coreApi - see
+// docs/MFF-Core_module-core-api.md.
 const express = require('express');
 const { SECTIONS, IMAGE_SECTIONS, GRID_OPTIONS, buildProposalDocx } = require('../utils/proposalDocx');
 const { imageInfo } = require('../utils/imageInfo');
+const { recordRights, withRights, targetProject } = require('../utils/projects');
+const { syncItem, removeItem, moveOldRecords } = require('../utils/projectItems');
 
 const FIELD_KEYS = SECTIONS.map(s => s.key);
 const MAX_FIELD_LENGTH = 20000;
@@ -177,6 +180,30 @@ function exportFilename(title) {
 module.exports = function buildRouter(coreApi) {
   const router = express.Router();
 
+  // A proposal from before projects stays private to its owner.
+  const rightsFor = user => recordRights(coreApi, user, row => {
+    const own = Number(row.owner_id) === Number(user.id);
+    return { canRead: own, canWrite: own, reason: null };
+  });
+
+  // The proposal when the caller may see it (and, with `write`, change it):
+  // -> { row, rights } or { status, error }. One the caller cannot see answers
+  // 404, the same as one that does not exist.
+  async function proposalFor(conn, id, user, { write = false } = {}) {
+    const [row] = await conn.query('SELECT * FROM cryoem_proposals WHERE id = ?', [id]);
+    const rights = row ? await rightsFor(user)(row) : null;
+    if (!rights || !rights.canRead) return { status: 404, error: 'Proposal not found' };
+    if (write && !rights.canWrite) return { status: 403, error: rights.reason };
+    return { row, rights };
+  }
+
+  // Lists the saved proposal on its project's page and answers with the row.
+  async function sendSaved(req, res, conn, id, status) {
+    const [saved] = await conn.query('SELECT * FROM cryoem_proposals WHERE id = ?', [id]);
+    const warning = await syncItem(coreApi, conn, req.headers.authorization, 'proposal', saved);
+    res.status(status).json({ ...withRights(saved, await rightsFor(req.user)(saved)), project_item_warning: warning });
+  }
+
   // GET /api/cryoem/applicants/:userId - the person's job position and group as
   // core records them (the page locks those pickers when core has a value).
   // Who can be chosen is core's own UserPicker; nothing here lists people.
@@ -190,12 +217,19 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
-  // GET /api/cryoem/proposals - the caller's own proposals, newest edit first
+  // GET /api/cryoem/proposals - every proposal the caller may see, newest edit first
   router.get('/proposals', coreApi.authenticateToken, async (req, res) => {
     const conn = await coreApi.pool.getConnection();
     try {
-      const rows = await conn.query('SELECT * FROM cryoem_proposals WHERE owner_id = ? ORDER BY updated_at DESC, id DESC', [req.user.id]);
-      res.json(rows);
+      await moveOldRecords(coreApi, conn, req.headers.authorization);
+      const rows = await conn.query('SELECT * FROM cryoem_proposals ORDER BY updated_at DESC, id DESC');
+      const rights = rightsFor(req.user);
+      const visible = [];
+      for (const row of rows) {
+        const r = await rights(row);
+        if (r.canRead) visible.push(withRights(row, r));
+      }
+      res.json(visible);
     } catch (err) {
       res.status(500).json({ error: 'Failed to fetch proposals', message: err.message });
     } finally {
@@ -203,22 +237,23 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
-  // POST /api/cryoem/proposals
+  // POST /api/cryoem/proposals - in a project the caller may write to
   router.post('/proposals', coreApi.authenticateToken, async (req, res) => {
     const { fields, error } = fieldsFromBody(req.body || {});
     if (error) return res.status(400).json({ error });
     if (!fields.title) return res.status(400).json({ error: 'title is required' });
     const conn = await coreApi.pool.getConnection();
     try {
+      const target = await targetProject(coreApi, req, (req.body || {}).project_id, null);
+      if (target.error) return res.status(target.status).json({ error: target.error });
       const applicantError = await resolveApplicant(coreApi, fields);
       if (applicantError) return res.status(400).json({ error: applicantError });
       const result = await conn.query(
-        `INSERT INTO cryoem_proposals (title, ${ALL_KEYS.join(', ')}, owner_id)
-         VALUES (?, ${ALL_KEYS.map(() => '?').join(', ')}, ?)`,
-        [fields.title, ...ALL_KEYS.map(k => fields[k]), req.user.id]
+        `INSERT INTO cryoem_proposals (title, ${ALL_KEYS.join(', ')}, project_id, owner_id)
+         VALUES (?, ${ALL_KEYS.map(() => '?').join(', ')}, ?, ?)`,
+        [fields.title, ...ALL_KEYS.map(k => fields[k]), target.projectId, req.user.id]
       );
-      const [row] = await conn.query('SELECT * FROM cryoem_proposals WHERE id = ?', [result.insertId]);
-      res.status(201).json(row);
+      await sendSaved(req, res, conn, Number(result.insertId), 201);
     } catch (err) {
       res.status(500).json({ error: 'Failed to create proposal', message: err.message });
     } finally {
@@ -226,23 +261,26 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
-  // PUT /api/cryoem/proposals/:id - owner only
+  // PUT /api/cryoem/proposals/:id - needs write access to its project (and to
+  // the new one when it is moved)
   router.put('/proposals/:id', coreApi.authenticateToken, async (req, res) => {
     const { fields, error } = fieldsFromBody(req.body || {});
     if (error) return res.status(400).json({ error });
     if (!fields.title) return res.status(400).json({ error: 'title is required' });
     const conn = await coreApi.pool.getConnection();
     try {
+      const found = await proposalFor(conn, req.params.id, req.user, { write: true });
+      if (found.error) return res.status(found.status).json({ error: found.error });
+      const target = await targetProject(coreApi, req, (req.body || {}).project_id, found.row);
+      if (target.error) return res.status(target.status).json({ error: target.error });
       const applicantError = await resolveApplicant(coreApi, fields);
       if (applicantError) return res.status(400).json({ error: applicantError });
-      const result = await conn.query(
-        `UPDATE cryoem_proposals SET title = ?, ${ALL_KEYS.map(k => `${k} = ?`).join(', ')}
-         WHERE id = ? AND owner_id = ?`,
-        [fields.title, ...ALL_KEYS.map(k => fields[k]), req.params.id, req.user.id]
+      await conn.query(
+        `UPDATE cryoem_proposals SET title = ?, ${ALL_KEYS.map(k => `${k} = ?`).join(', ')}, project_id = ?, in_template = ?
+         WHERE id = ?`,
+        [fields.title, ...ALL_KEYS.map(k => fields[k]), target.projectId, target.inTemplate ? 1 : null, found.row.id]
       );
-      if (!result.affectedRows) return res.status(404).json({ error: 'Proposal not found' });
-      const [row] = await conn.query('SELECT * FROM cryoem_proposals WHERE id = ?', [req.params.id]);
-      res.json(row);
+      await sendSaved(req, res, conn, Number(found.row.id), 200);
     } catch (err) {
       res.status(500).json({ error: 'Failed to update proposal', message: err.message });
     } finally {
@@ -250,13 +288,16 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
-  // DELETE /api/cryoem/proposals/:id - owner only
+  // DELETE /api/cryoem/proposals/:id - needs write access to its project
   router.delete('/proposals/:id', coreApi.authenticateToken, async (req, res) => {
     const conn = await coreApi.pool.getConnection();
     try {
-      const result = await conn.query('DELETE FROM cryoem_proposals WHERE id = ? AND owner_id = ?', [req.params.id, req.user.id]);
-      if (!result.affectedRows) return res.status(404).json({ error: 'Proposal not found' });
-      res.json({ success: true });
+      const found = await proposalFor(conn, req.params.id, req.user, { write: true });
+      if (found.error) return res.status(found.status).json({ error: found.error });
+      const failed = await removeItem(coreApi, req.headers.authorization, 'proposal', found.row);
+      const warning = failed ? `Deleted, but it could not be removed from the project's item list in Science (${failed}).` : null;
+      await conn.query('DELETE FROM cryoem_proposals WHERE id = ?', [found.row.id]);
+      res.json({ success: true, project_item_warning: warning });
     } catch (err) {
       res.status(500).json({ error: 'Failed to delete proposal', message: err.message });
     } finally {
@@ -264,12 +305,13 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
-  // GET /api/cryoem/proposals/:id/export - the filled-in BAG form as .docx, owner only
+  // GET /api/cryoem/proposals/:id/export - the filled-in BAG form as .docx (read access)
   router.get('/proposals/:id/export', coreApi.authenticateToken, async (req, res) => {
     const conn = await coreApi.pool.getConnection();
     try {
-      const [row] = await conn.query('SELECT * FROM cryoem_proposals WHERE id = ? AND owner_id = ?', [req.params.id, req.user.id]);
-      if (!row) return res.status(404).json({ error: 'Proposal not found' });
+      const found = await proposalFor(conn, req.params.id, req.user);
+      if (found.error) return res.status(found.status).json({ error: found.error });
+      const row = found.row;
       const images = await conn.query(
         `SELECT section, filename, mime_type, width_px, height_px, data
          FROM cryoem_proposal_images WHERE proposal_id = ? ORDER BY id`, [row.id]
@@ -289,19 +331,15 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
-  // ---- pictures attached to a proposal (owner only) ----
-
-  // Resolves to the proposal row when it exists and belongs to the caller.
-  async function ownProposal(conn, id, user) {
-    const [row] = await conn.query('SELECT id FROM cryoem_proposals WHERE id = ? AND owner_id = ?', [id, user.id]);
-    return row || null;
-  }
+  // ---- pictures attached to a proposal: seen with read access, added and
+  // removed with write access ----
 
   // GET /api/cryoem/proposals/:id/images - list (no picture data)
   router.get('/proposals/:id/images', coreApi.authenticateToken, async (req, res) => {
     const conn = await coreApi.pool.getConnection();
     try {
-      if (!await ownProposal(conn, req.params.id, req.user)) return res.status(404).json({ error: 'Proposal not found' });
+      const found = await proposalFor(conn, req.params.id, req.user);
+      if (found.error) return res.status(found.status).json({ error: found.error });
       const rows = await conn.query(
         `SELECT id, section, filename, mime_type, width_px, height_px, size_bytes
          FROM cryoem_proposal_images WHERE proposal_id = ? ORDER BY id`, [req.params.id]
@@ -331,7 +369,8 @@ module.exports = function buildRouter(coreApi) {
 
       const conn = await coreApi.pool.getConnection();
       try {
-        if (!await ownProposal(conn, req.params.id, req.user)) return res.status(404).json({ error: 'Proposal not found' });
+        const found = await proposalFor(conn, req.params.id, req.user, { write: true });
+        if (found.error) return res.status(found.status).json({ error: found.error });
         const [{ n }] = await conn.query(
           'SELECT COUNT(*) AS n FROM cryoem_proposal_images WHERE proposal_id = ? AND section = ?', [req.params.id, section]
         );
@@ -357,7 +396,8 @@ module.exports = function buildRouter(coreApi) {
   router.get('/proposals/:id/images/:imageId', coreApi.authenticateToken, async (req, res) => {
     const conn = await coreApi.pool.getConnection();
     try {
-      if (!await ownProposal(conn, req.params.id, req.user)) return res.status(404).json({ error: 'Proposal not found' });
+      const found = await proposalFor(conn, req.params.id, req.user);
+      if (found.error) return res.status(found.status).json({ error: found.error });
       const [row] = await conn.query(
         'SELECT mime_type, data FROM cryoem_proposal_images WHERE id = ? AND proposal_id = ?', [req.params.imageId, req.params.id]
       );
@@ -375,7 +415,8 @@ module.exports = function buildRouter(coreApi) {
   router.delete('/proposals/:id/images/:imageId', coreApi.authenticateToken, async (req, res) => {
     const conn = await coreApi.pool.getConnection();
     try {
-      if (!await ownProposal(conn, req.params.id, req.user)) return res.status(404).json({ error: 'Proposal not found' });
+      const found = await proposalFor(conn, req.params.id, req.user, { write: true });
+      if (found.error) return res.status(found.status).json({ error: found.error });
       const result = await conn.query('DELETE FROM cryoem_proposal_images WHERE id = ? AND proposal_id = ?', [req.params.imageId, req.params.id]);
       if (!result.affectedRows) return res.status(404).json({ error: 'Image not found' });
       res.json({ success: true });
