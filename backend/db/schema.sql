@@ -58,9 +58,10 @@ CREATE TABLE IF NOT EXISTS cryoem_samples (
   scientific_question TEXT NULL,
   tundra_expectation TEXT NULL,
   -- The Science project this sample belongs to. A sample from before projects
-  -- is in Science's template project (in_template = 1; project_id stays NULL
-  -- until Science has taken it) and keeps its old access rule. item_* say where
-  -- it is listed as a project item (backend/utils/projectItems.js).
+  -- has no project_id until Science has taken it into its template project;
+  -- then project_id is the template's id and in_template = 1. Either way it
+  -- keeps its old access rule. item_* say where it is listed as a project item
+  -- (backend/utils/projectItems.js).
   project_id BIGINT NULL,
   in_template TINYINT NULL,
   item_project_id BIGINT NULL,
