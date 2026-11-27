@@ -13,8 +13,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
 import {
-  ProjectField, ReadOnlyNote, WarningNote, WriteButton,
-  draftProjectId, isOldRecord, isReadOnly, projectText, projectColumn
+  CreateTask, InfoNote, MoveField, NewRecordProject, ReadOnlyNote, WarningNote, WriteButton,
+  inSelectedProject, isReadOnly, movedMessage, pageScope, refreshTabs, useEarlierDraft
 } from '../projects';
 
 // Same sections as backend/utils/proposalDocx.js SECTIONS (key = column name).
@@ -80,7 +80,8 @@ const EMPTY_DRAFT = {
   // Applicant, job status and group: each is picked from core (an id) OR typed
   // freely (text, no id) - never both. The id/text pair is what core's pickers
   // (coreApi.ui, with allowFreeText) read and write.
-  project_id: '', // the Science project (core's ProjectPicker)
+  project_id: '', // only set to move a saved proposal to another project
+  moving: false,
   applicant_user_id: '', // core user id (UserPicker)
   applicant_name: '', // a person not in the app, typed by name
   applicant_job_position_id: '', // core job position id (JobPositionPicker)
@@ -112,7 +113,6 @@ function proposalToDraft(p) {
   for (const f of SAFETY_FIELDS) draft[f.key] = p[f.key] || '';
   for (const m of GRID_MENUS) draft[m.key] = p[m.key] || '';
   for (const f of COLLECTION_FIELDS) draft[f.key] = p[f.key] || '';
-  draft.project_id = draftProjectId(p);
   // a stored id wins over the stored text (the text is then just core's name for it)
   draft.applicant_user_id = p.applicant_user_id == null ? '' : Number(p.applicant_user_id);
   draft.applicant_name = p.applicant_user_id == null ? (p.applicant_name || '') : '';
@@ -140,7 +140,6 @@ function draftToBody(draft) {
 // What each column of the proposal list sorts by (raw values)
 const PROPOSAL_COLUMNS = {
   title: { value: p => p.title, type: 'text' },
-  project: projectColumn,
   edited: { value: p => p.updated_at, type: 'date' }
 };
 
@@ -370,7 +369,9 @@ function ImageBox({ api, proposalId, label, hint, images, onAdd, onRemove, busy 
   );
 }
 
-function ProposalTab({ coreApi }) {
+const isDraft = v => v !== null && typeof v === 'object' && typeof v.title === 'string';
+
+function ProposalTab({ coreApi, selection }) {
   const { api } = coreApi;
   const [proposals, setProposals] = useState(null);
   const [samples, setSamples] = useState([]);
@@ -386,15 +387,18 @@ function ProposalTab({ coreApi }) {
   const [images, setImages] = useState([]); // server-side pictures of the open proposal
   const imageLoadSeq = useRef(0);
   const [warning, setWarning] = useState('');
-  const table = useTableSort(coreApi, proposals || [], PROPOSAL_COLUMNS, 'cryoem.proposal.proposals');
+  const [notice, setNotice] = useState('');
+  const visible = (proposals || []).filter(p => inSelectedProject(p, selection));
+  const table = useTableSort(coreApi, visible, PROPOSAL_COLUMNS, 'cryoem.proposal.proposals');
 
-  // Kept across leaving the tab and reloading, per user: which proposal is
-  // open (null | 'new' | proposal id) and the form draft being typed.
+  // Kept across leaving the tab and reloading, per user and per project tab:
+  // which proposal is open (null | 'new' | proposal id) and the form draft.
+  const scope = pageScope(selection);
   const [editing, setEditing, resetEditing] = usePageState(
-    coreApi, 'proposal.editing', null, v => v === null || v === 'new' || typeof v === 'number'
+    coreApi, `proposal.${scope}.editing`, null, v => v === null || v === 'new' || typeof v === 'number'
   );
   const [storedDraft, setStoredDraft, resetStoredDraft] = usePageState(
-    coreApi, 'proposal.draft', EMPTY_DRAFT, v => v !== null && typeof v === 'object' && typeof v.title === 'string'
+    coreApi, `proposal.${scope}.draft`, EMPTY_DRAFT, isDraft
   );
   // Several updates can arrive in the same tick (core's pickers call onChange and
   // onTextChange back to back). Each one is applied to the newest draft, kept in
@@ -417,6 +421,12 @@ function ProposalTab({ coreApi }) {
   }
   // a draft saved by an older version of this page lacks the newer fields
   const draft = { ...EMPTY_DRAFT, ...storedDraft };
+  useEarlierDraft(coreApi, {
+    editingKey: 'proposal.editing', draftKey: 'proposal.draft', emptyDraft: EMPTY_DRAFT, isDraft,
+    records: proposals, selection, editing, setEditing, setDraft
+  });
+  // a new proposal's draft, in a project where nothing can be created
+  const newLocked = editing === 'new' && !selection.canCreate;
   // the saved proposal being edited (null for a new one)
   const record = typeof editing === 'number' && proposals ? proposals.find(p => p.id === editing) || null : null;
   const readOnly = isReadOnly(record);
@@ -470,12 +480,14 @@ function ProposalTab({ coreApi }) {
     setDraft(NEW_PROPOSAL_DRAFT);
     setFormError('');
     setSavedNote(false);
+    setNotice('');
     setEditing('new');
   }
   function startEdit(p) {
     setDraft(proposalToDraft(p));
     setFormError('');
     setSavedNote(false);
+    setNotice('');
     setEditing(p.id);
   }
   function closeEditor() {
@@ -492,25 +504,38 @@ function ProposalTab({ coreApi }) {
       setFormError('A title is required (it is only for finding this draft again - it is not printed on the form).');
       return Promise.resolve(null);
     }
-    if (!draft.project_id && !isOldRecord(record)) {
-      setFormError('Pick a project.');
+    const creating = editing === 'new';
+    if (newLocked) {
+      setFormError(selection.reason || 'Choose a project you can write to.');
       return Promise.resolve(null);
     }
+    const moveTo = !creating && draft.project_id ? Number(draft.project_id) : null;
+    const moving = moveTo !== null && !!record && moveTo !== Number(record.project_id);
     const body = draftToBody(draft);
     if (!body) {
       setFormError('Enter n for the Cn / Dn symmetry (a whole number from 2 to 99), or choose C1.');
       return Promise.resolve(null);
     }
+    delete body.moving;
+    body.project_id = creating ? selection.projectId : (moveTo || '');
     setBusy(true);
     setFormError('');
     setWarning('');
-    const request = editing === 'new' ? api.post('/cryoem/proposals', body) : api.put(`/cryoem/proposals/${editing}`, body);
+    setNotice('');
+    const request = creating ? api.post('/cryoem/proposals', body) : api.put(`/cryoem/proposals/${editing}`, body);
     return request
       .then(res => fetchProposals().then(list => {
         setProposals(list);
-        setEditing(res.data.id);
         setWarning(res.data.project_item_warning || '');
-        setSavedNote(true);
+        if (moving) {
+          // it now belongs to another project tab
+          setNotice(movedMessage(res.data));
+          closeEditor();
+        } else {
+          setEditing(res.data.id);
+          setSavedNote(true);
+        }
+        if (creating || moving) refreshTabs(selection);
         return res.data.id;
       }))
       .catch(err => { setFormError(err.response?.data?.error || err.message); return null; })
@@ -534,7 +559,7 @@ function ProposalTab({ coreApi }) {
     if (!window.confirm(`Delete the proposal "${p.title}"? This cannot be undone.`)) return;
     setWarning('');
     api.delete(`/cryoem/proposals/${p.id}`)
-      .then(res => { setWarning((res.data && res.data.project_item_warning) || ''); return fetchProposals(); })
+      .then(res => { setWarning((res.data && res.data.project_item_warning) || ''); refreshTabs(selection); return fetchProposals(); })
       .then(setProposals)
       .catch(err => setError(err.response?.data?.error || err.message));
   }
@@ -549,7 +574,7 @@ function ProposalTab({ coreApi }) {
   // Pictures: stored on the server straight away. A proposal that has not
   // been saved yet is saved first (the pictures belong to it).
   async function addImages(section, files) {
-    if (readOnly) return;
+    if (readOnly || newLocked) return;
     const list = Array.from(files || []).filter(f => /^image\//.test(f.type));
     if (!list.length) { setFormError('No image found - choose PNG, JPEG or GIF files, or paste a screenshot.'); return; }
     let id = editing;
@@ -670,7 +695,7 @@ function ProposalTab({ coreApi }) {
         images={images.filter(i => i.section === section)}
         onAdd={files => addImages(section, files)}
         onRemove={removeImage}
-        busy={busy || readOnly}
+        busy={busy || readOnly || newLocked}
       />
     );
   }
@@ -679,7 +704,7 @@ function ProposalTab({ coreApi }) {
   if (proposals === null) return <div style={loadingStyle}>Loading...</div>;
 
   if (editing !== null) {
-    return (
+    const editor = (
       <div style={panelStyle}>
         <div style={introStyle}>
           Northern cryo-EM BAG time request. Time at eBIC is to be used for samples that have been optimised on the
@@ -691,8 +716,10 @@ function ProposalTab({ coreApi }) {
         <WarningNote text={warning} />
         <ReadOnlyNote record={record} />
 
-        <ProjectField coreApi={coreApi} record={record} rememberAs={editing === 'new' ? 'cryoem.proposal.projectNew' : 'cryoem.proposal.projectEdit'} value={draft.project_id}
-          onChange={id => setDraft(d => ({ ...d, project_id: id }))} />
+        {editing === 'new' && <NewRecordProject selection={selection} />}
+        <MoveField coreApi={coreApi} record={record} selection={selection} rememberAs="cryoem.proposal.projectMove"
+          value={draft.project_id} open={draft.moving}
+          onChange={move => { setDraft(d => ({ ...d, ...move })); setSavedNote(false); }} />
 
         <label style={labelStyle}>Proposal title (for your own reference)</label>
         <input style={inputStyle} value={draft.title} onChange={e => setField('title', e.target.value)} />
@@ -825,23 +852,37 @@ function ProposalTab({ coreApi }) {
         </div>
       </div>
     );
+    if (editing !== 'new') return editor;
+    return (
+      <div>
+        <CreateTask coreApi={coreApi} selection={selection}>{editor}</CreateTask>
+        {newLocked && (
+          // outside the greyed form, so an old draft can still be thrown away
+          <button type="button" style={btnStyle('#6c757d')} onClick={closeEditor}>Discard this draft</button>
+        )}
+      </div>
+    );
   }
 
   return (
     <div>
       <WarningNote text={warning} />
+      <InfoNote text={notice} />
       <div style={{ marginBottom: '16px' }}>
-        <button type="button" style={btnStyle('#28a745')} onClick={startNew}>+ New proposal</button>
+        <CreateTask coreApi={coreApi} selection={selection}>
+          <button type="button" style={btnStyle('#28a745')} onClick={startNew}>+ New proposal</button>
+        </CreateTask>
       </div>
-      {proposals.length === 0 ? (
-        <div style={emptyStyle}>No proposals yet. A proposal follows the Northern cryo-EM BAG time request form.</div>
+      {visible.length === 0 ? (
+        <div style={emptyStyle}>
+          {selection.isTemplate ? 'No proposals from before projects.' : 'No proposals in this project yet.'} A proposal follows the Northern cryo-EM BAG time request form.
+        </div>
       ) : (
         <div style={wrapperStyle}>
           <table style={tableStyle}>
             <thead style={theadStyle}>
               <tr>
                 <SortTh coreApi={coreApi} table={table} column="title" label="Title" style={thStyle}>Title</SortTh>
-                <SortTh coreApi={coreApi} table={table} column="project" label="Project" style={thStyle}>Project</SortTh>
                 <SortTh coreApi={coreApi} table={table} column="edited" label="Last edited" style={thStyle}>Last edited</SortTh>
                 <th style={thStyle}></th>
               </tr>
@@ -850,7 +891,6 @@ function ProposalTab({ coreApi }) {
               {table.rows.map(p => (
                 <tr key={p.id} style={isReadOnly(p) ? { color: '#888', backgroundColor: '#f8f9fa' } : undefined}>
                   <td style={tdStyle}>{p.title}</td>
-                  <td style={tdStyle}>{projectText(p) || '—'}</td>
                   <td style={tdStyle}>{new Date(p.updated_at).toLocaleString()}</td>
                   <td style={tdStyle}>
                     <button type="button" style={btnStyle('#007bff')} onClick={() => startEdit(p)}>{isReadOnly(p) ? 'View' : 'Edit'}</button>
