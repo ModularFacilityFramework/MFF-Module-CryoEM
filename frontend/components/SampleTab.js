@@ -8,6 +8,7 @@
 // patterns as PageAccessTab.js).
 import React, { useEffect, useState } from 'react';
 import { usePageState } from '../usePageState';
+import { useTableSort, SortTh } from '../tableSort';
 
 const SYMMETRY_OPTIONS = [
   'C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11', 'C12',
@@ -19,6 +20,24 @@ const COMPONENT_TYPES = [
   { key: 'dna', label: 'DNA', color: '#17a2b8' },
   { key: 'rna', label: 'RNA', color: '#6f42c1' },
   { key: 'protein', label: 'Protein', color: '#28a745' }
+];
+
+const LEFTOVER_LABELS = { stored_minus80: 'Stored -80°C', removed_by_user: 'Removed by user' };
+
+// What each column sorts by: raw values, not the formatted cell text
+// (an empty value always sorts last).
+const SAMPLE_COLUMNS = {
+  acronym: { value: s => s.acronym, type: 'text' },
+  composition: { value: s => (s.components && s.components.length ? s.composition_summary : ''), type: 'text' },
+  nomenclature: { value: s => [s.nomenclature, s.stoichiometry_code].filter(Boolean).join(' '), type: 'text' },
+  symmetry: { value: s => s.symmetry, type: 'text' },
+  concentration: { value: s => s.concentration_amount, type: 'number' },
+  leftover: { value: s => LEFTOVER_LABELS[s.leftover_disposition] || '', type: 'text' },
+  created: { value: s => s.created_at, type: 'date' }
+};
+const SAMPLE_HEADINGS = [
+  ['acronym', 'Acronym'], ['composition', 'Composition'], ['nomenclature', 'Nomenclature'], ['symmetry', 'Symmetry'],
+  ['concentration', 'Concentration'], ['leftover', 'Leftover'], ['created', 'Created']
 ];
 
 const COUNT_PREFIXES = [
@@ -268,6 +287,7 @@ function SampleTab({ coreApi }) {
     coreApi, 'sample.form', EMPTY_FORM, v => v !== null && typeof v === 'object' && Array.isArray(v.components)
   );
   const [saving, setSaving] = useState(false);
+  const table = useTableSort(coreApi, samples || [], SAMPLE_COLUMNS, 'cryoem.sample.samples');
 
   function loadSamples() {
     api.get('/cryoem/samples')
@@ -339,18 +359,14 @@ function SampleTab({ coreApi }) {
           <table style={tableStyle}>
             <thead style={theadStyle}>
               <tr>
-                <th style={thStyle}>Acronym</th>
-                <th style={thStyle}>Composition</th>
-                <th style={thStyle}>Nomenclature</th>
-                <th style={thStyle}>Symmetry</th>
-                <th style={thStyle}>Concentration</th>
-                <th style={thStyle}>Leftover</th>
-                <th style={thStyle}>Created</th>
+                {SAMPLE_HEADINGS.map(([column, label]) => (
+                  <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={thStyle}>{label}</SortTh>
+                ))}
                 <th style={thStyle}></th>
               </tr>
             </thead>
             <tbody>
-              {samples.map(s => (
+              {table.rows.map(s => (
                 <tr key={s.id}>
                   <td style={tdStyle}>{s.acronym}</td>
                   <td style={tdStyle}>{s.composition_summary}</td>
@@ -358,8 +374,8 @@ function SampleTab({ coreApi }) {
                   <td style={tdStyle}>{s.symmetry || '—'}</td>
                   <td style={tdStyle}>{s.concentration_amount ? `${s.concentration_amount} ${s.concentration_unit}` : '—'}</td>
                   <td style={tdStyle}>
-                    {s.leftover_disposition === 'stored_minus80' && <span style={chipStyle('#17a2b8')}>Stored -80°C</span>}
-                    {s.leftover_disposition === 'removed_by_user' && <span style={chipStyle('#6c757d')}>Removed by user</span>}
+                    {s.leftover_disposition === 'stored_minus80' && <span style={chipStyle('#17a2b8')}>{LEFTOVER_LABELS.stored_minus80}</span>}
+                    {s.leftover_disposition === 'removed_by_user' && <span style={chipStyle('#6c757d')}>{LEFTOVER_LABELS.removed_by_user}</span>}
                     {!s.leftover_disposition && '—'}
                   </td>
                   <td style={tdStyle}>{new Date(s.created_at).toLocaleDateString()}</td>

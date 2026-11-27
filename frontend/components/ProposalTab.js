@@ -11,6 +11,7 @@
 // the proposal the moment they are added, and listed again from there.
 import React, { useEffect, useRef, useState } from 'react';
 import { usePageState } from '../usePageState';
+import { useTableSort, SortTh } from '../tableSort';
 
 // Same sections as backend/utils/proposalDocx.js SECTIONS (key = column name).
 // `hint` is the guidance printed on the form itself.
@@ -129,6 +130,12 @@ function draftToBody(draft) {
   }
   return { ...rest, symmetry };
 }
+
+// What each column of the proposal list sorts by (raw values)
+const PROPOSAL_COLUMNS = {
+  title: { value: p => p.title, type: 'text' },
+  edited: { value: p => p.updated_at, type: 'date' }
+};
 
 function sampleSummary(s) {
   const parts = [s.acronym];
@@ -371,6 +378,7 @@ function ProposalTab({ coreApi }) {
   const myId = userData && userData.user ? Number(userData.user.id) : null;
   const [images, setImages] = useState([]); // server-side pictures of the open proposal
   const imageLoadSeq = useRef(0);
+  const table = useTableSort(coreApi, proposals || [], PROPOSAL_COLUMNS, 'cryoem.proposal.proposals');
 
   // Kept across leaving the tab and reloading, per user: which proposal is
   // open (null | 'new' | proposal id) and the form draft being typed.
@@ -410,7 +418,9 @@ function ProposalTab({ coreApi }) {
     fetchProposals().then(setProposals).catch(err => setError(err.message));
     // the Sample tab's samples, for "fill from a sample" (not essential - ignore failures)
     api.get('/cryoem/samples')
-      .then(res => setSamples([...res.data].sort((a, b) => String(a.acronym).localeCompare(String(b.acronym), undefined, { sensitivity: 'base' }))))
+      .then(res => setSamples(coreApi.naturalCompare
+        ? [...res.data].sort((a, b) => coreApi.naturalCompare(a.acronym, b.acronym, { direction: 'asc', type: 'text' }))
+        : res.data))
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api]);
@@ -802,13 +812,13 @@ function ProposalTab({ coreApi }) {
           <table style={tableStyle}>
             <thead style={theadStyle}>
               <tr>
-                <th style={thStyle}>Title</th>
-                <th style={thStyle}>Last edited</th>
+                <SortTh coreApi={coreApi} table={table} column="title" label="Title" style={thStyle}>Title</SortTh>
+                <SortTh coreApi={coreApi} table={table} column="edited" label="Last edited" style={thStyle}>Last edited</SortTh>
                 <th style={thStyle}></th>
               </tr>
             </thead>
             <tbody>
-              {proposals.map(p => (
+              {table.rows.map(p => (
                 <tr key={p.id}>
                   <td style={tdStyle}>{p.title}</td>
                   <td style={tdStyle}>{new Date(p.updated_at).toLocaleString()}</td>
