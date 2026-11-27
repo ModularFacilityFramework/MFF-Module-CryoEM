@@ -115,6 +115,7 @@ const loadingStyle = { textAlign: 'center', padding: '20px' };
 const errorStyle = { textAlign: 'center', padding: '20px', color: 'red', backgroundColor: '#ffeeee', borderRadius: '4px', margin: '10px 0' };
 const emptyStyle = { padding: '20px', color: '#999', fontStyle: 'italic', border: '1px solid #ddd', borderRadius: '4px' };
 const readOnlyRowStyle = { color: '#888', backgroundColor: '#f8f9fa' };
+const reasonCellStyle = { padding: '0 12px 10px', textAlign: 'left', borderBottom: '1px solid #eee', fontSize: '11px' };
 const labelStyle = { display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px', marginTop: '14px' };
 const inputStyle = { width: '100%', padding: '6px 8px', fontSize: '13px', border: '1px solid #ddd', borderRadius: '4px', boxSizing: 'border-box' };
 const rowStyle = { display: 'flex', gap: '12px' };
@@ -389,26 +390,37 @@ function SampleTab({ coreApi }) {
               </tr>
             </thead>
             <tbody>
-              {table.rows.map(s => (
-                <tr key={s.id} style={isReadOnly(s) ? readOnlyRowStyle : undefined}>
-                  <td style={tdStyle}>{s.acronym}</td>
-                  <td style={tdStyle}>{projectText(s) || '—'}</td>
-                  <td style={tdStyle}>{s.composition_summary}</td>
-                  <td style={tdStyle}>{s.nomenclature}{s.stoichiometry_code ? ` (${s.stoichiometry_code})` : ''}</td>
-                  <td style={tdStyle}>{s.symmetry || '—'}</td>
-                  <td style={tdStyle}>{s.concentration_amount ? `${s.concentration_amount} ${s.concentration_unit}` : '—'}</td>
-                  <td style={tdStyle}>
-                    {s.leftover_disposition === 'stored_minus80' && <span style={chipStyle('#17a2b8')}>{LEFTOVER_LABELS.stored_minus80}</span>}
-                    {s.leftover_disposition === 'removed_by_user' && <span style={chipStyle('#6c757d')}>{LEFTOVER_LABELS.removed_by_user}</span>}
-                    {!s.leftover_disposition && '—'}
-                  </td>
-                  <td style={tdStyle}>{new Date(s.created_at).toLocaleDateString()}</td>
-                  <td style={tdStyle}>
-                    <WriteButton record={s} style={btnStyle('#007bff')} onClick={() => startEdit(s)}>Edit</WriteButton>
-                    {isReadOnly(s) && <div style={{ ...hintTextStyle, minWidth: '150px' }}>{s.read_only_reason}</div>}
-                  </td>
-                </tr>
-              ))}
+              {table.rows.map(s => {
+                // A read-only sample gets its reason on a line of its own below,
+                // so the reason never widens a column of this wide table.
+                const cell = isReadOnly(s) ? { ...tdStyle, borderBottom: 'none' } : tdStyle;
+                return (
+                  <React.Fragment key={s.id}>
+                    <tr style={isReadOnly(s) ? readOnlyRowStyle : undefined}>
+                      <td style={cell}>{s.acronym}</td>
+                      <td style={cell}>{projectText(s) || '—'}</td>
+                      <td style={cell}>{s.composition_summary}</td>
+                      <td style={cell}>{s.nomenclature}{s.stoichiometry_code ? ` (${s.stoichiometry_code})` : ''}</td>
+                      <td style={cell}>{s.symmetry || '—'}</td>
+                      <td style={cell}>{s.concentration_amount ? `${s.concentration_amount} ${s.concentration_unit}` : '—'}</td>
+                      <td style={cell}>
+                        {s.leftover_disposition === 'stored_minus80' && <span style={chipStyle('#17a2b8')}>{LEFTOVER_LABELS.stored_minus80}</span>}
+                        {s.leftover_disposition === 'removed_by_user' && <span style={chipStyle('#6c757d')}>{LEFTOVER_LABELS.removed_by_user}</span>}
+                        {!s.leftover_disposition && '—'}
+                      </td>
+                      <td style={cell}>{new Date(s.created_at).toLocaleDateString()}</td>
+                      <td style={cell}>
+                        <WriteButton record={s} style={btnStyle('#007bff')} onClick={() => startEdit(s)}>Edit</WriteButton>
+                      </td>
+                    </tr>
+                    {isReadOnly(s) && (
+                      <tr style={readOnlyRowStyle}>
+                        <td style={reasonCellStyle} colSpan={SAMPLE_HEADINGS.length + 1}>{s.read_only_reason}</td>
+                      </tr>
+                    )}
+                  </React.Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>
