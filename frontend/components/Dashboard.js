@@ -8,23 +8,27 @@
 // come from - they're not invented, they match core's own Setup tab
 // (Preferences/File Upload) exactly, so this stays visually native.
 //
+// Core's project tabs (coreApi.ui.ProjectTabs) sit at the top. The tabs marked
+// byProject show the records of the selected project and get its `selection`.
+//
 // Add a new tab here for every real page/section this module grows -
 // OverviewTab is this template's one example tab, PageAccessTab is a
 // genuinely reusable pattern (gate this module's own tabs by role), not
 // template filler - keep it as new tabs get added.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import SampleTab from './SampleTab';
 import ProposalTab from './ProposalTab';
 import OverviewTab from './OverviewTab';
 import PageAccessTab from './PageAccessTab';
 import { usePageState } from '../usePageState';
+import { NO_PROJECT_TABS, pageScope } from '../projects';
 
 // 'page-access' is deliberately not in here - it's staff-only by the same
 // canManageUsers check that gates editing it in PageAccessTab.js, not
 // something the access list itself can grant/revoke.
 const TABS = [
-  { key: 'sample', label: 'Sample', component: SampleTab },
-  { key: 'proposal', label: 'Proposal', component: ProposalTab },
+  { key: 'sample', label: 'Sample', component: SampleTab, byProject: true },
+  { key: 'proposal', label: 'Proposal', component: ProposalTab, byProject: true },
   { key: 'overview', label: 'Overview', component: OverviewTab }
 ];
 
@@ -55,6 +59,7 @@ const contentPanelStyle = {
 };
 
 const loadingStyle = { textAlign: 'center', padding: '20px' };
+const oldCoreStyle = { fontSize: '12px', color: '#856404', backgroundColor: '#fff3cd', border: '1px solid #ffc107', borderRadius: '4px', padding: '8px 12px', marginBottom: '12px' };
 
 function Dashboard({ coreApi }) {
   const { api, useAuth, useRoles } = coreApi;
@@ -68,6 +73,10 @@ function Dashboard({ coreApi }) {
   const [activeTab, setActiveTab] = usePageState(
     coreApi, 'dashboard.activeTab', null, v => v === null || typeof v === 'string'
   );
+
+  // The last loaded project selection: kept while core reloads the tabs, so the
+  // page below is not thrown away (a failed load shows nothing of a project).
+  const lastSelection = useRef(null);
 
   useEffect(() => {
     api.get('/cryoem/page-access')
@@ -86,24 +95,43 @@ function Dashboard({ coreApi }) {
   if (!currentTab) return <div style={loadingStyle}>You don't have access to any tab in this module.</div>;
   const ActiveComponent = currentTab.component;
 
-  return (
-    <div>
-      <div style={tabBarStyle}>
-        {visibleTabs.map(tab => (
-          <div
-            key={tab.key}
-            style={tabStyle(tab.key === currentTab.key)}
-            onClick={() => setActiveTab(tab.key)}
-          >
-            {tab.label}
-          </div>
-        ))}
+  function page(selection) {
+    if (selection.ready) lastSelection.current = selection;
+    const shown = selection.ready ? selection : (selection.error ? null : lastSelection.current);
+    return (
+      <div>
+        <div style={tabBarStyle}>
+          {visibleTabs.map(tab => (
+            <div
+              key={tab.key}
+              style={tabStyle(tab.key === currentTab.key)}
+              onClick={() => setActiveTab(tab.key)}
+            >
+              {tab.label}
+            </div>
+          ))}
+        </div>
+        <div style={contentPanelStyle}>
+          {!currentTab.byProject && <ActiveComponent coreApi={coreApi} />}
+          {currentTab.byProject && shown && (
+            // keyed by project: each project tab has its own open record and draft
+            <ActiveComponent key={`${currentTab.key}:${pageScope(shown)}`} coreApi={coreApi} selection={shown} />
+          )}
+        </div>
       </div>
-      <div style={contentPanelStyle}>
-        <ActiveComponent coreApi={coreApi} />
+    );
+  }
+
+  const ProjectTabs = coreApi.ui && coreApi.ui.ProjectTabs;
+  if (!ProjectTabs) {
+    return (
+      <div>
+        <div style={oldCoreStyle}>Project tabs need MFF-core v0.1.227 or later. Until then nothing new can be created here.</div>
+        {page(NO_PROJECT_TABS)}
       </div>
-    </div>
-  );
+    );
+  }
+  return <ProjectTabs rememberAs="cryoem.dashboard" moduleId="cryoem">{page}</ProjectTabs>;
 }
 
 export default Dashboard;

@@ -20,8 +20,8 @@ function projectLabel(project) {
   return project ? [project.number, project.title].filter(Boolean).join(' ') : '';
 }
 
-// -> { canRead, canWrite, label, reason } for one user and project; `reason`
-// says why the user cannot change things in it (null when they can).
+// -> { canRead, canWrite, label, reason, isTemplate } for one user and project;
+// `reason` says why the user cannot change things in it (null when they can).
 async function projectRights(coreApi, user, projectId) {
   if (!await projectsAvailable(coreApi)) return { canRead: false, canWrite: false, label: '', reason: NOT_AVAILABLE };
   const answer = await coreApi.projects.access(user, projectId);
@@ -29,9 +29,10 @@ async function projectRights(coreApi, user, projectId) {
     return { canRead: false, canWrite: false, label: '', reason: 'This project does not exist or is not shared with you.' };
   }
   const label = projectLabel(answer.project) || `project ${projectId}`;
-  if (answer.project && answer.project.archived) return { canRead: true, canWrite: false, label, reason: `Project ${label} is archived.` };
-  if (!answer.can_write) return { canRead: true, canWrite: false, label, reason: `You have read-only access to project ${label}.` };
-  return { canRead: true, canWrite: true, label, reason: null };
+  const isTemplate = !!(answer.project && answer.project.is_template);
+  if (answer.project && answer.project.archived) return { canRead: true, canWrite: false, label, reason: `Project ${label} is archived.`, isTemplate };
+  if (!answer.can_write) return { canRead: true, canWrite: false, label, reason: `You have read-only access to project ${label}.`, isTemplate };
+  return { canRead: true, canWrite: true, label, reason: null, isTemplate };
 }
 
 // A record from before projects (see the top of this file).
@@ -78,7 +79,8 @@ async function targetProject(coreApi, req, requested, current) {
   if (!await projectsAvailable(coreApi)) return { status: 503, error: NOT_AVAILABLE };
   const rights = await projectRights(coreApi, req.user, projectId);
   if (!rights.canWrite) return { status: 403, error: rights.reason };
-  if (projectId === await templateProjectId(coreApi, req.headers.authorization)) {
+  // core v0.1.227 says which project is the template; Science is asked too, for an older core
+  if (rights.isTemplate || projectId === await templateProjectId(coreApi, req.headers.authorization)) {
     return { status: 400, error: 'The Project template only holds records made before projects. Pick another project.' };
   }
   return { projectId, inTemplate: false };
