@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useTableSort, SortTh } from '../tableSort';
 
 const wrapperStyle = { border: '1px solid #ddd', borderRadius: '4px', overflow: 'auto' };
 const tableStyle = { width: '100%', borderCollapse: 'collapse' };
@@ -22,6 +23,12 @@ function PageAccessTab({ coreApi }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  // the page name, then one column per role (sorts by whether the box is ticked)
+  const columns = { page: { value: page => page.label, type: 'text' } };
+  for (const role of roles) {
+    columns[`role:${role}`] = { value: page => ((access[page.key] || []).includes(role) ? 1 : 0), type: 'number' };
+  }
+  const table = useTableSort(coreApi, pages, columns, 'cryoem.pageAccess.pages');
 
   useEffect(() => {
     api.get('/cryoem/page-access')
@@ -57,9 +64,16 @@ function PageAccessTab({ coreApi }) {
       {!canManageUsers && <p style={hintStyle}>Read-only - only staff-level users in this module can change page access.</p>}
       <div style={wrapperStyle}>
         <table style={tableStyle}>
-          <thead style={theadStyle}><tr><th style={thStyle}>Page</th>{roles.map(role => <th key={role} style={thStyle}>{role}</th>)}</tr></thead>
+          <thead style={theadStyle}>
+            <tr>
+              <SortTh coreApi={coreApi} table={table} column="page" label="Page" style={thStyle}>Page</SortTh>
+              {roles.map(role => (
+                <SortTh key={role} coreApi={coreApi} table={table} column={`role:${role}`} label={role} style={thStyle}>{role}</SortTh>
+              ))}
+            </tr>
+          </thead>
           <tbody>
-            {pages.map(page => (
+            {table.rows.map(page => (
               <tr key={page.key}>
                 <td style={tdStyle}>{page.label}</td>
                 {roles.map(role => (
