@@ -405,7 +405,7 @@ function SampleTab({ coreApi }) {
                   <td style={tdStyle}>{new Date(s.created_at).toLocaleDateString()}</td>
                   <td style={tdStyle}>
                     <WriteButton record={s} style={btnStyle('#007bff')} onClick={() => startEdit(s)}>Edit</WriteButton>
-                    {isReadOnly(s) && <div style={hintTextStyle}>{s.read_only_reason}</div>}
+                    {isReadOnly(s) && <div style={{ ...hintTextStyle, minWidth: '150px' }}>{s.read_only_reason}</div>}
                   </td>
                 </tr>
               ))}
