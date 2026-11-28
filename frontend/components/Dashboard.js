@@ -20,6 +20,7 @@ import SampleTab from './SampleTab';
 import ProposalTab from './ProposalTab';
 import OverviewTab from './OverviewTab';
 import PageAccessTab from './PageAccessTab';
+import TemControlTab from './TemControlTab';
 import { usePageState } from '../usePageState';
 import { NO_PROJECT_TABS, pageScope } from '../projects';
 
@@ -31,6 +32,10 @@ const TABS = [
   { key: 'proposal', label: 'Proposal', component: ProposalTab, byProject: true },
   { key: 'overview', label: 'Overview', component: OverviewTab }
 ];
+
+// TemControl can drive a microscope, so it is not in the list above (which only
+// hides tabs on screen): core's page access decides, and the backend enforces it.
+const TEMCONTROL_TAB = { key: 'temcontrol', label: 'TemControl', component: TemControlTab };
 
 const tabBarStyle = {
   display: 'flex',
@@ -78,17 +83,26 @@ function Dashboard({ coreApi }) {
   // page below is not thrown away (a failed load shows nothing of a project).
   const lastSelection = useRef(null);
 
+  // which core is running does not change, so neither does the hook order
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const moduleAccess = coreApi.useModuleAccess ? coreApi.useModuleAccess('cryoem') : null;
+  const canTemControl = !!moduleAccess && !moduleAccess.loading &&
+    Array.isArray(moduleAccess.pages) && moduleAccess.pages.includes(TEMCONTROL_TAB.key);
+
   useEffect(() => {
     api.get('/cryoem/page-access')
       .then(res => setAccess(res.data.access))
       .catch(() => setAccess({}));
   }, [api]);
 
-  if (access === null) return <div style={loadingStyle}>Loading...</div>;
+  // a saved TemControl tab waits for core's answer instead of falling back
+  const awaitingPages = activeTab === TEMCONTROL_TAB.key && !!moduleAccess && moduleAccess.loading;
+  if (access === null || awaitingPages) return <div style={loadingStyle}>Loading...</div>;
 
   const visibleTabs = TABS.filter(
     tab => canManageUsers || (access[tab.key] || []).some(role => userRoles.includes(role))
   );
+  if (canTemControl) visibleTabs.push(TEMCONTROL_TAB);
   if (canManageUsers) visibleTabs.push({ key: 'page-access', label: 'Page Access', component: PageAccessTab });
 
   const currentTab = visibleTabs.find(t => t.key === activeTab) || visibleTabs[0];

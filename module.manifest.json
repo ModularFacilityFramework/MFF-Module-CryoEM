@@ -1,7 +1,7 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.40",
+  "version": "0.1.41",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "backendEntry": "backend/index.js",
@@ -29,6 +29,20 @@
       "key": "DB_NAME",
       "required": true,
       "description": "This module's own database name, written automatically by core's database provisioner - not something an admin types in by hand."
+    },
+    {
+      "key": "NUCLEO_URL",
+      "description": "TemControl page: address of the Nucleo service, e.g. http://127.0.0.1:8741. Without it the page says that Nucleo is not set up."
+    },
+    {
+      "key": "NUCLEO_INSTRUMENT",
+      "description": "TemControl page: the instrument's name in Nucleo. Without it the simulator (temcontrol-sim) is used."
+    }
+  ],
+  "pages": [
+    {
+      "key": "temcontrol",
+      "label": "TemControl"
     }
   ]
 }
