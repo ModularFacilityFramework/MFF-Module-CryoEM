@@ -9,6 +9,7 @@ const tdStyle = { padding: '12px', textAlign: 'left', borderBottom: '1px solid #
 const loadingStyle = { textAlign: 'center', padding: '20px' };
 const errorStyle = { textAlign: 'center', padding: '20px', color: 'red', backgroundColor: '#ffeeee', borderRadius: '4px', margin: '10px 0' };
 const hintStyle = { fontSize: '12px', color: '#856404', backgroundColor: '#fff3cd', border: '1px solid #ffc107', borderRadius: '4px', padding: '8px 12px', display: 'inline-block', marginBottom: '12px' };
+const noteStyle = { fontSize: '12px', color: '#777', margin: '0 0 10px' };
 const saveButtonStyle = { padding: '5px 10px', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: '#007bff', marginTop: '12px' };
 const savedChipStyle = { display: 'inline-block', padding: '2px 6px', margin: '0 0 0 10px', borderRadius: '3px', fontSize: '11px', color: 'white', backgroundColor: '#28a745' };
 
@@ -62,6 +63,7 @@ function PageAccessTab({ coreApi }) {
   return (
     <div>
       {!canManageUsers && <p style={hintStyle}>Read-only - only staff-level users in this module can change page access.</p>}
+      <p style={noteStyle}>TemControl is not in this list: an administrator gives access to it in Setup → Preferences → 🔐 Access.</p>
       <div style={wrapperStyle}>
         <table style={tableStyle}>
           <thead style={theadStyle}>

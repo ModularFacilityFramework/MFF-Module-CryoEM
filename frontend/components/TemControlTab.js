@@ -1,0 +1,411 @@
+// The TemControl page. Step 1: the connection to Nucleo, sending a command and
+// the live list of replies and events. TemControl's own look and controls come
+// later. Everything goes through this module's backend (../temcontrolFeed.js);
+// the page does not belong to a project.
+//
+// Who may use it is core's page access ("temcontrol"): Dashboard.js only shows
+// the tab to those users, and the backend checks it on every call.
+import React, { useMemo, useRef, useState } from 'react';
+import { usePageState } from '../usePageState';
+import { useTableSort, SortTh } from '../tableSort';
+import { useStatus, useStream, errorText } from '../temcontrolFeed';
+
+const sectionStyle = { border: '1px solid #dee2e6', borderRadius: '4px', padding: '12px 16px', marginBottom: '16px' };
+const headingStyle = { margin: '0 0 10px', fontSize: '14px' };
+const hintStyle = { fontSize: '11px', color: '#777', margin: '4px 0 0' };
+const warnStyle = { fontSize: '12px', color: '#856404', backgroundColor: '#fff3cd', border: '1px solid #ffc107', borderRadius: '4px', padding: '8px 12px', margin: '8px 0' };
+const okStyle = { fontSize: '12px', color: '#155724', backgroundColor: '#d4edda', border: '1px solid #c3e6cb', borderRadius: '4px', padding: '8px 12px', margin: '8px 0 0' };
+const errorStyle = { fontSize: '12px', color: '#721c24', backgroundColor: '#f8d7da', border: '1px solid #f5c6cb', borderRadius: '4px', padding: '8px 12px', margin: '8px 0 0' };
+const badgeStyle = { display: 'inline-block', padding: '1px 8px', marginLeft: '8px', borderRadius: '10px', fontSize: '11px', fontWeight: 'bold', color: '#0c5460', backgroundColor: '#d1ecf1', border: '1px solid #bee5eb' };
+const labelStyle = { display: 'block', fontSize: '12px', fontWeight: 'bold', margin: '0 0 4px' };
+const inputStyle = { padding: '6px 8px', fontSize: '13px', border: '1px solid #ced4da', borderRadius: '4px', boxSizing: 'border-box' };
+const argsStyle = { ...inputStyle, width: '100%', fontFamily: 'monospace', fontSize: '12px', resize: 'vertical' };
+const buttonStyle = { padding: '6px 18px', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', backgroundColor: '#007bff' };
+const smallButtonStyle = { padding: '2px 8px', fontSize: '11px', border: '1px solid #ced4da', borderRadius: '4px', cursor: 'pointer', backgroundColor: '#fff' };
+const toolbarStyle = { display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginBottom: '8px', fontSize: '12px' };
+const scrollStyle = { maxHeight: '480px', overflow: 'auto', border: '1px solid #ddd', borderRadius: '4px' };
+const tableStyle = { width: '100%', minWidth: '900px', borderCollapse: 'collapse', tableLayout: 'fixed' };
+const thStyle = { padding: '8px', textAlign: 'left', borderBottom: '1px solid #ddd', fontSize: '12px', backgroundColor: '#f8f9fa', position: 'sticky', top: 0 };
+const tdStyle = { padding: '6px 8px', textAlign: 'left', borderBottom: '1px solid #eee', fontSize: '12px', verticalAlign: 'top', overflowWrap: 'anywhere' };
+const preStyle = { margin: 0, fontSize: '11px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', backgroundColor: '#f8f9fa', padding: '8px', borderRadius: '4px' };
+
+const LIGHTS = { green: '#28a745', amber: '#ffc107', red: '#dc3545', grey: '#adb5bd' };
+
+const TYPE_FILTERS = [
+  { key: 'activity', label: 'All but state snapshots', types: ['command', 'reply', 'event', 'agent'] },
+  { key: 'results', label: 'Replies and events', types: ['reply', 'event'] },
+  { key: 'command', label: 'Commands', types: ['command'] },
+  { key: 'reply', label: 'Replies', types: ['reply'] },
+  { key: 'event', label: 'Events', types: ['event'] },
+  { key: 'state', label: 'State', types: ['state'] },
+  { key: 'agent', label: 'Instrument connection', types: ['agent'] },
+  { key: 'all', label: 'Everything', types: null }
+];
+
+const isString = v => typeof v === 'string';
+const isDrafts = v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every(isString);
+const isKeyList = v => Array.isArray(v) && v.every(isString);
+
+function formatTime(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value || '');
+  const time = date.toLocaleTimeString('en-GB', { hour12: false });
+  const withMs = `${time}.${String(date.getMilliseconds()).padStart(3, '0')}`;
+  return date.toDateString() === new Date().toDateString() ? withMs : `${date.toLocaleDateString('en-GB')} ${time}`;
+}
+
+function whenText(value) {
+  if (value === null || value === undefined || value === '') return '';
+  return formatTime(value);
+}
+
+function light(state) {
+  if (!state) return { colour: 'grey', headline: 'Checking the connection…' };
+  const { link, status, message } = state;
+  if (link === 'ok' && status) {
+    const name = status.title || status.name || state.instrument;
+    if (status.online) {
+      const since = whenText(status.online_since);
+      return { colour: 'green', headline: `Connected: ${name} is online${since ? ` since ${since}` : ''}.` };
+    }
+    const seen = whenText(status.last_seen);
+    return { colour: 'amber', headline: `Nucleo answers, but ${name} is offline (${seen ? `last seen ${seen}` : 'not seen'}).` };
+  }
+  const headlines = {
+    not_configured: 'Not set up.',
+    refused: 'Nucleo refuses this server.',
+    rejected: 'Nucleo refused the request.',
+    no_server: 'The MFF server does not answer.',
+    denied: 'You do not have access to TemControl.'
+  };
+  return {
+    colour: link === 'not_configured' ? 'grey' : 'red',
+    headline: headlines[link] || 'No connection to Nucleo.',
+    detail: message
+  };
+}
+
+function ConnectionStatus({ state }) {
+  const { colour, headline, detail } = light(state);
+  const status = state && state.status;
+  return (
+    <div style={sectionStyle}>
+      <div role="status" style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px' }}>
+        <span data-light={colour} aria-hidden="true"
+          style={{ width: '14px', height: '14px', borderRadius: '50%', flexShrink: 0, backgroundColor: LIGHTS[colour], boxShadow: `0 0 6px ${LIGHTS[colour]}` }} />
+        <span>
+          <strong>{headline}</strong>
+          {status && status.simulated && <span style={badgeStyle}>SIMULATED</span>}
+        </span>
+      </div>
+      {detail && <div style={hintStyle}>{detail}</div>}
+      {state && state.instrument && <div style={hintStyle}>Instrument in Nucleo: {state.instrument}. This page does not belong to a project.</div>}
+    </div>
+  );
+}
+
+// "value (integer, 50-1500000), ..." from a command's published arguments
+function argumentsText(args) {
+  if (!Array.isArray(args)) return '';
+  return args.filter(a => a && a.name).map(a => {
+    const about = [a.type, a.range].filter(Boolean).join(', ');
+    return about ? `${a.name} (${about})` : a.name;
+  }).join(', ');
+}
+
+// The commands the instrument says it has: {name, description, args}.
+function commandList(status) {
+  const list = status && Array.isArray(status.commands) ? status.commands : [];
+  return list.map(item => (isString(item) ? { name: item } : item)).filter(item => item && isString(item.name));
+}
+
+function readArgs(text) {
+  if (!text.trim()) return { args: {} };
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch (e) {
+    return { error: 'The arguments are not valid JSON.' };
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: 'The arguments must be a JSON object, in { }.' };
+  return { args: value };
+}
+
+function CommandForm({ coreApi, state, onSent }) {
+  const [command, setCommand] = usePageState(coreApi, 'temcontrol.command', '', isString);
+  const [drafts, setDrafts] = usePageState(coreApi, 'temcontrol.argDrafts', {}, isDrafts);
+  const [sending, setSending] = useState(false);
+  const [result, setResult] = useState(null);
+  const busy = useRef(false);
+
+  const status = state && state.status;
+  // the last published list stays while the connection or the instrument is down
+  const known = useRef([]);
+  const published = commandList(status);
+  if (published.length || (status && status.online)) known.current = published;
+  const commands = known.current;
+  const names = commands.map(item => item.name);
+  // with a published list only its names can be sent; nothing is pre-chosen
+  const selected = names.length ? (names.includes(command) ? command : '') : command.trim();
+  const argsText = (selected && drafts[selected]) || '';
+  const parsed = readArgs(argsText);
+  const info = commands.find(item => item.name === selected);
+  const argsHelp = info ? argumentsText(info.args) : '';
+  const hint = info && [info.description, argsHelp ? `Arguments: ${argsHelp}` : (Array.isArray(info.args) ? 'No arguments' : '')]
+    .filter(Boolean).join('. ');
+
+  let blocked = '';
+  if (!state || state.link !== 'ok') blocked = 'No connection to Nucleo.';
+  else if (!status.online) blocked = 'The instrument is offline. Nothing is queued: send when it is back.';
+  else if (!selected) blocked = 'Choose a command.';
+  else if (parsed.error) blocked = parsed.error;
+
+  function setArgs(text) {
+    setDrafts(prev => {
+      const next = { ...prev };
+      if (text) next[selected] = text;
+      else delete next[selected];
+      return next;
+    });
+  }
+
+  function send(event) {
+    event.preventDefault();
+    if (blocked || busy.current) return;
+    busy.current = true;
+    setSending(true);
+    setResult(null);
+    const name = selected;
+    coreApi.api.post('/cryoem/temcontrol/commands', { command: name, args: parsed.args }, { timeout: 30000 })
+      .then(res => {
+        const sent = res.data.command || {};
+        setResult({ ok: true, text: `Nucleo accepted ${name} as ${sent.id}. Its progress and reply are in the list below.` });
+        onSent();
+      })
+      .catch(err => {
+        // without any answer from our server the command may still have gone
+        const text = err.response ? errorText(err)
+          : 'The MFF server did not answer. It is not known whether the command was sent: check the list below before sending it again.';
+        setResult({ ok: false, text });
+      })
+      .finally(() => { busy.current = false; setSending(false); });
+  }
+
+  return (
+    <form style={sectionStyle} onSubmit={send}>
+      <h4 style={headingStyle}>Send a command</h4>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-start' }}>
+        <div>
+          <label style={labelStyle} htmlFor="cryoem-tem-command">Command</label>
+          {names.length > 0 ? (
+            <select id="cryoem-tem-command" style={{ ...inputStyle, minWidth: '200px' }} value={selected}
+              onChange={e => { setCommand(e.target.value); setResult(null); }}>
+              <option value="">Choose a command…</option>
+              {names.map(name => <option key={name} value={name}>{name}</option>)}
+            </select>
+          ) : (
+            <input id="cryoem-tem-command" style={{ ...inputStyle, minWidth: '200px' }} value={command} maxLength={128}
+              autoComplete="off" onChange={e => { setCommand(e.target.value); setResult(null); }} />
+          )}
+        </div>
+        <div style={{ flex: '1 1 260px' }}>
+          <label style={labelStyle} htmlFor="cryoem-tem-args">Arguments (JSON, empty for none)</label>
+          <textarea id="cryoem-tem-args" style={argsStyle} rows={3} maxLength={8000} spellCheck={false}
+            placeholder='{"name": value}' value={argsText} disabled={!selected} onChange={e => setArgs(e.target.value)} />
+          {hint && <div style={hintStyle}>{hint}</div>}
+        </div>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px' }}>
+        <button type="submit" disabled={!!blocked || sending}
+          style={blocked || sending ? { ...buttonStyle, backgroundColor: '#adb5bd', cursor: 'not-allowed' } : buttonStyle}>
+          {sending ? 'Sending…' : 'Send'}
+        </button>
+        {blocked && <span style={{ fontSize: '12px', color: '#856404' }}>{blocked}</span>}
+      </div>
+      {result && <div style={result.ok ? okStyle : errorStyle} role="alert">{result.text}</div>}
+    </form>
+  );
+}
+
+function brief(value) {
+  if (value === null || value === undefined) return '';
+  const text = isString(value) ? value : JSON.stringify(value);
+  if (text === '{}') return '';
+  return text.length > 200 ? `${text.slice(0, 200)}…` : text;
+}
+
+// One line saying what an entry holds; the whole entry can be opened.
+function summary(entry) {
+  const data = entry.data || {};
+  if (entry.type === 'command' && data.status) {
+    // the first entry of a command says what was asked and by whom
+    if (data.command) {
+      const who = data.on_behalf_of || data.by;
+      return [data.status, brief(data.args), who ? `by ${who}` : ''].filter(Boolean).join(' · ');
+    }
+    const { status, attempt, ...rest } = data;
+    return [status, attempt > 1 ? `attempt ${attempt}` : '', brief(rest)].filter(Boolean).join(' · ');
+  }
+  if (entry.type === 'agent' && typeof data.online === 'boolean') {
+    return [data.online ? 'online' : 'offline', [data.agent, data.version].filter(Boolean).join(' '), data.reason]
+      .filter(Boolean).join(' · ');
+  }
+  if (entry.type === 'agent' && data.hello) {
+    const who = [data.agent, data.version].filter(Boolean).join(' ');
+    return [`hello from ${who || 'the instrument'}`, data.commands !== undefined ? `${data.commands} commands` : ''].filter(Boolean).join(' · ');
+  }
+  if (entry.type === 'reply') {
+    const late = data.late ? ' (late)' : '';
+    if (data.ok === false) return `Failed${late}: ${brief((data.error && data.error.message) || data.error)}`;
+    return `OK${late}${brief(data.result) ? `: ${brief(data.result)}` : ''}`;
+  }
+  if (entry.type === 'event' && data.kind) {
+    // the instrument's own time and event id are in the whole entry
+    const { kind, agent_time: agentTime, event_id: eventId, ...rest } = data;
+    return brief(rest) ? `${kind}: ${brief(rest)}` : kind;
+  }
+  return brief(data);
+}
+
+function typeColour(entry) {
+  if (entry.type === 'reply') return entry.data && entry.data.ok === false ? '#dc3545' : '#28a745';
+  if (entry.type === 'event') return '#007bff';
+  if (entry.type === 'agent') return '#856404';
+  return '#555';
+}
+
+const COLUMNS = {
+  time: { value: row => row.time, type: 'date' },
+  seq: { value: row => row.seq, type: 'number' },
+  type: { value: row => row.type, type: 'text' },
+  command: { value: row => row.command, type: 'text' },
+  detail: { value: row => row.detail, type: 'text' }
+};
+
+const HEADERS = [
+  { key: 'time', label: 'Time', width: '140px' },
+  { key: 'seq', label: 'No.', width: '90px' },
+  { key: 'type', label: 'Type', width: '100px' },
+  { key: 'command', label: 'Command', width: '170px' },
+  { key: 'detail', label: 'Details' }
+];
+
+// Newest first, until a column is sorted.
+function toRows(entries) {
+  const commandNames = new Map();
+  for (const entry of entries) {
+    const data = entry.data || {};
+    const name = data.command;
+    if (entry.command_id && isString(name)) commandNames.set(entry.command_id, name);
+  }
+  return entries.map(entry => {
+    const id = entry.command_id || '';
+    const name = commandNames.get(id);
+    return {
+      seq: entry.seq,
+      time: entry.time,
+      type: entry.type,
+      command: [name, id].filter(Boolean).join(' '),
+      detail: summary(entry),
+      entry
+    };
+  }).reverse();
+}
+
+function StreamList({ coreApi, feed }) {
+  const [typeFilter, setTypeFilter] = usePageState(coreApi, 'temcontrol.typeFilter', 'activity', TYPE_FILTERS.map(f => f.key));
+  const [search, setSearch] = usePageState(coreApi, 'temcontrol.search', '', isString);
+  const [openRows, setOpenRows] = usePageState(coreApi, 'temcontrol.openRows', [], isKeyList);
+
+  const allRows = useMemo(() => toRows(feed.entries), [feed.entries]);
+  const types = (TYPE_FILTERS.find(f => f.key === typeFilter) || TYPE_FILTERS[0]).types;
+  const needle = search.trim().toLowerCase();
+  const rows = allRows.filter(row =>
+    (!types || types.includes(row.type)) &&
+    (!needle || `${row.type} ${row.command} ${row.detail}`.toLowerCase().includes(needle)));
+  const table = useTableSort(coreApi, rows, COLUMNS, 'cryoem.temcontrol.stream');
+
+  const keyOf = row => `${feed.epoch}:${row.seq}`;
+  function toggle(key) {
+    setOpenRows(prev => (prev.includes(key) ? prev.filter(k => k !== key) : prev.concat(key).slice(-50)));
+  }
+
+  let empty = '';
+  if (!feed.loaded) empty = feed.error ? 'Nothing could be read yet.' : 'Reading…';
+  else if (!allRows.length) empty = 'No replies or events yet.';
+  else if (!rows.length) empty = 'Nothing matches the filter.';
+
+  return (
+    <div style={{ ...sectionStyle, marginBottom: 0 }}>
+      <h4 style={headingStyle}>Replies and events</h4>
+      <div style={toolbarStyle}>
+        <label htmlFor="cryoem-tem-type">Show</label>
+        <select id="cryoem-tem-type" style={inputStyle} value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
+          {TYPE_FILTERS.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}
+        </select>
+        <input type="search" aria-label="Search the list" placeholder="Search…" style={inputStyle} value={search} maxLength={200}
+          onChange={e => setSearch(e.target.value)} />
+        <span style={{ color: '#777' }}>{rows.length} of {allRows.length} shown</span>
+      </div>
+      {feed.error && <div style={warnStyle} role="alert">The list is not updating: {feed.error}</div>}
+      {feed.restarted && <div style={warnStyle}>Nucleo started a new stream: the list was read again.</div>}
+      {feed.missed && <div style={warnStyle}>Some entries are missing: Nucleo no longer had them.</div>}
+      <div style={scrollStyle}>
+        <table style={tableStyle}>
+          <thead>
+            <tr>
+              {HEADERS.map(h => (
+                <SortTh key={h.key} coreApi={coreApi} table={table} column={h.key} label={h.label}
+                  style={h.width ? { ...thStyle, width: h.width } : thStyle}>{h.label}</SortTh>
+              ))}
+              <th style={{ ...thStyle, width: '70px' }} aria-label="Whole entry" />
+            </tr>
+          </thead>
+          <tbody>
+            {table.rows.map(row => {
+              const key = keyOf(row);
+              const open = openRows.includes(key);
+              return (
+                <React.Fragment key={key}>
+                  <tr>
+                    <td style={tdStyle} title={row.time}>{formatTime(row.time)}</td>
+                    <td style={tdStyle}>{row.seq}</td>
+                    <td style={{ ...tdStyle, color: typeColour(row.entry), fontWeight: 'bold' }}>{row.type}</td>
+                    <td style={tdStyle}>{row.command}</td>
+                    <td style={tdStyle}>{row.detail}</td>
+                    <td style={tdStyle}>
+                      <button type="button" style={smallButtonStyle} aria-expanded={open}
+                        aria-label={`${open ? 'Hide' : 'Show'} entry ${row.seq}`} onClick={() => toggle(key)}>
+                        {open ? 'Hide' : 'Show'}
+                      </button>
+                    </td>
+                  </tr>
+                  {open && (
+                    <tr>
+                      <td style={tdStyle} colSpan={HEADERS.length + 1}><pre style={preStyle}>{JSON.stringify(row.entry, null, 2)}</pre></td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              );
+            })}
+            {empty && <tr><td style={{ ...tdStyle, color: '#777' }} colSpan={HEADERS.length + 1}>{empty}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function TemControlTab({ coreApi }) {
+  const [state, refresh] = useStatus(coreApi.api);
+  const feed = useStream(coreApi.api);
+  return (
+    <div>
+      <ConnectionStatus state={state} />
+      <CommandForm coreApi={coreApi} state={state} onSent={refresh} />
+      <StreamList coreApi={coreApi} feed={feed} />
+    </div>
+  );
+}
+
+export default TemControlTab;
