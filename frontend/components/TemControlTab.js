@@ -1,6 +1,6 @@
-// The TemControl page. Step 1: the connection to Nucleo, sending a command and
-// the live list of replies and events. TemControl's own look and controls come
-// later. Everything goes through this module's backend (../temcontrolFeed.js);
+// The TemControl page. Step 1: the connection to Nucleo, taking control, sending
+// a command and the live list of replies and events. TemControl's own look and
+// controls come later. Everything goes through this module's backend (../temcontrolFeed.js);
 // the page does not belong to a project.
 //
 // Who may use it is core's page access ("temcontrol"): Dashboard.js only shows
@@ -9,6 +9,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
 import { useStatus, useStream, errorText } from '../temcontrolFeed';
+import { ControlPanel, useControl, controlBlock } from './TemControlControl';
 
 const sectionStyle = { border: '1px solid #dee2e6', borderRadius: '4px', padding: '12px 16px', marginBottom: '16px' };
 const headingStyle = { margin: '0 0 10px', fontSize: '14px' };
@@ -32,13 +33,14 @@ const preStyle = { margin: 0, fontSize: '11px', whiteSpace: 'pre-wrap', overflow
 const LIGHTS = { green: '#28a745', amber: '#ffc107', red: '#dc3545', grey: '#adb5bd' };
 
 const TYPE_FILTERS = [
-  { key: 'activity', label: 'All but state snapshots', types: ['command', 'reply', 'event', 'agent'] },
+  { key: 'activity', label: 'All but state snapshots', types: ['command', 'reply', 'event', 'agent', 'lease'] },
   { key: 'results', label: 'Replies and events', types: ['reply', 'event'] },
   { key: 'command', label: 'Commands', types: ['command'] },
   { key: 'reply', label: 'Replies', types: ['reply'] },
   { key: 'event', label: 'Events', types: ['event'] },
   { key: 'state', label: 'State', types: ['state'] },
   { key: 'agent', label: 'Instrument connection', types: ['agent'] },
+  { key: 'lease', label: 'Control', types: ['lease'] },
   { key: 'all', label: 'Everything', types: null }
 ];
 
@@ -155,9 +157,12 @@ function CommandForm({ coreApi, state, onSent }) {
     .filter(Boolean).join('. ');
 
   let blocked = '';
+  // only a command the instrument publishes with "control": false is a read
+  const needsControl = !!info && info.control !== false;
   if (!state || state.link !== 'ok') blocked = 'No connection to Nucleo.';
   else if (!status.online) blocked = 'The instrument is offline. Nothing is queued: send when it is back.';
   else if (!selected) blocked = 'Choose a command.';
+  else if (needsControl && controlBlock(state)) blocked = controlBlock(state);
   else if (parsed.error) blocked = parsed.error;
 
   function setArgs(text) {
@@ -184,9 +189,13 @@ function CommandForm({ coreApi, state, onSent }) {
       })
       .catch(err => {
         // without any answer from our server the command may still have gone
-        const text = err.response ? errorText(err)
+        let text = err.response ? errorText(err)
           : 'The MFF server did not answer. It is not known whether the command was sent: check the list below before sending it again.';
+        const code = err.response && err.response.data && err.response.data.code;
+        if (code === 'local_control') text = 'Local operator has control. The command was not sent.';
+        if (code === 'lease_required') text = 'You do not have control, so the command was not sent. Take control first.';
         setResult({ ok: false, text });
+        if (code === 'local_control' || code === 'lease_required') onSent();
       })
       .finally(() => { busy.current = false; setSending(false); });
   }
@@ -213,6 +222,7 @@ function CommandForm({ coreApi, state, onSent }) {
           <textarea id="cryoem-tem-args" style={argsStyle} rows={3} maxLength={8000} spellCheck={false}
             placeholder='{"name": value}' value={argsText} disabled={!selected} onChange={e => setArgs(e.target.value)} />
           {hint && <div style={hintStyle}>{hint}</div>}
+          {info && <div style={hintStyle}>{needsControl ? 'Needs control.' : 'Reads only: no control needed.'}</div>}
         </div>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px' }}>
@@ -234,6 +244,16 @@ function brief(value) {
   return text.length > 200 ? `${text.slice(0, 200)}…` : text;
 }
 
+// Nucleo logs the state after every change of control, and how a lease ended.
+function leaseSummary(data) {
+  const withoutId = name => String(name || '').replace(/ \(user \d+\)$/, '');
+  if (isString(data.state)) return [`control ${data.state}`, data.reason].filter(Boolean).join(': ');
+  if (data.local && data.local.taken) return `local operator has control${data.local.by ? ` (${data.local.by})` : ''}`;
+  if (data.remote) return `${withoutId(data.remote.on_behalf_of || data.remote.by)} has control`;
+  if (data.local) return 'nobody has remote control';
+  return brief(data);
+}
+
 // One line saying what an entry holds; the whole entry can be opened.
 function summary(entry) {
   const data = entry.data || {};
@@ -246,6 +266,7 @@ function summary(entry) {
     const { status, attempt, ...rest } = data;
     return [status, attempt > 1 ? `attempt ${attempt}` : '', brief(rest)].filter(Boolean).join(' · ');
   }
+  if (entry.type === 'lease') return leaseSummary(data);
   if (entry.type === 'agent' && typeof data.online === 'boolean') {
     return [data.online ? 'online' : 'offline', [data.agent, data.version].filter(Boolean).join(' '), data.reason]
       .filter(Boolean).join(' · ');
@@ -399,9 +420,11 @@ function StreamList({ coreApi, feed }) {
 function TemControlTab({ coreApi }) {
   const [state, refresh] = useStatus(coreApi.api);
   const feed = useStream(coreApi.api);
+  const controls = useControl(coreApi.api, state, refresh);
   return (
     <div>
       <ConnectionStatus state={state} />
+      <ControlPanel state={state} controls={controls} />
       <CommandForm coreApi={coreApi} state={state} onSent={refresh} />
       <StreamList coreApi={coreApi} feed={feed} />
     </div>
