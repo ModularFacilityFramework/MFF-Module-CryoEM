@@ -221,3 +221,126 @@ CREATE TABLE IF NOT EXISTS cryoem_cs_actions (
   KEY idx_status (status),
   KEY idx_path (path_hash)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- "Add folder" (backend/folders/), for the cryoSPARC and the Raw data tab: the
+-- folders added in MFF, each with the disc it was on then. "Remove folder" only
+-- sets removed_at; nothing on disc is touched.
+CREATE TABLE IF NOT EXISTS cryoem_added_folders (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  tab VARCHAR(12) NOT NULL,
+  path_hash CHAR(64) NOT NULL,
+  path VARCHAR(4096) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  disc_point VARCHAR(4096) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  disc_source VARCHAR(500) NOT NULL,
+  added_by BIGINT NOT NULL,
+  added_by_name VARCHAR(200) NOT NULL DEFAULT '',
+  added_at BIGINT NOT NULL,
+  removed_at BIGINT NULL,
+  -- Raw data: when its dataset folders were last looked for
+  listed_at BIGINT NULL,
+  list_problem VARCHAR(2000) NULL,
+  UNIQUE KEY uq_tab_path (tab, path_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Raw data tab (backend/rawdata/). One row per dataset folder. The *_edit
+-- columns are what a person typed over the guess read from the folder's name
+-- (NULL = use the guess; '' = deliberately empty). They are the only hand-made
+-- data here: the two tables below can be emptied and rebuilt by scanning.
+-- loose = 1: the files lying directly in a data or year folder; path_hash then
+-- covers that too, so such a row never takes over a dataset's row.
+CREATE TABLE IF NOT EXISTS cryoem_rd_datasets (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  folder_id BIGINT NOT NULL,
+  path_hash CHAR(64) NOT NULL,
+  path VARCHAR(4096) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  -- the year folder it is in, relative to the added folder ('' = directly in it)
+  container VARCHAR(10) NOT NULL DEFAULT '',
+  name VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  -- the path in a form that sorts naturally
+  path_key VARBINARY(1500) NOT NULL,
+  folder_year SMALLINT NULL,
+  loose TINYINT(1) NOT NULL DEFAULT 0,
+  year_edit SMALLINT NULL,
+  place_edit VARCHAR(200) NULL,
+  sample_edit VARCHAR(255) NULL,
+  date_edit VARCHAR(10) NULL,
+  edited_by BIGINT NULL,
+  edited_at BIGINT NULL,
+  first_seen BIGINT NOT NULL,
+  -- set while the folder is not found; its records are kept
+  gone_since BIGINT NULL,
+  -- a scan asked for and not yet finished: 'quick' or 'full'
+  scan_wanted VARCHAR(8) NULL,
+  wanted_at BIGINT NULL,
+  -- the number of the latest scan; run_open while it is unfinished, so that
+  -- after a restart the directories already done are not listed again
+  run INT NOT NULL DEFAULT 0,
+  run_open TINYINT(1) NOT NULL DEFAULT 0,
+  run_mode VARCHAR(8) NULL,
+  run_started BIGINT NULL,
+  -- never, complete, incomplete
+  scan_state VARCHAR(12) NOT NULL DEFAULT 'never',
+  scanned_at BIGINT NULL,
+  scan_seconds INT NULL,
+  scanned_mode VARCHAR(8) NULL,
+  rules_version INT NULL,
+  files BIGINT NULL,
+  links BIGINT NULL,
+  bytes BIGINT NULL,
+  dirs BIGINT NULL,
+  gone_files BIGINT NULL,
+  -- JSON: totals by kind, the commonest unrecognised extensions, what went wrong
+  kinds TEXT NULL,
+  unknown_ext TEXT NULL,
+  problems TEXT NULL,
+  UNIQUE KEY uq_path (path_hash),
+  KEY idx_folder (folder_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Every directory of a scanned dataset. parent_id 0 = the dataset folder itself.
+-- Where a file is, is stored here once and not on every file. Names are kept as
+-- bytes, so that no two different names are ever taken for one.
+CREATE TABLE IF NOT EXISTS cryoem_rd_dirs (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  dataset_id BIGINT NOT NULL,
+  parent_id BIGINT NOT NULL DEFAULT 0,
+  name VARBINARY(255) NOT NULL,
+  -- from the dataset folder
+  rel VARCHAR(4096) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  name_key VARBINARY(768) NOT NULL,
+  path_key VARBINARY(1500) NOT NULL,
+  -- the date it had when last listed in full (nanoseconds); NULL = list it again
+  mtime_ns VARCHAR(24) NULL,
+  -- its date, for the page (milliseconds)
+  mtime BIGINT NULL,
+  run INT NOT NULL DEFAULT 0,
+  -- new, ok, unreadable
+  state VARCHAR(12) NOT NULL DEFAULT 'new',
+  gone_since BIGINT NULL,
+  -- totals of everything under it that is still there
+  files BIGINT NOT NULL DEFAULT 0,
+  links BIGINT NOT NULL DEFAULT 0,
+  bytes BIGINT NOT NULL DEFAULT 0,
+  UNIQUE KEY uq_child (dataset_id, parent_id, name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Every file and link, kept narrow: there can be millions. kind is a number from
+-- backend/rawdata/kinds.js (a guess from the name alone). size and date are the
+-- entry's own: of a link, not of what it points to. A file that disappears stays,
+-- with gone_since.
+CREATE TABLE IF NOT EXISTS cryoem_rd_files (
+  dir_id BIGINT NOT NULL,
+  name VARBINARY(255) NOT NULL,
+  name_key VARBINARY(768) NOT NULL,
+  size BIGINT NOT NULL,
+  mtime BIGINT NOT NULL,
+  kind TINYINT UNSIGNED NOT NULL,
+  gone_since BIGINT NULL,
+  PRIMARY KEY (dir_id, name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Small saved values of the Raw data tab (the nightly refresh's switch).
+CREATE TABLE IF NOT EXISTS cryoem_rd_state (
+  name VARCHAR(40) NOT NULL PRIMARY KEY,
+  value TEXT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

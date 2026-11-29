@@ -34,11 +34,15 @@ function serverOf(mount) {
 
 // What can be looked at now.
 //   mounts: from readMounts(); config: { roots, mounts (expected), exclude }
+//   alsoAway: more places on which nothing is to be judged
 // Returns { missing, areas, mountOf(path), reasonAway(path), searched(path) }.
-function layout(mounts, config) {
+function layout(mounts, config, alsoAway = []) {
   const points = mounts.map(m => m.point);
   const byPoint = new Map(mounts.map(m => [m.point, m]));
-  const missing = config.mounts.filter(point => !byPoint.has(point) && !withinAny(point, config.exclude));
+  const missing = [
+    ...config.mounts.filter(point => !byPoint.has(point) && !withinAny(point, config.exclude)),
+    ...alsoAway
+  ];
   // each root, and each disc mounted under a root, is walked on its own
   const areas = [];
   for (const root of config.roots) {

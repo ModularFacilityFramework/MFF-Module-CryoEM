@@ -8,6 +8,7 @@
 import React, { useState } from 'react';
 import CryosparcDashboard from './CryosparcDashboard';
 import CryosparcProjects from './CryosparcProjects';
+import FoldersPanel from './FoldersPanel';
 import { ActionButtons, ConfirmAction, GreyReasons, UnresolvedActions } from './CryosparcActions';
 import { usePageState } from '../usePageState';
 import { useCryosparc, errorText } from '../cryosparcFeed';
@@ -21,6 +22,8 @@ const viewStyle = active => ({
 });
 
 function Notices({ data }) {
+  const added = data.addedFolders || [];
+  const addedPaths = new Set(added.map(f => f.path));
   return (
     <>
       {data.setup.problems.map(p => <div key={p} style={styles.error}>{p}</div>)}
@@ -30,7 +33,12 @@ function Notices({ data }) {
           {' '}Until then no folder is judged against cryoSPARC.
         </div>
       )}
-      {data.missing.map(point => (
+      {added.filter(f => f.away).map(f => (
+        <div key={f.id} style={styles.warn}>
+          The added folder {f.path} is not available: {f.away}. Nothing in it is judged or counted.
+        </div>
+      ))}
+      {data.missing.filter(point => !addedPaths.has(point)).map(point => (
         <div key={point} style={styles.warn}>The disc at {point} is not mounted. Nothing on it is judged or counted.</div>
       ))}
       {data.stuckServers.map(server => (
@@ -85,6 +93,12 @@ function CryosparcTab({ coreApi, canManage }) {
       {message && <div style={styles.info}>{message}</div>}
       {problem && <div style={styles.error} role="alert">{problem}</div>}
       <Notices data={data} />
+      <FoldersPanel coreApi={coreApi} tab="cryosparc" title="Folders searched for projects"
+        configured={data.setup.searched} added={data.addedFolders}
+        places={data.folderSetup && data.folderSetup.places} problems={data.folderSetup && data.folderSetup.problems}
+        canManage={canManage} reload={reload}
+        removeNote={'MFF stops searching this folder. Links in its projects will no longer be checked before ' +
+          'files are removed elsewhere, so that check covers less. Nothing on disc is changed.'} />
       <UnresolvedActions api={coreApi.api} actions={data.unresolved || []} canManage={canManage} reload={reload} />
       {view === 'dashboard'
         ? <CryosparcDashboard coreApi={coreApi} data={data} />

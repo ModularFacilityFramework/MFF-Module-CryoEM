@@ -5,6 +5,7 @@ const { layout, readMounts } = require('./mounts');
 const { runWorker } = require('./runWorker');
 const { buildRows, normaliseRecord } = require('./inventory');
 const { isWithin, isStrictlyWithin, withinAny } = require('./paths');
+const { awayReason } = require('../folders/folders');
 
 const HOUR = 3600 * 1000;
 const STALE_MS = 6 * HOUR;
@@ -20,7 +21,9 @@ const DISCS_TIMEOUT_MS = 20 * 1000;
 const MAX_DEPTH = 6;
 
 function createService({
-  config, client, store, run = runWorker, mountsReader = readMounts, now = Date.now, log = console
+  config, client, store, run = runWorker, mountsReader = readMounts, now = Date.now, log = console,
+  // the folders added in MFF, searched as well as the configured ones
+  addedFolders = async () => []
 }) {
   let snapshot = null;
   let loaded = null;
@@ -36,7 +39,21 @@ function createService({
   // folder id -> those waiting for its next count to end
   const countWaiters = new Map();
 
-  const currentLayout = () => layout(mountsReader(), config);
+  let added = [];
+  // with a bad exclusion in the settings, nothing is searched, added or not
+  const addedPaths = () => (config.unsafe ? [] : added.map(f => f.path));
+  const searchedRoots = () => [...config.roots, ...addedPaths()];
+
+  async function readAdded() {
+    added = await addedFolders();
+  }
+
+  // an added folder whose disc is not the one it was added from counts as away
+  function currentLayout() {
+    const mounts = mountsReader();
+    const away = config.unsafe ? [] : added.filter(f => awayReason(f, mounts, config.exclude)).map(f => f.path);
+    return layout(mounts, { ...config, roots: searchedRoots() }, away);
+  }
 
   function noteStuck(server, err) {
     if (!err.stuck) return;
@@ -140,7 +157,8 @@ function createService({
         return { ...base, error: err.message };
       }
     }));
-    const gone = lay.missing.map(point => ({ point, error: 'not mounted' }));
+    const addedHere = addedPaths();
+    const gone = lay.missing.filter(point => !addedHere.includes(point)).map(point => ({ point, error: 'not mounted' }));
     return [...results, ...gone].sort((a, b) => a.point.localeCompare(b.point));
   }
 
@@ -178,8 +196,10 @@ function createService({
 
   async function doRefresh() {
     await loadSnapshot();
+    await readAdded();
     const started = now();
     const lay = currentLayout();
+    const lookedIn = addedPaths();
 
     let records = null;
     let recordsError = config.connectionProblem;
@@ -264,6 +284,8 @@ function createService({
       rows,
       discs: await discSizes(lay),
       missing: lay.missing,
+      // the added folders this reading took in
+      addedRoots: lookedIn,
       // places where a project folder could be hiding unseen
       unsearched: search.unsearched,
       searchProblems: search.problems
@@ -295,6 +317,7 @@ function createService({
   // whether a folder is there, under which real name, and still holds cs.lock;
   // checked false if it cannot be told
   async function folderAt(target) {
+    await readAdded();
     const lay = currentLayout();
     if (!lay.searched(target) || lay.reasonAway(target)) return { checked: false };
     try {
@@ -312,6 +335,7 @@ function createService({
 
   // where paths written in cryoSPARC's job settings really lead
   async function resolvePaths(paths) {
+    await readAdded();
     const answer = await disc('job settings', {
       task: 'resolve', paths, exclude: config.exclude, away: currentLayout().missing
     }, LOOK_TIMEOUT_MS);
@@ -320,6 +344,7 @@ function createService({
 
   // what the checks before removing files need to know about a folder
   async function surroundings(id) {
+    await readAdded();
     const folders = await store.listFolders();
     const folder = folders.find(f => f.id === id) || null;
     const row = snapshot && snapshot.rows.find(r => r.id === id);
@@ -371,6 +396,7 @@ function createService({
   }
 
   async function countOne(job) {
+    await readAdded();
     const lay = currentLayout();
     if (lay.reasonAway(job.path) || !lay.searched(job.path)) return;
     const countedAt = now();
@@ -443,6 +469,7 @@ function createService({
   // lowest first; null for not at all).
   async function queue(which) {
     await loadSnapshot();
+    await readAdded();
     if (!snapshot) return 0;
     const lay = currentLayout();
     const stored = new Map((await store.listFolders()).map(f => [f.id, f]));
@@ -508,6 +535,11 @@ function createService({
       else if (now() - folder.countedAt > LINK_CHECK_MS) gaps.push({ path: row.path, why: 'counted more than 24 hours ago' });
     }
     for (const point of (snapshot && snapshot.missing) || []) gaps.push({ path: point, why: 'disc not mounted' });
+    for (const folder of addedPaths()) {
+      if (!((snapshot && snapshot.addedRoots) || []).includes(folder)) {
+        gaps.push({ path: folder, why: 'added since the folders were last read' });
+      }
+    }
     for (const area of (snapshot && snapshot.unsearched) || []) {
       gaps.push({ path: area, why: 'not all of it could be searched' });
     }
@@ -535,6 +567,8 @@ function createService({
       busy: row.busy,
       notes: row.notes,
       searched: row.searched,
+      // in a folder added in MFF: no files are ever removed there
+      addedHere: row.searched && !withinAny(row.path, config.roots),
       hasFolder: row.hasFolder,
       lock: row.lock,
       autodumpFailed: !!(row.record && row.record.autodumpFailed),
@@ -561,6 +595,7 @@ function createService({
 
   async function view() {
     await loadSnapshot();
+    await readAdded();
     const folders = await store.listFolders();
     const byId = new Map(folders.map(f => [f.id, f]));
     const snapshotRows = (snapshot && snapshot.rows) || [];
@@ -581,6 +616,10 @@ function createService({
         searched: config.roots,
         excluded: config.exclude
       },
+      addedFolders: (() => {
+        const mounts = mountsReader();
+        return added.map(f => ({ ...f, away: awayReason(f, mounts, config.exclude) }));
+      })(),
       refreshedAt: snapshot ? snapshot.refreshedAt : null,
       recordsAt: snapshot ? snapshot.recordsAt : null,
       recordsError: snapshot ? snapshot.recordsError : config.connectionProblem,
@@ -604,6 +643,7 @@ function createService({
 
   async function detail(id) {
     await loadSnapshot();
+    await readAdded();
     const folders = await store.listFolders();
     const folder = folders.find(f => f.id === id);
     const row = snapshot && snapshot.rows.find(r => r.id === id);
@@ -642,6 +682,7 @@ function createService({
 
   return {
     setGroup: (ids, groupId) => store.setGroup(ids, groupId),
+    searchedRoots,
     refreshAfter,
     folderAt,
     resolvePaths,
