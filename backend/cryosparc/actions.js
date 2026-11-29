@@ -12,6 +12,7 @@
 const { randomUUID } = require('crypto');
 const { recordState, normaliseRecord } = require('./inventory');
 const safety = require('./safety');
+const { settingIn } = require('./config');
 
 const TESTED_VERSION = '5.1.2';
 const TICKET_MS = 5 * 60 * 1000;
@@ -30,13 +31,14 @@ const SLOWER = 12;
 // holding every other action back
 const UNDER_WAY = ['sending', 'running'];
 
-const ADDED_HERE = 'Files are removed only in the folders set up on the server, not in a folder added here.';
+const ADDED_HERE = `Files are removed only in the folders listed in ${settingIn('CRYOSPARC_ROOTS')}, ` +
+  'not in a folder added here.';
 
 // The approved design brings this back to the user: reading every job takes
 // minutes, at the confirmation and again on sending. Until they have decided,
 // the actions that need it work on the test folder only.
 const UNDECIDED = 'Checking every project\'s job settings takes minutes, and how MFF is to do it is not decided yet. ' +
-  'Until then this works only on the test folder.';
+  `Until then this works only on the test folder (${settingIn('CRYOSPARC_TEST_PATH')}).`;
 
 const AUTODUMP = 'cryoSPARC reports a failed save of the project\'s data, which stops a detach.';
 
@@ -220,11 +222,14 @@ function createActions({
     for (const [kind, spec] of Object.entries(KINDS)) {
       if (spec.offered && !spec.offered(row.state)) continue;
       let why = '';
-      if (!client) why = 'cryoSPARC is not connected.';
+      if (!client) why = 'cryoSPARC is not connected: the message at the top of the page says which setting is missing.';
       else if (!spec.states.includes(row.state)) why = spec.wrongState;
       else if (spec.rowProblem && spec.rowProblem(row)) why = spec.rowProblem(row);
       else if (spec.removesFiles && row.addedHere) why = ADDED_HERE;
-      else if (!switchedOn(kind, row.path)) why = 'Switched off until it has been tested and switched on.';
+      else if (!switchedOn(kind, row.path)) {
+        why = `Switched off until it has been tested and switched on ("${spec.switch}" is not in ` +
+          `${settingIn('CRYOSPARC_ACTIONS')}).`;
+      }
       else if (spec.removesFiles && !settingsAllowed(row.path)) why = UNDECIDED;
       else if (recordsError) why = 'cryoSPARC\'s records could not be read.';
       else if (!version) why = 'cryoSPARC\'s version cannot be read, so actions are off.';

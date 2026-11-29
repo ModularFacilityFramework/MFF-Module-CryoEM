@@ -7,7 +7,7 @@
 // Calls made by another module on a user's behalf, and background calls, are
 // refused: core's requirePage lets the first through without a page grant.
 const express = require('express');
-const { readConfig } = require('../cryosparc/config');
+const { readConfig, settingIn, NO_SUCH_TABLE, missingTable } = require('../cryosparc/config');
 const { createClient } = require('../cryosparc/client');
 const { createStore } = require('../cryosparc/store');
 const { createService } = require('../cryosparc/service');
@@ -73,7 +73,10 @@ module.exports = function buildRouter(coreApi, {
       await act(req, res, all.service, all.actions, all.store, all);
     } catch (err) {
       console.error(`[cryoem] cryosparc ${name}: ${err.stack || err.message}`);
-      res.status(500).json({ error: 'The cryoSPARC request failed on the server.', code: 'server_error' });
+      res.status(500).json({
+        error: err.errno === NO_SUCH_TABLE ? missingTable(err) : 'The cryoSPARC request failed on the server.',
+        code: 'server_error'
+      });
     }
   };
 
@@ -203,7 +206,7 @@ module.exports = function buildRouter(coreApi, {
   router.post('/cryosparc/folders', manage, asSelf, express.json(),
     handle('add folder', async (req, res, s, actions, store, { folders, config, folderConfig }) => {
       const others = [
-        ...config.roots.map(root => ({ path: root, what: 'searched already (set up on the server)' })),
+        ...config.roots.map(root => ({ path: root, what: `searched already (${settingIn('CRYOSPARC_ROOTS')})` })),
         ...(await folders.list(TAB)).map(f => ({ path: f.path, what: 'added already' }))
       ];
       const checked = await checkNewFolder({
