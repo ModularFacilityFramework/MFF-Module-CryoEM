@@ -76,7 +76,67 @@ function createStore(pool) {
     linksComplete: !!r.links_complete
   });
 
+  const toAction = r => ({
+    id: r.id,
+    kind: r.kind,
+    recordId: r.record_id,
+    projectUid: r.project_uid,
+    path: r.path,
+    title: r.title,
+    userId: r.user_id,
+    userName: r.user_name,
+    requestedAt: r.requested_at,
+    sentAt: r.sent_at,
+    finishedAt: r.finished_at,
+    status: r.status,
+    detail: r.detail,
+    before: parse(r.before_figures),
+    resolvedBy: r.resolved_by,
+    resolvedAt: r.resolved_at
+  });
+  const COLUMNS = {
+    status: 'status', detail: 'detail', sentAt: 'sent_at', finishedAt: 'finished_at',
+    resolvedBy: 'resolved_by', resolvedAt: 'resolved_at'
+  };
+
   return {
+    // the action log: a row is written before its request is sent
+    async addAction(a) {
+      const result = await pool.query(
+        `INSERT INTO cryoem_cs_actions (kind, record_id, project_uid, path_hash, path, title, user_id, user_name,
+           requested_at, finished_at, status, detail, before_figures)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [a.kind, a.recordId, a.projectUid, hash(a.path), a.path, String(a.title || '').slice(0, 500), a.userId,
+          String(a.userName || '').slice(0, 200), a.requestedAt, a.status === 'refused' ? a.requestedAt : null,
+          a.status, String(a.detail || '').slice(0, 4000), a.before ? JSON.stringify(a.before) : null]
+      );
+      return Number(result.insertId);
+    },
+
+    async updateAction(id, changes) {
+      const keys = Object.keys(changes).filter(k => COLUMNS[k]);
+      await pool.query(
+        `UPDATE cryoem_cs_actions SET ${keys.map(k => `${COLUMNS[k]} = ?`).join(', ')} WHERE id = ?`,
+        [...keys.map(k => (k === 'detail' ? String(changes[k]).slice(0, 4000) : changes[k])), id]
+      );
+    },
+
+    // being sent, running or of unknown outcome
+    async unresolvedActions() {
+      const rows = await pool.query(
+        "SELECT * FROM cryoem_cs_actions WHERE status IN ('sending', 'running', 'unknown') ORDER BY id"
+      );
+      return rows.map(toAction);
+    },
+
+    // a folder's own log, newest first
+    async actionsFor(path) {
+      const rows = await pool.query(
+        'SELECT * FROM cryoem_cs_actions WHERE path_hash = ? ORDER BY id DESC LIMIT 50', [hash(path)]
+      );
+      return rows.map(toAction);
+    },
+
     async listFolders() {
       return (await pool.query('SELECT * FROM cryoem_cs_folders')).map(toFolder);
     },

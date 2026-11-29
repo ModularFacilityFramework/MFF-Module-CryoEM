@@ -14,7 +14,7 @@ export function errorText(err) {
 }
 
 const isBusy = data => !!data && (data.refreshing || data.scan.running + data.scan.waiting > 0 ||
-  data.rows.some(r => r.busy));
+  data.rows.some(r => r.busy) || (data.unresolved || []).some(a => a.status !== 'unknown'));
 
 // data is null until the first answer. `problem` says why the latest request
 // failed; the figures shown then are the earlier ones.

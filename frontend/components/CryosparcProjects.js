@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
+import { ActionLog } from './CryosparcActions';
 import {
   NO_GROUP, age, byGroup, formatBytes, formatNumber, formatWhen, rowName, stateLabel, stateStyle, styles, totals
 } from '../cryosparcFormat';
@@ -70,19 +71,21 @@ function List({ title, items }) {
   );
 }
 
-function RowDetail({ api, row, groups, canManage, actions, onRemove, now }) {
+function RowDetail({ coreApi, row, groups, canManage, actions, onRemove, now, logStamp }) {
+  const { api } = coreApi;
   const [detail, setDetail] = useState(null);
   const [problem, setProblem] = useState('');
   const [asked, setAsked] = useState('');
 
-  // read again when the folder has been counted or has changed state
+  // read again when the folder has been counted, has changed state, or after a
+  // fresh reading (an action's log changes with it)
   useEffect(() => {
     let stopped = false;
     api.get(`/cryoem/cryosparc/rows/${row.id}`, { timeout: 60000 })
       .then(res => { if (!stopped) { setDetail(res.data); setProblem(''); } })
       .catch(err => { if (!stopped) setProblem(errorText(err)); });
     return () => { stopped = true; };
-  }, [api, row.id, row.countedAt, row.state]);
+  }, [api, row.id, row.countedAt, row.state, logStamp]);
 
   const recount = () => api.post(`/cryoem/cryosparc/rows/${row.id}/recount`, {})
     .then(res => setAsked(res.data.queued ? 'Queued for counting.' : 'This folder cannot be counted now, or is already queued.'))
@@ -159,11 +162,12 @@ function RowDetail({ api, row, groups, canManage, actions, onRemove, now }) {
         {row.countedAt !== null && <span style={styles.hint}>Counted {formatWhen(row.countedAt)} ({age(row.countedAt, now)}).</span>}
       </div>
       {actions}
+      {detail && <ActionLog coreApi={coreApi} actions={detail.actions || []} />}
     </div>
   );
 }
 
-function GroupTable({ coreApi, section, groups, canManage, selected, onSelect, open, onOpen, onAssign, onRemove, now, renderActions, renderDetailActions }) {
+function GroupTable({ coreApi, section, groups, canManage, selected, onSelect, open, onOpen, onAssign, onRemove, now, logStamp, renderActions, renderDetailActions }) {
   const table = useTableSort(coreApi, section.rows, COLUMNS, `cryoem.cryosparc.group.${section.key}`);
   const th = (column, text, extra) => (
     <SortTh coreApi={coreApi} table={table} column={column} label={text} style={{ ...styles.th, ...extra }}>{text}</SortTh>
@@ -253,8 +257,8 @@ function GroupTable({ coreApi, section, groups, canManage, selected, onSelect, o
                 {isOpen && (
                   <tr>
                     <td colSpan={columns} style={{ padding: 0, borderBottom: '1px solid #ddd' }}>
-                      <RowDetail api={coreApi.api} row={row} groups={groups} canManage={canManage} onRemove={onRemove}
-                        now={now} actions={renderDetailActions ? renderDetailActions(row) : null} />
+                      <RowDetail coreApi={coreApi} row={row} groups={groups} canManage={canManage} onRemove={onRemove}
+                        now={now} logStamp={logStamp} actions={renderDetailActions ? renderDetailActions(row) : null} />
                     </td>
                   </tr>
                 )}
@@ -284,6 +288,7 @@ function CryosparcProjects({ coreApi, data, reload, canManage, renderActions, re
   const shown = data.rows.filter(r => (!state || r.state === state) && (!mount || r.mount === mount) &&
     (!search || [r.title, r.path, r.uid, r.uidInFolder, r.owner].some(v => v && v.toLowerCase().includes(search))));
   const sections = byGroup(shown, data.groups);
+  const logStamp = `${data.refreshedAt} ${(data.unresolved || []).map(a => `${a.id}:${a.status}`).join()}`;
   const ticked = shown.filter(r => selected.includes(r.id)).map(r => r.id);
 
   const set = (key, value) => setFilters({ ...filters, [key]: value });
@@ -347,7 +352,7 @@ function CryosparcProjects({ coreApi, data, reload, canManage, renderActions, re
             {!isFolded && (
               <GroupTable coreApi={coreApi} section={section} groups={data.groups} canManage={canManage} now={data.now}
                 selected={selected} onSelect={select} open={open} onOpen={id => toggle(open, setOpen, id)}
-                onAssign={(ids, groupId) => assign(ids, groupId)} onRemove={remove}
+                onAssign={(ids, groupId) => assign(ids, groupId)} onRemove={remove} logStamp={logStamp}
                 renderActions={renderActions} renderDetailActions={renderDetailActions} />
             )}
           </div>

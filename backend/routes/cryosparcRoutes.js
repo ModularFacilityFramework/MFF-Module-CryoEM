@@ -3,6 +3,7 @@
 // Preferences -> Access), enforced here on every call:
 //   cryosparc          see the tab and recount one folder
 //   cryosparc_manage   also assign groups, recount everything and act
+// What an action checks and sends is in ../cryosparc/actions.js.
 // Calls made by another module on a user's behalf, and background calls, are
 // refused: core's requirePage lets the first through without a page grant.
 const express = require('express');
@@ -10,6 +11,7 @@ const { readConfig } = require('../cryosparc/config');
 const { createClient } = require('../cryosparc/client');
 const { createStore } = require('../cryosparc/store');
 const { createService } = require('../cryosparc/service');
+const { createActions } = require('../cryosparc/actions');
 
 const VIEW = 'cryosparc';
 const MANAGE = 'cryosparc_manage';
@@ -30,7 +32,7 @@ function toIds(value) {
   return ids.includes(null) ? null : [...new Set(ids)];
 }
 
-module.exports = function buildRouter(coreApi, { makeService } = {}) {
+module.exports = function buildRouter(coreApi, { makeService, makeClient = createClient, actionOptions = {} } = {}) {
   const router = express.Router();
   const need = pages => (coreApi.requirePage
     ? coreApi.requirePage(pages)
@@ -39,20 +41,27 @@ module.exports = function buildRouter(coreApi, { makeService } = {}) {
   const manage = [coreApi.authenticateToken, need(MANAGE), directUserOnly];
 
   // made on first use: the module must load even where the page is not set up
-  let service = null;
-  function theService() {
-    if (!service) {
+  let parts = null;
+  function theParts() {
+    if (!parts) {
       const config = readConfig(coreApi);
-      const client = config.connection ? createClient(config.connection) : null;
+      const client = config.connection ? makeClient(config.connection) : null;
       const store = createStore(coreApi.pool);
-      service = makeService ? makeService({ config, client, store }) : createService({ config, client, store });
+      const service = makeService ? makeService({ config, client, store }) : createService({ config, client, store });
+      const actions = createActions({
+        config, client, store, service,
+        notify: coreApi.notify ? (userId, message) => coreApi.notify(userId, message) : null,
+        ...actionOptions
+      });
+      parts = { service, actions, store };
     }
-    return service;
+    return parts;
   }
 
   const handle = (name, act) => async (req, res) => {
     try {
-      await act(req, res, theService());
+      const { service, actions, store } = theParts();
+      await act(req, res, service, actions, store);
     } catch (err) {
       console.error(`[cryoem] cryosparc ${name}: ${err.stack || err.message}`);
       res.status(500).json({ error: 'The cryoSPARC request failed on the server.', code: 'server_error' });
@@ -72,9 +81,15 @@ module.exports = function buildRouter(coreApi, { makeService } = {}) {
       .catch(err => console.error(`[cryoem] cryosparc refresh: ${err.stack || err.message}`));
   }
 
-  router.get('/cryosparc/state', view, handle('state', async (req, res, s) => {
+  router.get('/cryosparc/state', view, handle('state', async (req, res, s, actions, store) => {
     const state = await s.view();
-    res.json({ ...state, groups: await groups() });
+    const unresolved = await store.unresolvedActions();
+    const rows = state.rows.map(row => ({
+      ...row,
+      buttons: actions.buttons(row, { version: state.version, unresolved, recordsError: state.recordsError })
+    }));
+    // listed apart from the rows: an action may outlive its row
+    res.json({ ...state, rows, unresolved, groups: await groups() });
   }));
 
   // sent when the tab comes into focus: reads the records and folders again (at
@@ -84,11 +99,12 @@ module.exports = function buildRouter(coreApi, { makeService } = {}) {
     res.status(202).json({ started: true });
   }));
 
-  router.get('/cryosparc/rows/:id', view, handle('row', async (req, res, s) => {
+  router.get('/cryosparc/rows/:id', view, handle('row', async (req, res, s, actions, store) => {
     const id = /^\d{1,15}$/.test(req.params.id) ? Number(req.params.id) : null;
     const detail = id ? await s.detail(id) : null;
     if (!detail) return res.status(404).json({ error: 'That folder is not listed any more.' });
-    return res.json(detail);
+    const row = s.snapshot().rows.find(r => r.id === id);
+    return res.json({ ...detail, actions: await store.actionsFor(row.path) });
   }));
 
   router.post('/cryosparc/rows/:id/recount', view, handle('recount', async (req, res, s) => {
@@ -132,6 +148,50 @@ module.exports = function buildRouter(coreApi, { makeService } = {}) {
     await s.hide(id);
     return res.json({ removed: true });
   }));
+
+  // --- actions on cryoSPARC: first the checks and what to confirm, then the
+  // confirmation. Both are refused under "view as". ---
+  const asSelf = (req, res, next) => (req.user.viewAs
+    ? res.status(403).json({ error: 'Not while viewing as someone else.' })
+    : next());
+  const refusal = (res, result) => res.status(409).json({
+    error: result.problems.join(' '), problems: result.problems, retype: !!result.retype
+  });
+
+  router.post('/cryosparc/rows/:id/actions/:kind/prepare', manage, asSelf,
+    handle('prepare action', async (req, res, s, actions) => {
+      const id = /^\d{1,15}$/.test(req.params.id) ? Number(req.params.id) : null;
+      const kind = String(req.params.kind);
+      const result = id ? await actions.prepare(req.user, id, kind) : { problems: ['Unknown folder.'] };
+      return result.problems ? refusal(res, result) : res.json(result);
+    }));
+
+  router.post('/cryosparc/actions/confirm', manage, asSelf, express.json(),
+    handle('confirm action', async (req, res, s, actions) => {
+      const body = req.body || {};
+      const result = await actions.execute(req.user, String(body.ticket || ''),
+        typeof body.typed === 'string' ? body.typed : '');
+      return result.problems ? refusal(res, result) : res.json(result);
+    }));
+
+  router.post('/cryosparc/actions/:id/checked', manage, asSelf,
+    handle('mark checked', async (req, res, s, actions) => {
+      const done = /^\d{1,15}$/.test(req.params.id) && await actions.markChecked(req.user, Number(req.params.id));
+      return done
+        ? res.json({ checked: true })
+        : res.status(409).json({ error: 'Only an action with an unknown outcome can be marked as checked.' });
+    }));
+
+  // Actions left unresolved by a restart are watched without waiting for
+  // someone to open the page. Where the page is not set up this does nothing.
+  const started = setTimeout(() => {
+    try {
+      theParts().actions.resume().catch(err => console.warn(`[cryoem] cryosparc: ${err.message}`));
+    } catch (err) {
+      console.warn(`[cryoem] cryosparc: ${err.message}`);
+    }
+  }, 3000);
+  if (started.unref) started.unref();
 
   return router;
 };
