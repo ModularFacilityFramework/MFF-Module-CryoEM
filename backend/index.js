@@ -9,6 +9,7 @@ const buildPageAccessRouter = require('./routes/pageAccessRoutes');
 const buildSampleRouter = require('./routes/sampleRoutes');
 const buildProposalRouter = require('./routes/proposalRoutes');
 const buildTemControlRouter = require('./routes/temcontrolRoutes');
+const buildCryosparcRouter = require('./routes/cryosparcRoutes');
 
 module.exports = function register(coreApi) {
   const moduleApi = { ...coreApi, pool: createPool(coreApi) };
@@ -18,6 +19,7 @@ module.exports = function register(coreApi) {
   router.use(buildSampleRouter(moduleApi));
   router.use(buildProposalRouter(moduleApi));
   router.use(buildTemControlRouter(moduleApi));
+  router.use(buildCryosparcRouter(moduleApi));
   return {
     router,
     moduleId: manifest.id,

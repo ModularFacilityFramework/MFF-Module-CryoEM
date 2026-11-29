@@ -154,3 +154,45 @@ CREATE TABLE IF NOT EXISTS cryoem_proposal_images (
   KEY idx_proposal_id (proposal_id),
   FOREIGN KEY (proposal_id) REFERENCES cryoem_proposals(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- cryoSPARC page (backend/cryosparc/). One row per project folder MFF has seen:
+-- the research group the user gave it (core's group id; NULL = not assigned),
+-- the cryoSPARC record last seen for it, and the figures of the last count.
+-- A folder is known by its real path; path_hash is its SHA-256, because the
+-- path is too long to be a unique key. share + inode recognise a folder that
+-- was moved within one disc. Times are milliseconds since 1970.
+CREATE TABLE IF NOT EXISTS cryoem_cs_folders (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  path_hash CHAR(64) NOT NULL,
+  path VARCHAR(4096) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  group_id BIGINT NULL,
+  share VARCHAR(500) NULL,
+  inode VARCHAR(32) NULL,
+  last_record MEDIUMTEXT NULL,
+  deleted_at BIGINT NULL,
+  hidden TINYINT(1) NOT NULL DEFAULT 0,
+  count_state VARCHAR(12) NOT NULL DEFAULT 'never',
+  counted_at BIGINT NULL,
+  count_signature VARCHAR(500) NULL,
+  figures MEDIUMTEXT NULL,
+  links_complete TINYINT(1) NOT NULL DEFAULT 0,
+  UNIQUE KEY uq_path_hash (path_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Where the links in a folder lead outside it, one row per destination folder:
+-- used to see whether another project's links lead into a folder.
+CREATE TABLE IF NOT EXISTS cryoem_cs_links (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  folder_id BIGINT NOT NULL,
+  target VARCHAR(4096) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  links BIGINT NOT NULL DEFAULT 1,
+  example VARCHAR(4096) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  KEY idx_folder (folder_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Small saved values of the cryoSPARC page (the last listing, so that figures
+-- show at once after a restart).
+CREATE TABLE IF NOT EXISTS cryoem_cs_state (
+  name VARCHAR(40) NOT NULL PRIMARY KEY,
+  value LONGTEXT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
