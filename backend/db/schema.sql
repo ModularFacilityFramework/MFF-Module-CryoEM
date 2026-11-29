@@ -196,3 +196,28 @@ CREATE TABLE IF NOT EXISTS cryoem_cs_state (
   name VARCHAR(40) NOT NULL PRIMARY KEY,
   value LONGTEXT NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- The cryoSPARC page's action log. A row is written before its request is sent
+-- to cryoSPARC, and stays. status: sending, running, unknown (not yet resolved);
+-- done, failed, refused, checked. Times are milliseconds since 1970.
+CREATE TABLE IF NOT EXISTS cryoem_cs_actions (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  kind VARCHAR(20) NOT NULL,
+  record_id VARCHAR(40) NOT NULL,
+  project_uid VARCHAR(20) NOT NULL,
+  path_hash CHAR(64) NOT NULL,
+  path VARCHAR(4096) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  title VARCHAR(500) NOT NULL DEFAULT '',
+  user_id BIGINT NOT NULL,
+  user_name VARCHAR(200) NOT NULL DEFAULT '',
+  requested_at BIGINT NOT NULL,
+  sent_at BIGINT NULL,
+  finished_at BIGINT NULL,
+  status VARCHAR(12) NOT NULL,
+  detail TEXT NOT NULL,
+  before_figures TEXT NULL,
+  resolved_by BIGINT NULL,
+  resolved_at BIGINT NULL,
+  KEY idx_status (status),
+  KEY idx_path (path_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

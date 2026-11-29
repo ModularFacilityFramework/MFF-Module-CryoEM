@@ -8,6 +8,7 @@
 import React, { useState } from 'react';
 import CryosparcDashboard from './CryosparcDashboard';
 import CryosparcProjects from './CryosparcProjects';
+import { ActionButtons, ConfirmAction, GreyReasons, UnresolvedActions } from './CryosparcActions';
 import { usePageState } from '../usePageState';
 import { useCryosparc, errorText } from '../cryosparcFeed';
 import { age, formatWhen, styles } from '../cryosparcFormat';
@@ -44,6 +45,8 @@ function CryosparcTab({ coreApi, canManage }) {
   const { data, problem, reload } = useCryosparc(coreApi.api);
   const [view, setView] = usePageState(coreApi, 'cryosparc.view', 'dashboard', VIEWS.map(v => v.key));
   const [message, setMessage] = useState('');
+  // { row, kind } of the open confirmation; not kept, on purpose
+  const [confirming, setConfirming] = useState(null);
 
   const recountAll = () => {
     setMessage('Reading the folders again…');
@@ -82,9 +85,20 @@ function CryosparcTab({ coreApi, canManage }) {
       {message && <div style={styles.info}>{message}</div>}
       {problem && <div style={styles.error} role="alert">{problem}</div>}
       <Notices data={data} />
+      <UnresolvedActions api={coreApi.api} actions={data.unresolved || []} canManage={canManage} reload={reload} />
       {view === 'dashboard'
         ? <CryosparcDashboard coreApi={coreApi} data={data} />
-        : <CryosparcProjects coreApi={coreApi} data={data} reload={reload} canManage={canManage} />}
+        : (
+          <CryosparcProjects coreApi={coreApi} data={data} reload={reload} canManage={canManage}
+            renderActions={canManage ? row => (
+              <ActionButtons row={row} onStart={(r, kind) => setConfirming({ row: r, kind })} />
+            ) : undefined}
+            renderDetailActions={canManage ? row => <GreyReasons row={row} /> : undefined} />
+        )}
+      {confirming && (
+        <ConfirmAction api={coreApi.api} row={confirming.row} kind={confirming.kind} groups={data.groups}
+          onClose={() => { setConfirming(null); reload(); }} />
+      )}
     </div>
   );
 }

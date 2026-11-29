@@ -1,11 +1,14 @@
 // The only place that talks to cryoSPARC, over its HTTP API. cryoSPARC cannot
 // limit what MFF's account may do, so the limit is here: this file offers the
-// calls the page needs and no general one.
+// calls the page needs and no general one. The only calls that change anything
+// are the actions at the end, used by actions.js alone; none is ever repeated.
 //
 // The sign-in token stays in memory. Neither it nor the password hash is ever
 // logged, returned to a caller or put into an error message.
 const PAGE_SIZE = 1000;
 const MAX_PAGES = 100;
+// answers that say cryoSPARC did not start what was asked
+const REFUSALS = [400, 401, 403, 404, 409, 422];
 
 class CryosparcError extends Error {
   // status: cryoSPARC's HTTP status, or 0 when there was no answer
@@ -90,6 +93,42 @@ function createClient(connection, { fetchImpl = fetch, timeoutMs = 30000 } = {})
     return value;
   }
 
+  // An action: a fresh sign-in first, so an old token cannot be the reason, then
+  // one call. It is not repeated whatever happens. The error says whether
+  // cryoSPARC clearly refused (nothing started) or the outcome is open.
+  async function act(method, route) {
+    token = null;
+    try {
+      await signIn();
+    } catch (err) {
+      // nothing was sent
+      err.refused = true;
+      throw err;
+    }
+    const answer = await send(method, route, { headers: { Authorization: `Bearer ${token}` } });
+    if (!answer.ok) {
+      const detail = detailText(answer.data);
+      const error = new CryosparcError(`cryoSPARC answered ${answer.status}${detail ? `: ${detail}` : ''}.`, answer.status);
+      error.refused = REFUSALS.includes(answer.status);
+      throw error;
+    }
+  }
+
+  const count = async (route, query) => toCount(await read(route, query));
+
+  // What must all be zero before a project is acted on. cryoSPARC refuses a busy
+  // project only for some actions, so MFF asks for all of them.
+  const ACTIVITY = [
+    { what: 'job(s) launched, started, running or waiting', route: '/projects/jobs/count',
+      query: ['launched', 'started', 'running', 'waiting'].map(s => ['status', s]) },
+    { what: 'job(s) being deleted', route: '/projects/jobs/count', query: [['deleting', true]] },
+    { what: 'job(s) being imported', route: '/projects/jobs/count', query: [['import_status', 'importing']] },
+    { what: 'workspace(s) being deleted', route: '/projects/workspaces/count', query: [['deleting', true]] },
+    { what: 'live session(s) active', route: '/projects/sessions/count',
+      query: ['running', 'compacting', 'restoring'].map(s => ['status', s]) }
+  ];
+  const QUEUED = { what: 'job(s) queued', route: '/projects/jobs/count', query: [['status', 'queued']] };
+
   // Every record with these two flags. cryoSPARC returns 100 unless asked for
   // more, so the pages are followed and the total is checked.
   async function projectsWith(archived, detached) {
@@ -146,7 +185,23 @@ function createClient(connection, { fetchImpl = fetch, timeoutMs = 30000 } = {})
         throw err;
       }
     },
-    user: id => read(`/users/${encodeURIComponent(id)}`)
+    user: id => read(`/users/${encodeURIComponent(id)}`),
+    // MFF does not yet know which call gives cryoSPARC's version. Until it does,
+    // this fails, and with it every action.
+    async version() {
+      throw new CryosparcError('MFF does not yet know how to read cryoSPARC\'s version.');
+    },
+    // what keeps a project busy, as sentences; throws if any count fails
+    async activity(uid, { countQueued }) {
+      const problems = [];
+      for (const check of countQueued ? [...ACTIVITY, QUEUED] : ACTIVITY) {
+        const found = await count(check.route, [['project_uid', uid], ...check.query]);
+        if (found) problems.push(`${uid} is busy: ${found} ${check.what}.`);
+      }
+      return problems;
+    },
+    // --- calls that change cryoSPARC ---
+    detach: uid => act('POST', `/projects/${encodeURIComponent(uid)}:detach`)
   };
 }
 

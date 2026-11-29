@@ -182,6 +182,7 @@ function createService({
     let records = null;
     let recordsError = config.connectionProblem;
     let instanceUid = null;
+    let version = null;
     if (client) {
       try {
         records = (await client.allProjects()).map(normaliseRecord);
@@ -194,6 +195,11 @@ function createService({
           instanceUid = await client.instanceUid();
         } catch (err) {
           log.warn(`[cryoem] cryosparc: ${err.message}`);
+        }
+        try {
+          version = await client.version();
+        } catch (err) {
+          version = null;
         }
       }
     }
@@ -252,6 +258,7 @@ function createService({
       recordsAt: records ? started : (snapshot && snapshot.recordsAt) || null,
       recordsError: recordsError || '',
       instanceUid,
+      version,
       rows,
       discs: await discSizes(lay),
       missing: lay.missing,
@@ -274,6 +281,48 @@ function createService({
       })
       .finally(() => { refreshing = null; });
     return refreshing;
+  }
+
+  // a refresh that starts after this call: one already under way may have read
+  // things before the caller asked
+  async function refreshAfter() {
+    if (refreshing) await refreshing.catch(() => {});
+    await refresh({ force: true });
+  }
+
+  // whether a folder still holds cs.lock; checked false if it cannot be told
+  async function lockAt(target) {
+    const lay = currentLayout();
+    if (!lay.searched(target) || lay.reasonAway(target)) return { checked: false };
+    try {
+      const answer = await disc(lay.serverOf(target), {
+        task: 'look', paths: [target], exclude: config.exclude, away: lay.missing
+      }, LOOK_TIMEOUT_MS);
+      const look = answer.results[target];
+      if (!look || !look.checked || !look.exists || !look.marks) return { checked: false };
+      return { checked: true, hasLock: !!look.marks.hasLock };
+    } catch (err) {
+      return { checked: false };
+    }
+  }
+
+  // what the page knows of a folder, kept with an action's log
+  async function figures(id) {
+    const folder = (await store.listFolders()).find(f => f.id === id);
+    const row = snapshot && snapshot.rows.find(r => r.id === id);
+    if (!folder || !row) return null;
+    const counted = folder.figures || {};
+    const known = key => (counted[key] === undefined ? null : counted[key]);
+    return {
+      owner: row.owner || '',
+      groupId: folder.groupId,
+      files: known('files'),
+      links: known('links'),
+      brokenLinks: known('brokenLinks'),
+      bytes: known('bytesDisc'),
+      countedAt: folder.countedAt,
+      countState: folder.countState
+    };
   }
 
   // only a folder that is there, in a searched place, can be counted
@@ -433,6 +482,7 @@ function createService({
       searched: row.searched,
       hasFolder: row.hasFolder,
       lock: row.lock,
+      autodumpFailed: !!(row.record && row.record.autodumpFailed),
       mount: row.mount,
       uid: row.uid,
       uidInFolder: row.uidInFolder,
@@ -479,6 +529,7 @@ function createService({
       refreshedAt: snapshot ? snapshot.refreshedAt : null,
       recordsAt: snapshot ? snapshot.recordsAt : null,
       recordsError: snapshot ? snapshot.recordsError : config.connectionProblem,
+      version: (snapshot && snapshot.version) || null,
       searchProblems: snapshot ? snapshot.searchProblems : [],
       missing: snapshot ? snapshot.missing : [],
       stuckServers: [...stuck],
@@ -536,6 +587,9 @@ function createService({
 
   return {
     setGroup: (ids, groupId) => store.setGroup(ids, groupId),
+    refreshAfter,
+    lockAt,
+    figures,
     hide: id => store.setHidden(id),
     refresh,
     queueStale,

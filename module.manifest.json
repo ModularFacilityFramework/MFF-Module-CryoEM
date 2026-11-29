@@ -1,7 +1,7 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.43",
+  "version": "0.1.44",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "backendEntry": "backend/index.js",
@@ -61,6 +61,14 @@
     {
       "key": "CRYOSPARC_EXCLUDE",
       "description": "cryoSPARC page: places MFF must not look at in any way, separated by commas."
+    },
+    {
+      "key": "CRYOSPARC_ACTIONS",
+      "description": "cryoSPARC page: the actions switched on, separated by commas (detach). Empty: all are off. Switch one on only after it has been tested on the throwaway project."
+    },
+    {
+      "key": "CRYOSPARC_TEST_PATH",
+      "description": "cryoSPARC page: the folder of one throwaway project made for testing. On exactly this folder, actions work even while they are not switched on. Remove it when testing is over."
     }
   ],
   "pages": [
