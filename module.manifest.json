@@ -1,7 +1,7 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.44",
+  "version": "0.1.45",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "backendEntry": "backend/index.js",
@@ -64,7 +64,7 @@
     },
     {
       "key": "CRYOSPARC_ACTIONS",
-      "description": "cryoSPARC page: the actions switched on, separated by commas (detach). Empty: all are off. Switch one on only after it has been tested on the throwaway project."
+      "description": "cryoSPARC page: the actions switched on, separated by commas: detach, clear (remove intermediate files), delete (delete, and delete records). Empty: all are off. Switch one on only after it has been tested on the throwaway project."
     },
     {
       "key": "CRYOSPARC_TEST_PATH",

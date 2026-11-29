@@ -33,6 +33,8 @@ function createService({
   const stuck = new Set();
   const owners = new Map();
   const idleWaiters = [];
+  // folder id -> those waiting for its next count to end
+  const countWaiters = new Map();
 
   const currentLayout = () => layout(mountsReader(), config);
 
@@ -290,8 +292,9 @@ function createService({
     await refresh({ force: true });
   }
 
-  // whether a folder still holds cs.lock; checked false if it cannot be told
-  async function lockAt(target) {
+  // whether a folder is there, under which real name, and still holds cs.lock;
+  // checked false if it cannot be told
+  async function folderAt(target) {
     const lay = currentLayout();
     if (!lay.searched(target) || lay.reasonAway(target)) return { checked: false };
     try {
@@ -299,11 +302,46 @@ function createService({
         task: 'look', paths: [target], exclude: config.exclude, away: lay.missing
       }, LOOK_TIMEOUT_MS);
       const look = answer.results[target];
-      if (!look || !look.checked || !look.exists || !look.marks) return { checked: false };
-      return { checked: true, hasLock: !!look.marks.hasLock };
+      if (!look || !look.checked) return { checked: false };
+      if (!look.exists) return { checked: true, exists: false };
+      return { checked: true, exists: true, realPath: look.realPath, hasLock: !!(look.marks && look.marks.hasLock) };
     } catch (err) {
       return { checked: false };
     }
+  }
+
+  // where paths written in cryoSPARC's job settings really lead
+  async function resolvePaths(paths) {
+    const answer = await disc('job settings', {
+      task: 'resolve', paths, exclude: config.exclude, away: currentLayout().missing
+    }, LOOK_TIMEOUT_MS);
+    return answer.results;
+  }
+
+  // what the checks before removing files need to know about a folder
+  async function surroundings(id) {
+    const folders = await store.listFolders();
+    const folder = folders.find(f => f.id === id) || null;
+    const row = snapshot && snapshot.rows.find(r => r.id === id);
+    if (!row) return null;
+    return {
+      row,
+      rows: snapshot.rows,
+      layout: currentLayout(),
+      config,
+      folder,
+      figures: (folder && folder.figures) || null,
+      look: await folderAt(row.path),
+      gaps: linkCheckGaps(folders, id),
+      inward: await store.linksInto(row.path, id),
+      now: now(),
+      maxAge: LINK_CHECK_MS
+    };
+  }
+
+  // where a folder's links lead outside it, for the confirmation of a delete
+  async function linksOut(id) {
+    return (await store.linksFrom(id)).map(l => ({ target: l.target, links: Number(l.links) }));
   }
 
   // what the page knows of a folder, kept with an action's log
@@ -394,6 +432,8 @@ function createService({
         .finally(() => {
           counting.delete(job.id);
           pump();
+          (countWaiters.get(job.id) || []).forEach(done => done());
+          countWaiters.delete(job.id);
           settle();
         });
     }
@@ -423,6 +463,21 @@ function createService({
     }
     pump();
     return added;
+  }
+
+  const countEnd = id => new Promise(done => {
+    if (!countWaiters.has(id)) countWaiters.set(id, []);
+    countWaiters.get(id).push(done);
+  });
+
+  // a count that starts after this call; resolves false if none can be made
+  async function recountNow(id) {
+    if (counting.has(id)) await countEnd(id);
+    const ended = countEnd(id);
+    await queueRows([id]);
+    if (!waiting.has(id) && !counting.has(id)) return false;
+    await ended;
+    return true;
   }
 
   // never counted first, then the oldest
@@ -588,7 +643,11 @@ function createService({
   return {
     setGroup: (ids, groupId) => store.setGroup(ids, groupId),
     refreshAfter,
-    lockAt,
+    folderAt,
+    resolvePaths,
+    surroundings,
+    linksOut,
+    recountNow,
     figures,
     hide: id => store.setHidden(id),
     refresh,
