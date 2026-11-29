@@ -38,7 +38,7 @@ function readSettings(coreApi) {
   const instrument = String(config.NUCLEO_INSTRUMENT || DEFAULT_INSTRUMENT).trim();
   const raw = String(config.NUCLEO_URL || '').trim();
   if (!raw) {
-    throw new NucleoError('not_configured', 'Nucleo is not set up: MODULE_CRYOEM_NUCLEO_URL is missing.');
+    throw new NucleoError('not_configured', 'Nucleo is not set up: MODULE_CRYOEM_NUCLEO_URL is not set in App_backend/.env.');
   }
   let url;
   try {
@@ -47,10 +47,10 @@ function readSettings(coreApi) {
     url = null;
   }
   if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
-    throw new NucleoError('not_configured', 'Nucleo is not set up: MODULE_CRYOEM_NUCLEO_URL is not an http(s) address.');
+    throw new NucleoError('not_configured', 'Nucleo is not set up: MODULE_CRYOEM_NUCLEO_URL in App_backend/.env is not an http(s) address.');
   }
   if (!/^[A-Za-z0-9_.-]{1,64}$/.test(instrument) || /^\.+$/.test(instrument)) {
-    throw new NucleoError('not_configured', 'Nucleo is not set up: MODULE_CRYOEM_NUCLEO_INSTRUMENT is not a valid instrument name.');
+    throw new NucleoError('not_configured', 'Nucleo is not set up: MODULE_CRYOEM_NUCLEO_INSTRUMENT in App_backend/.env is not a valid instrument name.');
   }
   return { base: url.origin + url.pathname.replace(/\/+$/, ''), instrument };
 }

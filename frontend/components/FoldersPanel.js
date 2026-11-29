@@ -1,14 +1,17 @@
 // The folders a tab looks in, with "Add folder" and "Remove folder", for the
 // cryoSPARC and Raw data tabs. The server decides what may be added. Removing a
-// folder only takes it off MFF's list. Whether the panel is open and what has
-// been typed are page state.
-import React, { useState } from 'react';
+// folder only takes it off MFF's list. Only the list opens and closes: the box
+// and button that add a folder, and anything wrong with the settings, always
+// show. Whether the list is open and what has been typed are page state.
+import React, { useRef, useState } from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
 import { formatWhen, styles } from '../cryosparcFormat';
 
 const NONE = [];
+// the permission (module.manifest.json "pages") that adding a folder needs
+const MANAGE_PAGE = { cryosparc: 'cryoSPARC: manage', rawdata: 'Raw data: manage' };
 const COLUMNS = {
   folder: { value: f => f.path, type: 'text' },
   by: { value: f => f.addedByName || '', type: 'text' },
@@ -28,6 +31,7 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, pl
   const [message, setMessage] = useState(null);
   const [removing, setRemoving] = useState(null);
   const [working, setWorking] = useState(false);
+  const input = useRef(null);
 
   const rows = [
     ...configured.map(path => ({ id: `set:${path}`, path, fixed: true, state: 'Set up on the server' })),
@@ -48,7 +52,11 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, pl
 
   const add = event => {
     event.preventDefault();
-    if (!typed.trim()) return;
+    if (!typed.trim()) {
+      setMessage({ bad: true, text: 'Type the full path of the folder in the box first.' });
+      input.current.focus();
+      return;
+    }
     // once the list is not empty the panel would close by itself
     setOpen(true);
     send(`/cryoem/${tab}/folders`, { path: typed }, res => {
@@ -68,74 +76,74 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, pl
         style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>
         {shown ? '▾' : '▸'} {title} ({rows.length})
       </button>
-      {shown && (
-        <div style={{ marginTop: '8px' }}>
-          {problems.map(p => <div key={p} style={styles.error}>{p}</div>)}
-          {rows.length > 0 && (
-            <div style={styles.scroll}>
-              <table style={styles.table}>
-                <thead>
-                  <tr>
-                    <SortTh coreApi={coreApi} table={table} column="folder" style={styles.th}>Folder</SortTh>
-                    <SortTh coreApi={coreApi} table={table} column="state" style={styles.th}>State</SortTh>
-                    <SortTh coreApi={coreApi} table={table} column="by" style={styles.th}>Added by</SortTh>
-                    <SortTh coreApi={coreApi} table={table} column="added" style={styles.th}>Added</SortTh>
-                    {canManage && <th style={styles.th} />}
-                  </tr>
-                </thead>
-                <tbody>
-                  {table.rows.map(f => (
-                    <tr key={f.id}>
-                      <td style={styles.td}><span style={styles.path}>{f.path}</span></td>
-                      <td style={f.away ? { ...styles.td, color: '#856404' } : styles.td}>{f.state}</td>
-                      <td style={styles.td}>{f.addedByName || ''}</td>
-                      <td style={styles.td}>{f.addedAt ? formatWhen(f.addedAt) : ''}</td>
-                      {canManage && (
-                        <td style={styles.td}>
-                          {!f.fixed && removing !== f.id && (
-                            <button type="button" style={styles.smallButton} onClick={() => setRemoving(f.id)}>
-                              Remove folder
-                            </button>
-                          )}
-                          {removing === f.id && (
-                            <div role="alertdialog" aria-label={`Remove ${f.path}`} style={{ ...styles.warn, maxWidth: '340px' }}>
-                              {removeNote}
-                              <div style={{ marginTop: '6px', display: 'flex', gap: '6px' }}>
-                                <button type="button" style={styles.smallButton} disabled={working} onClick={() => remove(f)}>
-                                  Remove from the list
-                                </button>
-                                <button type="button" style={styles.smallButton} onClick={() => setRemoving(null)}>Keep it</button>
-                              </div>
+      <div style={{ marginTop: '8px' }}>
+        {problems.map(p => <div key={p} style={styles.error}>{p}</div>)}
+        {shown && rows.length > 0 && (
+          <div style={styles.scroll}>
+            <table style={styles.table}>
+              <thead>
+                <tr>
+                  <SortTh coreApi={coreApi} table={table} column="folder" style={styles.th}>Folder</SortTh>
+                  <SortTh coreApi={coreApi} table={table} column="state" style={styles.th}>State</SortTh>
+                  <SortTh coreApi={coreApi} table={table} column="by" style={styles.th}>Added by</SortTh>
+                  <SortTh coreApi={coreApi} table={table} column="added" style={styles.th}>Added</SortTh>
+                  {canManage && <th style={styles.th} />}
+                </tr>
+              </thead>
+              <tbody>
+                {table.rows.map(f => (
+                  <tr key={f.id}>
+                    <td style={styles.td}><span style={styles.path}>{f.path}</span></td>
+                    <td style={f.away ? { ...styles.td, color: '#856404' } : styles.td}>{f.state}</td>
+                    <td style={styles.td}>{f.addedByName || ''}</td>
+                    <td style={styles.td}>{f.addedAt ? formatWhen(f.addedAt) : ''}</td>
+                    {canManage && (
+                      <td style={styles.td}>
+                        {!f.fixed && removing !== f.id && (
+                          <button type="button" style={styles.smallButton} onClick={() => setRemoving(f.id)}>
+                            Remove folder
+                          </button>
+                        )}
+                        {removing === f.id && (
+                          <div role="alertdialog" aria-label={`Remove ${f.path}`} style={{ ...styles.warn, maxWidth: '340px' }}>
+                            {removeNote}
+                            <div style={{ marginTop: '6px', display: 'flex', gap: '6px' }}>
+                              <button type="button" style={styles.smallButton} disabled={working} onClick={() => remove(f)}>
+                                Remove from the list
+                              </button>
+                              <button type="button" style={styles.smallButton} onClick={() => setRemoving(null)}>Keep it</button>
                             </div>
-                          )}
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {canManage && (
-            <form onSubmit={add} style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
-              <input type="text" aria-label="Folder to add" placeholder="Full path of a folder" value={typed}
-                onChange={e => setTyped(e.target.value)} spellCheck="false"
-                style={{ ...styles.input, flex: '1 1 260px', fontFamily: 'monospace' }} />
-              <button type="submit" style={styles.button} disabled={working || !typed.trim()}>Add folder</button>
-            </form>
-          )}
-          {canManage && (
-            <p style={styles.hint}>
-              {places.length ? `Folders can be added from: ${places.join(', ')}.`
-                : 'No place to add folders from is set up on the server yet.'}
-            </p>
-          )}
-          {message && (
-            <div style={{ ...(message.bad ? styles.error : styles.info), marginTop: '8px' }}
-              role={message.bad ? 'alert' : 'status'}>{message.text}</div>
-          )}
-        </div>
-      )}
+                          </div>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {canManage && (
+          <form onSubmit={add} style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
+            <input ref={input} type="text" aria-label="Folder to add" placeholder="Full path of a folder" value={typed}
+              onChange={e => setTyped(e.target.value)} spellCheck="false"
+              style={{ ...styles.input, flex: '1 1 260px', fontFamily: 'monospace' }} />
+            <button type="submit" style={styles.button} disabled={working}>Add folder</button>
+          </form>
+        )}
+        {canManage && places.length > 0 && (
+          <p style={styles.hint}>Folders can be added from: {places.join(', ')}.</p>
+        )}
+        {!canManage && (
+          <p style={styles.hint}>
+            Adding and removing folders needs the permission “{MANAGE_PAGE[tab]}” (Setup → Preferences → Access).
+          </p>
+        )}
+        {message && (
+          <div style={{ ...(message.bad ? styles.error : styles.info), marginTop: '8px' }}
+            role={message.bad ? 'alert' : 'status'}>{message.text}</div>
+        )}
+      </div>
     </div>
   );
 }

@@ -8,6 +8,7 @@
 // refused: core's requirePage lets the first through without a page grant.
 const express = require('express');
 const { readFolderConfig } = require('../folders/config');
+const { NO_SUCH_TABLE, missingTable } = require('../cryosparc/config');
 const { createFolderStore } = require('../folders/store');
 const { checkNewFolder } = require('../folders/folders');
 const { createRawStore } = require('../rawdata/store');
@@ -113,7 +114,10 @@ module.exports = function buildRouter(coreApi, {
         return;
       }
       console.error(`[cryoem] rawdata ${name}: ${err.stack || err.message}`);
-      res.status(500).json({ error: 'The Raw data request failed on the server.', code: 'server_error' });
+      res.status(500).json({
+        error: err.errno === NO_SUCH_TABLE ? missingTable(err) : 'The Raw data request failed on the server.',
+        code: 'server_error'
+      });
     }
   };
 

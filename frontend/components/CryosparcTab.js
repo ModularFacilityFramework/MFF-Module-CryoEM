@@ -95,7 +95,9 @@ function CryosparcTab({ coreApi, canManage }) {
       <Notices data={data} />
       <FoldersPanel coreApi={coreApi} tab="cryosparc" title="Folders searched for projects"
         configured={data.setup.searched} added={data.addedFolders}
-        places={data.folderSetup && data.folderSetup.places} problems={data.folderSetup && data.folderSetup.problems}
+        places={data.folderSetup && data.folderSetup.places}
+        // what the top of the page already says is not said twice
+        problems={data.folderSetup && data.folderSetup.problems.filter(p => !data.setup.problems.includes(p))}
         canManage={canManage} reload={reload}
         removeNote={'MFF stops searching this folder. Links in its projects will no longer be checked before ' +
           'files are removed elsewhere, so that check covers less. Nothing on disc is changed.'} />

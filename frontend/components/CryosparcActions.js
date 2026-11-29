@@ -83,8 +83,10 @@ export function ActionButtons({ row, onStart }) {
 export function GreyReasons({ row }) {
   const greyed = Object.values(row.buttons || {}).filter(b => !b.enabled);
   if (!greyed.length) return null;
+  // the row it sits in is as wide as the table: the text must not be
   return (
-    <div style={{ ...styles.hint, marginTop: '8px' }} data-grey-reasons="">
+    <div style={{ ...styles.hint, marginTop: '8px', maxWidth: 'min(720px, calc(100vw - 80px))', overflowWrap: 'anywhere' }}
+      data-grey-reasons="">
       {greyed.map(b => <div key={b.label}>{b.label} is not available: {b.why}</div>)}
     </div>
   );

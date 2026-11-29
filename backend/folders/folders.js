@@ -9,6 +9,7 @@
 const { cleanPath, isWithin, withinAny } = require('../cryosparc/paths');
 const { readMounts, layout } = require('../cryosparc/mounts');
 const { runWorker } = require('../cryosparc/runWorker');
+const { settingIn, NO_PLACES } = require('../cryosparc/config');
 
 const CHECK_TIMEOUT_MS = 30 * 1000;
 
@@ -37,13 +38,13 @@ async function checkNewFolder({ input, config, others, mountsReader = readMounts
   }
   if (Buffer.byteLength(target) > 2000) return refuse('That path is too long.');
   if (config.unsafe) return refuse(config.problems.join(' '));
-  if (!config.places.length) {
-    return refuse('No place to add folders from is set up yet (FOLDER_PLACES in the server\'s settings).');
-  }
+  if (!config.places.length) return refuse(NO_PLACES);
   if (!config.places.some(place => isWithin(target, place))) {
-    return refuse(`Folders can be added only from: ${config.places.join(', ')}.`);
+    return refuse(`Folders can be added only from: ${config.places.join(', ')} (${settingIn('FOLDER_PLACES')}).`);
   }
-  if (withinAny(target, config.exclude)) return refuse('That is in a place MFF must not touch.');
+  if (withinAny(target, config.exclude)) {
+    return refuse(`That is in a place MFF must not touch (${settingIn('CRYOSPARC_EXCLUDE')}).`);
+  }
   for (const other of others) {
     if (target === other.path) return refuse(`That folder is ${other.what}.`);
     if (isWithin(target, other.path)) return refuse(`That folder is already covered: ${other.path} is ${other.what}.`);
