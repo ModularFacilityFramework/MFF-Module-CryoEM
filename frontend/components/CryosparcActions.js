@@ -21,8 +21,34 @@ const KINDS = {
     undo: 'To undo it, attach the folder again in cryoSPARC (who may do that is set in cryoSPARC). It gets a new ' +
       'project number, queued jobs are not queued again, and it cannot be attached while a lock file remains. ' +
       'MFF does not offer attaching.'
+  },
+  clear: {
+    label: 'Remove intermediate files',
+    effects: [
+      'cryoSPARC deletes the intermediate outputs of this project\'s jobs that no job of the same project uses. ' +
+        'Final results are always kept. Where an output is a link, the link goes and what it leads to stays.'
+    ],
+    undo: 'This cannot be undone. Running the jobs again may not give identical results. cryoSPARC does not report ' +
+      'whether every job succeeded.'
+  },
+  delete: {
+    label: 'Delete',
+    effects: ['cryoSPARC deletes the project\'s jobs, then its whole folder with everything in it, then its records. ' +
+      'What links in the folder lead to, outside it, stays.'],
+    undo: 'This cannot be undone: only a backup could bring it back.'
+  },
+  records: {
+    label: 'Delete records',
+    warning: 'The files stay on disc and no space is freed.',
+    effects: ['cryoSPARC deletes its records of this detached project: its jobs and workspaces no longer appear there.'],
+    undo: 'The records cannot be restored. The files remain; attaching the folder again should make a new record ' +
+      '(not tested).'
   }
 };
+// what no check can see, said before files are removed
+const UNSEEN = 'MFF checked the links of the other project folders and the paths in other projects\' job settings. ' +
+  'It cannot see paths written inside cryoSPARC\'s own result files, nor anything outside the project folders it searches.';
+const REMOVES_FILES = ['clear', 'delete'];
 export const kindLabel = kind => (KINDS[kind] ? KINDS[kind].label : kind);
 
 const STATUS = {
@@ -142,6 +168,46 @@ export function ActionLog({ coreApi, actions }) {
   );
 }
 
+const names = (list, name) => list.map(item => (
+  <li key={name(item)}><span style={styles.path}>{name(item)}</span></li>
+));
+
+// what cryoSPARC says it will delete, and what MFF saw in the folder
+function Preview({ preview, kind }) {
+  const list = { margin: '4px 0 8px', paddingLeft: '18px', maxHeight: '130px', overflowY: 'auto' };
+  return (
+    <div data-preview="">
+      <strong>
+        cryoSPARC will delete {formatNumber(preview.jobCount)} job(s) and {formatNumber(preview.workspaceCount)} workspace(s)
+      </strong>
+      {preview.jobs.length > 0 && (
+        <ul style={list}>
+          {preview.jobs.map(j => <li key={j.uid}>{j.uid} {j.title || j.type}{j.status ? ` (${j.status})` : ''}</li>)}
+          {preview.jobCount > preview.jobs.length && <li>and {formatNumber(preview.jobCount - preview.jobs.length)} more</li>}
+        </ul>
+      )}
+      {preview.workspaces.length > 0 && (
+        <ul style={list}>{preview.workspaces.map(w => <li key={w.uid}>{w.uid} {w.title}</li>)}</ul>
+      )}
+      {kind === 'delete' && (
+        <>
+          <strong>At the top of the folder, besides job folders (all of it goes)</strong>
+          <ul style={list}>
+            {preview.topItems.length
+              ? names(preview.topItems, i => `${i.name} (${i.kind})`) : <li>nothing seen at the last count</li>}
+          </ul>
+          {preview.outsidePlaces > 0 && (
+            <>
+              <strong>Links here lead to {formatNumber(preview.outsidePlaces)} place(s) outside the folder. These stay.</strong>
+              <ul style={list}>{names(preview.outsideExamples, l => l.target)}</ul>
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 const overlay = {
   position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.45)', zIndex: 1000,
   display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '5vh 12px', overflowY: 'auto'
@@ -246,8 +312,24 @@ export function ConfirmAction({ api, row, kind, groups, onClose }) {
                 <React.Fragment key={name}><dt style={{ color: '#666' }}>{name}</dt><dd style={{ margin: 0 }}>{value}</dd></React.Fragment>
               ))}
             </dl>
+            {words.warning && <p style={{ ...styles.warn, fontSize: '13px' }}><strong>{words.warning}</strong></p>}
             {words.effects.map(effect => <p key={effect} style={{ margin: '0 0 6px' }}>{effect}</p>)}
             <p style={{ margin: '0 0 6px' }}>{words.undo}</p>
+            {ticket.preview && <Preview preview={ticket.preview} kind={kind} />}
+            {ticket.gone && ticket.gone.count > 0 && (
+              <div style={styles.warn} data-gone="">
+                {formatNumber(ticket.gone.count)} path(s) in other projects&apos; job settings point into the searched
+                folders at places that are not there, such as a project&apos;s folder before it was moved. MFF cannot
+                tell what they meant, so check them before going on. For example:
+                <ul style={{ margin: '4px 0 0', paddingLeft: '18px' }}>{names(ticket.gone.examples, p => p)}</ul>
+              </div>
+            )}
+            {REMOVES_FILES.includes(kind) && (
+              <p style={{ margin: '0 0 6px' }}>
+                {UNSEEN}
+                {ticket.unfollowed > 0 && ` ${formatNumber(ticket.unfollowed)} path(s) in job settings could not be followed.`}
+              </p>
+            )}
             <p style={styles.hint}>Nobody should use the project in cryoSPARC while this runs. This confirmation lasts 5 minutes.</p>
             {ticket.type !== null && (
               <label style={{ display: 'block', margin: '10px 0 0' }}>

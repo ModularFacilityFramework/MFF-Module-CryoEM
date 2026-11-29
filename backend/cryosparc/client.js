@@ -7,6 +7,12 @@
 // logged, returned to a caller or put into an error message.
 const PAGE_SIZE = 1000;
 const MAX_PAGES = 100;
+// a page of 1000 whole jobs is tens of megabytes and takes cryoSPARC a while
+const JOBS_TIMEOUT_MS = 3 * 60 * 1000;
+const MAX_JOB_PAGES = 500;
+const clearNotice = uid => `Clearing intermediate results for all jobs in ${uid}`;
+// cryoSPARC runs on this same machine; this covers rounding only
+const CLOCK_SLACK_MS = 2000;
 // answers that say cryoSPARC did not start what was asked
 const REFUSALS = [400, 401, 403, 404, 409, 422];
 
@@ -24,11 +30,48 @@ function detailText(body) {
   return detail ? JSON.stringify(detail).slice(0, 300) : '';
 }
 
+// the names of the settings cryoSPARC's job register marks as paths, by job type
+function pathSettings(register) {
+  const types = new Map();
+  const all = new Set();
+  const isPath = spec => !!spec && (spec.format === 'path' || isPath(spec.items) ||
+    (Array.isArray(spec.anyOf) && spec.anyOf.some(isPath)));
+  for (const job of (register && Array.isArray(register.specs) ? register.specs : [])) {
+    const names = Object.keys((job && job.params) || {}).filter(name => isPath(job.params[name]));
+    types.set(job.type, names);
+    names.forEach(name => all.add(name));
+  }
+  if (!all.size) throw new CryosparcError('cryoSPARC\'s list of job settings could not be read.');
+  return { types, all: [...all] };
+}
+
+// The paths one job names that can lead outside its own project: its path
+// settings, and result files recorded by a full path (or one climbing out).
+function jobPathValues(job, settings) {
+  if (!job || typeof job.project_uid !== 'string' || typeof job.uid !== 'string' || !job.spec) {
+    throw new CryosparcError('cryoSPARC\'s job list holds a job that could not be read.');
+  }
+  const values = [];
+  const params = job.spec.params || {};
+  // a type the register does not list: every setting known to be a path
+  for (const name of settings.types.get(job.spec.type) || settings.all) {
+    for (const value of [].concat(params[name])) if (typeof value === 'string' && value) values.push(value);
+  }
+  for (const output of Object.values(job.spec.outputs || {})) {
+    for (const result of (output && output.results) || []) {
+      for (const file of (result && result.metafiles) || []) {
+        if (typeof file === 'string' && (file.startsWith('/') || file.split('/').includes('..'))) values.push(file);
+      }
+    }
+  }
+  return values;
+}
+
 function createClient(connection, { fetchImpl = fetch, timeoutMs = 30000 } = {}) {
   let token = null;
   let signingIn = null;
 
-  async function send(method, route, { query, headers = {}, body } = {}) {
+  async function send(method, route, { query, headers = {}, body, wait = timeoutMs } = {}) {
     const url = new URL(connection.url + route);
     for (const [key, value] of query || []) url.searchParams.append(key, String(value));
     let response;
@@ -39,7 +82,7 @@ function createClient(connection, { fetchImpl = fetch, timeoutMs = 30000 } = {})
         body,
         // a redirect is never followed: it could take the token elsewhere
         redirect: 'manual',
-        signal: AbortSignal.timeout(timeoutMs)
+        signal: AbortSignal.timeout(wait)
       });
     } catch (err) {
       throw new CryosparcError('cryoSPARC did not answer.');
@@ -71,9 +114,9 @@ function createClient(connection, { fetchImpl = fetch, timeoutMs = 30000 } = {})
   }
 
   // A read. If the token has expired, signs in once more and asks again.
-  async function read(route, query) {
+  async function read(route, query, { wait } = {}) {
     if (!token) await signIn();
-    const ask = () => send('GET', route, { query, headers: { Authorization: `Bearer ${token}` } });
+    const ask = () => send('GET', route, { query, wait, headers: { Authorization: `Bearer ${token}` } });
     let answer = await ask();
     if (answer.status === 401) {
       token = null;
@@ -96,7 +139,7 @@ function createClient(connection, { fetchImpl = fetch, timeoutMs = 30000 } = {})
   // An action: a fresh sign-in first, so an old token cannot be the reason, then
   // one call. It is not repeated whatever happens. The error says whether
   // cryoSPARC clearly refused (nothing started) or the outcome is open.
-  async function act(method, route) {
+  async function act(method, route, query) {
     token = null;
     try {
       await signIn();
@@ -105,7 +148,7 @@ function createClient(connection, { fetchImpl = fetch, timeoutMs = 30000 } = {})
       err.refused = true;
       throw err;
     }
-    const answer = await send(method, route, { headers: { Authorization: `Bearer ${token}` } });
+    const answer = await send(method, route, { query, headers: { Authorization: `Bearer ${token}` } });
     if (!answer.ok) {
       const detail = detailText(answer.data);
       const error = new CryosparcError(`cryoSPARC answered ${answer.status}${detail ? `: ${detail}` : ''}.`, answer.status);
@@ -186,10 +229,10 @@ function createClient(connection, { fetchImpl = fetch, timeoutMs = 30000 } = {})
       }
     },
     user: id => read(`/users/${encodeURIComponent(id)}`),
-    // MFF does not yet know which call gives cryoSPARC's version. Until it does,
-    // this fails, and with it every action.
     async version() {
-      throw new CryosparcError('MFF does not yet know how to read cryoSPARC\'s version.');
+      const version = await read('/config/version');
+      if (typeof version !== 'string' || !version) throw new CryosparcError('cryoSPARC\'s version could not be read.');
+      return version;
     },
     // what keeps a project busy, as sentences; throws if any count fails
     async activity(uid, { countQueued }) {
@@ -200,8 +243,64 @@ function createClient(connection, { fetchImpl = fetch, timeoutMs = 30000 } = {})
       }
       return problems;
     },
+    // what cryoSPARC says a delete would remove from its records
+    async previewDelete(uid) {
+      const data = await read(`/projects/${encodeURIComponent(uid)}:preview_delete`);
+      if (!data || !Array.isArray(data.jobs) || !Array.isArray(data.workspaces)) {
+        throw new CryosparcError('cryoSPARC\'s list of what would be deleted could not be read.');
+      }
+      return data;
+    },
+    // The paths that all jobs of all projects name: [{ uid, job, value }]. Every
+    // job is read whole (cryoSPARC can send no part of it), so this takes
+    // minutes. All of them or an error. `anyUid` is a project to ask the job
+    // register through; the register is the same for all.
+    async jobSettings(anyUid) {
+      const settings = pathSettings(await read(`/projects/${encodeURIComponent(anyUid)}:register`));
+      // counted first: jobs added while reading then do not make it fail
+      const expected = toCount(await read('/projects/jobs/count'));
+      const found = new Map();
+      let jobs = 0;
+      let after = null;
+      for (let page = 0; page < MAX_JOB_PAGES; page += 1) {
+        const query = [['order', 1], ['limit', PAGE_SIZE]];
+        if (after) query.push(['after', after]);
+        const batch = await read('/projects/jobs', query, { wait: JOBS_TIMEOUT_MS });
+        if (!Array.isArray(batch)) throw new CryosparcError('cryoSPARC\'s job list could not be read.');
+        jobs += batch.length;
+        for (const job of batch) {
+          for (const value of jobPathValues(job, settings)) {
+            const key = `${job.project_uid}\n${value}`;
+            if (!found.has(key)) found.set(key, { uid: job.project_uid, job: job.uid, value });
+          }
+        }
+        if (batch.length < PAGE_SIZE) {
+          if (expected > jobs) throw new CryosparcError(`cryoSPARC listed ${jobs} of ${expected} jobs.`);
+          return [...found.values()];
+        }
+        const next = batch[batch.length - 1]._id;
+        if (!next || next === after) break;
+        after = next;
+      }
+      throw new CryosparcError('cryoSPARC\'s job list could not be read to its end.');
+    },
+    // Whether cryoSPARC's notice for a clear asked at or after `since` (ms) says
+    // success. Its percentage can read 100 while it is still running.
+    async clearFinished(uid, since) {
+      const notices = await read('/notifications/', [['project_uid', uid], ['order', -1], ['limit', 100]]);
+      if (!Array.isArray(notices)) throw new CryosparcError('cryoSPARC\'s notices could not be read.');
+      // newest first
+      const notice = notices.find(n => n && n.message === clearNotice(uid) &&
+        Date.parse(n.created_at) >= since - CLOCK_SLACK_MS);
+      return !!notice && notice.status === 'success';
+    },
     // --- calls that change cryoSPARC ---
-    detach: uid => act('POST', `/projects/${encodeURIComponent(uid)}:detach`)
+    detach: uid => act('POST', `/projects/${encodeURIComponent(uid)}:detach`),
+    // final results are always kept: not a choice
+    clearIntermediates: uid => act('POST', `/projects/${encodeURIComponent(uid)}/intermediate_results:clear`,
+      [['always_keep_final', true]]),
+    // attached: jobs, the whole folder and the records. Detached: the records.
+    deleteProject: uid => act('DELETE', `/projects/${encodeURIComponent(uid)}`)
   };
 }
 

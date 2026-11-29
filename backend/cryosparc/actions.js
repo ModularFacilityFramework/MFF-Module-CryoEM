@@ -11,6 +11,7 @@
 // database.
 const { randomUUID } = require('crypto');
 const { recordState, normaliseRecord } = require('./inventory');
+const safety = require('./safety');
 
 const TESTED_VERSION = '5.1.2';
 const TICKET_MS = 5 * 60 * 1000;
@@ -18,20 +19,57 @@ const WATCH_EVERY_MS = 5000;
 // cryoSPARC's flags are both briefly off just after it accepts a detach
 const SETTLE_MS = 90 * 1000;
 const SETTLE_LOOKS = 3;
+// a delete is given much longer before it is said to have failed
+const DELETE_SETTLE_MS = 10 * 60 * 1000;
 const LOCK_WAIT_MS = 60 * 1000;
 const GIVE_UP_MS = 60 * 60 * 1000;
+// far longer than sending can take
+const SEND_MS = 5 * 60 * 1000;
 // how much less often an old unknown outcome is looked at
 const SLOWER = 12;
 // holding every other action back
 const UNDER_WAY = ['sending', 'running'];
 
+// The approved design brings this back to the user: reading every job takes
+// minutes, at the confirmation and again on sending. Until they have decided,
+// the actions that need it work on the test folder only.
+const UNDECIDED = 'Checking every project\'s job settings takes minutes, and how MFF is to do it is not decided yet. ' +
+  'Until then this works only on the test folder.';
+
 const AUTODUMP = 'cryoSPARC reports a failed save of the project\'s data, which stops a detach.';
+
+// Deleting, of an attached project or of a detached one's records, has ended
+// when cryoSPARC says "not found".
+async function judgeDeleted({ action, record, elapsed, looks, client }, partly) {
+  if (record.deleting) return null;
+  if (elapsed < DELETE_SETTLE_MS || looks < SETTLE_LOOKS) return null;
+  // its jobs or workspaces may still be on their way out
+  if ((await client.activity(action.projectUid, { countQueued: false })).length) return null;
+  return action.status === 'running'
+    ? { status: 'failed', detail: partly }
+    : { status: 'unknown', detail: `cryoSPARC still has the record and is not deleting it. ${partly}` };
+}
+
+// decimal units, as the page shows them
+function size(bytes) {
+  const units = ['B', 'kB', 'MB', 'GB', 'TB', 'PB'];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 999.5 && unit < units.length - 1) { value /= 1000; unit += 1; }
+  return `${value.toFixed(unit === 0 || value >= 100 ? 0 : 1)} ${units[unit]}`;
+}
+
+// cryoSPARC's size time moves when it has worked the size out again
+const later = (after, before) => !!after && (!before || Date.parse(after) > Date.parse(before));
 
 const sameVersion = value => String(value || '').trim().replace(/^v/i, '') === TESTED_VERSION;
 
+// switch: the name in CRYOSPARC_ACTIONS. offered: whether a row has the button
+// at all. removesFiles: the checks of safety.js apply.
 const KINDS = {
   detach: {
     label: 'Detach',
+    switch: 'detach',
     // the states a row must be in for the button to work
     states: ['attached'],
     wrongState: 'Only an attached project can be detached.',
@@ -40,15 +78,15 @@ const KINDS = {
     rowProblem: row => (row.autodumpFailed ? AUTODUMP : ''),
     check: record => (record.autodump_failed ? [AUTODUMP] : []),
     send: (client, uid) => client.detach(uid),
-    async judge({ action, record, elapsed, looks, lockAt }) {
+    async judge({ action, record, elapsed, looks, folderAt }) {
       if (!record) return { status: 'unknown', detail: 'cryoSPARC has no record of it any more. Check in cryoSPARC.' };
       if (record.detached && !record.detaching) {
-        const lock = await lockAt(action.path);
-        if (lock.checked && !lock.hasLock) return { status: 'done', detail: 'Detached.' };
+        const folder = await folderAt(action.path);
+        if (folder.checked && folder.exists && !folder.hasLock) return { status: 'done', detail: 'Detached.' };
         if (elapsed < LOCK_WAIT_MS) return null;
         return {
           status: 'done',
-          detail: lock.checked
+          detail: folder.checked && folder.exists
             ? 'Detached, but the lock file is still in the folder (cryoSPARC only warns about this).'
             : 'Detached. The folder could not be looked at to see that the lock file is gone.'
         };
@@ -62,10 +100,98 @@ const KINDS = {
       }
       return null;
     }
+  },
+
+  clear: {
+    label: 'Remove intermediate files',
+    switch: 'clear',
+    states: ['attached'],
+    wrongState: 'Only an attached project can have its intermediate files removed.',
+    countsQueued: true,
+    removesFiles: true,
+    confirm: target => target.uid,
+    // without a way to see it finish, it is not started
+    async probe(client, uid, now) {
+      try {
+        await client.clearFinished(uid, now);
+        return [];
+      } catch (err) {
+        return [`MFF could not look for cryoSPARC's notice that a clear has finished: ${err.message}`];
+      }
+    },
+    send: (client, uid) => client.clearIntermediates(uid),
+    // finished only with both signs: the notice completes before sizes are
+    // worked out again, and other things move the size time
+    async judge({ action, record, client }) {
+      if (!record) return { status: 'unknown', detail: 'cryoSPARC has no record of it any more. Check in cryoSPARC.' };
+      if (record.is_cleanup_in_progress) return null;
+      const sized = later(record.size_last_updated, action.before && action.before.sizeUpdatedAt);
+      // from the request: the notice may be made before the answer arrives
+      if (!sized || !(await client.clearFinished(action.projectUid, action.requestedAt))) return null;
+      return {
+        status: 'done',
+        detail: 'cryoSPARC reports that it has finished. It does not report whether every job succeeded: ' +
+          'a job that failed shows only in cryoSPARC\'s own log.'
+      };
+    }
+  },
+
+  delete: {
+    label: 'Delete',
+    switch: 'delete',
+    states: ['attached'],
+    wrongState: 'Only an attached project can be deleted with its files.',
+    offered: state => !KINDS.records.states.includes(state),
+    countsQueued: true,
+    removesFiles: true,
+    preview: true,
+    confirm: target => `DELETE ${target.uid}`,
+    check: record => (record.detached ? ['cryoSPARC says the project is detached.'] : []),
+    send: (client, uid) => client.deleteProject(uid),
+    async judge(seen) {
+      if (seen.record) {
+        return judgeDeleted(seen, 'The delete did not finish, and the project may be partly deleted. ' +
+          'Look in cryoSPARC and at the folder before doing anything; MFF does not try again.');
+      }
+      const folder = await seen.folderAt(seen.action.path);
+      if (folder.checked && folder.exists) {
+        return {
+          status: 'unknown',
+          detail: 'cryoSPARC\'s record is gone but the folder is still there. Look before doing anything.'
+        };
+      }
+      return {
+        status: 'done',
+        detail: folder.checked ? 'Deleted: the record and the folder are gone.'
+          : 'cryoSPARC\'s record is gone. The folder\'s place could not be looked at.'
+      };
+    }
+  },
+
+  records: {
+    label: 'Delete records',
+    switch: 'delete',
+    states: ['detached', 'detached_missing'],
+    wrongState: 'Only a detached project\'s records can be deleted on their own.',
+    offered: state => KINDS.records.states.includes(state),
+    countsQueued: true,
+    preview: true,
+    confirm: target => `DELETE ${target.uid}`,
+    // the same call removes the files of an attached project: be certain
+    check: record => (record.detached === true ? [] : ['cryoSPARC does not say the project is detached.']),
+    send: (client, uid) => client.deleteProject(uid),
+    async judge(seen) {
+      if (!seen.record) return { status: 'done', detail: 'cryoSPARC\'s records are deleted. The files were not touched.' };
+      return judgeDeleted(seen, 'cryoSPARC did not delete the records, or only part of them. Look in cryoSPARC.');
+    }
   }
 };
 
-function createActions({ config, client, store, service, now = Date.now, notify = null, log = console, every = WATCH_EVERY_MS }) {
+function createActions({
+  config, client, store, service, now = Date.now, notify = null, log = console, every = WATCH_EVERY_MS,
+  // true once the user has decided how job settings are checked (tests)
+  settingsCheckDecided = false
+}) {
   const tickets = new Map();
   // action id -> looks in a row that showed nothing happening
   const quietLooks = new Map();
@@ -80,18 +206,23 @@ function createActions({ config, client, store, service, now = Date.now, notify 
   }
 
   // switched on for all, or for exactly the one folder kept for testing
-  const switchedOn = (kind, path) => config.switchedOn.includes(kind) || (!!config.testPath && path === config.testPath);
+  const switchedOn = (kind, path) => config.switchedOn.includes(KINDS[kind].switch) ||
+    (!!config.testPath && path === config.testPath);
+
+  const settingsAllowed = path => settingsCheckDecided || (!!config.testPath && path === config.testPath);
 
   // What the buttons of one row show, from what is already known. The server
   // checks everything again when one is used.
   function buttons(row, { version, unresolved, recordsError }) {
     const result = {};
     for (const [kind, spec] of Object.entries(KINDS)) {
+      if (spec.offered && !spec.offered(row.state)) continue;
       let why = '';
       if (!client) why = 'cryoSPARC is not connected.';
       else if (!spec.states.includes(row.state)) why = spec.wrongState;
       else if (spec.rowProblem && spec.rowProblem(row)) why = spec.rowProblem(row);
       else if (!switchedOn(kind, row.path)) why = 'Switched off until it has been tested and switched on.';
+      else if (spec.removesFiles && !settingsAllowed(row.path)) why = UNDECIDED;
       else if (recordsError) why = 'cryoSPARC\'s records could not be read.';
       else if (!version) why = 'cryoSPARC\'s version cannot be read, so actions are off.';
       else if (!sameVersion(version)) why = `cryoSPARC is version ${version}; the actions are built for ${TESTED_VERSION}, so they are off.`;
@@ -121,6 +252,7 @@ function createActions({ config, client, store, service, now = Date.now, notify 
     if (snapshot.recordsError) return stop(snapshot.recordsError);
     if (!spec.states.includes(row.state)) return stop(`${spec.wrongState} ${row.notes.join(' ')}`.trim());
     if (!row.record || !row.uid) return stop('cryoSPARC has no record for this folder.');
+    if (spec.removesFiles && !settingsAllowed(row.path)) return stop(UNDECIDED);
 
     const problems = [];
     try {
@@ -162,16 +294,67 @@ function createActions({ config, client, store, service, now = Date.now, notify 
       problems.push('An earlier action on this project has an unknown outcome: check it first.');
     }
 
-    if (!problems.length && record) problems.push(...spec.check(record, row));
-    const target = row.record && {
+    if (record && spec.check) problems.push(...spec.check(record, row));
+    if (spec.probe) problems.push(...await spec.probe(client, row.uid, now()));
+
+    const target = {
       recordId: row.record.id, uid: row.uid, path: row.path, title: row.title, state: row.state
     };
-    return { problems, row, record, target };
+
+    let preview = null;
+    if (spec.preview) {
+      try {
+        preview = await client.previewDelete(row.uid);
+        // part of what is confirmed: a new job means confirming again
+        target.jobs = preview.jobs.length;
+        target.workspaces = preview.workspaces.length;
+      } catch (err) {
+        problems.push(`What cryoSPARC would delete could not be read: ${err.message}`);
+      }
+    }
+
+    let unfollowed = 0;
+    let gone = [];
+    if (spec.removesFiles) {
+      try {
+        const around = await service.surroundings(rowId);
+        problems.push(...safety.placeProblems(around), ...safety.linkProblems(around));
+      } catch (err) {
+        problems.push(`The folder and the links into it could not be checked: ${err.message}`);
+      }
+      // slow, so only when nothing else stands in the way
+      if (!problems.length) {
+        const settings = await safety.settingProblems({
+          client, service, uid: row.uid, target: row.path, rows: snapshot.rows, searched: config.roots
+        });
+        problems.push(...settings.problems);
+        ({ unfollowed, gone } = settings);
+      }
+    }
+    return { problems, row, record, target, preview, unfollowed, gone };
+  }
+
+  // what the confirmation of a delete lists
+  async function willDelete(rowId, result) {
+    const around = await service.surroundings(rowId);
+    const figures = (around && around.figures) || {};
+    const out = await service.linksOut(rowId);
+    return {
+      jobCount: result.preview.jobs.length,
+      jobs: result.preview.jobs.slice(0, 200).map(j => ({
+        uid: String(j.uid || ''), title: String(j.title || ''), type: String(j.type || ''), status: String(j.status || '')
+      })),
+      workspaces: result.preview.workspaces.slice(0, 50).map(w => ({ uid: String(w.uid || ''), title: String(w.title || '') })),
+      workspaceCount: result.preview.workspaces.length,
+      topItems: figures.topItems || [],
+      outsidePlaces: out.length,
+      outsideExamples: out.slice(0, 20)
+    };
   }
 
   // The checks and what the confirmation shows; a ticket if all is well.
   async function prepare(user, rowId, kind) {
-    if (!KINDS[kind]) return { problems: ['Unknown action.'] };
+    if (!Object.prototype.hasOwnProperty.call(KINDS, kind)) return { problems: ['Unknown action.'] };
     await resume();
     const result = await check(kind, rowId);
     if (result.problems.length) return { problems: result.problems };
@@ -182,7 +365,10 @@ function createActions({ config, client, store, service, now = Date.now, notify 
     tickets.set(id, ticket);
     return {
       ticket: id, kind, label: KINDS[kind].label, type, expiresAt: ticket.expiresAt, now: now(),
-      target: result.target, figures: await service.figures(rowId)
+      target: result.target, figures: await service.figures(rowId),
+      preview: result.preview ? await willDelete(rowId, result) : null,
+      unfollowed: result.unfollowed,
+      gone: { count: (result.gone || []).length, examples: (result.gone || []).slice(0, 5) }
     };
   }
 
@@ -192,21 +378,48 @@ function createActions({ config, client, store, service, now = Date.now, notify 
     const final = outcome.status !== 'unknown' && !UNDER_WAY.includes(outcome.status);
     await store.updateAction(action.id, { ...outcome, finishedAt: final ? now() : null });
     log.info(`[cryoem] cryosparc: ${action.kind} of ${action.projectUid} (${action.path}) asked by user ${action.userId}: ${outcome.status}. ${outcome.detail}`);
-    if (outcome.status !== action.status && !UNDER_WAY.includes(outcome.status) && notify) {
-      const label = KINDS[action.kind] ? KINDS[action.kind].label : action.kind;
-      const words = { done: 'finished', failed: 'failed', unknown: 'has an unknown outcome' }[outcome.status] || outcome.status;
-      try {
-        await notify(action.userId, {
-          title: `cryoSPARC: ${label.toLowerCase()} of ${action.projectUid} ${words}`,
-          message: outcome.detail,
-          link: '/dashboard?tab=cryoem'
-        });
-      } catch (err) {
-        log.warn(`[cryoem] cryosparc: the notification could not be sent: ${err.message}`);
-      }
+    const news = outcome.status !== action.status && !UNDER_WAY.includes(outcome.status);
+    if (action.kind === 'clear' && outcome.status === 'done') {
+      // the count can take long: nothing else waits for it
+      reportFreed(action, outcome).catch(err => log.warn(`[cryoem] cryosparc: ${err.message}`));
+      return;
     }
+    if (news) await tell(action, outcome.status, outcome.detail);
     // the page should show what cryoSPARC says now
     if (final) service.refresh({ force: true }).catch(() => {});
+  }
+
+  async function tell(action, status, detail) {
+    if (!notify) return;
+    const label = KINDS[action.kind] ? KINDS[action.kind].label : action.kind;
+    const words = { done: 'finished', failed: 'failed', unknown: 'has an unknown outcome' }[status] || status;
+    try {
+      await notify(action.userId, {
+        title: `cryoSPARC: ${label.toLowerCase()} of ${action.projectUid} ${words}`,
+        message: detail,
+        link: '/dashboard?tab=cryoem'
+      });
+    } catch (err) {
+      log.warn(`[cryoem] cryosparc: the notification could not be sent: ${err.message}`);
+    }
+  }
+
+  async function reportFreed(action, outcome) {
+    let detail = outcome.detail;
+    try {
+      await service.refreshAfter();
+      const row = service.snapshot().rows.find(r => r.path === action.path);
+      const was = action.before && action.before.bytes;
+      if (row && await service.recountNow(row.id)) {
+        const after = await service.figures(row.id);
+        if (typeof was === 'number' && after && after.countState === 'ok') {
+          detail += ` MFF counted ${size(was)} before and ${size(after.bytes)} after: ${size(Math.max(0, was - after.bytes))} freed.`;
+          await store.updateAction(action.id, { detail });
+        }
+      }
+    } finally {
+      await tell(action, 'done', detail);
+    }
   }
 
   async function watchOne(action) {
@@ -221,9 +434,7 @@ function createActions({ config, client, store, service, now = Date.now, notify 
       if (record && String(record._id) !== action.recordId) {
         outcome = { status: 'unknown', detail: `${action.projectUid} now names another record. Check in cryoSPARC.` };
       } else {
-        outcome = await spec.judge({
-          action, record, elapsed, looks: quiet, lockAt: service.lockAt, client, service, now
-        });
+        outcome = await spec.judge({ action, record, elapsed, looks: quiet, folderAt: service.folderAt, client });
       }
     } catch (err) {
       quietLooks.delete(action.id);
@@ -257,7 +468,14 @@ function createActions({ config, client, store, service, now = Date.now, notify 
   function watch() {
     if (watching) return watching;
     watching = (async () => {
-      const open = (await store.unresolvedActions()).filter(a => a.status !== 'sending');
+      let open = await store.unresolvedActions();
+      // what was sent could not be written down: it must not block for ever
+      for (const action of open.filter(a => a.status === 'sending' && now() - a.requestedAt > SEND_MS)) {
+        await store.updateAction(action.id, {
+          status: 'unknown', detail: 'What became of sending this was not recorded. It was not sent again.'
+        });
+      }
+      open = (await store.unresolvedActions()).filter(a => a.status !== 'sending');
       if (client) for (const action of open) await watchOne(action);
       const left = await store.unresolvedActions();
       if (left.length) {
@@ -316,7 +534,10 @@ function createActions({ config, client, store, service, now = Date.now, notify 
         userId: user.id,
         userName: user.username || '',
         requestedAt: now(),
-        before: result.row ? await service.figures(ticket.rowId) : null
+        before: result.row ? {
+          ...await service.figures(ticket.rowId),
+          sizeUpdatedAt: (result.record && result.record.size_last_updated) || null
+        } : null
       };
       if (result.problems.length) {
         await store.addAction({ ...base, status: 'refused', detail: result.problems.join(' ') });
@@ -324,6 +545,7 @@ function createActions({ config, client, store, service, now = Date.now, notify 
       }
       // written down first: if this fails, nothing is sent
       const id = await store.addAction({ ...base, status: 'sending', detail: '' });
+      schedule();
       let outcome;
       try {
         await spec.send(client, ticket.target.uid);
@@ -336,7 +558,6 @@ function createActions({ config, client, store, service, now = Date.now, notify 
       }
       await store.updateAction(id, outcome);
       log.info(`[cryoem] cryosparc: user ${user.id} asked to ${ticket.kind} ${ticket.target.uid} (${ticket.target.path}): ${outcome.status}`);
-      schedule();
       service.refresh({ force: true }).catch(() => {});
       return { action: { id, status: outcome.status, detail: outcome.detail } };
     });

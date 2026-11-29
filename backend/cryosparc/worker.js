@@ -320,7 +320,19 @@ function discs({ points, exclude }) {
   return { results };
 }
 
-const TASKS = { discover, look, count, discs };
+// where each path really leads, link by link, without looking at what must not
+// be looked at
+function resolveAll({ paths, exclude, away }) {
+  const resolve = makeResolver({ exclude, away });
+  const results = {};
+  for (const target of paths) {
+    const at = resolve(target);
+    results[target] = { status: at.status, path: at.path, via: at.via };
+  }
+  return { results };
+}
+
+const TASKS = { discover, look, count, discs, resolve: resolveAll };
 
 function run(input) {
   const task = TASKS[input.task];
