@@ -75,6 +75,8 @@ function readConfig(coreApi) {
 
   return {
     roots: unsafe ? [] : roots,
+    // a folder entry that cannot be read: no disc work may rely on the lists
+    unsafe,
     mounts,
     exclude,
     problems,
@@ -85,4 +87,4 @@ function readConfig(coreApi) {
   };
 }
 
-module.exports = { readConfig, checkUrl, ACTIONS };
+module.exports = { readConfig, checkUrl, pathList, ACTIONS };

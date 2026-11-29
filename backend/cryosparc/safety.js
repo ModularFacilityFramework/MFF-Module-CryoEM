@@ -17,7 +17,8 @@ function placeProblems({ row, rows, layout, config, look, figures }) {
   const problems = [];
   const target = row.path;
   if (!config.roots.some(root => isStrictlyWithin(target, root))) {
-    problems.push('The folder is not inside one of the searched folders.');
+    // the configured ones only: a folder added in MFF does not count
+    problems.push('The folder is not inside one of the folders set up on the server; files are removed only there.');
   }
   if (config.mounts.includes(target) || layout.points.includes(target)) problems.push('The folder is a whole disc.');
   if (withinAny(target, config.exclude)) problems.push('The folder is in a place MFF must not touch.');

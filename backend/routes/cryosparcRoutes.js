@@ -2,7 +2,7 @@
 // developers and administrators only until an admin grants them at Setup ->
 // Preferences -> Access), enforced here on every call:
 //   cryosparc          see the tab and recount one folder
-//   cryosparc_manage   also assign groups, recount everything and act
+//   cryosparc_manage   also assign groups, recount everything, add folders and act
 // What an action checks and sends is in ../cryosparc/actions.js.
 // Calls made by another module on a user's behalf, and background calls, are
 // refused: core's requirePage lets the first through without a page grant.
@@ -12,7 +12,11 @@ const { createClient } = require('../cryosparc/client');
 const { createStore } = require('../cryosparc/store');
 const { createService } = require('../cryosparc/service');
 const { createActions } = require('../cryosparc/actions');
+const { readFolderConfig } = require('../folders/config');
+const { createFolderStore } = require('../folders/store');
+const { checkNewFolder } = require('../folders/folders');
 
+const TAB = 'cryosparc';
 const VIEW = 'cryosparc';
 const MANAGE = 'cryosparc_manage';
 const MAX_IDS = 1000;
@@ -32,7 +36,9 @@ function toIds(value) {
   return ids.includes(null) ? null : [...new Set(ids)];
 }
 
-module.exports = function buildRouter(coreApi, { makeService, makeClient = createClient, actionOptions = {} } = {}) {
+module.exports = function buildRouter(coreApi, {
+  makeService, makeClient = createClient, actionOptions = {}, folderOptions = {}
+} = {}) {
   const router = express.Router();
   const need = pages => (coreApi.requirePage
     ? coreApi.requirePage(pages)
@@ -47,21 +53,24 @@ module.exports = function buildRouter(coreApi, { makeService, makeClient = creat
       const config = readConfig(coreApi);
       const client = config.connection ? makeClient(config.connection) : null;
       const store = createStore(coreApi.pool);
-      const service = makeService ? makeService({ config, client, store }) : createService({ config, client, store });
+      const folders = createFolderStore(coreApi.pool);
+      const addedFolders = () => folders.list(TAB);
+      const service = makeService ? makeService({ config, client, store, addedFolders })
+        : createService({ config, client, store, addedFolders });
       const actions = createActions({
         config, client, store, service,
         notify: coreApi.notify ? (userId, message) => coreApi.notify(userId, message) : null,
         ...actionOptions
       });
-      parts = { service, actions, store };
+      parts = { service, actions, store, folders, config, folderConfig: readFolderConfig(coreApi) };
     }
     return parts;
   }
 
   const handle = (name, act) => async (req, res) => {
     try {
-      const { service, actions, store } = theParts();
-      await act(req, res, service, actions, store);
+      const all = theParts();
+      await act(req, res, all.service, all.actions, all.store, all);
     } catch (err) {
       console.error(`[cryoem] cryosparc ${name}: ${err.stack || err.message}`);
       res.status(500).json({ error: 'The cryoSPARC request failed on the server.', code: 'server_error' });
@@ -89,7 +98,14 @@ module.exports = function buildRouter(coreApi, { makeService, makeClient = creat
       buttons: actions.buttons(row, { version: state.version, unresolved, recordsError: state.recordsError })
     }));
     // listed apart from the rows: an action may outlive its row
-    res.json({ ...state, rows, unresolved, groups: await groups() });
+    const { folderConfig } = theParts();
+    res.json({
+      ...state,
+      rows,
+      unresolved,
+      groups: await groups(),
+      folderSetup: { places: folderConfig.places, problems: folderConfig.problems }
+    });
   }));
 
   // sent when the tab comes into focus: reads the records and folders again (at
@@ -180,6 +196,37 @@ module.exports = function buildRouter(coreApi, { makeService, makeClient = creat
       return done
         ? res.json({ checked: true })
         : res.status(409).json({ error: 'Only an action with an unknown outcome can be marked as checked.' });
+    }));
+
+  // --- Add folder: a folder to search for project folders besides the
+  // configured ones. Files are never removed in one (see safety.js). ---
+  router.post('/cryosparc/folders', manage, asSelf, express.json(),
+    handle('add folder', async (req, res, s, actions, store, { folders, config, folderConfig }) => {
+      const others = [
+        ...config.roots.map(root => ({ path: root, what: 'searched already (set up on the server)' })),
+        ...(await folders.list(TAB)).map(f => ({ path: f.path, what: 'added already' }))
+      ];
+      const checked = await checkNewFolder({
+        input: (req.body || {}).path, config: folderConfig, others, ...folderOptions
+      });
+      if (checked.problem) return res.status(400).json({ error: checked.problem });
+      const folder = await folders.add({
+        tab: TAB, path: checked.path, discPoint: checked.disc.point, discSource: checked.disc.source,
+        userId: req.user.id, userName: req.user.name || req.user.username || '', at: Date.now()
+      });
+      s.refreshAfter()
+        .then(() => s.queueStale())
+        .catch(err => console.error(`[cryoem] cryosparc refresh: ${err.stack || err.message}`));
+      return res.json({ added: folder.path });
+    }));
+
+  // only takes it off MFF's list
+  router.post('/cryosparc/folders/:id/remove', manage, asSelf,
+    handle('remove folder', async (req, res, s, actions, store, { folders }) => {
+      const removed = /^\d{1,15}$/.test(req.params.id) && await folders.remove(TAB, Number(req.params.id), Date.now());
+      if (!removed) return res.status(409).json({ error: 'That folder is not on the list any more.' });
+      s.refreshAfter().catch(err => console.error(`[cryoem] cryosparc refresh: ${err.stack || err.message}`));
+      return res.json({ removed: true });
     }));
 
   // Actions left unresolved by a restart are watched without waiting for

@@ -9,6 +9,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path').posix;
 const { isWithin, withinAny } = require('./paths');
+const { makeResolver } = require('./resolve');
+const rawdata = require('../rawdata/walk');
 
 const LOCK_FILE = 'cs.lock';
 const PROJECT_FILE = 'project.json';
@@ -16,7 +18,6 @@ const JOB_DIR = /^J\d+/;
 const UID = /^P\d+$/;
 const MAX_PROJECT_JSON = 8 * 1024 * 1024;
 const MAX_LINK_PLACES = 20000;
-const MAX_HOPS = 40;
 const MAX_LISTED = 200;
 
 const errorText = err => `${err.code || err.message} ${err.path || ''}`.trim();
@@ -48,54 +49,6 @@ function projectMarks(dir, names) {
     }
   }
   return marks.hasLock || marks.hasJson ? marks : null;
-}
-
-// Follows a path the way the system would, one step at a time, so that nothing
-// excluded or unavailable is ever looked at. `via` collects every link passed
-// through on the way: removing a folder that holds one of them breaks the path.
-function makeResolver({ exclude, away }) {
-  const seen = new Map();
-  function look(file) {
-    let entry = seen.get(file);
-    if (entry) return entry;
-    try {
-      const stat = fs.lstatSync(file);
-      if (stat.isSymbolicLink()) entry = { link: fs.readlinkSync(file) };
-      else entry = { dir: stat.isDirectory() };
-    } catch (err) {
-      entry = { error: err.code === 'ENOENT' || err.code === 'ENOTDIR' ? 'missing' : 'unchecked' };
-    }
-    if (seen.size < 200000) seen.set(file, entry);
-    return entry;
-  }
-  return function resolve(start) {
-    let rest = start.split('/').filter(Boolean);
-    let current = '/';
-    let isDir = true;
-    let hops = 0;
-    const via = [];
-    const stop = (status, next) => ({ status, path: path.join(next, ...rest), isDir: false, via });
-    while (rest.length) {
-      const part = rest.shift();
-      if (part === '.') continue;
-      if (part === '..') { current = path.dirname(current); isDir = true; continue; }
-      const next = path.join(current, part);
-      if (withinAny(next, exclude) || withinAny(next, away)) return stop('unchecked', next);
-      const entry = look(next);
-      if (entry.error) return stop(entry.error, next);
-      if (entry.link !== undefined) {
-        hops += 1;
-        if (hops > MAX_HOPS) return stop('missing', next);
-        via.push(next);
-        if (entry.link.startsWith('/')) current = '/';
-        rest = [...entry.link.split('/').filter(Boolean), ...rest];
-        continue;
-      }
-      current = next;
-      isDir = entry.dir;
-    }
-    return { status: 'ok', path: current, isDir, via };
-  };
 }
 
 // Project folders under one area: a folder holding cs.lock or a cryoSPARC
@@ -332,7 +285,11 @@ function resolveAll({ paths, exclude, away }) {
   return { results };
 }
 
-const TASKS = { discover, look, count, discs, resolve: resolveAll };
+const TASKS = {
+  discover, look, count, discs, resolve: resolveAll,
+  // the Raw data tab's and Add folder's: names, sizes and dates only
+  checkFolder: rawdata.checkFolder, containers: rawdata.containers, walk: rawdata.walk
+};
 
 function run(input) {
   const task = TASKS[input.task];

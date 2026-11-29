@@ -22,6 +22,7 @@ import OverviewTab from './OverviewTab';
 import PageAccessTab from './PageAccessTab';
 import TemControlTab from './TemControlTab';
 import CryosparcTab from './CryosparcTab';
+import RawdataTab from './RawdataTab';
 import { usePageState } from '../usePageState';
 import { NO_PROJECT_TABS, pageScope } from '../projects';
 
@@ -40,7 +41,9 @@ const TEMCONTROL_TAB = { key: 'temcontrol', label: 'TemControl', component: TemC
 // cryoSPARC can delete projects: the same applies. Either permission shows the
 // tab; "cryosparc_manage" also allows changing things.
 const CRYOSPARC_TAB = { key: 'cryosparc', label: 'cryoSPARC', component: CryosparcTab };
-const GUARDED = [TEMCONTROL_TAB.key, CRYOSPARC_TAB.key];
+// Raw data lists the facility's discs: core's page access decides here too.
+const RAWDATA_TAB = { key: 'rawdata', label: 'Raw data', component: RawdataTab };
+const GUARDED = [TEMCONTROL_TAB.key, CRYOSPARC_TAB.key, RAWDATA_TAB.key];
 
 const tabBarStyle = {
   display: 'flex',
@@ -95,6 +98,8 @@ function Dashboard({ coreApi }) {
   const canTemControl = pages.includes(TEMCONTROL_TAB.key);
   const canManageCryosparc = pages.includes('cryosparc_manage');
   const canCryosparc = canManageCryosparc || pages.includes(CRYOSPARC_TAB.key);
+  const canManageRawdata = pages.includes('rawdata_manage');
+  const canRawdata = canManageRawdata || pages.includes(RAWDATA_TAB.key);
 
   useEffect(() => {
     api.get('/cryoem/page-access')
@@ -111,6 +116,7 @@ function Dashboard({ coreApi }) {
   );
   if (canTemControl) visibleTabs.push(TEMCONTROL_TAB);
   if (canCryosparc) visibleTabs.push(CRYOSPARC_TAB);
+  if (canRawdata) visibleTabs.push(RAWDATA_TAB);
   if (canManageUsers) visibleTabs.push({ key: 'page-access', label: 'Page Access', component: PageAccessTab });
 
   const currentTab = visibleTabs.find(t => t.key === activeTab) || visibleTabs[0];
@@ -135,7 +141,9 @@ function Dashboard({ coreApi }) {
         </div>
         <div style={contentPanelStyle}>
           {currentTab.key === CRYOSPARC_TAB.key && <CryosparcTab coreApi={coreApi} canManage={canManageCryosparc} />}
-          {!currentTab.byProject && currentTab.key !== CRYOSPARC_TAB.key && <ActiveComponent coreApi={coreApi} />}
+          {currentTab.key === RAWDATA_TAB.key && <RawdataTab coreApi={coreApi} canManage={canManageRawdata} />}
+          {!currentTab.byProject && currentTab.key !== CRYOSPARC_TAB.key && currentTab.key !== RAWDATA_TAB.key &&
+            <ActiveComponent coreApi={coreApi} />}
           {currentTab.byProject && shown && (
             // keyed by project: each project tab has its own open record and draft
             <ActiveComponent key={`${currentTab.key}:${pageScope(shown)}`} coreApi={coreApi} selection={shown} />
