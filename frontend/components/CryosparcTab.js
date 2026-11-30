@@ -94,11 +94,8 @@ function CryosparcTab({ coreApi, canManage, canManagePlaces }) {
       {message && <div style={styles.info}>{message}</div>}
       {problem && <div style={styles.error} role="alert">{problem}</div>}
       <Notices data={data} />
-      <PlacesPanel coreApi={coreApi} tab="cryosparc" kind="allowed" lists={data.places} folders={data.addedFolders}
-        canManage={canManagePlaces} canAdd={canManage} reload={reload} />
       <FoldersPanel coreApi={coreApi} tab="cryosparc" title="Folders searched for projects"
         configured={data.setup.searched} added={data.addedFolders}
-        noPlace={!!data.places && !data.places.allowed.length}
         canManage={canManage} reload={reload}
         removeNote={'MFF stops searching this folder. Links in its projects will no longer be checked before ' +
           'files are removed elsewhere, so that check covers less. Nothing on disc is changed.'} />
@@ -107,7 +104,7 @@ function CryosparcTab({ coreApi, canManage, canManagePlaces }) {
       <PlacesPanel coreApi={coreApi} tab="cryosparc" kind="mount" lists={data.places}
         canManage={canManage} reload={reload} />
       <PlacesPanel coreApi={coreApi} tab="cryosparc" kind="excluded" lists={data.places}
-        canManage={canManagePlaces} canAdd={canManage} reload={reload} />
+        canManage={canManagePlaces} reload={reload} />
       <UnresolvedActions api={coreApi.api} actions={data.unresolved || []} canManage={canManage} reload={reload} />
       {view === 'dashboard'
         ? <CryosparcDashboard coreApi={coreApi} data={data} />

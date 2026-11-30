@@ -51,7 +51,7 @@ module.exports = function buildRouter(coreApi, {
   let parts = null;
   function theParts() {
     if (!parts) {
-      // shows the allowed and excluded places as they are now
+      // shows the lists of places as they are now
       const config = withRules(readConfig(coreApi), rules);
       const client = config.connection ? makeClient(config.connection) : null;
       const store = createStore(coreApi.pool);

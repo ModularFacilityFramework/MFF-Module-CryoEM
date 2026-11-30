@@ -223,11 +223,14 @@ CREATE TABLE IF NOT EXISTS cryoem_cs_actions (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- The lists of places (backend/folders/rules.js), set in the tabs. kind:
--- allowed and excluded (shared by the cryoSPARC and Raw data tabs); root (folders
+-- excluded (shared by the cryoSPARC and Raw data tabs); root (folders
 -- where cryoSPARC files may be removed) and mount (discs that must be mounted),
 -- both the cryoSPARC tab's. A row is on its list while removed_at is NULL.
 -- "Remove" only sets removed_at, so a place carried over from an old server
--- setting and then removed does not come back. Times are milliseconds since 1970.
+-- setting and then removed does not come back. The module reads no row of kind
+-- "allowed" (folders may be chosen anywhere in /home) but keeps one for '/home',
+-- because the raw data scanner looks only inside an allowed place.
+-- Times are milliseconds since 1970.
 CREATE TABLE IF NOT EXISTS cryoem_places (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   kind VARCHAR(10) NOT NULL,

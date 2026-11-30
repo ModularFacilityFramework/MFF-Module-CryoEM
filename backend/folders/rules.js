@@ -1,7 +1,6 @@
-// The places a manager sets in the tabs (table cryoem_places). The first two are
-// shared by the cryoSPARC and Raw data tabs, the others are the cryoSPARC tab's:
-//   allowed    a folder can be added only if it is one of these or inside one,
-//              and an added folder is looked at only while it still is
+// The places a manager sets in the tabs (table cryoem_places). Folders may be
+// chosen anywhere in /home (folders.js). The first list is shared by the
+// cryoSPARC and Raw data tabs, the others are the cryoSPARC tab's:
 //   excluded   MFF must not look at them in any way
 //   root       searched for project folders, and the only places where files may
 //              be removed
@@ -12,20 +11,25 @@
 // reads the table too: the "places" row of cryoem_rd_state tells it whether the
 // lists can be relied on.
 //
-// All but the allowed places used to be server settings. What those still hold
-// is put on its list once, so that an update cannot drop a protection; the lists
-// here are the only ones used, and a place removed from them stays removed.
+// These used to be server settings. What those still hold is put on its list
+// once, so that an update cannot drop a protection; the lists here are the only
+// ones used, and a place removed from them stays removed.
+//
+// Modules 0.1.48 to 0.1.53 also had a list of "allowed" places, and the scanner
+// looks only inside one. Nothing here reads such rows, but one for all of /home
+// is kept in the table for the scanner.
 const { createHash } = require('crypto');
 const { pathList, settingIn } = require('../cryosparc/config');
 const { isWithin } = require('../cryosparc/paths');
 const { HOME } = require('./folders');
 
-const KINDS = ['allowed', 'excluded', 'root', 'mount'];
+const KINDS = ['excluded', 'root', 'mount'];
 const OLD_SETTINGS = [['CRYOSPARC_EXCLUDE', 'excluded'], ['CRYOSPARC_ROOTS', 'root'], ['CRYOSPARC_MOUNTS', 'mount']];
 // the changes after which MFF may look at, or judge, less than before
-const narrows = (kind, added) => (added ? ['excluded', 'mount'] : ['allowed', 'root']).includes(kind);
+const narrows = (kind, added) => (added ? ['excluded', 'mount'] : ['root']).includes(kind);
 const CARRIED = 'Carried over from the old server setting';
-const NOT_READ = 'The allowed and excluded places have not been read yet, so nothing is looked at.';
+const FOR_SCANNER = 'Kept by MFF for the scanner';
+const NOT_READ = 'The excluded places have not been read yet, so nothing is looked at.';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const toPlace = r => ({
@@ -69,6 +73,8 @@ function createRules(coreApi, { now = Date.now, log = console, home = HOME } = {
       for (const path of pathList(settings[key], bad, key)) await insert(kind, path, 0, CARRIED, now(), false);
       unusable.push(...bad);
     }
+    // the one place the scanner is to take as allowed (see the top)
+    await insert('allowed', home, 0, FOR_SCANNER, now(), true);
     oldBad = unusable.map(({ key, entry }) => `The old setting ${settingIn(key)} has an entry that is not a usable ` +
       `folder path ("${entry}"), so it cannot be carried over. While it is there, nothing is looked at.`);
     carried = true;
@@ -94,7 +100,6 @@ function createRules(coreApi, { now = Date.now, log = console, home = HOME } = {
     await tellScanner();
     state = {
       ...Object.fromEntries(KINDS.map(kind => [kind, of(kind)])),
-      places: paths('allowed'),
       exclude: paths('excluded'),
       roots: paths('root'),
       mounts: paths('mount'),
@@ -152,7 +157,6 @@ function createRules(coreApi, { now = Date.now, log = console, home = HOME } = {
       listeners.add(listener);
     },
 
-    places: () => (state ? state.places : []),
     exclude: () => (state ? state.exclude : []),
     roots: () => (state ? state.roots : []),
     mounts: () => (state ? state.mounts : []),
@@ -187,7 +191,6 @@ function withRules(settings, rules) {
   const unusedRoots = () => outsideRoots().map(root => `${root} is listed under "Folders where files may be ` +
     `removed" but is outside ${rules.home}, so it is not looked at. Remove it from that list.`);
   return Object.defineProperties({ ...settings, home: rules.home }, {
-    places: live(() => used(rules.places())),
     exclude: live(() => rules.exclude()),
     unsafe: live(() => rules.unsafe()),
     roots: live(() => used(rules.roots())),
