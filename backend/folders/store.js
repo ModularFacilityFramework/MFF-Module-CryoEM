@@ -47,7 +47,7 @@ function createFolderStore(pool) {
       return toFolder(rows[0]);
     },
 
-    // asks the scanner, which watches this table, to scan the folder again
+    // notes when another scan was asked for; nothing acts on it
     async askRescan(tab, id, at) {
       await pool.query(
         'UPDATE cryoem_added_folders SET rescan_requested_at = ? WHERE id = ? AND tab = ? AND removed_at IS NULL',
