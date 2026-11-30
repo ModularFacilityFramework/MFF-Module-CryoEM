@@ -24,7 +24,7 @@ function createService({
   config, client, store, run = runWorker, mountsReader = readMounts, now = Date.now, log = console,
   // the folders added in MFF, searched as well as the configured ones
   addedFolders = async () => [],
-  // the allowed and excluded places set in the tabs (../folders/rules.js);
+  // the lists of places set in the tabs (../folders/rules.js);
   // config then shows them as they are now
   rules = null
 }) {
@@ -45,7 +45,7 @@ function createService({
   const countWaiters = new Map();
 
   let added = [];
-  // an added folder that is excluded, or no longer allowed, is not searched; with
+  // an added folder that is excluded, or outside /home, is not searched; with
   // lists that cannot be relied on, nothing is, added or not
   const addedPaths = () => (config.unsafe ? [] : added.filter(f => !blockedReason(f.path, config)).map(f => f.path));
   const searchedRoots = () => [...config.roots, ...addedPaths()];

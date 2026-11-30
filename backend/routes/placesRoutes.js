@@ -1,18 +1,18 @@
 // The lists of places (backend/folders/rules.js), set in the tabs; each tab's
-// state carries the ones it shows. Allowed and excluded places are one pair of
-// lists for both tabs, changed with either tab's manage permission. The folders
-// where files may be removed and the discs that must be mounted belong to the
-// cryoSPARC tab and need its manage permission. Nothing here writes on a disc,
-// and an excluded place is not even looked at.
+// state carries the ones it shows. The excluded places are one list for both
+// tabs, changed with either tab's manage permission. The folders where files may
+// be removed and the discs that must be mounted belong to the cryoSPARC tab and
+// need its manage permission. Nothing here writes on a disc, and an excluded
+// place is not even looked at.
 const express = require('express');
 const { rulesFor, withRules } = require('../folders/rules');
-const { checkAllowedPlace, checkExcludedPlace, checkRemovalFolder, checkMount } = require('../folders/folders');
+const { checkExcludedPlace, checkRemovalFolder, checkMount } = require('../folders/folders');
 const { createFolderStore } = require('../folders/store');
 const { addBrowserRoute } = require('../folders/browser');
 const { readConfig, NO_SUCH_TABLE, missingTable } = require('../cryosparc/config');
 
 const MANAGE = ['cryosparc_manage', 'rawdata_manage'];
-const SHARED = ['allowed', 'excluded'];
+const SHARED = ['excluded'];
 const CRYOSPARC = ['root', 'mount'];
 // after a restart the lists are read without waiting for someone to open a tab,
 // so that a scanner outside this module is told whether they can be relied on
@@ -75,11 +75,11 @@ module.exports = function buildRouter(coreApi, {
 
   router.post('/places', manage, express.json(), handle('add', async (req, res) => {
     const body = req.body || {};
-    if (!SHARED.includes(body.kind)) return res.status(400).json({ error: 'Allowed or excluded?' });
+    if (!SHARED.includes(body.kind)) {
+      return res.status(400).json({ error: 'Only excluded places can be listed here.' });
+    }
     await rules.load();
-    const checked = body.kind === 'excluded'
-      ? checkExcludedPlace({ input: body.path })
-      : await checkAllowedPlace({ input: body.path, config: current(), ...checkOptions });
+    const checked = checkExcludedPlace({ input: body.path });
     if (checked.problem) return res.status(400).json({ error: checked.problem });
     return put(req, res, body.kind, checked.path);
   }));

@@ -1,15 +1,15 @@
-// The lists of places: "Allowed places" and "Excluded places", one pair for the
-// cryoSPARC and Raw data tabs, and on the cryoSPARC tab also the folders where
-// files may be removed and the discs that must be mounted. The server keeps them
-// and decides what may be put on them. Changing them touches nothing on disc. As in FoldersPanel, only
-// the list opens and closes: the box and button always show. Whether a list is
-// open, what has been typed and each table's sort are page state.
+// The lists of places: "Excluded places", one list for the cryoSPARC and Raw
+// data tabs, and on the cryoSPARC tab also the folders where files may be
+// removed and the discs that must be mounted. The server keeps them and decides
+// what may be put on them. Changing them touches nothing on disc. As in
+// FoldersPanel, only the list opens and closes: the box and button always show.
+// Whether a list is open, what has been typed and each table's sort are page
+// state.
 import React, { useRef, useState } from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
 import { formatWhen, styles } from '../cryosparcFormat';
-import { addedMessage } from '../rawdataFormat';
 
 const NONE = [];
 const COLUMNS = {
@@ -17,27 +17,13 @@ const COLUMNS = {
   by: { value: p => p.addedByName || '', type: 'text' },
   added: { value: p => p.addedAt, type: 'date' }
 };
-const within = (child, parent) => child === parent || child.startsWith(`${parent}/`);
 
 const KINDS = {
-  allowed: {
-    title: 'Allowed places',
-    shared: true,
-    about: 'MFF looks only inside /home. A folder can be added only if it is an allowed place or inside one, and it ' +
-      'is looked at only while it is.',
-    box: 'Place to allow',
-    hint: 'Full path of a place in /home',
-    button: 'Allow place',
-    empty: 'Type the full path of the place in the box first.',
-    done: path => `${path} is allowed.`,
-    gone: path => `${path} is no longer an allowed place. Nothing on disc was changed.`,
-    confirm: 'Remove from the allowed places'
-  },
   excluded: {
     title: 'Excluded places',
     shared: true,
-    about: 'MFF never looks at these, not even to see whether they exist. Give the real path: if the one given goes ' +
-      'through a link, the place it leads to is not excluded.',
+    about: 'MFF looks only inside /home, and never at these, not even to see whether they exist. Give the real path: ' +
+      'if the one given goes through a link, the place it leads to is not excluded.',
     box: 'Place to exclude',
     button: 'Exclude place',
     empty: 'Type the full path of the place in the box first.',
@@ -74,7 +60,7 @@ const KINDS = {
 const urlOf = kind => (KINDS[kind].shared ? '/cryoem/places' : '/cryoem/places/cryosparc');
 
 // what removing a place from its list will mean
-function Warning({ kind, place, lists, folders }) {
+function Warning({ kind, place }) {
   if (kind === 'root') {
     return (
       <>
@@ -91,37 +77,23 @@ function Warning({ kind, place, lists, folders }) {
       </>
     );
   }
-  if (kind === 'excluded') {
-    return (
-      <>
-        MFF may then look inside {place.path} again, in folder searches, link checks and scans, on both tabs. Folders
-        counted before this are counted again before any files can be removed.
-      </>
-    );
-  }
-  const others = lists.allowed.filter(p => p.id !== place.id);
-  const left = folders.filter(f => within(f.path, place.path) && !others.some(p => within(f.path, p.path)));
   return (
     <>
-      Added folders inside it, on this tab and the other, stay listed but are no longer looked at until an allowed place
-      covers them again. On this tab: {left.length ? left.map(f => f.path).join(', ') : 'none'}. Links in cryoSPARC
-      projects that are no longer looked at stop files being removed until their folder is taken off the list.
+      MFF may then look inside {place.path} again, in folder searches, link checks and scans, on both tabs. Folders
+      counted before this are counted again before any files can be removed.
     </>
   );
 }
 
 //   tab        'cryosparc' | 'rawdata': names the page state
-//   kind       'allowed' | 'excluded' | 'root' | 'mount'
-//   lists      { allowed, excluded, root, mount }: [{ id, path, addedByName, addedAt }]
-//   folders    this tab's added folders
-//   canManage  may change this list (allowed, excluded: either tab's manage
-//              permission; root, mount: cryoSPARC's)
-//   canAdd     may add folders on this tab
-//   canRescan  Raw data: a scan that could not be asked for can be asked again
-function PlacesPanel({ coreApi, tab, kind, lists, folders = NONE, canManage, canAdd, reload, canRescan = true }) {
+//   kind       'excluded' | 'root' | 'mount'
+//   lists      { excluded, root, mount }: [{ id, path, addedByName, addedAt }]
+//   canManage  may change this list (excluded: either tab's manage permission;
+//              root, mount: cryoSPARC's)
+function PlacesPanel({ coreApi, tab, kind, lists, canManage, reload }) {
   const text = KINDS[kind];
   const items = (lists && lists[kind]) || NONE;
-  const [open, setOpen] = usePageState(coreApi, `${tab}.${kind}.open`, null, v => v === null || typeof v === 'boolean');
+  const [shown, setOpen] = usePageState(coreApi, `${tab}.${kind}.open`, false, [true, false]);
   const [typed, setTyped] = usePageState(coreApi, `${tab}.${kind}.typed`, '',
     v => typeof v === 'string' && v.length <= 4096);
   const [message, setMessage] = useState(null);
@@ -130,8 +102,6 @@ function PlacesPanel({ coreApi, tab, kind, lists, folders = NONE, canManage, can
   const input = useRef(null);
   const table = useTableSort(coreApi, items, COLUMNS, `cryoem.${tab}.places.${kind}`);
   const asked = items.find(p => p.id === removing);
-  // until the user chooses: the allowed list is open while it is empty
-  const shown = open === null ? kind === 'allowed' && !items.length : open;
 
   const send = (url, body, done) => {
     setWorking(true);
@@ -160,12 +130,6 @@ function PlacesPanel({ coreApi, tab, kind, lists, folders = NONE, canManage, can
     setRemoving(null);
     setMessage({ text: text.gone(place.path) });
   });
-
-  // saves typing the same path twice
-  const addable = place => kind === 'allowed' && canAdd && !place.unused &&
-    !folders.some(f => within(place.path, f.path) || within(f.path, place.path));
-  const addFolder = place => send(`/cryoem/${tab}/folders`, { path: place.path },
-    res => setMessage(addedMessage(res.data, canRescan)));
 
   return (
     <div style={styles.section} data-places={kind}>
@@ -199,10 +163,6 @@ function PlacesPanel({ coreApi, tab, kind, lists, folders = NONE, canManage, can
                       <td style={styles.td}>
                         {removing !== place.id && (
                           <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '6px' }}>
-                            {addable(place) && (
-                              <button type="button" style={styles.smallButton} disabled={working}
-                                onClick={() => addFolder(place)}>Add as folder</button>
-                            )}
                             <button type="button" style={styles.smallButton} onClick={() => setRemoving(place.id)}>
                               Remove
                             </button>
@@ -220,7 +180,7 @@ function PlacesPanel({ coreApi, tab, kind, lists, folders = NONE, canManage, can
         {shown && canManage && asked && (
           <div role="alertdialog" aria-label={`Remove ${asked.path}`}
             style={{ ...styles.warn, marginTop: '8px', overflowWrap: 'anywhere' }}>
-            <Warning kind={kind} place={asked} lists={lists} folders={folders} />
+            <Warning kind={kind} place={asked} />
             <div style={{ marginTop: '6px', display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
               <button type="button" style={styles.smallButton} disabled={working}
                 onClick={() => remove(asked)}>{text.confirm}</button>

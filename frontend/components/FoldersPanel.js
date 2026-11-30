@@ -46,10 +46,9 @@ function ScanCell({ folder }) {
 //   added       [{ id, path, away, addedByName, addedAt }]
 //   configured  folders set up on the server, which cannot be removed here
 //   removeNote  what removing one means, shown in the confirmation
-//   noPlace     true while no place is allowed, so nothing can be added
 //   scans       the Raw data tab: { ready, problem }, whether scan jobs can be
 //               sent and looked up. Shows the scanner's account and "Rescan"
-function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, noPlace, problems = NONE,
+function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, problems = NONE,
   canManage, removeNote, reload, scans = null }) {
   const [open, setOpen] = usePageState(coreApi, `${tab}.folders.open`, null, v => v === null || typeof v === 'boolean');
   const [picking, setPicking] = usePageState(coreApi, `${tab}.folders.picking`, false, [true, false]);
@@ -198,9 +197,6 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, no
           <Picker endpoint="/cryoem/server-folders" rememberAs={`cryoem.${tab}.addFolder`}
             title={tab === 'rawdata' ? 'Choose a data folder' : 'Choose a folder to search for projects'}
             chooseLabel="Add this folder" onChoose={choose} onCancel={() => setPicking(false)} />
-        )}
-        {canManage && noPlace && (
-          <p style={styles.hint}>No place is allowed yet: allow one under “Allowed places” first.</p>
         )}
         {!canManage && (
           <p style={styles.hint}>

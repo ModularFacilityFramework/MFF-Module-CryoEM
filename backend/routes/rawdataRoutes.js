@@ -104,7 +104,7 @@ module.exports = function buildRouter(coreApi, {
   let parts = null;
   function theParts() {
     if (!parts) {
-      // shows the allowed and excluded places as they are now
+      // shows the excluded places as they are now
       const config = withRules(readConfig(coreApi), rules);
       const folders = createFolderStore(coreApi.pool);
       const store = createRawStore(coreApi.pool);
@@ -171,7 +171,7 @@ module.exports = function buildRouter(coreApi, {
       now: Date.now(),
       setup: { problems: all.config.blocking },
       scans: { ready: scans.ready, problem: scans.problem },
-      places: { allowed: rules.lists().allowed, excluded: rules.lists().excluded },
+      places: { excluded: rules.lists().excluded },
       folders: added.map(f => ({
         id: f.id, path: f.path, disc: { point: f.discPoint, source: f.discSource }, addedByName: f.addedByName,
         addedAt: f.addedAt, away: awayBy.get(f.id), scanState: f.scanState, scanStartedAt: f.scanStartedAt,

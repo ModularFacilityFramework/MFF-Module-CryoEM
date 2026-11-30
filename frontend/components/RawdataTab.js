@@ -98,16 +98,13 @@ function RawdataTab({ coreApi, canManage, canManagePlaces }) {
       ))}
       {!(view === 'datasets' && opened) && (
         <>
-          <PlacesPanel coreApi={coreApi} tab="rawdata" kind="allowed" lists={data.places} folders={data.folders}
-            canManage={canManagePlaces} canAdd={canManage} reload={reload} canRescan={data.scans.ready} />
           <FoldersPanel coreApi={coreApi} tab="rawdata" title="Data folders" added={data.folders || NONE} scans={data.scans}
-            noPlace={!!data.places && !data.places.allowed.length}
             problems={data.setup.problems} canManage={canManage} reload={reload}
             removeNote={'Its datasets leave the list, and a scan job still under way is cancelled. What has been ' +
               'recorded and typed about them is kept, and comes back if the folder is added again. Nothing on disc ' +
               'is changed.'} />
           <PlacesPanel coreApi={coreApi} tab="rawdata" kind="excluded" lists={data.places}
-            canManage={canManagePlaces} canAdd={canManage} reload={reload} />
+            canManage={canManagePlaces} reload={reload} />
         </>
       )}
       {view === 'search' && <RawdataSearch coreApi={coreApi} data={data} onOpen={openDataset} />}
