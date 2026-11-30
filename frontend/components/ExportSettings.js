@@ -11,11 +11,13 @@ import { Section, Head, row, column, tick, input, styles, datesInText } from './
 const PROJECT_COLUMNS = {
   uid: { value: p => p.uid, type: 'text' },
   title: { value: p => p.title, type: 'text' },
+  group: { value: p => p.groupName || '', type: 'text' },
   folder: { value: p => p.dir, type: 'text' }
 };
 const USER_COLUMNS = {
   name: { value: u => u.name, type: 'text' },
   login: { value: u => u.login, type: 'text' },
+  member: { value: u => u.member, type: 'text' },
   access: { value: u => u.access, type: 'text' }
 };
 const TRUST = {
@@ -69,18 +71,20 @@ function Tick({ label, checked, onChange, disabled }) {
 function Projects({ coreApi, projects, chosen, choose }) {
   const [search, setSearch] = usePageState(coreApi, 'rawdata.export.projectSearch', '', isText);
   const words = search.trim().toLowerCase();
-  const rows = projects.filter(p => !words || [p.uid, p.title, p.dir].some(t => t.toLowerCase().includes(words)));
+  const rows = projects.filter(p => !words ||
+    [p.uid, p.title, p.dir, p.groupName || ''].some(t => t.toLowerCase().includes(words)));
   const table = useTableSort(coreApi, rows, PROJECT_COLUMNS, 'cryoem.rawdata.export.projects');
   return (
     <div>
-      <input type="search" aria-label="Search projects" placeholder="Search number, title, folder" value={search}
+      <input type="search" aria-label="Search projects" placeholder="Search number, title, group, folder" value={search}
         onChange={e => setSearch(e.target.value)} style={{ ...input, maxWidth: '320px', marginBottom: '6px' }} />
       <div style={{ ...styles.scroll, maxHeight: '240px', overflowY: 'auto' }}>
-        <table style={{ ...styles.table, minWidth: '560px' }}>
+        <table style={{ ...styles.table, minWidth: '640px' }}>
           <thead>
             <tr>
               <th style={styles.th} />
-              <Head coreApi={coreApi} table={table} heads={[['uid', 'Number'], ['title', 'Title'], ['folder', 'Folder']]} />
+              <Head coreApi={coreApi} table={table}
+                heads={[['uid', 'Number'], ['title', 'Title'], ['group', 'Group'], ['folder', 'Folder']]} />
             </tr>
           </thead>
           <tbody>
@@ -92,6 +96,7 @@ function Projects({ coreApi, projects, chosen, choose }) {
                 </td>
                 <td style={styles.td}>{p.uid}</td>
                 <td style={{ ...styles.td, overflowWrap: 'anywhere' }}>{p.title}</td>
+                <td style={styles.td}>{p.groupName}</td>
                 <td style={{ ...styles.td, minWidth: '220px' }}><span style={styles.path}>{p.dir}</span></td>
               </tr>
             ))}
@@ -103,12 +108,28 @@ function Projects({ coreApi, projects, chosen, choose }) {
   );
 }
 
-function Sharing({ coreApi, lists, form, set, last }) {
+// what was proposed for sharing, and why
+function proposalText({ lists, form, group, proposal }) {
+  const where = form.mode === 'existing' ? 'this project' : 'this folder';
+  if (lists.groupsProblem) return `MFF's groups could not be read, so nobody is proposed: ${lists.groupsProblem}`;
+  if (form.mode === 'existing' && !form.projectId) return 'Choose the project to see who is proposed.';
+  if (!group) return `No MFF group is known for ${where}, so nobody is proposed.`;
+  if (!lists.readOnly) return `Nobody is proposed: this cryoSPARC cannot share read-only, and full access is never proposed.`;
+  if (!proposal.length) {
+    return `Nobody is proposed: no cryoSPARC user who is a member of ${group.name} in MFF is without access.`;
+  }
+  const members = proposal.length === 1 ? 'the 1 cryoSPARC user' : `the ${proposal.length} cryoSPARC users`;
+  return `Proposed, read-only: ${members} who ${proposal.length === 1 ? 'is a member' : 'are members'} of ` +
+    `${group.name} in MFF${form.mode === 'existing' ? ' and without access to this project' : ''}.`;
+}
+
+function Sharing({ coreApi, lists, form, set, last, group, proposal, shareChanged, proposeAgain }) {
   const [search, setSearch] = usePageState(coreApi, 'rawdata.export.userSearch', '', isText);
   const [onlyChosen, setOnlyChosen] = usePageState(coreApi, 'rawdata.export.onlyChosen', false, [true, false]);
   const levelOf = id => (form.share.find(s => s.userId === id) || {}).level || '';
   const words = search.trim().toLowerCase();
-  const rows = lists.users.map(u => ({ ...u, access: levelOf(u.id) })).filter(u =>
+  const memberOf = u => (group ? ((u.groups || []).includes(group.id) ? 'Yes' : 'No') : '');
+  const rows = lists.users.map(u => ({ ...u, access: levelOf(u.id), member: memberOf(u) })).filter(u =>
     (!onlyChosen || u.access) && (!words || [u.name, u.login].some(t => t.toLowerCase().includes(words))));
   const table = useTableSort(coreApi, rows, USER_COLUMNS, 'cryoem.rawdata.export.users');
   const choose = (userId, level) => set('share', [
@@ -118,6 +139,10 @@ function Sharing({ coreApi, lists, form, set, last }) {
   // "same as last time", for those still there
   const before = last.filter(s => lists.users.some(u => u.id === s.userId));
   const full = form.share.some(s => s.level === 'full');
+  const outsiders = group ? form.share.map(s => lists.users.find(u => u.id === s.userId))
+    .filter(u => u && memberOf(u) === 'No').map(u => u.login) : [];
+  const heads = [['access', 'Access to give'], ['name', 'Name'], ['login', 'cryoSPARC user'],
+    ...(group ? [['member', `In ${group.name}`]] : [])];
   return (
     <div>
       <p style={{ ...styles.hint, marginTop: 0 }}>
@@ -129,6 +154,18 @@ function Sharing({ coreApi, lists, form, set, last }) {
           {project.uid} is shared already with: full access {project.fullAccess.join(', ') || 'nobody'}; read-only{' '}
           {project.readOnly.join(', ') || 'nobody'}.
         </p>
+      )}
+      {project && group && (project.outside || []).length > 0 && (
+        <div style={styles.warn} data-outside>
+          Shared already with people who are not members of {group.name} in MFF: {project.outside.join(', ')}. An export
+          changes nothing about them.
+        </div>
+      )}
+      <p style={styles.hint} data-proposal>{proposalText({ lists, form, group, proposal })}</p>
+      {outsiders.length > 0 && (
+        <div style={styles.warn} data-chosen-outside>
+          Chosen here, but not a member of {group.name} in MFF: {outsiders.join(', ')}.
+        </div>
       )}
       {!lists.readOnly && (
         <div style={styles.warn}>
@@ -144,6 +181,15 @@ function Sharing({ coreApi, lists, form, set, last }) {
         <input type="search" aria-label="Search cryoSPARC users" placeholder="Search name or login" value={search}
           onChange={e => setSearch(e.target.value)} style={{ ...input, flex: '1 1 180px', width: 'auto' }} />
         <Tick label="Only those chosen" checked={onlyChosen} onChange={setOnlyChosen} />
+        {form.share.some(s => s.level === 'read') && (
+          <button type="button" style={styles.smallButton}
+            onClick={() => set('share', form.share.map(s => ({ ...s, level: 'full' })))}>
+            Give all chosen full access
+          </button>
+        )}
+        {shareChanged && (
+          <button type="button" style={styles.smallButton} onClick={proposeAgain}>Back to the proposal</button>
+        )}
         {before.length > 0 && (
           <button type="button" style={styles.smallButton} onClick={() => set('share', before)}>Same as last time</button>
         )}
@@ -155,8 +201,7 @@ function Sharing({ coreApi, lists, form, set, last }) {
         <table style={{ ...styles.table, minWidth: '320px' }}>
           <thead>
             <tr>
-              <Head coreApi={coreApi} table={table}
-                heads={[['access', 'Access to give'], ['name', 'Name'], ['login', 'cryoSPARC user']]} />
+              <Head coreApi={coreApi} table={table} heads={heads} />
             </tr>
           </thead>
           <tbody>
@@ -172,6 +217,7 @@ function Sharing({ coreApi, lists, form, set, last }) {
                 </td>
                 <td style={styles.td}>{u.name}</td>
                 <td style={styles.td}>{u.login}</td>
+                {group && <td style={styles.td}>{u.member}</td>}
               </tr>
             ))}
           </tbody>
@@ -188,8 +234,11 @@ function Sharing({ coreApi, lists, form, set, last }) {
 //   lists     cryoSPARC's, or null while unread
 //   confirmed / confirm   the ticks, which are never saved
 //   folder    the control that chooses a new project's parent folder
+//   group     the MFF group the work goes to, or null; proposal: who is proposed
+//             for sharing; ownProject: the project that is this dataset's already
 function ExportSettings({
-  coreApi, form, set, values, lists, eer, gain, defects, thresholds, confirmed, confirm, folder, last, folded, toggle
+  coreApi, form, set, values, lists, eer, gain, defects, thresholds, confirmed, confirm, folder, last, folded, toggle,
+  group, proposal, ownProject, shareChanged, proposeAgain
 }) {
   const read = key => values.find(v => v.key === key);
   const field = (key, label, unit, basis) => (
@@ -221,6 +270,15 @@ function ExportSettings({
             </label>
           ))}
         </div>
+        {ownProject && !(form.mode === 'existing' && form.projectId === ownProject.id) && (
+          <div style={styles.info} data-own-project>
+            {ownProject.uid} &quot;{ownProject.title}&quot; looks like this dataset&apos;s project already.{' '}
+            <button type="button" style={styles.smallButton}
+              onClick={() => { set('mode', 'existing'); set('projectId', ownProject.id); }}>
+              Add a workspace to it instead
+            </button>
+          </div>
+        )}
         {form.mode === 'new' ? (
           <>
             <label style={{ ...column('auto'), maxWidth: '520px' }}>
@@ -233,8 +291,8 @@ function ExportSettings({
         ) : (
           <>
             <p style={{ ...styles.hint, marginTop: 0 }}>
-              Only projects that {lists ? lists.me.name : 'the account MFF signs in with'} owns, and that are attached,
-              are offered.
+              {lists ? `${lists.projects.length} project(s): ` : ''}those of the cryoSPARC page that are attached and that{' '}
+              {lists ? lists.me.name : 'the account MFF signs in with'} owns.
             </p>
             {lists ? <Projects coreApi={coreApi} projects={lists.projects} chosen={form.projectId}
               choose={id => set('projectId', id)} /> : <div style={styles.hint}>cryoSPARC&apos;s projects are not read yet.</div>}
@@ -354,7 +412,8 @@ function ExportSettings({
       </Section>
 
       <Section name="sharing" title="Sharing" folded={folded} toggle={toggle}>
-        {lists ? <Sharing coreApi={coreApi} lists={lists} form={form} set={set} last={last} />
+        {lists ? <Sharing coreApi={coreApi} lists={lists} form={form} set={set} last={last} group={group}
+          proposal={proposal} shareChanged={shareChanged} proposeAgain={proposeAgain} />
           : <div style={styles.hint}>cryoSPARC&apos;s users are not read yet.</div>}
       </Section>
     </>

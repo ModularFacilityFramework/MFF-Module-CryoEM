@@ -41,6 +41,8 @@ const BUSY = ['deleting', 'detaching', 'attaching', 'clearing', 'moving', 'archi
 
 const text = value => (typeof value === 'string' ? value : '');
 
+const idList = value => (Array.isArray(value) ? value.filter(v => typeof v === 'string').slice(0, 500) : []);
+
 // cryoSPARC's record, with only what the page uses
 function normaliseRecord(record) {
   const stats = record.project_stats || {};
@@ -49,6 +51,9 @@ function normaliseRecord(record) {
     uid: record.uid,
     title: text(record.title),
     ownerId: record.owner_user_id ? String(record.owner_user_id) : null,
+    // who it is shared with, as cryoSPARC lists them (the owner can be among them)
+    usersWithAccess: idList(record.users_with_access),
+    readOnlyUsers: idList(record.site_read_only_users),
     dir: cleanPath(record.project_dir),
     deleted: record.deleted === true,
     deleting: record.deleting === true,
@@ -258,6 +263,8 @@ function buildRows({ records, folders, looks, stored, gone, layout, unread, inst
       uidInFolder: !shownRecord && marks ? marks.uid : null,
       title: shownRecord ? shownRecord.title : '',
       ownerId: shownRecord ? shownRecord.ownerId : null,
+      // only a record read now says who has access
+      members: record ? { full: record.usersWithAccess || [], readOnly: record.readOnlyUsers || [] } : null,
       earlier: here.slice(1).map(r => ({ uid: r.uid, state: recordState(r) })),
       deletedAt,
       signature: signature(state, record)

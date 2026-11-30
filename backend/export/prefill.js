@@ -44,7 +44,7 @@ function prefill(chosen, disc) {
     let trust = 'confirm';
     if (named && named.endsWith(name)) { trust = 'filled'; note = 'The EPU XML names this file.'; }
     else if (named) note = `The EPU XML names another gain file: ${named}.`;
-    values.push(value('gainref_path', 'Gain reference', chosen.gain, trust, 'chosen from MFF\'s records', { note }));
+    values.push(value('gainref_path', 'Gain reference', chosen.gain, trust, 'the file chosen above', { note }));
     if (gain && movie && (gain.width !== movie.width || gain.height !== movie.height)) {
       warnings.push(`The gain reference is ${gain.width} × ${gain.height} pixels and the movies are ` +
         `${movie.width} × ${movie.height}.`);

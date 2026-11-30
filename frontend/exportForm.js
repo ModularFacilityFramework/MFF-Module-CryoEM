@@ -21,11 +21,13 @@ const valueOf = (values, key) => {
 
 //   names    { project, workspace } suggested titles
 //   values   what was read from the files, or []
-export function defaultsOf({ names, values, lanes }) {
+//   projectId  the project that is already this dataset's, or ''
+//   share      who is proposed for sharing (proposedShare)
+export function defaultsOf({ names, values, lanes, projectId = '', share = [] }) {
   return {
     mode: 'new',
     projectTitle: names.project,
-    projectId: '',
+    projectId,
     workspaceTitle: names.workspace,
     import: {
       psize_A: valueOf(values, 'psize_A'),
@@ -45,26 +47,135 @@ export function defaultsOf({ names, values, lanes }) {
     curate: { on: true, thresholds: {} },
     queue: true,
     lane: (lanes && lanes[0]) || '',
-    share: []
+    share
   };
 }
 
 const PARTS = ['import', 'motion', 'ctf', 'curate'];
 
 // the form as shown: the defaults with the person's changes over them. A saved
-// choice of something no longer offered falls back without a word
+// choice of something no longer offered falls back without a word. Who the work
+// is shared with was chosen for one group: for another, the proposal is back
 //   offered  { lanes, projects, users } from cryoSPARC, or null while unread
-export function formOf(defaults, changes, offered) {
+//   group    the group the work goes to, or null
+export function formOf(defaults, changes, offered, group = null) {
   const mine = changes || {};
   const form = { ...defaults, ...mine };
+  delete form.shareFor;
   for (const part of PARTS) form[part] = { ...defaults[part], ...(mine[part] || {}) };
-  form.share = Array.isArray(mine.share) ? mine.share : [];
+  const kept = Array.isArray(mine.share) && (mine.shareFor || 0) === (group || 0);
+  form.share = kept ? mine.share : defaults.share;
   if (offered) {
     if (!offered.lanes.includes(form.lane)) form.lane = defaults.lane;
-    if (!offered.projects.some(p => p.id === form.projectId)) form.projectId = '';
+    if (!offered.projects.some(p => p.id === form.projectId)) form.projectId = defaults.projectId;
     form.share = form.share.filter(s => offered.users.some(u => u.id === s.userId));
   }
   return form;
+}
+
+const lastPart = value => String(value || '').split('/').filter(Boolean).pop() || '';
+const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
+
+// the group a folder for a new project belongs to, by the folder directly under
+// the cryoSPARC folder that it is in (or is): { groupId, how, several, name }
+export function folderMeaning(lists, folder) {
+  if (!lists || !lists.root || !folder || !folder.startsWith(`${lists.root}/`)) return null;
+  const name = folder.slice(lists.root.length + 1).split('/')[0];
+  const known = (lists.folderGroups || {})[name];
+  return known ? { ...known, name } : null;
+}
+
+// the group an export goes to: the chosen project's, or the new project's folder's
+export function targetGroup(lists, { mode, projectId }, parent) {
+  if (!lists) return null;
+  if (mode === 'existing') {
+    const project = lists.projects.find(p => p.id === projectId);
+    return (project && project.groupId) || null;
+  }
+  const meaning = folderMeaning(lists, parent);
+  return (meaning && meaning.groupId) || null;
+}
+
+// who is proposed for sharing: the cryoSPARC users who are members of the group
+// in MFF and have no access yet, read-only. None where cryoSPARC cannot share
+// read-only: full access is never proposed
+export function proposedShare(lists, group, project = null) {
+  if (!lists || !group || !lists.readOnly) return [];
+  const have = project ? [...project.fullAccess, ...project.readOnly] : [];
+  return lists.users.filter(u => (u.groups || []).includes(group) && !have.includes(u.login))
+    .map(u => ({ userId: u.id, level: 'read' }));
+}
+
+// the project that is this dataset's already: one an earlier export of it used,
+// else the only one named like the dataset, by title or by folder
+export function projectOfDataset(lists, name, exports) {
+  if (!lists) return null;
+  for (const made of exports || []) {
+    const found = made.projectUid && lists.projects.find(p => p.uid === made.projectUid);
+    if (found) return found;
+  }
+  const named = lists.projects.filter(p => sameName(p.title.trim(), name) || sameName(lastPart(p.dir), name));
+  return named.length === 1 ? named[0] : null;
+}
+
+// the folder proposed for a new project: the only folder named like the dataset,
+// else the folder the last new project of this dataset went in, else ''
+export function suggestedParent(lists, name, exports) {
+  const named = ((lists && lists.places) || []).filter(place => sameName(lastPart(place), name));
+  if (named.length === 1) return named[0];
+  const before = (exports || []).find(made => made.parent);
+  return before ? before.parent : '';
+}
+
+// which of the gain files a person would choose first, as a number per question,
+// the first question counting most; smaller is better
+const GAIN_KINDS = [
+  { fits: (g, eer) => eer && /\.gain$/i.test(g.name), why: 'the .gain file of an EER camera' },
+  { fits: g => /_gain\.tiff?$/i.test(g.name), why: 'the gain EPU saved beside a movie' },
+  { fits: g => /\.gain$/i.test(g.name), why: 'a .gain file' },
+  { fits: g => /\.mrcs?$/i.test(g.name), why: 'an MRC gain' },
+  { fits: g => /\.dm4$/i.test(g.name), why: 'a DM4 gain' },
+  { fits: () => true, why: 'an image named or kept as a gain' }
+];
+const under = (file, root) => !root || file.startsWith(`${root}/`);
+
+// The gain to choose beforehand, so that the box is filled in whenever the
+// records hold any gain file: { path, note }, path null when they hold none.
+//   candidate  the movies chosen        candidates  all the movie patterns
+export function pickGain(gains, { candidate, candidates = [], eer = false } = {}) {
+  if (!gains.length) return { path: null, note: '' };
+  const own = candidate ? candidate.sampleRoot : '';
+  const others = candidates.map(c => c.sampleRoot).filter(root => root && root !== own);
+  const place = g => {
+    if (own && under(g.path, own)) return 0;
+    return others.some(root => under(g.path, root)) ? 2 : 1;
+  };
+  const kind = g => GAIN_KINDS.findIndex(k => k.fits(g, eer));
+  const questions = [
+    place,
+    g => (/(^|\/)secondary$/i.test(g.folder) ? 1 : 0),
+    kind,
+    g => (/(^|\/)gain$/i.test(g.folder) ? 0 : 1),
+    // of one kind, the smaller: a super-resolution gain is four times the size
+    g => (g.size === null || g.size === undefined ? Number.MAX_SAFE_INTEGER : g.size)
+  ];
+  const best = [...gains].sort((a, b) => {
+    for (const ask of questions) {
+      const by = ask(a) - ask(b);
+      if (by) return by;
+    }
+    // the later name: EPU's names carry the time
+    return b.name.localeCompare(a.name, 'en', { numeric: true });
+  })[0];
+  const note = [];
+  if (gains.length > 1) {
+    note.push(`${gains.length} gain files are recorded. MFF filled in ${GAIN_KINDS[kind(best)].why}.`);
+  }
+  if (place(best) === 2) note.push('It is in another sample\'s folder: check that it belongs to these movies.');
+  if (gains.some(g => /_gain\.tiff?$/i.test(g.name)) && gains.some(g => /\.mrcs?$/i.test(g.name))) {
+    note.push('The gain saved beside a movie (…_gain.tiff) and a gain .mrc do not take the same Y flip.');
+  }
+  return { path: best.path, note: note.join(' ') };
 }
 
 // what a person must tick, each with what the tick is about: once any of that
@@ -81,7 +192,8 @@ export function tickedFor(form, { candidate, gain }) {
 // the suggested titles. `day` is the dataset's date, already day month year
 export function namesOf({ dataset, sample, day }) {
   return {
-    project: [dataset, sample === dataset ? '' : sample].filter(Boolean).join(' '),
+    // the raw data folder's own name
+    project: dataset,
     workspace: [sample || dataset, day].filter(Boolean).join(' ')
   };
 }
@@ -154,7 +266,8 @@ export function checkProblem(check, { stale, newProject, now }) {
 }
 
 // what an export will make, in lines, for the last question before it starts
-export function summaryOf(form, { project, parent, gain, pattern, account, users }) {
+//   group    { id, name } of the group the work goes to, or null
+export function summaryOf(form, { project, parent, gain, pattern, account, users, group = null }) {
   const on = jobsOn(form);
   const jobs = ['Import Movies', on.motion && 'Patch Motion Correction', on.ctf && 'Patch CTF Estimation',
     on.curate && 'Curate Exposures'].filter(Boolean);
@@ -163,6 +276,8 @@ export function summaryOf(form, { project, parent, gain, pattern, account, users
     return `${user ? user.login : '?'} (${s.level === 'full' ? 'full access' : 'read-only'})`;
   });
   const imported = form.import;
+  const outside = group ? form.share.map(s => users.find(u => u.id === s.userId))
+    .filter(u => u && !(u.groups || []).includes(group.id)).map(u => u.login) : [];
   return [
     form.mode === 'new' ? `A new project "${form.projectTitle}" in ${parent}`
       : `In the project ${project ? `${project.uid} "${project.title}"` : ''}`,
@@ -174,6 +289,7 @@ export function summaryOf(form, { project, parent, gain, pattern, account, users
       `${imported.total_dose_e_per_A2} e⁻/Å²`,
     form.queue ? `Queued at once on the lane ${form.lane}` : 'Built, not queued',
     `Owner: ${form.mode === 'new' ? account : `${account} (it owns the project already)`}`,
-    people.length ? `Shared with ${people.join(', ')}` : 'Shared with nobody else'
+    people.length ? `Shared with ${people.join(', ')}` : 'Shared with nobody else',
+    ...(outside.length ? [`Not in the group ${group.name} in MFF: ${outside.join(', ')}`] : [])
   ];
 }

@@ -229,6 +229,12 @@ function createClient(connection, { fetchImpl = fetch, timeoutMs = 30000 } = {})
       }
     },
     user: id => read(`/users/${encodeURIComponent(id)}`),
+    // which account MFF signs in with: its id only leaves here
+    async ownId() {
+      const me = await read('/users/me');
+      if (!me || !me._id) throw new CryosparcError('cryoSPARC did not say which account MFF signs in with.');
+      return String(me._id);
+    },
     async version() {
       const version = await read('/config/version');
       if (typeof version !== 'string' || !version) throw new CryosparcError('cryoSPARC\'s version could not be read.');

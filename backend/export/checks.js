@@ -280,7 +280,8 @@ function createExportChecks({
       return;
     }
     const matched = judgeMatch(check, request.candidate, answer);
-    const full = rel => path.join(request.dataset.path, rel);
+    // a gain kept outside the dataset comes as a full path, which stays itself
+    const full = rel => path.resolve(request.dataset.path, rel);
     const filled = answer.dataset.ok ? prefill({
       pattern: full(request.candidate.pattern),
       gain: request.gain ? full(request.gain) : '',
