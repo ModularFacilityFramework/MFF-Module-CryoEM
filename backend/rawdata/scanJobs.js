@@ -88,11 +88,16 @@ function createScanJobs(coreApi, { lookTimeout = LOOK_TIMEOUT_MS, actTimeout = A
       return { ready: true, problem: `${WHY.not_configured}.`, jobs };
     }
     let problem = '';
-    for (let from = 0; from < folders.length && !problem; from += MOST_KEYS) {
+    for (let from = 0; from < folders.length; from += MOST_KEYS) {
       const some = folders.slice(from, from + MOST_KEYS);
       const result = await ask(() => coreApi.nucleo.latest(some.map(keyOf)), lookTimeout);
       some.forEach(f => jobs.set(f.id, jobView(result.jobs && result.jobs[keyOf(f)])));
-      if (!result.ok) problem = problemOf(result);
+      if (!result.ok) {
+        problem = problem || problemOf(result);
+        // a failure may be of some users' jobs only: the rest are still asked
+        // for, unless Nucleo does not answer or core gives no jobs at all
+        if (!result.jobs || result.reason === 'unreachable') break;
+      }
     }
     return { ready: true, problem, jobs };
   }
