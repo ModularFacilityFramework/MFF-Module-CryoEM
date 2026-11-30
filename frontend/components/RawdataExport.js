@@ -1,20 +1,33 @@
-// "Export to cryoSPARC" for one dataset: a pop-up. Only the check is built: the
-// movies, gain and project folder are chosen, and "Check" has the server look at
-// them and at cryoSPARC without creating anything (backend/export). What is
-// chosen, which check was last run and whether the pop-up and the folder picker
-// are open are page state (RawdataTab.js and here).
+// "Export to cryoSPARC" for one dataset: a pop-up. The movies, gain, where the
+// work goes, the Import Movies values, the jobs and who it is shared with are
+// filled in as far as they can be (ExportSettings.js). "Check" has the server
+// look at the files and at cryoSPARC, creating nothing; an export can only start
+// from a check that passed, and only while creating in cryoSPARC is switched on
+// (backend/export). What the person changed, which check was last run, and which
+// parts and the folder picker are open are page state (RawdataTab.js and here);
+// the ticks that say a value was checked are not.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import ExportSettings from './ExportSettings';
+import ExportHistory from './ExportHistory';
+import { Section, Head, row, tick, button } from './ExportParts';
 import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
+import { useTableSort } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
 import { formatBytes, formatNumber, formatWhen, styles } from '../cryosparcFormat';
 import { datasetName } from '../rawdataFormat';
 import { datesInText, formatDate } from '../dates';
+import {
+  changed, checkProblem, defaultsOf, formOf, missingIn, namesOf, summaryOf, tickedFor, withoutAcquisition
+} from '../exportForm';
 
 const POLL_MS = 3000;
+// how often the exports are asked about: while one is under way, and otherwise
+const EXPORT_BUSY_MS = 4000;
+const EXPORT_QUIET_MS = 30000;
 // where "no gain" and "not chosen yet" differ: '' is no gain, null not chosen
 const NO_GAIN = '';
 const NOT_CHOSEN = '?';
+const UNFINISHED = ['creating', 'stopped', 'unknown'];
 
 const RESULTS = {
   waiting: { label: 'Waiting', color: '#6c757d' },
@@ -71,9 +84,14 @@ const box = {
   backgroundColor: '#fff', borderRadius: '6px', width: '100%', maxWidth: '1040px', padding: '14px 16px',
   boxShadow: '0 6px 24px rgba(0, 0, 0, 0.3)', fontSize: '13px', boxSizing: 'border-box', margin: 'auto 0'
 };
-const sectionButton = {
-  border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: '13px', fontWeight: 'bold'
-};
+
+// when to ask about the exports again: soon while one is under way, and as soon
+// as one that waits may go on
+function againIn(exports) {
+  if (exports.some(e => e.state.tone === 'busy')) return EXPORT_BUSY_MS;
+  const waits = exports.filter(e => e.waitSeconds > 0).map(e => (e.waitSeconds + 1) * 1000);
+  return Math.min(EXPORT_QUIET_MS, ...waits);
+}
 
 // the gain to choose beforehand: the only file in the chosen sample's own "gain"
 // folder; with no gain file at all, none
@@ -83,24 +101,6 @@ function defaultGain(gains, candidate) {
   const root = candidate.sampleRoot;
   const own = gains.filter(g => (!root || g.path.startsWith(`${root}/`)) && /(^|\/)gain$/i.test(g.folder));
   return own.length === 1 ? own[0].path : NOT_CHOSEN;
-}
-
-function Head({ coreApi, table, heads }) {
-  return heads.map(([column, label]) => (
-    <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={styles.th}>{label}</SortTh>
-  ));
-}
-
-function Section({ name, title, folded, toggle, children }) {
-  const open = !folded.includes(name);
-  return (
-    <div style={{ ...styles.section, marginBottom: '10px' }} data-section={name}>
-      <button type="button" aria-expanded={open} onClick={() => toggle(name)} style={sectionButton}>
-        {open ? '▾' : '▸'} {title}
-      </button>
-      {open && <div style={{ marginTop: '8px' }}>{children}</div>}
-    </div>
-  );
 }
 
 function Patterns({ coreApi, candidates, chosen, choose }) {
@@ -195,8 +195,7 @@ function Values({ coreApi, values }) {
   );
 }
 
-//   sample   that of the pattern checked, '' for none
-function Result({ coreApi, dataset, check, sample, stale, folded, toggle }) {
+function Result({ coreApi, check, stale, folded, toggle }) {
   const { match } = check;
   const running = check.finishedAt === null;
   return (
@@ -227,11 +226,7 @@ function Result({ coreApi, dataset, check, sample, stale, folded, toggle }) {
         )}
       </Section>
       {check.values.length > 0 && (
-        <Section name="values" title="What an import would be given" folded={folded} toggle={toggle}>
-          <p style={{ ...styles.hint, marginTop: 0 }}>
-            Suggested project title: {[datasetName(dataset), sample].filter(Boolean).join(' ')}. Suggested workspace
-            title: {[sample || datasetName(dataset), formatDate(dataset.date)].filter(Boolean).join(' ')}.
-          </p>
+        <Section name="values" title="Everything read from the files" folded={folded} toggle={toggle}>
           <Values coreApi={coreApi} values={check.values} />
         </Section>
       )}
@@ -239,17 +234,83 @@ function Result({ coreApi, dataset, check, sample, stale, folded, toggle }) {
   );
 }
 
-//   draft      this dataset's saved choices: { candidate, gain, parent, checkId },
-//              each null until set; patch(changes) saves them
-function RawdataExport({ coreApi, dataset, draft, patch, onClose }) {
+// whether exports may create anything, and the button that says so or not
+function Switch({ writes, canSwitch, lists, busy, onSwitch }) {
+  const [asking, setAsking] = useState(false);
+  if (writes.on) {
+    return (
+      <div style={{ ...styles.info, marginTop: '8px' }} data-writes="on">
+        Creating in cryoSPARC is on for the account <strong>{writes.account}</strong>, switched on by{' '}
+        {writes.changedByName} on {formatWhen(writes.changedAt)}.{' '}
+        {canSwitch && (
+          <button type="button" style={styles.smallButton} disabled={busy} onClick={() => onSwitch(false, '')}>
+            Switch off
+          </button>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div style={{ ...styles.warn, marginTop: '8px' }} data-writes="off">
+      Creating in cryoSPARC is switched off, so nothing can be created there. The form and the check work all the same:
+      the check only reads.{' '}
+      {canSwitch && !asking && (
+        <button type="button" style={styles.smallButton} disabled={!lists} onClick={() => setAsking(true)}>
+          Switch on…
+        </button>
+      )}
+      {!canSwitch && 'Somebody with the cryoSPARC management permission can switch it on here.'}
+      {canSwitch && !lists && ' cryoSPARC has to be read first.'}
+      {asking && lists && (
+        <div style={{ marginTop: '8px' }}>
+          Exports will then create projects, workspaces and jobs in cryoSPARC, queue and share them, signed in as{' '}
+          <strong>{lists.me.name}</strong>, which will own every new project. It stays on, for everybody who may export,
+          until it is switched off. Creating has been tested against a stand-in only, never on the real cryoSPARC: make
+          the first export a small one (few movies, or a number of movies to try) and look at the result there. MFF
+          never deletes, kills or clears anything in cryoSPARC.
+          <div style={{ ...row, marginTop: '6px' }}>
+            <button type="button" style={styles.button} disabled={busy}
+              onClick={() => { setAsking(false); onSwitch(true, lists.me.name); }}>
+              Switch on for {lists.me.name}
+            </button>
+            <button type="button" style={styles.smallButton} onClick={() => setAsking(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+//   draft      this dataset's saved choices: { candidate, gain, parent, checkId,
+//              form }, each null until set; patch(changes) saves them
+//   onChanged  the tab's list is to be fetched again
+function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   const [options, setOptions] = useState(null);
   const [problem, setProblem] = useState('');
   const [check, setCheck] = useState(null);
   const [notice, setNotice] = useState('');
   const [starting, setStarting] = useState(false);
+  const [lists, setLists] = useState(null);
+  const [listsProblem, setListsProblem] = useState('');
+  const [listsAsked, setListsAsked] = useState(0);
+  const [read, setRead] = useState(null);
+  const [readProblem, setReadProblem] = useState('');
+  const [latest, setLatest] = useState(null);
+  const [nudge, setNudge] = useState(0);
+  const [ticks, setTicks] = useState({});
+  const [seen, setSeen] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [refused, setRefused] = useState('');
+  const [started, setStarted] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const [picking, setPicking] = usePageState(coreApi, 'rawdata.export.picking', false, [true, false]);
   const [folded, setFolded] = usePageState(coreApi, 'rawdata.export.folded', [],
     v => Array.isArray(v) && v.every(x => typeof x === 'string'));
+  const [last, setLast] = usePageState(coreApi, 'rawdata.export.last', [],
+    v => Array.isArray(v) && v.every(s => s && typeof s.userId === 'string' && ['read', 'full'].includes(s.level)));
+  const [openExport, setOpenExport] = usePageState(coreApi, 'rawdata.export.history', null,
+    v => v === null || Number.isInteger(v));
   const { api } = coreApi;
   const Picker = coreApi.ui && coreApi.ui.ServerFolderPicker;
   const closeButton = useRef(null);
@@ -264,6 +325,41 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose }) {
       .catch(err => { if (!stopped) setProblem(errorText(err)); });
     return () => { stopped = true; };
   }, [api, dataset.id]);
+
+  const usable = !!options && !options.blocked;
+  const configured = usable && options.cryosparc.configured;
+
+  // cryoSPARC's projects, people and lanes
+  useEffect(() => {
+    if (!configured) return undefined;
+    let stopped = false;
+    setListsProblem('');
+    api.get(`/cryoem/rawdata/export/cryosparc${listsAsked ? '?fresh=1' : ''}`, { timeout: 2 * 60 * 1000 })
+      .then(res => {
+        if (stopped) return;
+        setLists(res.data.problem ? null : res.data);
+        setListsProblem(res.data.problem || '');
+      })
+      .catch(err => { if (!stopped) setListsProblem(errorText(err)); });
+    return () => { stopped = true; };
+  }, [api, configured, listsAsked]);
+
+  // the dataset's exports, asked again for as long as the pop-up is open
+  const ready = !!options;
+  useEffect(() => {
+    if (!ready) return undefined;
+    let stopped = false;
+    let timer = null;
+    const ask = () => api.get(`/cryoem/rawdata/datasets/${dataset.id}/exports`, { timeout: 60000 })
+      .then(res => {
+        if (stopped) return;
+        setLatest(res.data);
+        timer = setTimeout(ask, againIn(res.data.exports));
+      })
+      .catch(() => { if (!stopped) timer = setTimeout(ask, EXPORT_QUIET_MS); });
+    ask();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [api, ready, dataset.id, nudge]);
 
   // patch changes with every render: the polling below reads the newest one
   const save = useRef(patch);
@@ -317,16 +413,77 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose }) {
   const chosen = candidates.find(c => c.key === wanted) || null;
   const gain = draft.gain === NO_GAIN || gains.some(g => g.path === draft.gain) ? draft.gain : defaultGain(gains, chosen);
   const parent = draft.parent || '';
+
+  // the values the form starts with, read again for other movies or another gain
+  const candidateKey = chosen ? chosen.key : '';
+  const gainToRead = gain === NOT_CHOSEN ? NO_GAIN : gain;
+  useEffect(() => {
+    if (!usable || !candidateKey) return undefined;
+    let stopped = false;
+    setReadProblem('');
+    api.post(`/cryoem/rawdata/datasets/${dataset.id}/export/values`, { candidate: candidateKey, gain: gainToRead },
+      { timeout: 3 * 60 * 1000 })
+      .then(res => { if (!stopped) setRead(res.data); })
+      .catch(err => { if (!stopped) setReadProblem(errorText(err)); });
+    return () => { stopped = true; };
+  }, [api, usable, dataset.id, candidateKey, gainToRead]);
+
+  const mine = read && read.candidate === candidateKey ? read : null;
+  const values = mine ? mine.values : [];
+  const names = namesOf({
+    dataset: datasetName(dataset), sample: chosen ? chosen.sample : '', day: formatDate(dataset.date)
+  });
+  const form = formOf(defaultsOf({ names, values, lanes: lists ? lists.lanes : [] }), draft.form, lists);
+  const signatures = tickedFor(form, { candidate: candidateKey, gain });
+  const confirmed = Object.keys(signatures).filter(key => ticks[key] === signatures[key]);
+  const eer = !!chosen && /\.eer$/i.test(chosen.pattern);
+  const gainPath = gain === NOT_CHOSEN ? NO_GAIN : gain;
+
+  const newProject = form.mode === 'new';
+  const checkedParent = newProject ? parent : '';
   const running = !!check && check.finishedAt === null;
   const stale = !!check && !!options && (!chosen || check.input.candidate !== chosen.key ||
-    check.input.gain !== gain || check.input.parent !== parent);
-  const checkedPattern = check && candidates.find(c => c.key === check.input.candidate);
+    check.input.gain !== gain || (newProject && check.input.parent !== parent));
+
+  const current = latest || options || { exports: [] };
+  const exportsList = current.exports || [];
+  const writes = current.writes || { on: false };
+  const unfinished = exportsList.some(e => UNFINISHED.includes(e.status));
+
+  // why "Export to cryoSPARC" is off
+  const reasons = [];
+  if (!writes.on) reasons.push('Creating in cryoSPARC is switched off.');
+  if (writes.on && lists && lists.me.name !== writes.account) {
+    reasons.push(`MFF is signed in to cryoSPARC as "${lists.me.name}", but creating was switched on for ` +
+      `"${writes.account}".`);
+  }
+  if (unfinished) reasons.push('An export of this dataset is not finished: see "Exports of this dataset".');
+  if (!lists) reasons.push('cryoSPARC has not been read.');
+  if (gain === NOT_CHOSEN) reasons.push('Choose the gain reference, or None.');
+  const notChecked = checkProblem(check, { stale, newProject, now: Date.now() });
+  if (notChecked) reasons.push(notChecked);
+  reasons.push(...missingIn(form, {
+    eer, gain: gainPath, confirmed, parent, readOnly: lists ? lists.readOnly : true
+  }));
+  const needsSeen = exportsList.length > 0;
+  const canExport = !!chosen && !reasons.length && (!needsSeen || seen);
+
+  // the newest changes, also when two come before the next render
+  const changes = useRef(draft.form);
+  changes.current = draft.form;
+  const set = (key, value, part) => {
+    changes.current = changed(changes.current, key, value, part);
+    save.current({ form: changes.current });
+    setAsking(false);
+    setStarted(false);
+  };
+  const confirm = (key, on) => setTicks(before => ({ ...before, [key]: on ? signatures[key] : null }));
 
   const run = () => {
     setStarting(true);
     setNotice('');
-    api.post(`/cryoem/rawdata/datasets/${dataset.id}/export/check`, { candidate: chosen.key, gain, parent },
-      { timeout: 2 * 60 * 1000 })
+    api.post(`/cryoem/rawdata/datasets/${dataset.id}/export/check`,
+      { candidate: chosen.key, gain, parent: checkedParent }, { timeout: 2 * 60 * 1000 })
       .then(res => {
         setCheck(res.data.check);
         save.current({ checkId: res.data.check.id });
@@ -340,13 +497,67 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose }) {
       .finally(() => setStarting(false));
   };
 
+  const changedExports = () => {
+    setNudge(n => n + 1);
+    onChanged();
+  };
+
+  const startExport = () => {
+    setExporting(true);
+    setRefused('');
+    api.post(`/cryoem/rawdata/datasets/${dataset.id}/export`,
+      { checkId: check.id, form: { ...form, confirmed }, acknowledged: seen }, { timeout: 3 * 60 * 1000 })
+      .then(res => {
+        setOpenExport(res.data.export.id);
+        if (form.share.length) setLast(form.share);
+        // the export keeps what was asked for: the form starts afresh
+        save.current({ checkId: null, form: null });
+        setCheck(null);
+        setTicks({});
+        setSeen(false);
+        setStarted(true);
+        setFolded(folded.filter(n => n !== 'exports'));
+      })
+      .catch(err => setRefused(errorText(err)))
+      .finally(() => {
+        setExporting(false);
+        setAsking(false);
+        changedExports();
+      });
+  };
+
+  const turn = (on, account) => {
+    setSwitching(true);
+    setRefused('');
+    api.post('/cryoem/rawdata/export/switch', { on, account }, { timeout: 2 * 60 * 1000 })
+      .catch(err => setNotice(errorText(err)))
+      .finally(() => {
+        setSwitching(false);
+        setNudge(n => n + 1);
+      });
+  };
+
   if (picking && Picker) {
     return (
       <Picker endpoint="/cryoem/rawdata/export/server-folders" rememberAs="cryoem.rawdata.export.parent"
-        title="Choose the folder a new cryoSPARC project would go in" chooseLabel="Choose this folder"
+        title="Choose the folder the new cryoSPARC project goes in" chooseLabel="Choose this folder"
         onChoose={path => { patch({ parent: path }); setPicking(false); }} onCancel={() => setPicking(false)} />
     );
   }
+
+  const folder = (
+    <div style={{ marginTop: '8px' }}>
+      The folder the new project goes in (it must exist already; cryoSPARC makes the project&apos;s own folder in it)
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center', marginTop: '4px' }}>
+        <span style={styles.path} data-parent>{parent || 'none chosen'}</span>
+        <button type="button" style={styles.smallButton} disabled={!Picker} onClick={() => setPicking(true)}>
+          Choose folder
+        </button>
+        {parent && <button type="button" style={styles.smallButton} onClick={() => patch({ parent: '' })}>Clear</button>}
+      </div>
+      {!Picker && <p style={styles.hint}>Choosing a folder needs MFF-core 0.1.244 or later.</p>}
+    </div>
+  );
 
   return (
     <div style={overlay}>
@@ -361,20 +572,39 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose }) {
           </div>
           <button type="button" ref={closeButton} style={styles.smallButton} onClick={onClose}>Close</button>
         </div>
-        <div style={{ ...styles.info, marginTop: '8px' }}>
-          Only the check is built so far. It reads: nothing is created, changed or queued in cryoSPARC and nothing is
-          written on disc. It signs in to cryoSPARC with the account in the server settings.
-        </div>
         {problem && <div style={styles.error} role="alert">{problem}</div>}
         {!options && !problem && <div style={styles.hint}>Loading…</div>}
+        {options && (
+          <Switch writes={writes} canSwitch={options.canSwitch} lists={lists} busy={switching} onSwitch={turn} />
+        )}
+        {current.followProblem && (
+          <div style={styles.warn}>The jobs&apos; states could not be asked: {datesInText(current.followProblem)}</div>
+        )}
+        {exportsList.length > 0 && (
+          <Section name="exports" title={`Exports of this dataset (${exportsList.length})`} folded={folded} toggle={toggle}>
+            <ExportHistory coreApi={coreApi} exports={exportsList} writesOn={writes.on} onChanged={changedExports}
+              open={openExport} setOpen={setOpenExport} />
+          </Section>
+        )}
+        {started && <div style={styles.info} role="status">The export has started. It carries on if you close this.</div>}
         {options && options.blocked && <div style={styles.warn}>{options.blocked}</div>}
-        {options && !options.blocked && (
+        {usable && (
           <>
-            {!options.cryosparc.configured && <div style={styles.warn}>{options.cryosparc.problem}</div>}
+            {!configured && <div style={styles.warn}>{options.cryosparc.problem}</div>}
+            {configured && !lists && !listsProblem && <div style={styles.hint}>Reading cryoSPARC…</div>}
+            {listsProblem && (
+              <div style={styles.warn}>
+                cryoSPARC could not be read: {datesInText(listsProblem)}{' '}
+                <button type="button" style={styles.smallButton} onClick={() => setListsAsked(n => n + 1)}>Try again</button>
+              </div>
+            )}
             <Section name="movies" title="Movies to import" folded={folded} toggle={toggle}>
               {candidates.length > 0
                 ? <Patterns coreApi={coreApi} candidates={candidates} chosen={chosen}
-                  choose={key => patch({ candidate: key, gain: null })} />
+                  choose={key => {
+                    changes.current = withoutAcquisition(changes.current);
+                    patch({ candidate: key, gain: null, form: changes.current });
+                  }} />
                 : <div style={styles.hint}>No movie file that cryoSPARC can import is recorded in this dataset.</div>}
               <p style={styles.hint}>
                 One export takes one pattern, so one sample. Folders of excluded movies are never offered. The scan
@@ -383,50 +613,88 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose }) {
                 {options.capped ? ' There are too many folders to list them all.' : ''}
               </p>
             </Section>
-            <Section name="settings" title="Gain reference and project folder" folded={folded} toggle={toggle}>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: '2px', maxWidth: '100%' }}>
-                Gain reference
-                <select value={gain === NOT_CHOSEN ? NOT_CHOSEN : gain} style={{ ...styles.input, fontSize: '12px', width: '100%' }}
-                  onChange={e => patch({ gain: e.target.value === NOT_CHOSEN ? null : e.target.value })}>
-                  <option value={NOT_CHOSEN}>Choose…</option>
-                  <option value={NO_GAIN}>None (the movies are already gain-corrected)</option>
-                  {gains.map(g => (
-                    <option key={g.path} value={g.path}>{g.path}{g.link ? ' (a link)' : ''}</option>
-                  ))}
-                </select>
-              </label>
-              <div style={{ marginTop: '10px' }}>
-                Folder for a new project (optional; it must exist already)
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center', marginTop: '4px' }}>
-                  <span style={styles.path} data-parent>{parent || 'none chosen'}</span>
-                  <button type="button" style={styles.smallButton} disabled={!Picker} onClick={() => setPicking(true)}>
-                    Choose folder
-                  </button>
-                  {parent && (
-                    <button type="button" style={styles.smallButton} onClick={() => patch({ parent: '' })}>Clear</button>
-                  )}
-                </div>
-                {!Picker && <p style={styles.hint}>Choosing a folder needs MFF-core 0.1.244 or later.</p>}
-              </div>
+            <Section name="gain" title="Gain reference" folded={folded} toggle={toggle}>
+              <select aria-label="Gain reference" value={gain} style={{ ...styles.input, fontSize: '12px', width: '100%' }}
+                onChange={e => patch({ gain: e.target.value === NOT_CHOSEN ? null : e.target.value })}>
+                <option value={NOT_CHOSEN}>Choose…</option>
+                <option value={NO_GAIN}>None (the movies are already gain-corrected)</option>
+                {gains.map(g => <option key={g.path} value={g.path}>{g.path}{g.link ? ' (a link)' : ''}</option>)}
+              </select>
             </Section>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginBottom: '10px' }}>
-              <button type="button" style={styles.button} onClick={run}
+            {chosen && !mine && !readProblem && <div style={styles.hint}>Reading the values from the files…</div>}
+            {readProblem && <div style={styles.warn}>The values could not be read: {datesInText(readProblem)}</div>}
+            {mine && mine.warnings.map(text => <div key={text} style={styles.warn}>{datesInText(text)}</div>)}
+            {chosen && (
+              <ExportSettings coreApi={coreApi} form={form} set={set} values={values} lists={lists} eer={eer}
+                gain={gainPath} defects={options.defects.length} thresholds={options.thresholds}
+                confirmed={confirmed} confirm={confirm} folder={folder} last={last} folded={folded} toggle={toggle} />
+            )}
+            <div style={{ ...row, alignItems: 'center', marginBottom: '10px' }}>
+              <button type="button" style={button(starting || running || !chosen || gain === NOT_CHOSEN)} onClick={run}
                 disabled={starting || running || !chosen || gain === NOT_CHOSEN}>
                 {check ? 'Check again' : 'Check'}
               </button>
               {!chosen && candidates.length > 0 && <span style={styles.hint}>Choose the movies first.</span>}
               {chosen && gain === NOT_CHOSEN && <span style={styles.hint}>Choose the gain reference, or None.</span>}
+              {chosen && newProject && !parent && (
+                <span style={styles.hint}>
+                  The check can run without a folder for the new project, but an export cannot.
+                </span>
+              )}
+              {draft.form && (
+                <button type="button" style={styles.smallButton}
+                  onClick={() => { changes.current = null; patch({ form: null }); setAsking(false); }}>
+                  Back to the suggested values
+                </button>
+              )}
+              <button type="button" style={styles.smallButton} disabled={!configured}
+                onClick={() => setListsAsked(n => n + 1)}>
+                Read cryoSPARC again
+              </button>
             </div>
           </>
         )}
         {notice && <div style={styles.warn} role="alert">{notice}</div>}
-        {check && (
-          <Result coreApi={coreApi} dataset={dataset} check={check}
-            sample={checkedPattern ? checkedPattern.sample : ''} stale={stale} folded={folded} toggle={toggle} />
+        {check && <Result coreApi={coreApi} check={check} stale={stale} folded={folded} toggle={toggle} />}
+        {usable && chosen && (
+          <div style={{ ...styles.section, marginBottom: 0 }} data-section="start">
+            {needsSeen && !unfinished && (
+              <label style={{ ...tick, marginBottom: '8px' }}>
+                <input type="checkbox" checked={seen} onChange={e => setSeen(e.target.checked)} />
+                <span>I have seen that this dataset was exported before. Export it again.</span>
+              </label>
+            )}
+            <button type="button" style={button(!canExport || exporting || asking)} disabled={!canExport || exporting || asking}
+              onClick={() => { setRefused(''); setAsking(true); }}>
+              Export to cryoSPARC
+            </button>
+            {reasons.length > 0 && (
+              <ul style={{ ...styles.hint, marginBottom: 0 }} data-reasons>
+                {reasons.map(text => <li key={text}>{datesInText(text)}</li>)}
+              </ul>
+            )}
+            {asking && canExport && (
+              <div style={{ ...styles.warn, marginTop: '8px', marginBottom: 0 }} data-confirm>
+                This will be made in cryoSPARC. MFF cannot take it back.
+                <ul style={{ margin: '6px 0', overflowWrap: 'anywhere' }}>
+                  {summaryOf(form, {
+                    project: lists.projects.find(p => p.id === form.projectId), parent,
+                    gain: check.input.gain, pattern: chosen.pattern, account: lists.me.name, users: lists.users
+                  }).map(line => <li key={line}>{line}</li>)}
+                </ul>
+                <div style={row}>
+                  <button type="button" style={styles.button} disabled={exporting} onClick={startExport}>
+                    Create in cryoSPARC
+                  </button>
+                  <button type="button" style={styles.smallButton} disabled={exporting} onClick={() => setAsking(false)}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         )}
-        <p style={{ ...styles.hint, marginBottom: 0 }}>
-          Creating the project and jobs, queueing them and sharing them are not built yet.
-        </p>
+        {refused && <div style={{ ...styles.error, marginTop: '8px' }} role="alert">{datesInText(refused)}</div>}
       </div>
     </div>
   );

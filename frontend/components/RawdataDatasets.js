@@ -1,5 +1,7 @@
 // The Raw data tab's main view: one row per dataset folder, grouped by year.
-// With the export permission each row ends in "Export to cryoSPARC".
+// With the export permission each row ends in "Export to cryoSPARC", and
+// everybody who sees the tab sees what the latest export of a dataset is doing.
+// That last column stays at the right edge when the table is scrolled.
 // Place, sample and date are guesses from the folder's name until a person
 // corrects them. Filters, folded years, each sort and an unsaved correction are
 // page state.
@@ -13,6 +15,10 @@ import {
   stateLabel
 } from '../rawdataFormat';
 import { datesInText, formatDate, shownDate, typedDate } from '../dates';
+import { Badge } from './ExportParts';
+
+// the last cell of a row, kept in sight when the table is wider than the window
+const PINNED = { position: 'sticky', right: 0, backgroundColor: '#fff', boxShadow: '-3px 0 4px -3px rgba(0, 0, 0, 0.25)' };
 
 const NO_FILTERS = { year: '', place: '', kind: '', search: '' };
 const isFilters = v => !!v && typeof v === 'object' && Object.keys(NO_FILTERS).every(k => typeof v[k] === 'string');
@@ -32,7 +38,9 @@ const COLUMNS = {
   others: { value: nonMovies, type: 'number' },
   links: { value: d => d.links, type: 'number' },
   scanned: { value: d => d.scannedAt, type: 'date' },
-  state: { value: d => stateLabel(d.state), type: 'text' }
+  state: { value: d => stateLabel(d.state), type: 'text' },
+  // of the latest export: empty ones last
+  cryosparc: { value: d => (d.exported ? d.exported.state.label : ''), type: 'text' }
 };
 
 const HEADS = [
@@ -40,6 +48,7 @@ const HEADS = [
   ['size', 'Size'], ['movies', 'Movies'], ['others', 'Other files'], ['links', 'Links'], ['scanned', 'Last scan'],
   ['state', 'State']
 ];
+
 const WIDTH = HEADS.length + 1;
 
 function EditRow({ dataset, draft, setDraft, api, DateInput, reload }) {
@@ -131,7 +140,7 @@ function EditRow({ dataset, draft, setDraft, api, DateInput, reload }) {
 }
 
 // onExport: null without the export permission
-function DatasetRow({ dataset: d, kinds, canManage, onOpen, onEdit, onExport }) {
+function DatasetRow({ dataset: d, kinds, canManage, withExports, onOpen, onEdit, onExport }) {
   const dim = d.state === 'not_found' ? { color: '#6c757d' } : {};
   return (
     <tr data-dataset={d.id}>
@@ -155,22 +164,36 @@ function DatasetRow({ dataset: d, kinds, canManage, onOpen, onEdit, onExport }) 
       <td style={{ ...styles.td, color: stateColor(d.state) }} title={datesInText([d.why, ...d.problems].filter(Boolean).join('\n'))}>
         {stateLabel(d.state)}
       </td>
-      <td style={styles.td}>
+      <td style={{ ...styles.td, ...(withExports ? PINNED : {}) }} data-last>
         {/* one above the other, so that the table stays narrow */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px' }}>
           {canManage && !d.loose && <button type="button" style={styles.smallButton} onClick={onEdit}>Edit</button>}
           {onExport && !d.loose && (
             // the reason is on the span: a button that is off shows no tooltip everywhere
             <span title={noExport(d) || undefined}>
-              <button type="button" style={{ ...styles.smallButton, width: '86px' }} disabled={!!noExport(d)}
-                onClick={onExport}>
+              <button type="button" disabled={!!noExport(d)} onClick={onExport}
+                style={{ ...styles.smallButton, width: '86px', ...(noExport(d) ? { opacity: 0.5, cursor: 'default' } : {}) }}>
                 Export to cryoSPARC
               </button>
             </span>
           )}
+          {d.exported && <LatestExport latest={d.exported} />}
         </div>
       </td>
     </tr>
+  );
+}
+
+function LatestExport({ latest }) {
+  const where = [latest.projectUid, latest.workspaceUid].filter(Boolean).join(' ');
+  return (
+    <div style={{ fontSize: '11px', maxWidth: '120px' }}>
+      <Badge state={latest.state} />
+      <div style={styles.hint}>
+        {[where, formatDate(latest.createdAt)].filter(Boolean).join(', ')}
+        {latest.earlier ? ` (and ${latest.earlier} earlier)` : ''}
+      </div>
+    </div>
   );
 }
 
@@ -191,7 +214,11 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
   const [filters, setFilters] = usePageState(coreApi, 'rawdata.filters', NO_FILTERS, isFilters);
   const [folded, setFolded] = usePageState(coreApi, 'rawdata.folded', [], isStrings);
   const [draft, setDraft] = usePageState(coreApi, 'rawdata.edit', null, isDraft);
-  const table = useTableSort(coreApi, data.datasets, COLUMNS, 'cryoem.rawdata.datasets');
+  // each dataset with its latest export, if it has one
+  const latest = data.exports || {};
+  const datasets = data.datasets.map(d => (latest[d.id] ? { ...d, exported: latest[d.id] } : d));
+  const withExports = !!onExport || datasets.some(d => d.exported);
+  const table = useTableSort(coreApi, datasets, COLUMNS, 'cryoem.rawdata.datasets');
 
   const yearKey = d => (d.year === null ? NO_YEAR : String(d.year));
   const years = [...new Set(data.datasets.map(yearKey))]
@@ -240,13 +267,18 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
         <span style={styles.hint}>{formatNumber(shown.length)} of {formatNumber(data.datasets.length)} datasets</span>
       </div>
       <div style={styles.scroll}>
-        <table style={{ ...styles.table, minWidth: '1100px' }}>
+        <table style={{ ...styles.table, minWidth: '1180px' }}>
           <thead>
             <tr>
               {HEADS.map(([column, label]) => (
                 <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={styles.th}>{label}</SortTh>
               ))}
-              <th style={styles.th} />
+              {withExports ? (
+                <SortTh coreApi={coreApi} table={table} column="cryosparc" label="cryoSPARC"
+                  style={{ ...styles.th, position: 'sticky', right: 0, zIndex: 1 }}>
+                  cryoSPARC
+                </SortTh>
+              ) : <th style={styles.th} />}
             </tr>
           </thead>
           {years.map(key => {
@@ -269,7 +301,7 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
                 </tr>
                 {!closed && rows.map(d => (
                   <React.Fragment key={d.id}>
-                    <DatasetRow dataset={d} kinds={data.kinds} canManage={canManage}
+                    <DatasetRow dataset={d} kinds={data.kinds} canManage={canManage} withExports={withExports}
                       onOpen={() => onOpen(d.id, null)} onEdit={() => edit(d)}
                       onExport={onExport ? () => onExport(d.id) : null} />
                     {canManage && draft && draft.id === d.id && (

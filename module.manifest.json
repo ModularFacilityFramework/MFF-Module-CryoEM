@@ -1,7 +1,7 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.60",
+  "version": "0.1.61",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "backendEntry": "backend/index.js",
@@ -46,7 +46,7 @@
     },
     {
       "key": "CRYOSPARC_URL",
-      "description": "cryoSPARC page: cryoSPARC's API address. Plain http is accepted only to the same machine (http://127.0.0.1:<API port>)."
+      "description": "cryoSPARC page and export: cryoSPARC's API address. Plain http is accepted only to the same machine (http://127.0.0.1:<API port>)."
     },
     {
       "key": "CRYOSPARC_EMAIL",
@@ -54,11 +54,11 @@
     },
     {
       "key": "CRYOSPARC_PASSWORD_SHA256",
-      "description": "cryoSPARC page: the SHA-256 of that account's password, as 64 hex characters. It works as a password for cryoSPARC's API: protect it as one."
+      "description": "cryoSPARC page and export: the SHA-256 of that account's password, as 64 hex characters. It works as a password for cryoSPARC's API: protect it as one."
     },
     {
       "key": "CRYOSPARC_EXPORT_ACCOUNT",
-      "description": "Export to cryoSPARC: the cryoSPARC user name that exported jobs are to belong to. The check then fails if MFF's sign-in is any other account. Empty: the check only shows which account it is."
+      "description": "Export to cryoSPARC: the cryoSPARC user name that exported jobs are to belong to. The check and the export then stop if MFF's sign-in is any other account. Empty: the account confirmed when creating was switched on in the app is the only one accepted."
     },
     {
       "key": "CRYOSPARC_ACTIONS",

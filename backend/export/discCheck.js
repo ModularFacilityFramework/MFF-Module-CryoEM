@@ -1,7 +1,8 @@
 // The disc part of the export's check, run in the disc worker
 // (../cryosparc/worker.js): what the movie pattern matches, the headers of
 // exactly three files (one EPU XML, one movie, the gain), and the folder a new
-// project would go in. It only ever reads.
+// project would go in. It only ever reads. `quick` stops at the first movie: it
+// is how the form is filled in before the whole check.
 //
 // A link is followed only while it stays inside the dataset: the first step out
 // of it or into a folder named "excluded" (movies set aside) is refused without
@@ -75,8 +76,9 @@ function insideDataset(dataset) {
   };
 }
 
-// every file the pattern matches, as cryoSPARC's own wildcard would find them
-function matchPattern(dataset, pattern, resolve) {
+// every file the pattern matches, as cryoSPARC's own wildcard would find them;
+// no more than `most` of them
+function matchPattern(dataset, pattern, resolve, most = MAX_MATCHES) {
   const refused = {};
   const examples = [];
   const refuse = (shown, at) => {
@@ -113,7 +115,7 @@ function matchPattern(dataset, pattern, resolve) {
           else if (!wild) refuse(shown, { why: 'missing' });
         } else if (!at.isFile) {
           refuse(shown, { why: 'not_a_file' });
-        } else if (files.length >= MAX_MATCHES) {
+        } else if (files.length >= most) {
           capped = true;
           break;
         } else {
@@ -232,7 +234,7 @@ function parentFolder({ parent, home, rawFolders, projectMarks }) {
 //   pattern     the movie pattern, from the dataset folder
 //   xml, gain   paths from the dataset folder, or null
 //   parent      a folder, or null
-function exportCheck({ dataset, pattern, xml, gain, parent, home, rawFolders }, { projectMarks }) {
+function exportCheck({ dataset, pattern, xml, gain, parent, home, rawFolders, quick }, { projectMarks }) {
   const result = { dataset: { ok: false }, match: null, movie: null, xml: null, gain: null, parent: null };
   if (parent) result.parent = parentFolder({ parent, home, rawFolders, projectMarks });
   if (!isStrictlyWithin(dataset, home)) {
@@ -252,7 +254,7 @@ function exportCheck({ dataset, pattern, xml, gain, parent, home, rawFolders }, 
   }
   result.dataset.ok = true;
   const resolve = insideDataset(dataset);
-  const { files, refused, examples, capped } = matchPattern(dataset, pattern, resolve);
+  const { files, refused, examples, capped } = matchPattern(dataset, pattern, resolve, quick ? 1 : MAX_MATCHES);
   result.match = {
     count: files.length,
     bytes: files.reduce((sum, f) => sum + f.size, 0),
