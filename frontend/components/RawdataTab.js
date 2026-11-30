@@ -4,13 +4,15 @@
 // it records names, sizes and dates, and this tab shows them.
 //
 // Who may use it is core's page access ("rawdata" to see, "rawdata_manage" to
-// change things): Dashboard.js shows the tab and the backend checks every call.
+// change things, "cryosparc_export" to export a dataset to cryoSPARC):
+// Dashboard.js shows the tab and the backend checks every call.
 import React from 'react';
 import FoldersPanel from './FoldersPanel';
 import PlacesPanel from './PlacesPanel';
 import RawdataDatasets from './RawdataDatasets';
 import RawdataBrowser from './RawdataBrowser';
 import RawdataSearch from './RawdataSearch';
+import RawdataExport from './RawdataExport';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
 import { useRawdata } from '../rawdataFeed';
@@ -21,6 +23,11 @@ const VIEWS = [{ key: 'datasets', label: 'Datasets' }, { key: 'search', label: '
 const NONE = [];
 const isOpen = v => v === null || (typeof v === 'object' && Number.isInteger(v.datasetId) &&
   (v.dirId === null || Number.isInteger(v.dirId)));
+// the unsent export choices of the datasets last worked on, newest first
+const KEPT_DRAFTS = 10;
+const EMPTY_DRAFT = { candidate: null, gain: null, parent: null, checkId: null };
+const isDrafts = v => Array.isArray(v) && v.every(d => d && typeof d === 'object' && Number.isInteger(d.id) &&
+  Object.keys(EMPTY_DRAFT).every(k => d[k] === null || typeof d[k] === 'string'));
 const EXT_COLUMNS = {
   ext: { value: e => e.ext, type: 'text' },
   files: { value: e => e.files, type: 'number' }
@@ -61,10 +68,13 @@ function Unrecognised({ coreApi, extensions }) {
   );
 }
 
-function RawdataTab({ coreApi, canManage, canManagePlaces }) {
+function RawdataTab({ coreApi, canManage, canManagePlaces, canExport }) {
   const { data, problem, reload } = useRawdata(coreApi.api);
   const [view, setView] = usePageState(coreApi, 'rawdata.view', 'datasets', VIEWS.map(v => v.key));
   const [open, setOpen] = usePageState(coreApi, 'rawdata.open', null, isOpen);
+  const [exportId, setExportId] = usePageState(coreApi, 'rawdata.export.open', null,
+    v => v === null || Number.isInteger(v));
+  const [drafts, setDrafts] = usePageState(coreApi, 'rawdata.export.drafts', NONE, isDrafts);
 
   if (!data) {
     return problem ? <div style={styles.error} role="alert">{problem}</div> : <div style={styles.hint}>Loading…</div>;
@@ -74,6 +84,12 @@ function RawdataTab({ coreApi, canManage, canManagePlaces }) {
     setOpen({ datasetId, dirId });
     setView('datasets');
   };
+  const patchDraft = id => changes => setDrafts(before => {
+    const old = before.find(d => d.id === id) || { id, ...EMPTY_DRAFT };
+    return [{ ...old, ...changes }, ...before.filter(d => d.id !== id)].slice(0, KEPT_DRAFTS);
+  });
+  // the pop-up of a dataset that is not listed any more stays shut
+  const exported = canExport && exportId !== null && data.datasets.find(d => d.id === exportId);
   // a remembered dataset that is not listed any more shows the list
   const opened = open && data.datasets.find(d => d.id === open.datasetId);
   return (
@@ -109,13 +125,19 @@ function RawdataTab({ coreApi, canManage, canManagePlaces }) {
         </>
       )}
       {view === 'search' && <RawdataSearch coreApi={coreApi} data={data} onOpen={openDataset} />}
+      {exported && (
+        <RawdataExport key={exported.id} coreApi={coreApi} dataset={exported}
+          draft={drafts.find(d => d.id === exported.id) || EMPTY_DRAFT} patch={patchDraft(exported.id)}
+          onClose={() => setExportId(null)} />
+      )}
       {view === 'datasets' && opened && (
         <RawdataBrowser coreApi={coreApi} kinds={data.kinds} dataset={opened} dirId={open.dirId}
           onOpen={openDataset} onBack={() => setOpen(null)} />
       )}
       {view === 'datasets' && !opened && (
         <>
-          <RawdataDatasets coreApi={coreApi} data={data} canManage={canManage} onOpen={openDataset} reload={reload} />
+          <RawdataDatasets coreApi={coreApi} data={data} canManage={canManage} onOpen={openDataset}
+            onExport={canExport ? setExportId : null} reload={reload} />
           <Unrecognised coreApi={coreApi} extensions={data.unknownExtensions} />
         </>
       )}

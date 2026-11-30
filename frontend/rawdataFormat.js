@@ -15,6 +15,17 @@ export const STATES = {
 export const stateLabel = state => (STATES[state] ? STATES[state].label : state);
 export const stateColor = state => (STATES[state] ? STATES[state].color : '#333');
 
+// why "Export to cryoSPARC" is off for a dataset, or ''. The server decides
+// again, and also knows whether the disc is there now
+const NO_EXPORT = {
+  not_looked_at: 'MFF may not look at it now.',
+  disc_unavailable: 'Its disc is not available.',
+  not_found: 'Its folder was not found.',
+  scanning: 'A scan of it is still open.'
+};
+export const noExport = d => NO_EXPORT[d.state] ||
+  (d.files ? '' : 'No file is recorded: it has to be scanned first.');
+
 export const NO_YEAR = 'none';
 export const datasetName = d => (d.loose ? '(loose files)' : d.name);
 

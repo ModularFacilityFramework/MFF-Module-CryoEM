@@ -3,14 +3,16 @@
 // process, never the MFF server. The task comes as JSON on stdin and the
 // answer goes as JSON to stdout. It only ever reads.
 //
-// Rules: links are never walked into; nothing in an excluded place is looked
-// at, not even to see whether it exists.
+// Rules: links are never walked into (the export's check follows them one by
+// one, inside one dataset only); nothing in an excluded place is looked at, not
+// even to see whether it exists.
 const fs = require('fs');
 const os = require('os');
 const path = require('path').posix;
 const { isWithin, withinAny } = require('./paths');
 const { makeResolver } = require('./resolve');
 const folders = require('../folders/check');
+const { exportCheck } = require('../export/discCheck');
 
 const LOCK_FILE = 'cs.lock';
 const PROJECT_FILE = 'project.json';
@@ -288,7 +290,9 @@ function resolveAll({ paths, exclude, away }) {
 const TASKS = {
   discover, look, count, discs, resolve: resolveAll,
   // the Raw data tab's and Add folder's: names, sizes and dates only
-  checkFolder: folders.checkFolder
+  checkFolder: folders.checkFolder,
+  // the export check's: follows a dataset's links and opens three files' headers
+  exportCheck: input => exportCheck(input, { projectMarks })
 };
 
 function run(input) {

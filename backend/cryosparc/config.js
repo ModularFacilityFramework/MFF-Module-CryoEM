@@ -97,7 +97,9 @@ function readConfig(coreApi) {
     connection,
     connectionProblem,
     switchedOn,
-    testPath
+    testPath,
+    // the cryoSPARC user name that exported jobs are to belong to; '' if not said
+    exportAccount: String(raw.CRYOSPARC_EXPORT_ACCOUNT || '').trim()
   };
 }
 

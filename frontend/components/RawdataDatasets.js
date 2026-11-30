@@ -1,4 +1,5 @@
 // The Raw data tab's main view: one row per dataset folder, grouped by year.
+// With the export permission each row ends in "Export to cryoSPARC".
 // Place, sample and date are guesses from the folder's name until a person
 // corrects them. Filters, folded years, each sort and an unsaved correction are
 // page state.
@@ -8,7 +9,8 @@ import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
 import { formatBytes, formatNumber, styles } from '../cryosparcFormat';
 import {
-  NO_YEAR, datasetName, filterRow, lastScan, linkButton, movies, nonMovies, otherKinds, stateColor, stateLabel
+  NO_YEAR, datasetName, filterRow, lastScan, linkButton, movies, noExport, nonMovies, otherKinds, stateColor,
+  stateLabel
 } from '../rawdataFormat';
 import { datesInText, formatDate, shownDate, typedDate } from '../dates';
 
@@ -128,7 +130,8 @@ function EditRow({ dataset, draft, setDraft, api, DateInput, reload }) {
   );
 }
 
-function DatasetRow({ dataset: d, kinds, canManage, onOpen, onEdit }) {
+// onExport: null without the export permission
+function DatasetRow({ dataset: d, kinds, canManage, onOpen, onEdit, onExport }) {
   const dim = d.state === 'not_found' ? { color: '#6c757d' } : {};
   return (
     <tr data-dataset={d.id}>
@@ -152,8 +155,20 @@ function DatasetRow({ dataset: d, kinds, canManage, onOpen, onEdit }) {
       <td style={{ ...styles.td, color: stateColor(d.state) }} title={datesInText([d.why, ...d.problems].filter(Boolean).join('\n'))}>
         {stateLabel(d.state)}
       </td>
-      <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>
-        {canManage && !d.loose && <button type="button" style={styles.smallButton} onClick={onEdit}>Edit</button>}
+      <td style={styles.td}>
+        {/* one above the other, so that the table stays narrow */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px' }}>
+          {canManage && !d.loose && <button type="button" style={styles.smallButton} onClick={onEdit}>Edit</button>}
+          {onExport && !d.loose && (
+            // the reason is on the span: a button that is off shows no tooltip everywhere
+            <span title={noExport(d) || undefined}>
+              <button type="button" style={{ ...styles.smallButton, width: '86px' }} disabled={!!noExport(d)}
+                onClick={onExport}>
+                Export to cryoSPARC
+              </button>
+            </span>
+          )}
+        </div>
       </td>
     </tr>
   );
@@ -172,7 +187,7 @@ function Select({ label, value, onChange, options }) {
   );
 }
 
-function RawdataDatasets({ coreApi, data, canManage, onOpen, reload }) {
+function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload }) {
   const [filters, setFilters] = usePageState(coreApi, 'rawdata.filters', NO_FILTERS, isFilters);
   const [folded, setFolded] = usePageState(coreApi, 'rawdata.folded', [], isStrings);
   const [draft, setDraft] = usePageState(coreApi, 'rawdata.edit', null, isDraft);
@@ -255,7 +270,8 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, reload }) {
                 {!closed && rows.map(d => (
                   <React.Fragment key={d.id}>
                     <DatasetRow dataset={d} kinds={data.kinds} canManage={canManage}
-                      onOpen={() => onOpen(d.id, null)} onEdit={() => edit(d)} />
+                      onOpen={() => onOpen(d.id, null)} onEdit={() => edit(d)}
+                      onExport={onExport ? () => onExport(d.id) : null} />
                     {canManage && draft && draft.id === d.id && (
                       <EditRow dataset={d} draft={draft} setDraft={setDraft} api={coreApi.api}
                         DateInput={coreApi.ui && coreApi.ui.dateInputReportsText ? coreApi.ui.DateInput : null}
