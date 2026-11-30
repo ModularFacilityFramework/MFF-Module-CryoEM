@@ -90,7 +90,7 @@ function RawdataTab({ coreApi, canManage, canManagePlaces }) {
       {problem && <div style={styles.error} role="alert">{problem}</div>}
       {data.scans.problem && (
         <div style={styles.warn}>
-          Scan jobs cannot be {data.scans.ready ? 'looked up now' : 'used'}. {data.scans.problem}
+          {data.scans.ready ? 'Not every scan job could be looked up.' : 'Scan jobs cannot be used.'} {data.scans.problem}
         </div>
       )}
       {data.folders.filter(f => f.away).map(f => (
