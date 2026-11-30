@@ -4,11 +4,12 @@
 //   rawdata          see the tab, browse and search
 //   rawdata_manage   also add and remove data folders, ask for a rescan and
 //                    correct dataset fields
-// This module does not scan. A scanner outside it (CREMP, started by Nucleo,
-// which watches the added folders) writes the records shown here; see the table
-// contract in the module's documentation. "Rescan" only notes when it was asked
-// for. The only disc work here is the check of a folder being added. Nothing
-// here writes in a data folder.
+// This module does not scan. A scanner outside it (CREMP, run by Nucleo) writes
+// the records shown here; see the table contract in the module's documentation.
+// The module is to send Nucleo the scan request on "Add folder" and "Rescan",
+// through core. That is not built yet: "Add folder" starts no scan, and "Rescan"
+// only notes when it was asked for. The only disc work here is the check of a
+// folder being added. Nothing here writes in a data folder.
 // Calls made by another module on a user's behalf, and background calls, are
 // refused: core's requirePage lets the first through without a page grant.
 const express = require('express');
@@ -193,7 +194,7 @@ module.exports = function buildRouter(coreApi, {
     return res.json({ added: folder.path });
   }));
 
-  // Starts nothing: it notes the time asked for, which the scanner watches
+  // Starts nothing yet: it only notes the time asked for
   router.post('/rawdata/folders/:id/rescan', manage, handle('rescan', async (req, res, all) => {
     const id = toId(req.params.id);
     const folder = id && (await all.folders.list(TAB)).find(f => f.id === id);

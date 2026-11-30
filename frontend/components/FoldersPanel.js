@@ -90,7 +90,7 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, no
   };
 
   const rescan = folder => send(`/cryoem/${tab}/folders/${folder.id}/rescan`, {},
-    () => setMessage({ text: `A rescan of ${folder.path} is asked for. It starts when the scanner takes it up.` }));
+    () => setMessage({ text: `The rescan request for ${folder.path} is noted. No scan starts yet: MFF cannot send it to Nucleo.` }));
 
   const remove = folder => send(`/cryoem/${tab}/folders/${folder.id}/remove`, {}, () => {
     setRemoving(null);

@@ -245,14 +245,14 @@ CREATE TABLE IF NOT EXISTS cryoem_places (
 -- "Add folder" (backend/folders/), for the cryoSPARC and the Raw data tab: the
 -- folders added in MFF, each with the disc it was on then. "Remove folder" only
 -- sets removed_at; nothing on disc is touched.
--- The scan_* columns are for the Raw data rows (tab = 'rawdata'), which a
--- scanner outside this module watches (see the table contract in the module's
--- documentation). The module sets them only when a folder is added or added
--- again (scan_state 'never'); after that only the scanner writes them.
+-- The scan_* columns are for the Raw data rows (tab = 'rawdata'), for a scanner
+-- outside this module (see the table contract in the module's documentation).
+-- The module sets them only when a folder is added or added again (scan_state
+-- 'never'); after that only the scanner writes them.
 -- scan_state: never, running, ok, incomplete, error, unreachable.
--- rescan_requested_at is the module's: when "Rescan" was last pressed. A folder
--- is due for a scan when its scan_state is 'never', or when that time is later
--- than scan_started_at (or there is none).
+-- rescan_requested_at is the module's: when "Rescan" was last pressed. Nothing
+-- acts on it, and a scanner must not rely on it: it goes once the module sends
+-- scan requests to Nucleo through core.
 CREATE TABLE IF NOT EXISTS cryoem_added_folders (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   tab VARCHAR(12) NOT NULL,

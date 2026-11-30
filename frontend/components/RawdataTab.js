@@ -84,8 +84,9 @@ function RawdataTab({ coreApi, canManage, canManagePlaces }) {
         ))}
       </div>
       <p style={{ ...styles.hint, marginTop: 0 }}>
-        MFF does not scan raw data. CREMP&apos;s scans, started by Nucleo, record what is in the data folders; this
-        tab shows what they have recorded.
+        MFF does not scan raw data. CREMP&apos;s scans, run by Nucleo, record what is in the data folders; this
+        tab shows what they have recorded. MFF cannot send scan requests to Nucleo yet: adding a folder or pressing
+        Rescan starts no scan.
       </p>
       {problem && <div style={styles.error} role="alert">{problem}</div>}
       {data.folders.filter(f => f.away).map(f => (
