@@ -6,10 +6,9 @@
 //                    correct dataset fields
 // This module does not scan. A scanner outside it (CREMP, run by Nucleo) writes
 // the records shown here; see the table contract in the module's documentation.
-// The module is to send Nucleo the scan request on "Add folder" and "Rescan",
-// through core. That is not built yet: "Add folder" starts no scan, and "Rescan"
-// only notes when it was asked for. The only disc work here is the check of a
-// folder being added. Nothing here writes in a data folder.
+// "Add folder" and "Rescan" send Nucleo the scan request through core, and
+// "Remove folder" cancels it (rawdata/scanJobs.js). The only disc work here is
+// the check of a folder being added. Nothing here writes in a data folder.
 // Calls made by another module on a user's behalf, and background calls, are
 // refused: core's requirePage lets the first through without a page grant.
 const express = require('express');
@@ -20,6 +19,7 @@ const { checkNewFolder, blockedReason, awayReason } = require('../folders/folder
 const { readMounts } = require('../cryosparc/mounts');
 const { withinAny } = require('../cryosparc/paths');
 const { createRawStore } = require('../rawdata/store');
+const { createScanJobs } = require('../rawdata/scanJobs');
 const { fieldsOf, yearOf, TAB } = require('../rawdata/fields');
 const { datasetView, unknownExtensions, kindList } = require('../rawdata/view');
 const { readings } = require('../rawdata/names');
@@ -89,7 +89,8 @@ function editOf(dataset, typed, today) {
 }
 
 module.exports = function buildRouter(coreApi, {
-  folderOptions = {}, mountsReader = readMounts, wholeLimit = WHOLE_LIMIT, pageSize = PAGE, rules = rulesFor(coreApi)
+  folderOptions = {}, mountsReader = readMounts, wholeLimit = WHOLE_LIMIT, pageSize = PAGE, rules = rulesFor(coreApi),
+  jobs = createScanJobs(coreApi)
 } = {}) {
   const router = express.Router();
   const need = pages => (coreApi.requirePage
@@ -160,16 +161,20 @@ module.exports = function buildRouter(coreApi, {
   }
 
   router.get('/rawdata/state', view, handle('state', async (req, res, all) => {
+    // Nucleo is asked before the rows are read: a job that has finished has
+    // written its rows, so they are never older than what is said of the job
+    const scans = await jobs.latest(await all.folders.list(TAB));
     const { added, datasets } = await listed(all);
     const { awayBy, show } = showing(all, added);
     res.json({
       now: Date.now(),
       setup: { problems: all.config.blocking },
+      scans: { ready: scans.ready, problem: scans.problem },
       places: { allowed: rules.lists().allowed, excluded: rules.lists().excluded },
       folders: added.map(f => ({
         id: f.id, path: f.path, disc: { point: f.discPoint, source: f.discSource }, addedByName: f.addedByName,
         addedAt: f.addedAt, away: awayBy.get(f.id), scanState: f.scanState, scanStartedAt: f.scanStartedAt,
-        scanFinishedAt: f.scanFinishedAt, scanError: f.scanError, rescanRequestedAt: f.rescanRequestedAt,
+        scanFinishedAt: f.scanFinishedAt, scanError: f.scanError, job: scans.jobs.get(f.id) || null,
         datasets: datasets.filter(d => d.folderId === f.id).length
       })),
       datasets: datasets.map(show),
@@ -191,27 +196,37 @@ module.exports = function buildRouter(coreApi, {
       tab: TAB, path: checked.path, discPoint: checked.disc.point, discSource: checked.disc.source,
       userId: req.user.id, userName: req.user.name || req.user.username || '', at: Date.now()
     });
-    return res.json({ added: folder.path });
+    // the folder stays added whether or not the scan can be asked for
+    return res.json({ added: folder.path, scan: await jobs.submit(folder, req.user) });
   }));
 
-  // Starts nothing yet: it only notes the time asked for
+  // asks for a scan, also of a folder whose first request failed
   router.post('/rawdata/folders/:id/rescan', manage, handle('rescan', async (req, res, all) => {
     const id = toId(req.params.id);
     const folder = id && (await all.folders.list(TAB)).find(f => f.id === id);
     if (!folder) return res.status(409).json({ error: 'That folder is not on the list any more.' });
     const why = awayReason(folder, mountsReader(), all.config);
     if (why) return res.status(409).json({ error: `It cannot be scanned now: ${why}.` });
-    const at = Date.now();
-    await all.folders.askRescan(TAB, id, at);
-    return res.status(202).json({ requested: at });
+    const scan = await jobs.submit(folder, req.user);
+    if (!scan.asked) {
+      return res.status(503).json({
+        error: scan.mayHaveStarted
+          ? `${scan.problem} The scan may have been asked for all the same: its job then appears in the list. ` +
+            'Pressing Rescan again is safe.'
+          : `No scan was asked for. ${scan.problem}`
+      });
+    }
+    return res.status(202).json({ scan });
   }));
 
   // only takes it off MFF's list: what was recorded is kept for if it returns
   router.post('/rawdata/folders/:id/remove', manage, handle('remove folder', async (req, res, all) => {
     const id = toId(req.params.id);
-    const removed = id && await all.folders.remove(TAB, id, Date.now());
+    const folder = id && (await all.folders.list(TAB)).find(f => f.id === id);
+    const removed = folder && await all.folders.remove(TAB, id, Date.now());
     if (!removed) return res.status(409).json({ error: 'That folder is not on the list any more.' });
-    return res.json({ removed: true });
+    // after the row says removed, so that a job still running writes nothing on it
+    return res.json({ removed: true, scan: await jobs.cancel(folder, req.user) });
   }));
 
   // what a person typed over the guess, or { reset: true } for the guess again

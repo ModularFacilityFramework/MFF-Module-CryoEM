@@ -250,9 +250,7 @@ CREATE TABLE IF NOT EXISTS cryoem_places (
 -- The module sets them only when a folder is added or added again (scan_state
 -- 'never'); after that only the scanner writes them.
 -- scan_state: never, running, ok, incomplete, error, unreachable.
--- rescan_requested_at is the module's: when "Rescan" was last pressed. Nothing
--- acts on it, and a scanner must not rely on it: it goes once the module sends
--- scan requests to Nucleo through core.
+-- Scans are asked for through Nucleo, not through this table.
 CREATE TABLE IF NOT EXISTS cryoem_added_folders (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   tab VARCHAR(12) NOT NULL,
@@ -269,7 +267,6 @@ CREATE TABLE IF NOT EXISTS cryoem_added_folders (
   scan_finished_at BIGINT NULL,
   -- why the last scan was not complete, or failed
   scan_error TEXT NULL,
-  rescan_requested_at BIGINT NULL,
   UNIQUE KEY uq_tab_path (tab, path_hash)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

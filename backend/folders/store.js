@@ -20,8 +20,7 @@ const toFolder = r => ({
   scanState: r.scan_state,
   scanStartedAt: time(r.scan_started_at),
   scanFinishedAt: time(r.scan_finished_at),
-  scanError: r.scan_error || '',
-  rescanRequestedAt: time(r.rescan_requested_at)
+  scanError: r.scan_error || ''
 });
 
 function createFolderStore(pool) {
@@ -39,20 +38,11 @@ function createFolderStore(pool) {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE disc_point = VALUES(disc_point), disc_source = VALUES(disc_source),
            added_by = VALUES(added_by), added_by_name = VALUES(added_by_name), added_at = VALUES(added_at),
-           removed_at = NULL, scan_state = 'never', scan_started_at = NULL, scan_finished_at = NULL, scan_error = NULL,
-           rescan_requested_at = NULL`,
+           removed_at = NULL, scan_state = 'never', scan_started_at = NULL, scan_finished_at = NULL, scan_error = NULL`,
         [tab, hash(path), path, discPoint, discSource, userId, String(userName || '').slice(0, 200), at]
       );
       const rows = await pool.query('SELECT * FROM cryoem_added_folders WHERE tab = ? AND path_hash = ?', [tab, hash(path)]);
       return toFolder(rows[0]);
-    },
-
-    // notes when another scan was asked for; nothing acts on it
-    async askRescan(tab, id, at) {
-      await pool.query(
-        'UPDATE cryoem_added_folders SET rescan_requested_at = ? WHERE id = ? AND tab = ? AND removed_at IS NULL',
-        [at, id, tab]
-      );
     },
 
     // takes it off MFF's list; touches nothing on disc
