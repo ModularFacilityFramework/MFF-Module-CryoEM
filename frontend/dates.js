@@ -1,7 +1,8 @@
 // Every date this module shows is day month year: dd/MM/yyyy, with a time
 // dd/MM/yyyy HH:mm. Never year-first, month-first or the browser's own format.
-// Year-first (ISO) text is for storage and the API only. Local helpers until
-// MFF-core has a shared date formatter and date picker.
+// Year-first (ISO) text is for storage and the API only. Dates are formatted by
+// core's shared formatter (coreApi.dates, core v0.1.247+); the same formats are
+// written here for an older core, and for the seconds core has no formatter for.
 const two = n => String(n).padStart(2, '0');
 // a day without a time, as the server sends it
 const PLAIN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -15,16 +16,27 @@ function asDate(value) {
 const dayOf = date => `${two(date.getDate())}/${two(date.getMonth() + 1)}/${date.getFullYear()}`;
 const minuteOf = date => `${two(date.getHours())}:${two(date.getMinutes())}`;
 
+let shared = null;
+
+// called once, when the module is registered
+export function setSharedDates(dates) {
+  shared = dates && dates.formatDate && dates.formatDateTime ? dates : null;
+}
+
 // '' for nothing and for what is not a date. A plain day is not moved by the
 // time zone
 export function formatDate(value) {
+  if (shared) return shared.formatDate(value);
   const plain = typeof value === 'string' && PLAIN.exec(value);
   if (plain) return `${plain[3]}/${plain[2]}/${plain[1]}`;
   const date = asDate(value);
   return date ? dayOf(date) : '';
 }
 
+// a day without a time stays a day
 export function formatDateTime(value) {
+  if (shared) return shared.formatDateTime(value);
+  if (typeof value === 'string' && PLAIN.test(value)) return formatDate(value);
   const date = asDate(value);
   return date ? `${dayOf(date)} ${minuteOf(date)}` : '';
 }

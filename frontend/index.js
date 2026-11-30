@@ -18,8 +18,10 @@
 // App_backend/.env wins over whatever's hardcoded here.
 import Dashboard from './components/Dashboard';
 import manifest from '../module.manifest.json';
+import { setSharedDates } from './dates';
 
 export function register(coreApi) {
+  setSharedDates(coreApi.dates);
   coreApi.registerDashboardTab(manifest.id, {
     key: manifest.id,
     label: manifest.label,

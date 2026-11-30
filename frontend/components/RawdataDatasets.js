@@ -40,9 +40,15 @@ const HEADS = [
 ];
 const WIDTH = HEADS.length + 1;
 
-function EditRow({ dataset, draft, setDraft, api, reload }) {
+function EditRow({ dataset, draft, setDraft, api, DateInput, reload }) {
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
+  // text in core's date box that is not a whole date yet: never saved, and the
+  // draft keeps its last whole date meanwhile
+  const [unfinished, setUnfinished] = useState('');
+  // the draft's date as year-first; null for text that is no date
+  const typed = typedDate(shownDate(draft.date));
+  const boxDate = typed === null ? dataset.date : typed;
   const set = key => e => setDraft({ ...draft, [key]: e.target.value });
   const save = body => {
     setSaving(true);
@@ -55,7 +61,7 @@ function EditRow({ dataset, draft, setDraft, api, reload }) {
   const submit = e => {
     e.preventDefault();
     // typed day/month/year; the API takes year-first
-    const date = typedDate(shownDate(draft.date));
+    const date = DateInput ? (unfinished ? null : boxDate) : typed;
     if (date === null) {
       setProblem('Give the date as dd/mm/yyyy, or leave it empty.');
       return;
@@ -69,6 +75,31 @@ function EditRow({ dataset, draft, setDraft, api, reload }) {
       <span style={styles.hint}>From the name: {guess || 'nothing'}</span>
     </label>
   );
+  const dateGuess = formatDate(dataset.guess.date);
+  const dateBox = () => {
+    if (!DateInput) {
+      return field('date', 'Date (dd/mm/yyyy)', dateGuess, '130px',
+        { maxLength: 10, placeholder: 'dd/mm/yyyy', value: shownDate(draft.date) });
+    }
+    const id = `cryoem-rawdata-date-${dataset.id}`;
+    const change = (value, info) => {
+      setProblem('');
+      // core calls this again for each change of text while there is no date
+      if (!value && info && String(info.text || '').trim()) {
+        setUnfinished(info.text);
+        return;
+      }
+      setUnfinished('');
+      setDraft({ ...draft, date: value });
+    };
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', flex: '1 1 160px' }}>
+        <label htmlFor={id}>Date (dd/mm/yyyy)</label>
+        <DateInput id={id} value={unfinished ? '' : boxDate} onChange={change} style={styles.input} />
+        <span style={styles.hint}>From the name: {dateGuess || 'nothing'}</span>
+      </div>
+    );
+  };
   return (
     <tr>
       <td colSpan={WIDTH} style={{ ...styles.td, backgroundColor: '#fcfcfd' }}>
@@ -77,8 +108,7 @@ function EditRow({ dataset, draft, setDraft, api, reload }) {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', maxWidth: '760px', fontSize: '12px' }}>
             {field('place', 'Place', dataset.guess.place, '140px', { maxLength: 200 })}
             {field('sample', 'Sample', dataset.guess.sample, '220px', { maxLength: 255 })}
-            {field('date', 'Date (dd/mm/yyyy)', formatDate(dataset.guess.date), '130px',
-              { maxLength: 10, placeholder: 'dd/mm/yyyy', value: shownDate(draft.date) })}
+            {dateBox()}
             {field('year', 'Year', dataset.guess.year ? `${dataset.guess.year} (year folder)` : 'no year folder', '90px',
               { maxLength: 4, inputMode: 'numeric' })}
           </div>
@@ -227,7 +257,9 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, reload }) {
                     <DatasetRow dataset={d} kinds={data.kinds} canManage={canManage}
                       onOpen={() => onOpen(d.id, null)} onEdit={() => edit(d)} />
                     {canManage && draft && draft.id === d.id && (
-                      <EditRow dataset={d} draft={draft} setDraft={setDraft} api={coreApi.api} reload={reload} />
+                      <EditRow dataset={d} draft={draft} setDraft={setDraft} api={coreApi.api}
+                        DateInput={coreApi.ui && coreApi.ui.dateInputReportsText ? coreApi.ui.DateInput : null}
+                        reload={reload} />
                     )}
                   </React.Fragment>
                 ))}
