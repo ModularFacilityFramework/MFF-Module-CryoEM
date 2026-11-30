@@ -85,7 +85,6 @@ async function withGroups(lists, { directory, hand = [], home, list = null }) {
       id: person.id,
       login: person.login,
       name: person.name,
-      account: found ? found.user.username : '',
       groups: groups.filter(member).map(g => Number(g.id))
     };
   });
