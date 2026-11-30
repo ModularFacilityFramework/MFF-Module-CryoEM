@@ -117,8 +117,8 @@ function Dashboard({ coreApi }) {
     tab => canManageUsers || (access[tab.key] || []).some(role => userRoles.includes(role))
   );
   if (canTemControl) visibleTabs.push(TEMCONTROL_TAB);
-  if (canCryosparc) visibleTabs.push(CRYOSPARC_TAB);
   if (canRawdata) visibleTabs.push(RAWDATA_TAB);
+  if (canCryosparc) visibleTabs.push(CRYOSPARC_TAB);
   if (canManageUsers) visibleTabs.push({ key: 'page-access', label: 'Page Access', component: PageAccessTab });
 
   const currentTab = visibleTabs.find(t => t.key === activeTab) || visibleTabs[0];
