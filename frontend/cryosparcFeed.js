@@ -3,6 +3,7 @@
 // the server to read the records again and recount what is out of date; while
 // that goes on the figures are fetched every few seconds.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { datesInText } from './dates';
 
 const BUSY_EVERY_MS = 4000;
 const QUIET_EVERY_MS = 30000;
@@ -10,7 +11,7 @@ const FOCUS_GAP_MS = 5000;
 
 export function errorText(err) {
   const data = err && err.response && err.response.data;
-  return (data && data.error) || (err && err.message) || 'Request failed';
+  return datesInText((data && data.error) || (err && err.message) || 'Request failed');
 }
 
 const isBusy = data => !!data && (data.refreshing || data.scan.running + data.scan.waiting > 0 ||

@@ -10,6 +10,7 @@ import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
 import { useStatus, useStream, errorText } from '../temcontrolFeed';
 import { ControlPanel, useControl, controlBlock } from './TemControlControl';
+import { datesInText, formatClock, formatDate, formatDateTimeSeconds } from '../dates';
 
 const sectionStyle = { border: '1px solid #dee2e6', borderRadius: '4px', padding: '12px 16px', marginBottom: '16px' };
 const headingStyle = { margin: '0 0 10px', fontSize: '14px' };
@@ -50,10 +51,10 @@ const isKeyList = v => Array.isArray(v) && v.every(isString);
 
 function formatTime(value) {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value || '');
-  const time = date.toLocaleTimeString('en-GB', { hour12: false });
-  const withMs = `${time}.${String(date.getMilliseconds()).padStart(3, '0')}`;
-  return date.toDateString() === new Date().toDateString() ? withMs : `${date.toLocaleDateString('en-GB')} ${time}`;
+  if (Number.isNaN(date.getTime())) return datesInText(String(value || ''));
+  const withMs = `${formatClock(date)}.${String(date.getMilliseconds()).padStart(3, '0')}`;
+  // today's entries need no date
+  return formatDate(date) === formatDate(new Date()) ? withMs : formatDateTimeSeconds(date);
 }
 
 function whenText(value) {
@@ -83,7 +84,7 @@ function light(state) {
   return {
     colour: link === 'not_configured' ? 'grey' : 'red',
     headline: headlines[link] || 'No connection to Nucleo.',
-    detail: message
+    detail: datesInText(message)
   };
 }
 
@@ -239,7 +240,8 @@ function CommandForm({ coreApi, state, onSent }) {
 
 function brief(value) {
   if (value === null || value === undefined) return '';
-  const text = isString(value) ? value : JSON.stringify(value);
+  // the instrument's own dates, turned round before the text is cut short
+  const text = datesInText(isString(value) ? value : JSON.stringify(value));
   if (text === '{}') return '';
   return text.length > 200 ? `${text.slice(0, 200)}…` : text;
 }
@@ -327,7 +329,7 @@ function toRows(entries) {
       time: entry.time,
       type: entry.type,
       command: [name, id].filter(Boolean).join(' '),
-      detail: summary(entry),
+      detail: datesInText(summary(entry)),
       entry
     };
   }).reverse();
@@ -389,7 +391,7 @@ function StreamList({ coreApi, feed }) {
               return (
                 <React.Fragment key={key}>
                   <tr>
-                    <td style={tdStyle} title={row.time}>{formatTime(row.time)}</td>
+                    <td style={tdStyle} title={formatDateTimeSeconds(row.time)}>{formatTime(row.time)}</td>
                     <td style={tdStyle}>{row.seq}</td>
                     <td style={{ ...tdStyle, color: typeColour(row.entry), fontWeight: 'bold' }}>{row.type}</td>
                     <td style={tdStyle}>{row.command}</td>
@@ -403,7 +405,7 @@ function StreamList({ coreApi, feed }) {
                   </tr>
                   {open && (
                     <tr>
-                      <td style={tdStyle} colSpan={HEADERS.length + 1}><pre style={preStyle}>{JSON.stringify(row.entry, null, 2)}</pre></td>
+                      <td style={tdStyle} colSpan={HEADERS.length + 1}><pre style={preStyle}>{datesInText(JSON.stringify(row.entry, null, 2))}</pre></td>
                     </tr>
                   )}
                 </React.Fragment>

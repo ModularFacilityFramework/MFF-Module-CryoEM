@@ -8,6 +8,7 @@ import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
 import { formatBytes, formatNumber, formatWhen, styles } from '../cryosparcFormat';
+import { datesInText, formatDate } from '../dates';
 import {
   datasetName, filterRow, lastScan, linkButton, stateColor, stateLabel
 } from '../rawdataFormat';
@@ -50,7 +51,7 @@ function Facts({ dataset, kinds }) {
   return (
     <div style={{ fontSize: '12px', marginBottom: '12px' }}>
       <div>
-        {[dataset.place, dataset.sample, dataset.date, dataset.year].filter(Boolean).join(' · ')}
+        {[dataset.place, dataset.sample, formatDate(dataset.date), dataset.year].filter(Boolean).join(' · ')}
         {dataset.check ? <span style={{ color: '#856404' }}> (check the date: {dataset.check})</span> : null}
       </div>
       <div style={styles.path}>{dataset.path}</div>
@@ -74,7 +75,7 @@ function Facts({ dataset, kinds }) {
       )}
       {dataset.problems.length > 0 && (
         <div style={{ ...styles.warn, marginTop: '8px' }}>
-          {dataset.problems.map(p => <div key={p}>{p}</div>)}
+          {dataset.problems.map(p => <div key={p}>{datesInText(p)}</div>)}
         </div>
       )}
     </div>

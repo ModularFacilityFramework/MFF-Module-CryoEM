@@ -15,6 +15,7 @@ import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
 import { useRawdata } from '../rawdataFeed';
 import { formatNumber, styles } from '../cryosparcFormat';
+import { datesInText } from '../dates';
 
 const VIEWS = [{ key: 'datasets', label: 'Datasets' }, { key: 'search', label: 'Search files' }];
 const NONE = [];
@@ -90,7 +91,7 @@ function RawdataTab({ coreApi, canManage, canManagePlaces }) {
       {problem && <div style={styles.error} role="alert">{problem}</div>}
       {data.scans.problem && (
         <div style={styles.warn}>
-          {data.scans.ready ? 'Not every scan job could be looked up.' : 'Scan jobs cannot be used.'} {data.scans.problem}
+          {data.scans.ready ? 'Not every scan job could be looked up.' : 'Scan jobs cannot be used.'} {datesInText(data.scans.problem)}
         </div>
       )}
       {data.folders.filter(f => f.away).map(f => (

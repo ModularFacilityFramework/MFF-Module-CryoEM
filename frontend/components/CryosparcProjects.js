@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
+import { datesInText } from '../dates';
 import { ActionLog } from './CryosparcActions';
 import {
   NO_GROUP, age, byGroup, formatBytes, formatNumber, formatWhen, rowName, stateLabel, stateStyle, styles, totals
@@ -116,7 +117,7 @@ function RowDetail({ coreApi, row, groups, canManage, actions, onRemove, now, lo
 
   return (
     <div style={{ padding: '10px 12px', backgroundColor: '#fcfcfd', fontSize: '12px' }}>
-      {row.notes.map(note => <div key={note} style={styles.warn}>{note}</div>)}
+      {row.notes.map(note => <div key={note} style={styles.warn}>{datesInText(note)}</div>)}
       <dl style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '2px 14px', margin: 0 }}>
         {facts.filter(f => f[1]).map(([name, value]) => (
           <React.Fragment key={name}><dt style={{ color: '#666' }}>{name}</dt><dd style={{ margin: 0 }}>{value}</dd></React.Fragment>
@@ -236,7 +237,7 @@ function GroupTable({ coreApi, section, groups, canManage, selected, onSelect, o
                     ))}
                   </td>
                   <td style={styles.td}>
-                    <span style={stateStyle(row.state)} title={row.notes.join(' ')}>{stateLabel(row.state)}</span>
+                    <span style={stateStyle(row.state)} title={datesInText(row.notes.join(' '))}>{stateLabel(row.state)}</span>
                     {!row.searched && <div style={styles.hint}>not searched</div>}
                   </td>
                   <td style={styles.number}>{atLeast(row, formatNumber(row.files))}</td>

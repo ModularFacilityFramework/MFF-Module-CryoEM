@@ -14,6 +14,7 @@ import { ActionButtons, ConfirmAction, GreyReasons, UnresolvedActions } from './
 import { usePageState } from '../usePageState';
 import { useCryosparc, errorText } from '../cryosparcFeed';
 import { age, formatWhen, styles } from '../cryosparcFormat';
+import { datesInText } from '../dates';
 
 const VIEWS = [{ key: 'dashboard', label: 'Dashboard' }, { key: 'projects', label: 'Projects' }];
 
@@ -30,7 +31,7 @@ function Notices({ data }) {
       {data.setup.problems.map(p => <div key={p} style={styles.error}>{p}</div>)}
       {data.recordsError && (
         <div style={styles.warn} data-records-problem="">
-          {data.recordsError} {data.recordsAt ? `Records were last read ${formatWhen(data.recordsAt)}.` : ''}
+          {datesInText(data.recordsError)} {data.recordsAt ? `Records were last read ${formatWhen(data.recordsAt)}.` : ''}
           {' '}Until then no folder is judged against cryoSPARC.
         </div>
       )}

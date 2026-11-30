@@ -3,6 +3,7 @@
 // the connection status every few seconds, and the stream of replies and events
 // by long-poll. Everything stops when the page is left.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { datesInText } from './dates';
 
 const STATUS_EVERY_MS = 3000;
 const WAIT_S = 20;
@@ -15,7 +16,7 @@ const KEEP_STATES = 20;
 
 export function errorText(err) {
   const data = err && err.response && err.response.data;
-  return (data && data.error) || (err && err.message) || 'Request failed';
+  return datesInText((data && data.error) || (err && err.message) || 'Request failed');
 }
 
 // A pause that ends early when the page is left.

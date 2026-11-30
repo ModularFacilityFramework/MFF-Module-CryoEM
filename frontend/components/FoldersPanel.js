@@ -14,6 +14,7 @@ import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
 import { formatWhen, styles } from '../cryosparcFormat';
 import { folderScan, jobLine, jobUnderWay, addedMessage } from '../rawdataFormat';
+import { datesInText } from '../dates';
 
 const NONE = [];
 // the permission (module.manifest.json "pages") that adding a folder needs
@@ -36,7 +37,7 @@ function ScanCell({ folder }) {
       <span style={{ color }}>{label}</span>
       {folder.scanState === 'running' && folder.scanStartedAt
         ? <span style={styles.hint}> since {formatWhen(folder.scanStartedAt)}</span> : null}
-      {folder.scanError ? <div style={{ color, overflowWrap: 'anywhere' }}>{folder.scanError}</div> : null}
+      {folder.scanError ? <div style={{ color, overflowWrap: 'anywhere' }}>{datesInText(folder.scanError)}</div> : null}
       {job ? <div style={{ color: job.color, overflowWrap: 'anywhere' }}>{job.text}</div> : null}
     </>
   );
@@ -107,14 +108,14 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, pr
     const done = `${folder.path} is off the list. Nothing on disc was changed.`;
     const { scan } = res.data;
     if (scan && scan.problem) {
-      setMessage({ bad: true, text: `${done} Its scan job, if any, could not be cancelled. ${scan.problem} ` +
+      setMessage({ bad: true, text: `${done} Its scan job, if any, could not be cancelled. ${datesInText(scan.problem)} ` +
         'The scanner is to stop by itself when it sees that the folder was removed.' });
     } else setMessage({ text: scan && scan.cancelled ? `${done} Its scan job is being cancelled.` : done });
   });
 
   // why "Rescan" is off for a folder, or what it does
   const rescanTitle = f => {
-    if (!scans.ready) return scans.problem;
+    if (!scans.ready) return datesInText(scans.problem);
     if (jobUnderWay(f.job) && !f.job.stale) return 'A scan job is under way.';
     return 'Asks Nucleo to scan this folder.';
   };

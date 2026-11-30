@@ -7,6 +7,7 @@
 // its own lease and carries on, and otherwise it runs out within two minutes.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText } from '../temcontrolFeed';
+import { formatClock } from '../dates';
 
 const RENEW_EVERY_MS = 30000;
 // "in use": mouse, keyboard or touch within this time
@@ -23,11 +24,6 @@ const buttonStyle = { padding: '6px 18px', color: 'white', border: 'none', borde
 const offButtonStyle = { ...buttonStyle, backgroundColor: '#adb5bd', cursor: 'not-allowed' };
 
 const COLOURS = { mine: '#28a745', local: '#dc3545', other: '#ffc107', free: '#adb5bd', unknown: '#adb5bd' };
-
-function clock(value) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString('en-GB', { hour12: false });
-}
 
 // mine, local (the operator at the instrument), other, free, or unknown.
 export function controlOf(state) {
@@ -158,11 +154,11 @@ export function useControl(api, state, refresh) {
 }
 
 function headline(control, lease) {
-  if (control === 'mine') return `You have control (until ${clock(lease.remote.expires)}).`;
-  if (control === 'other') return `${lease.remote.holder} has control (until ${clock(lease.remote.expires)}).`;
+  if (control === 'mine') return `You have control (until ${formatClock(lease.remote.expires)}).`;
+  if (control === 'other') return `${lease.remote.holder} has control (until ${formatClock(lease.remote.expires)}).`;
   if (control === 'free') return 'Nobody has remote control.';
   if (control === 'local') {
-    const since = clock(lease.local.since);
+    const since = formatClock(lease.local.since);
     const who = [lease.local.by, since ? `since ${since}` : ''].filter(Boolean).join(', ');
     return `Local operator has control${who ? ` (${who})` : ''}.`;
   }
