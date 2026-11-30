@@ -402,7 +402,12 @@ module.exports = function buildRouter(coreApi) {
         'SELECT mime_type, data FROM cryoem_proposal_images WHERE id = ? AND proposal_id = ?', [req.params.imageId, req.params.id]
       );
       if (!row) return res.status(404).json({ error: 'Image not found' });
-      res.set({ 'Content-Type': row.mime_type, 'Cache-Control': 'private, max-age=3600' });
+      // somebody's upload on MFF's own origin: the browser must neither guess
+      // another type for it nor run anything in it
+      res.set({
+        'Content-Type': row.mime_type, 'Cache-Control': 'private, max-age=3600',
+        'Content-Security-Policy': 'sandbox', 'X-Content-Type-Options': 'nosniff'
+      });
       res.send(Buffer.from(row.data));
     } catch (err) {
       res.status(500).json({ error: 'Failed to fetch image', message: err.message });
