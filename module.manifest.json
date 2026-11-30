@@ -1,12 +1,18 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.50",
+  "version": "0.1.51",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "backendEntry": "backend/index.js",
   "requires": [
     "science"
+  ],
+  "nucleoTasks": [
+    {
+      "app": "cremp",
+      "task": "rawdata_scan"
+    }
   ],
   "frontendEntry": "frontend/index.js",
   "config": [

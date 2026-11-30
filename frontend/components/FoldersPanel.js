@@ -3,14 +3,15 @@
 // folder only takes it off MFF's list. Only the list opens and closes: the box
 // and button that add a folder, and anything wrong with the settings, always
 // show. Whether the list is open and what has been typed are page state. On the
-// Raw data tab the list also shows what the scanner says of each folder, and
-// "Rescan" asks it for another scan; MFF itself scans nothing.
+// Raw data tab the list also shows what the scanner says of each folder and its
+// Nucleo job; adding a folder and "Rescan" ask for a scan. MFF itself scans
+// nothing.
 import React, { useRef, useState } from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
 import { formatWhen, styles } from '../cryosparcFormat';
-import { folderScan, rescanWaiting } from '../rawdataFormat';
+import { folderScan, jobLine, jobUnderWay } from '../rawdataFormat';
 
 const NONE = [];
 // the permission (module.manifest.json "pages") that adding a folder needs
@@ -24,17 +25,17 @@ const COLUMNS = {
   scanned: { value: f => f.scanFinishedAt, type: 'date' }
 };
 
-// the scanner's account of one folder
+// the scanner's account of one folder, and its Nucleo job
 function ScanCell({ folder }) {
   const { label, color } = folderScan(folder.scanState);
+  const job = jobLine(folder);
   return (
     <>
       <span style={{ color }}>{label}</span>
       {folder.scanState === 'running' && folder.scanStartedAt
         ? <span style={styles.hint}> since {formatWhen(folder.scanStartedAt)}</span> : null}
       {folder.scanError ? <div style={{ color, overflowWrap: 'anywhere' }}>{folder.scanError}</div> : null}
-      {rescanWaiting(folder)
-        ? <div style={styles.hint}>Rescan asked for {formatWhen(folder.rescanRequestedAt)}, not started yet.</div> : null}
+      {job ? <div style={{ color: job.color, overflowWrap: 'anywhere' }}>{job.text}</div> : null}
     </>
   );
 }
@@ -44,9 +45,10 @@ function ScanCell({ folder }) {
 //   configured  folders set up on the server, which cannot be removed here
 //   removeNote  what removing one means, shown in the confirmation
 //   noPlace     true while no place is allowed, so nothing can be added
-//   scans       the Raw data tab: show the scanner's account and "Rescan"
+//   scans       the Raw data tab: { ready, problem }, whether scan jobs can be
+//               sent and looked up. Shows the scanner's account and "Rescan"
 function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, noPlace, problems = NONE,
-  canManage, removeNote, reload, scans = false }) {
+  canManage, removeNote, reload, scans = null }) {
   const [open, setOpen] = usePageState(coreApi, `${tab}.folders.open`, null, v => v === null || typeof v === 'boolean');
   const [typed, setTyped] = usePageState(coreApi, `${tab}.folders.typed`, '',
     v => typeof v === 'string' && v.length <= 4096);
@@ -63,7 +65,7 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, no
   const asked = added.find(f => f.id === removing);
   // until the user chooses: open while there is nothing to look in, and always
   // where the list tells how the scans went
-  const shown = open === null ? scans || rows.length === 0 : open;
+  const shown = open === null ? !!scans || rows.length === 0 : open;
 
   const send = (url, body, done) => {
     setWorking(true);
@@ -85,17 +87,42 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, no
     setOpen(true);
     send(`/cryoem/${tab}/folders`, { path: typed }, res => {
       setTyped('');
-      setMessage({ text: `Added ${res.data.added}.` });
+      const { added: path, scan } = res.data;
+      if (!scan) setMessage({ text: `Added ${path}.` });
+      else if (scan.asked) setMessage({ text: `Added ${path}. A scan was asked for.` });
+      else {
+        const what = scan.mayHaveStarted
+          ? `${scan.problem} The scan may have been asked for all the same: its job then appears in the list.`
+          : `No scan was asked for. ${scan.problem}`;
+        // "Rescan" is off where this core cannot send jobs at all
+        const again = scans.ready ? ' Press Rescan to ask again.' : '';
+        setMessage({ bad: true, text: `Added ${path}. ${what}${again}` });
+      }
     });
   };
 
-  const rescan = folder => send(`/cryoem/${tab}/folders/${folder.id}/rescan`, {},
-    () => setMessage({ text: `The rescan request for ${folder.path} is noted. No scan starts yet: MFF cannot send it to Nucleo.` }));
+  const rescan = folder => send(`/cryoem/${tab}/folders/${folder.id}/rescan`, {}, res => setMessage({
+    text: res.data.scan.alreadyRunning
+      ? `${folder.path} has a scan job already; no second one was started.`
+      : `A scan of ${folder.path} was asked for.`
+  }));
 
-  const remove = folder => send(`/cryoem/${tab}/folders/${folder.id}/remove`, {}, () => {
+  const remove = folder => send(`/cryoem/${tab}/folders/${folder.id}/remove`, {}, res => {
     setRemoving(null);
-    setMessage({ text: `${folder.path} is off the list. Nothing on disc was changed.` });
+    const done = `${folder.path} is off the list. Nothing on disc was changed.`;
+    const { scan } = res.data;
+    if (scan && scan.problem) {
+      setMessage({ bad: true, text: `${done} Its scan job, if any, could not be cancelled. ${scan.problem} ` +
+        'The scanner is to stop by itself when it sees that the folder was removed.' });
+    } else setMessage({ text: scan && scan.cancelled ? `${done} Its scan job is being cancelled.` : done });
   });
+
+  // why "Rescan" is off for a folder, or what it does
+  const rescanTitle = f => {
+    if (!scans.ready) return scans.problem;
+    if (jobUnderWay(f.job) && !f.job.stale) return 'A scan job is under way.';
+    return 'Asks Nucleo to scan this folder.';
+  };
 
   return (
     <div style={styles.section} data-folders={tab}>
@@ -134,9 +161,8 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, no
                           <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '6px' }}>
                             {scans && (
                               <button type="button" style={styles.smallButton} onClick={() => rescan(f)}
-                                disabled={working || !!f.away || f.scanState === 'never' || rescanWaiting(f)}
-                                title={f.scanState === 'never' ? 'A folder never scanned is waiting already.'
-                                  : 'Asks the scanner to scan this folder again.'}>
+                                disabled={working || !!f.away || !scans.ready || (jobUnderWay(f.job) && !f.job.stale)}
+                                title={rescanTitle(f)}>
                                 Rescan
                               </button>
                             )}

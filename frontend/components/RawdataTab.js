@@ -84,11 +84,15 @@ function RawdataTab({ coreApi, canManage, canManagePlaces }) {
         ))}
       </div>
       <p style={{ ...styles.hint, marginTop: 0 }}>
-        MFF does not scan raw data. CREMP&apos;s scans, run by Nucleo, record what is in the data folders; this
-        tab shows what they have recorded. MFF cannot send scan requests to Nucleo yet: adding a folder or pressing
-        Rescan starts no scan.
+        MFF does not scan raw data. Adding a folder or pressing Rescan asks Nucleo to run CREMP&apos;s scan, which
+        records what is in the folder; this tab shows the scan job and what has been recorded.
       </p>
       {problem && <div style={styles.error} role="alert">{problem}</div>}
+      {data.scans.problem && (
+        <div style={styles.warn}>
+          Scan jobs cannot be {data.scans.ready ? 'looked up now' : 'used'}. {data.scans.problem}
+        </div>
+      )}
       {data.folders.filter(f => f.away).map(f => (
         <div key={f.id} style={styles.warn}>{f.path} is not available: {f.away}. Nothing in it is judged.</div>
       ))}
@@ -96,11 +100,12 @@ function RawdataTab({ coreApi, canManage, canManagePlaces }) {
         <>
           <PlacesPanel coreApi={coreApi} tab="rawdata" kind="allowed" lists={data.places} folders={data.folders}
             canManage={canManagePlaces} canAdd={canManage} reload={reload} />
-          <FoldersPanel coreApi={coreApi} tab="rawdata" title="Data folders" added={data.folders || NONE} scans
+          <FoldersPanel coreApi={coreApi} tab="rawdata" title="Data folders" added={data.folders || NONE} scans={data.scans}
             noPlace={!!data.places && !data.places.allowed.length}
             problems={data.setup.problems} canManage={canManage} reload={reload}
-            removeNote={'Its datasets leave the list. What has been recorded and typed about them is kept, and comes ' +
-              'back if the folder is added again. Nothing on disc is changed.'} />
+            removeNote={'Its datasets leave the list, and a scan job still under way is cancelled. What has been ' +
+              'recorded and typed about them is kept, and comes back if the folder is added again. Nothing on disc ' +
+              'is changed.'} />
           <PlacesPanel coreApi={coreApi} tab="rawdata" kind="excluded" lists={data.places}
             canManage={canManagePlaces} canAdd={canManage} reload={reload} />
         </>

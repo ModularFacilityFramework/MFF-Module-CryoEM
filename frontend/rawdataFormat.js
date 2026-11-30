@@ -44,9 +44,29 @@ export const FOLDER_SCANS = {
   unreachable: { label: 'The scanner could not reach it', color: '#856404' }
 };
 export const folderScan = state => FOLDER_SCANS[state] || { label: state, color: '#333' };
-// "Rescan" pressed, and no scan started since
-export const rescanWaiting = f => !!f.rescanRequestedAt &&
-  (!f.scanStartedAt || f.rescanRequestedAt > f.scanStartedAt);
+
+// a job Nucleo has not finished, as last heard
+export const jobUnderWay = job => !!job && !job.finished;
+
+// Nucleo's job for a data folder, in a line beside the scanner's own account:
+// { text, color }, or null when that account says enough
+export function jobLine(folder) {
+  const { job } = folder;
+  if (!job) return null;
+  const known = job.stale ? ' (last known)' : '';
+  const line = (text, color = '#0c5460') => ({ text: `${text}${known}`, color });
+  const why = job.error ? `: ${job.error}` : '';
+  if (job.state === 'failed') return line(`The scan job failed${why}`, '#721c24');
+  if (job.state === 'cancelled') return line(`The scan job was cancelled${why}`, '#856404');
+  if (job.state === 'done') {
+    return folder.scanState === 'never' || folder.scanState === 'running'
+      ? line('The scan job ended, but the scanner did not record how the scan went', '#856404') : null;
+  }
+  if (job.paused) return line('Scan job paused');
+  if (job.state === 'queued') return line(job.message ? `Scan job queued: ${job.message}` : 'Scan job queued');
+  const percent = job.fraction > 0 ? ` ${Math.floor(Math.min(job.fraction, 1) * 100)}%` : '';
+  return line(`Scan job running${percent}${job.message ? `: ${job.message}` : ''}`);
+}
 
 export const linkButton = {
   border: 'none', background: 'none', padding: 0, color: '#0056b3', cursor: 'pointer', textAlign: 'left',
