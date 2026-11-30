@@ -99,7 +99,7 @@ function RawdataTab({ coreApi, canManage, canManagePlaces }) {
       {!(view === 'datasets' && opened) && (
         <>
           <PlacesPanel coreApi={coreApi} tab="rawdata" kind="allowed" lists={data.places} folders={data.folders}
-            canManage={canManagePlaces} canAdd={canManage} reload={reload} />
+            canManage={canManagePlaces} canAdd={canManage} reload={reload} canRescan={data.scans.ready} />
           <FoldersPanel coreApi={coreApi} tab="rawdata" title="Data folders" added={data.folders || NONE} scans={data.scans}
             noPlace={!!data.places && !data.places.allowed.length}
             problems={data.setup.problems} canManage={canManage} reload={reload}

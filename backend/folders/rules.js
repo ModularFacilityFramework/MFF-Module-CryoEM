@@ -17,6 +17,8 @@
 // here are the only ones used, and a place removed from them stays removed.
 const { createHash } = require('crypto');
 const { pathList, settingIn } = require('../cryosparc/config');
+const { isWithin } = require('../cryosparc/paths');
+const { HOME } = require('./folders');
 
 const KINDS = ['allowed', 'excluded', 'root', 'mount'];
 const OLD_SETTINGS = [['CRYOSPARC_EXCLUDE', 'excluded'], ['CRYOSPARC_ROOTS', 'root'], ['CRYOSPARC_MOUNTS', 'mount']];
@@ -30,7 +32,7 @@ const toPlace = r => ({
   id: Number(r.id), kind: r.kind, path: r.path, addedByName: r.added_by_name, addedAt: Number(r.added_at)
 });
 
-function createRules(coreApi, { now = Date.now, log = console } = {}) {
+function createRules(coreApi, { now = Date.now, log = console, home = HOME } = {}) {
   let state = null;
   let carried = false;
   // what the "places" row of cryoem_rd_state was last written as
@@ -115,6 +117,7 @@ function createRules(coreApi, { now = Date.now, log = console } = {}) {
   }
 
   return {
+    home,
     load: () => inTurn(read),
 
     // resolves false if that place is on the list already
@@ -157,8 +160,13 @@ function createRules(coreApi, { now = Date.now, log = console } = {}) {
     unsafe: () => !state || oldBad.length > 0,
     problems: () => (state ? oldBad : [NOT_READ]),
     lists() {
-      const shown = list => list.map(({ id, path, addedByName, addedAt }) => ({ id, path, addedByName, addedAt }));
-      return Object.fromEntries(KINDS.map(kind => [kind, shown(state ? state[kind] : [])]));
+      // `unused`: why a listed place counts for nothing. An excluded place only
+      // narrows what MFF does, wherever it is
+      const shown = kind => (state ? state[kind] : []).map(({ id, path, addedByName, addedAt }) => ({
+        id, path, addedByName, addedAt,
+        ...(kind !== 'excluded' && !isWithin(path, home) ? { unused: `Not used: outside ${home}` } : {})
+      }));
+      return Object.fromEntries(KINDS.map(kind => [kind, shown(kind)]));
     }
   };
 }
@@ -173,21 +181,27 @@ function withRules(settings, rules) {
   const noMounts = () => (rules.roots().length && !rules.mounts().length ? ['No disc is listed under "Discs that ' +
     'must be mounted": MFF cannot tell when a disc of the folders where files may be removed is not mounted. Add ' +
     'the mount points that must be there.'] : []);
-  return Object.defineProperties({ ...settings }, {
-    places: live(() => (rules.unsafe() ? [] : rules.places())),
+  // a place listed before MFF kept to /home counts for nothing outside it
+  const used = list => (rules.unsafe() ? [] : list.filter(place => isWithin(place, rules.home)));
+  const outsideRoots = () => rules.roots().filter(root => !isWithin(root, rules.home));
+  const unusedRoots = () => outsideRoots().map(root => `${root} is listed under "Folders where files may be ` +
+    `removed" but is outside ${rules.home}, so it is not looked at. Remove it from that list.`);
+  return Object.defineProperties({ ...settings, home: rules.home }, {
+    places: live(() => used(rules.places())),
     exclude: live(() => rules.exclude()),
     unsafe: live(() => rules.unsafe()),
-    roots: live(() => (rules.unsafe() ? [] : rules.roots())),
-    mounts: live(() => rules.mounts()),
-    problems: live(() => [...rules.problems(), ...noMounts(), ...settings.problems]),
+    roots: live(() => used(rules.roots())),
+    outsideRoots: live(outsideRoots),
+    mounts: live(() => rules.mounts().filter(point => isWithin(point, rules.home))),
+    problems: live(() => [...rules.problems(), ...unusedRoots(), ...noMounts(), ...settings.problems]),
     blocking: live(() => rules.problems())
   });
 }
 
 // one set of rules for the whole module, so that a change reaches both tabs
 const shared = new WeakMap();
-function rulesFor(coreApi) {
-  if (!shared.has(coreApi.pool)) shared.set(coreApi.pool, createRules(coreApi));
+function rulesFor(coreApi, options) {
+  if (!shared.has(coreApi.pool)) shared.set(coreApi.pool, createRules(coreApi, options));
   return shared.get(coreApi.pool);
 }
 

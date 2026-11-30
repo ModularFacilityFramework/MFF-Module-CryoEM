@@ -8,6 +8,7 @@ const express = require('express');
 const { rulesFor, withRules } = require('../folders/rules');
 const { checkAllowedPlace, checkExcludedPlace, checkRemovalFolder, checkMount } = require('../folders/folders');
 const { createFolderStore } = require('../folders/store');
+const { addBrowserRoute } = require('../folders/browser');
 const { readConfig, NO_SUCH_TABLE, missingTable } = require('../cryosparc/config');
 
 const MANAGE = ['cryosparc_manage', 'rawdata_manage'];
@@ -68,6 +69,9 @@ module.exports = function buildRouter(coreApi, {
     console.log(`[cryoem] places: user ${req.user.id} removed ${removed.kind} place ${removed.path}`);
     return res.json({ removed: removed.path });
   }
+
+  // the folders to choose from when adding one, on either tab
+  addBrowserRoute(router, coreApi, rules, MANAGE);
 
   router.post('/places', manage, express.json(), handle('add', async (req, res) => {
     const body = req.body || {};

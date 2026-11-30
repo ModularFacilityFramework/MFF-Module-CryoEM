@@ -568,7 +568,8 @@ function createService({
         gaps.push({ path: row.path, why: 'counted before an excluded place was taken off the list' });
       }
     }
-    // folders still on the list that may not be looked at: their links are unseen
+    // folders still on a list that may not be looked at: their links are unseen
+    for (const root of config.outsideRoots || []) gaps.push({ path: root, why: `it is outside ${config.home}` });
     for (const folder of added) {
       const why = blockedReason(folder.path, config);
       if (why) gaps.push({ path: folder.path, why });

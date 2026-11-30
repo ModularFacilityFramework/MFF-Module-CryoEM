@@ -45,6 +45,18 @@ export const FOLDER_SCANS = {
 };
 export const folderScan = state => FOLDER_SCANS[state] || { label: state, color: '#333' };
 
+// what to say once a folder is added, on either tab: { text, bad? }. On the Raw
+// data tab the server also says whether a scan could be asked for. `again`:
+// "Rescan" can ask once more (not where core cannot send jobs at all)
+export function addedMessage({ added, scan }, again = true) {
+  if (!scan) return { text: `Added ${added}.` };
+  if (scan.asked) return { text: `Added ${added}. A scan was asked for.` };
+  const what = scan.mayHaveStarted
+    ? `${scan.problem} The scan may have been asked for all the same: its job then appears in the list.`
+    : `No scan was asked for. ${scan.problem}`;
+  return { bad: true, text: `Added ${added}. ${what}${again ? ' Press Rescan to ask again.' : ''}` };
+}
+
 // a job Nucleo has not finished, as last heard
 export const jobUnderWay = job => !!job && !job.finished;
 

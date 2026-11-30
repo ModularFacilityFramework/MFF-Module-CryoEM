@@ -1,18 +1,27 @@
 // "Add folder" and the allowed and excluded places: what may be added, and
 // whether an added folder may still be looked at.
 //
-// A folder is accepted only if it is inside an allowed place (see rules.js), is
-// a real folder reached by no link, is on a mounted disc and is in no excluded
-// place. The text of a path is checked first, so that a refused place is never
-// looked at. An excluded place is taken as written and never looked at.
+// A folder is accepted only if it is in /home, inside an allowed place (see
+// rules.js), is a real folder reached by no link, is on a mounted disc and is in
+// no excluded place. The text of a path is checked first, so that a refused
+// place is never looked at. An excluded place is taken as written and never
+// looked at.
 const { cleanPath, isWithin, withinAny } = require('../cryosparc/paths');
 const { readMounts, layout } = require('../cryosparc/mounts');
 const { runWorker } = require('../cryosparc/runWorker');
 
 const CHECK_TIMEOUT_MS = 30 * 1000;
-// folders of the server's own system: they cannot be made allowed places
-const SYSTEM = ['/bin', '/boot', '/dev', '/etc', '/lib', '/lib32', '/lib64', '/proc', '/root', '/run', '/sbin',
-  '/sys', '/usr', '/var'];
+// MFF looks nowhere outside this folder: no folder or place outside it is
+// accepted, and one already listed is not looked at. Nothing set in the app or
+// on the server changes it; only tests, which work in made-up folders, give
+// another.
+const HOME = '/home';
+const homeOf = config => config.home || HOME;
+const inHome = (target, config) => isWithin(target, homeOf(config));
+const outside = config => `Only ${homeOf(config)} and the folders inside it can be used.`;
+// all of it holds every user's own files: it can be an allowed place, but not a
+// folder to search or to remove files in
+const whole = config => `Choose a folder inside ${homeOf(config)}, not ${homeOf(config)} itself.`;
 const NO_PLACES = 'No place is allowed yet, so no folder can be added. First add the folder, or one above it, ' +
   'under "Allowed places".';
 
@@ -21,9 +30,11 @@ const refuse = problem => ({ problem });
 // the mount holding a path, read now
 const mountOf = (mounts, target) => layout(mounts, { roots: [], mounts: [], exclude: [] }).mountOf(target);
 
-// '' while a path may be looked at: in no excluded place and inside an allowed
-// one
-function blockedReason(target, { exclude, places }) {
+// '' while a path may be looked at: in /home, in no excluded place and inside
+// an allowed one
+function blockedReason(target, config) {
+  const { exclude, places } = config;
+  if (!inHome(target, config)) return `it is outside ${homeOf(config)}`;
   if (withinAny(target, exclude)) return 'it is in an excluded place';
   if (!withinAny(target, places || [])) return 'it is not inside an allowed place any more';
   return '';
@@ -78,8 +89,8 @@ async function checkAllowedPlace({ input, config, run = runWorker }) {
   const typed = typedPath(input);
   if (typed.problem) return typed;
   const target = typed.path;
+  if (!inHome(target, config)) return refuse(outside(config));
   if (config.unsafe) return refuse(config.blocking.join(' '));
-  if (withinAny(target, SYSTEM)) return refuse('That is a folder of the server\'s own system, which cannot be allowed.');
   if (withinAny(target, config.exclude)) return refuse(EXCLUDED);
   const found = await lookAtFolder(target, config.exclude, run);
   return found.problem ? found : { path: target };
@@ -116,8 +127,9 @@ async function checkRemovalFolder({ input, config, others, mountsReader = readMo
   const typed = typedPath(input);
   if (typed.problem) return typed;
   const target = typed.path;
+  if (!inHome(target, config)) return refuse(outside(config));
+  if (target === homeOf(config)) return refuse(whole(config));
   if (config.unsafe) return refuse(config.blocking.join(' '));
-  if (withinAny(target, SYSTEM)) return refuse('That is a folder of the server\'s own system, which cannot be listed.');
   if (withinAny(target, config.exclude)) return refuse(EXCLUDED);
   const clash = overlap(target, others);
   if (clash) return refuse(clash);
@@ -132,6 +144,7 @@ async function checkRemovalFolder({ input, config, others, mountsReader = readMo
 function checkMount({ input, config, mountsReader = readMounts }) {
   const typed = typedPath(input);
   if (typed.problem) return typed;
+  if (!inHome(typed.path, config)) return refuse(outside(config));
   if (withinAny(typed.path, config.exclude)) return refuse(EXCLUDED);
   if (!mountsReader().some(m => m.point === typed.path)) {
     return refuse('No disc is mounted there now. Give a disc\'s mount point; it can be listed while it is mounted.');
@@ -139,12 +152,14 @@ function checkMount({ input, config, mountsReader = readMounts }) {
   return { path: typed.path };
 }
 
-//   config   { places, exclude, unsafe, blocking } (rules.js, withRules)
+//   config   { home, places, exclude, unsafe, blocking } (rules.js, withRules)
 //   others   [{ path, what }] folders that must not overlap the new one
 async function checkNewFolder({ input, config, others, mountsReader = readMounts, run = runWorker }) {
   const typed = typedPath(input);
   if (typed.problem) return typed;
   const target = typed.path;
+  if (!inHome(target, config)) return refuse(outside(config));
+  if (target === homeOf(config)) return refuse(whole(config));
   if (config.unsafe) return refuse(config.blocking.join(' '));
   if (withinAny(target, config.exclude)) return refuse(EXCLUDED);
   if (!config.places.length) return refuse(NO_PLACES);
@@ -162,5 +177,5 @@ async function checkNewFolder({ input, config, others, mountsReader = readMounts
 
 module.exports = {
   checkNewFolder, checkAllowedPlace, checkExcludedPlace, checkRemovalFolder, checkMount, awayReason, blockedReason,
-  mountOf, NO_PLACES, SYSTEM
+  mountOf, NO_PLACES, HOME
 };
