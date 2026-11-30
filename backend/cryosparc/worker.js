@@ -10,7 +10,7 @@ const os = require('os');
 const path = require('path').posix;
 const { isWithin, withinAny } = require('./paths');
 const { makeResolver } = require('./resolve');
-const rawdata = require('../rawdata/walk');
+const folders = require('../folders/check');
 
 const LOCK_FILE = 'cs.lock';
 const PROJECT_FILE = 'project.json';
@@ -288,7 +288,7 @@ function resolveAll({ paths, exclude, away }) {
 const TASKS = {
   discover, look, count, discs, resolve: resolveAll,
   // the Raw data tab's and Add folder's: names, sizes and dates only
-  checkFolder: rawdata.checkFolder, containers: rawdata.containers, walk: rawdata.walk
+  checkFolder: folders.checkFolder
 };
 
 function run(input) {

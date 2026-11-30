@@ -5,7 +5,6 @@
 // own result files, and anything outside the searched project folders.
 const path = require('path');
 const { cleanPath, isWithin, isStrictlyWithin, withinAny } = require('./paths');
-const { settingIn } = require('./config');
 
 const SHOWN = 5;
 const WILD = /[*?[\]{}]/;
@@ -18,8 +17,8 @@ function placeProblems({ row, rows, layout, config, look, figures }) {
   const problems = [];
   const target = row.path;
   if (!config.roots.some(root => isStrictlyWithin(target, root))) {
-    // the configured ones only: a folder added in MFF does not count
-    problems.push(`The folder is not inside one of the folders listed in ${settingIn('CRYOSPARC_ROOTS')}; ` +
+    // that list only: a folder added to be searched does not count
+    problems.push('The folder is not inside one of the folders listed under "Folders where files may be removed"; ' +
       'files are removed only there.');
   }
   if (config.mounts.includes(target) || layout.points.includes(target)) problems.push('The folder is a whole disc.');

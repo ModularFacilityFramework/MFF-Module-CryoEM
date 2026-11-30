@@ -1,5 +1,4 @@
-// What a dataset folder's name suggests, and a form of a name that sorts
-// naturally. Pure functions. The usual name is place_sample_date, for example
+// What a dataset folder's name suggests. Pure functions. The usual name is place_sample_date, for example
 // Place_Sample_050923; real names often differ, so everything read from a name
 // is a guess a person can change.
 
@@ -97,16 +96,4 @@ function parseName(name, year = null, today = new Date().toISOString().slice(0, 
   return { place, sample, date, check };
 }
 
-// A name in a form whose byte order is its natural order: case and accents
-// ignored, and each run of digits written with its length before it, so that
-// "2" comes before "10". Used where the server must sort (very large lists).
-function naturalKey(text, limit = 768) {
-  const key = String(text).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
-    .replace(/\d+/g, run => {
-      const digits = run.replace(/^0+(?=\d)/, '');
-      return String(Math.min(digits.length, 99)).padStart(2, '0') + digits;
-    });
-  return Buffer.from(key, 'utf8').subarray(0, limit);
-}
-
-module.exports = { parseName, readings, naturalKey };
+module.exports = { parseName, readings };

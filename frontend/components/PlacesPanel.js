@@ -1,6 +1,7 @@
-// "Allowed places" and "Excluded places", on the cryoSPARC and Raw data tabs.
-// One pair of lists for both tabs, kept by the server, which decides what may be
-// put on them. Changing them touches nothing on disc. As in FoldersPanel, only
+// The lists of places: "Allowed places" and "Excluded places", one pair for the
+// cryoSPARC and Raw data tabs, and on the cryoSPARC tab also the folders where
+// files may be removed and the discs that must be mounted. The server keeps them
+// and decides what may be put on them. Changing them touches nothing on disc. As in FoldersPanel, only
 // the list opens and closes: the box and button always show. Whether a list is
 // open, what has been typed and each table's sort are page state.
 import React, { useRef, useState } from 'react';
@@ -20,6 +21,7 @@ const within = (child, parent) => child === parent || child.startsWith(`${parent
 const KINDS = {
   allowed: {
     title: 'Allowed places',
+    shared: true,
     about: 'A folder can be added only if it is an allowed place or inside one, and it is looked at only while it is.',
     box: 'Place to allow',
     button: 'Allow place',
@@ -30,6 +32,7 @@ const KINDS = {
   },
   excluded: {
     title: 'Excluded places',
+    shared: true,
     about: 'MFF never looks at these, not even to see whether they exist. Give the real path: if the one given goes ' +
       'through a link, the place it leads to is not excluded.',
     box: 'Place to exclude',
@@ -38,11 +41,51 @@ const KINDS = {
     done: path => `${path} is excluded.`,
     gone: path => `${path} is no longer excluded. Nothing on disc was changed.`,
     confirm: 'Stop excluding it'
+  },
+  root: {
+    title: 'Folders where files may be removed',
+    about: 'Searched for project folders. Files are removed (Delete, Remove intermediate files) only inside these, ' +
+      'never in a folder only added to be searched. Their disc is added to the discs that must be mounted.',
+    box: 'Folder where files may be removed',
+    hint: 'Full path of a folder',
+    button: 'Add to this list',
+    empty: 'Type the full path of the folder in the box first.',
+    done: (path, mount) => `${path} is on the list.${mount ? ` Its disc, ${mount}, must now be mounted.` : ''}`,
+    gone: path => `${path} is off the list. Nothing on disc was changed.`,
+    confirm: 'Remove from this list'
+  },
+  mount: {
+    title: 'Discs that must be mounted',
+    about: 'While one of these is not mounted, MFF judges and acts on nothing on it. Give the disc\'s mount point.',
+    box: 'Mount point of a disc',
+    hint: 'Mount point of a disc',
+    button: 'Add disc',
+    empty: 'Type the disc\'s mount point in the box first.',
+    done: path => `${path} must now be mounted.`,
+    gone: path => `${path} no longer has to be mounted. Nothing on disc was changed.`,
+    confirm: 'Remove from this list'
   }
 };
+const urlOf = kind => (KINDS[kind].shared ? '/cryoem/places' : '/cryoem/places/cryosparc');
 
 // what removing a place from its list will mean
 function Warning({ kind, place, lists, folders }) {
+  if (kind === 'root') {
+    return (
+      <>
+        MFF stops searching {place.path} and removes no files there. Links in its projects will no longer be checked
+        before files are removed elsewhere, so that check covers less.
+      </>
+    );
+  }
+  if (kind === 'mount') {
+    return (
+      <>
+        If the disc at {place.path} is then missing, MFF cannot tell: the empty folder left behind may be taken for the
+        disc, and what was on it for gone. Remove it only if the disc is no longer used.
+      </>
+    );
+  }
   if (kind === 'excluded') {
     return (
       <>
@@ -63,10 +106,11 @@ function Warning({ kind, place, lists, folders }) {
 }
 
 //   tab        'cryosparc' | 'rawdata': names the page state
-//   kind       'allowed' | 'excluded'
-//   lists      { allowed, excluded }: [{ id, path, addedByName, addedAt }]
+//   kind       'allowed' | 'excluded' | 'root' | 'mount'
+//   lists      { allowed, excluded, root, mount }: [{ id, path, addedByName, addedAt }]
 //   folders    this tab's added folders
-//   canManage  may change the places (either tab's manage permission)
+//   canManage  may change this list (allowed, excluded: either tab's manage
+//              permission; root, mount: cryoSPARC's)
 //   canAdd     may add folders on this tab
 function PlacesPanel({ coreApi, tab, kind, lists, folders = NONE, canManage, canAdd, reload }) {
   const text = KINDS[kind];
@@ -100,13 +144,13 @@ function PlacesPanel({ coreApi, tab, kind, lists, folders = NONE, canManage, can
       return;
     }
     setOpen(true);
-    send('/cryoem/places', { kind, path: typed }, res => {
+    send(urlOf(kind), { kind, path: typed }, res => {
       setTyped('');
-      setMessage({ text: text.done(res.data.added) });
+      setMessage({ text: text.done(res.data.added, res.data.mount) });
     });
   };
 
-  const remove = place => send(`/cryoem/places/${place.id}/remove`, {}, () => {
+  const remove = place => send(`${urlOf(kind)}/${place.id}/remove`, {}, () => {
     setRemoving(null);
     setMessage({ text: text.gone(place.path) });
   });
@@ -124,14 +168,14 @@ function PlacesPanel({ coreApi, tab, kind, lists, folders = NONE, canManage, can
         {shown ? '▾' : '▸'} {text.title} ({items.length})
       </button>
       <div style={{ marginTop: '8px' }}>
-        {shown && <p style={{ ...styles.hint, marginTop: 0 }}>{text.about} Both tabs use this list.</p>}
+        {shown && <p style={{ ...styles.hint, marginTop: 0 }}>{text.about}{text.shared ? ' Both tabs use this list.' : ''}</p>}
         {shown && items.length > 0 && (
           <div style={styles.scroll}>
             <table style={styles.table}>
               <thead>
                 <tr>
                   <SortTh coreApi={coreApi} table={table} column="place" style={styles.th}>Place</SortTh>
-                  <SortTh coreApi={coreApi} table={table} column="by" style={styles.th}>Added by</SortTh>
+                  <SortTh coreApi={coreApi} table={table} column="by" label="added by" style={styles.th}>Added by</SortTh>
                   <SortTh coreApi={coreApi} table={table} column="added" style={styles.th}>Added</SortTh>
                   {canManage && <th style={styles.th} />}
                 </tr>
@@ -177,7 +221,7 @@ function PlacesPanel({ coreApi, tab, kind, lists, folders = NONE, canManage, can
         )}
         {canManage && (
           <form onSubmit={add} style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
-            <input ref={input} type="text" aria-label={text.box} placeholder="Full path of a place" value={typed}
+            <input ref={input} type="text" aria-label={text.box} placeholder={text.hint || 'Full path of a place'} value={typed}
               onChange={e => setTyped(e.target.value)} spellCheck="false"
               style={{ ...styles.input, flex: '1 1 260px', fontFamily: 'monospace' }} />
             <button type="submit" style={styles.button} disabled={working}>{text.button}</button>
@@ -185,8 +229,8 @@ function PlacesPanel({ coreApi, tab, kind, lists, folders = NONE, canManage, can
         )}
         {!canManage && shown && (
           <p style={styles.hint}>
-            Changing this list needs the permission “cryoSPARC: manage” or “Raw data: manage” (Setup → Preferences →
-            Access).
+            Changing this list needs the permission {text.shared ? '“cryoSPARC: manage” or “Raw data: manage”'
+              : '“cryoSPARC: manage”'} (Setup → Preferences → Access).
           </p>
         )}
         {message && (

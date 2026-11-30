@@ -2,12 +2,15 @@
 // cryoSPARC and Raw data tabs. The server decides what may be added. Removing a
 // folder only takes it off MFF's list. Only the list opens and closes: the box
 // and button that add a folder, and anything wrong with the settings, always
-// show. Whether the list is open and what has been typed are page state.
+// show. Whether the list is open and what has been typed are page state. On the
+// Raw data tab the list also shows what the scanner says of each folder, and
+// "Rescan" asks it for another scan; MFF itself scans nothing.
 import React, { useRef, useState } from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
 import { formatWhen, styles } from '../cryosparcFormat';
+import { folderScan, rescanWaiting } from '../rawdataFormat';
 
 const NONE = [];
 // the permission (module.manifest.json "pages") that adding a folder needs
@@ -16,16 +19,34 @@ const COLUMNS = {
   folder: { value: f => f.path, type: 'text' },
   by: { value: f => f.addedByName || '', type: 'text' },
   added: { value: f => f.addedAt, type: 'date' },
-  state: { value: f => f.state, type: 'text' }
+  state: { value: f => f.state, type: 'text' },
+  scan: { value: f => folderScan(f.scanState).label, type: 'text' },
+  scanned: { value: f => f.scanFinishedAt, type: 'date' }
 };
+
+// the scanner's account of one folder
+function ScanCell({ folder }) {
+  const { label, color } = folderScan(folder.scanState);
+  return (
+    <>
+      <span style={{ color }}>{label}</span>
+      {folder.scanState === 'running' && folder.scanStartedAt
+        ? <span style={styles.hint}> since {formatWhen(folder.scanStartedAt)}</span> : null}
+      {folder.scanError ? <div style={{ color, overflowWrap: 'anywhere' }}>{folder.scanError}</div> : null}
+      {rescanWaiting(folder)
+        ? <div style={styles.hint}>Rescan asked for {formatWhen(folder.rescanRequestedAt)}, not started yet.</div> : null}
+    </>
+  );
+}
 
 //   tab         'cryosparc' | 'rawdata': names the page state and the routes
 //   added       [{ id, path, away, addedByName, addedAt }]
 //   configured  folders set up on the server, which cannot be removed here
 //   removeNote  what removing one means, shown in the confirmation
 //   noPlace     true while no place is allowed, so nothing can be added
+//   scans       the Raw data tab: show the scanner's account and "Rescan"
 function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, noPlace, problems = NONE,
-  canManage, removeNote, reload }) {
+  canManage, removeNote, reload, scans = false }) {
   const [open, setOpen] = usePageState(coreApi, `${tab}.folders.open`, null, v => v === null || typeof v === 'boolean');
   const [typed, setTyped] = usePageState(coreApi, `${tab}.folders.typed`, '',
     v => typeof v === 'string' && v.length <= 4096);
@@ -35,13 +56,14 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, no
   const input = useRef(null);
 
   const rows = [
-    ...configured.map(path => ({ id: `set:${path}`, path, fixed: true, state: 'Set up on the server' })),
+    ...configured.map(path => ({ id: `set:${path}`, path, fixed: true, state: 'On the list of folders where files may be removed' })),
     ...added.map(f => ({ ...f, state: f.away ? `Not available: ${f.away}` : 'Added here' }))
   ];
   const table = useTableSort(coreApi, rows, COLUMNS, `cryoem.${tab}.folders`);
   const asked = added.find(f => f.id === removing);
-  // until the user chooses: open while there is nothing to look in
-  const shown = open === null ? rows.length === 0 : open;
+  // until the user chooses: open while there is nothing to look in, and always
+  // where the list tells how the scans went
+  const shown = open === null ? scans || rows.length === 0 : open;
 
   const send = (url, body, done) => {
     setWorking(true);
@@ -67,6 +89,9 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, no
     });
   };
 
+  const rescan = folder => send(`/cryoem/${tab}/folders/${folder.id}/rescan`, {},
+    () => setMessage({ text: `A rescan of ${folder.path} is asked for. It starts when the scanner takes it up.` }));
+
   const remove = folder => send(`/cryoem/${tab}/folders/${folder.id}/remove`, {}, () => {
     setRemoving(null);
     setMessage({ text: `${folder.path} is off the list. Nothing on disc was changed.` });
@@ -87,7 +112,9 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, no
                 <tr>
                   <SortTh coreApi={coreApi} table={table} column="folder" style={styles.th}>Folder</SortTh>
                   <SortTh coreApi={coreApi} table={table} column="state" style={styles.th}>State</SortTh>
-                  <SortTh coreApi={coreApi} table={table} column="by" style={styles.th}>Added by</SortTh>
+                  {scans && <SortTh coreApi={coreApi} table={table} column="scan" style={styles.th}>Scan</SortTh>}
+                  {scans && <SortTh coreApi={coreApi} table={table} column="scanned" label="last scan" style={styles.th}>Last scan</SortTh>}
+                  <SortTh coreApi={coreApi} table={table} column="by" label="added by" style={styles.th}>Added by</SortTh>
                   <SortTh coreApi={coreApi} table={table} column="added" style={styles.th}>Added</SortTh>
                   {canManage && <th style={styles.th} />}
                 </tr>
@@ -97,14 +124,26 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, no
                   <tr key={f.id}>
                     <td style={styles.td}><span style={styles.path}>{f.path}</span></td>
                     <td style={f.away ? { ...styles.td, color: '#856404' } : styles.td}>{f.state}</td>
+                    {scans && <td style={{ ...styles.td, minWidth: '160px' }}><ScanCell folder={f} /></td>}
+                    {scans && <td style={styles.td}>{f.scanFinishedAt ? formatWhen(f.scanFinishedAt) : (f.scanState === 'never' ? 'Never' : '—')}</td>}
                     <td style={styles.td}>{f.addedByName || ''}</td>
                     <td style={styles.td}>{f.addedAt ? formatWhen(f.addedAt) : ''}</td>
                     {canManage && (
                       <td style={styles.td}>
                         {!f.fixed && removing !== f.id && (
-                          <button type="button" style={styles.smallButton} onClick={() => setRemoving(f.id)}>
-                            Remove folder
-                          </button>
+                          <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '6px' }}>
+                            {scans && (
+                              <button type="button" style={styles.smallButton} onClick={() => rescan(f)}
+                                disabled={working || !!f.away || f.scanState === 'never' || rescanWaiting(f)}
+                                title={f.scanState === 'never' ? 'A folder never scanned is waiting already.'
+                                  : 'Asks the scanner to scan this folder again.'}>
+                                Rescan
+                              </button>
+                            )}
+                            <button type="button" style={styles.smallButton} onClick={() => setRemoving(f.id)}>
+                              Remove folder
+                            </button>
+                          </span>
                         )}
                       </td>
                     )}

@@ -8,7 +8,7 @@ import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
 import { formatBytes, formatNumber, styles } from '../cryosparcFormat';
 import {
-  NO_YEAR, canBeScanned, datasetName, filterRow, lastScan, linkButton, movies, nonMovies, otherKinds, stateColor, stateLabel
+  NO_YEAR, datasetName, filterRow, lastScan, linkButton, movies, nonMovies, otherKinds, stateColor, stateLabel
 } from '../rawdataFormat';
 
 const NO_FILTERS = { year: '', place: '', kind: '', search: '' };
@@ -90,9 +90,8 @@ function EditRow({ dataset, draft, setDraft, api, reload }) {
   );
 }
 
-function DatasetRow({ dataset: d, kinds, canManage, onOpen, onEdit, onScan }) {
+function DatasetRow({ dataset: d, kinds, canManage, onOpen, onEdit }) {
   const dim = d.state === 'not_found' ? { color: '#6c757d' } : {};
-  const progress = d.progress ? ` ${formatNumber(d.progress.dirs)} folders, ${formatNumber(d.progress.files)} files` : '';
   return (
     <tr data-dataset={d.id}>
       <td style={{ ...styles.td, ...dim }}>{d.place}</td>
@@ -113,22 +112,10 @@ function DatasetRow({ dataset: d, kinds, canManage, onOpen, onEdit, onScan }) {
       <td style={styles.number}>{formatNumber(d.links)}</td>
       <td style={styles.td}>{lastScan(d)}</td>
       <td style={{ ...styles.td, color: stateColor(d.state) }} title={[d.why, ...d.problems].filter(Boolean).join('\n')}>
-        {stateLabel(d.state)}{progress}
+        {stateLabel(d.state)}
       </td>
       <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>
-        {canManage && (
-          <>
-            <button type="button" style={styles.smallButton} disabled={!canBeScanned(d)} onClick={() => onScan([d.id], 'quick')}
-              title={d.scanState === 'never' ? 'The first scan reads every file.' : 'Lists only the folders that have changed.'}>
-              {d.scanState === 'never' ? 'Scan' : 'Quick'}
-            </button>{' '}
-            {d.scanState !== 'never' && (
-              <button type="button" style={styles.smallButton} disabled={!canBeScanned(d)} onClick={() => onScan([d.id], 'full')}
-                title="Reads every file's size and date again.">Full</button>
-            )}{' '}
-            {!d.loose && <button type="button" style={styles.smallButton} onClick={onEdit}>Edit</button>}
-          </>
-        )}
+        {canManage && !d.loose && <button type="button" style={styles.smallButton} onClick={onEdit}>Edit</button>}
       </td>
     </tr>
   );
@@ -147,11 +134,10 @@ function Select({ label, value, onChange, options }) {
   );
 }
 
-function RawdataDatasets({ coreApi, data, canManage, onOpen, onScan, reload }) {
+function RawdataDatasets({ coreApi, data, canManage, onOpen, reload }) {
   const [filters, setFilters] = usePageState(coreApi, 'rawdata.filters', NO_FILTERS, isFilters);
   const [folded, setFolded] = usePageState(coreApi, 'rawdata.folded', [], isStrings);
   const [draft, setDraft] = usePageState(coreApi, 'rawdata.edit', null, isDraft);
-  const [asking, setAsking] = useState(null);
   const table = useTableSort(coreApi, data.datasets, COLUMNS, 'cryoem.rawdata.datasets');
 
   const yearKey = d => (d.year === null ? NO_YEAR : String(d.year));
@@ -169,7 +155,6 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onScan, reload }) {
     (!kind || !!d.kinds[kind]) &&
     (!words || [d.place, d.sample, d.date, d.name, d.path].some(t => t.toLowerCase().includes(words))));
   const filtered = !!(year || place || kind || words);
-  const scannable = shown.filter(canBeScanned);
   const set = key => value => setFilters({ ...filters, [key]: value });
   const yearName = key => (key === NO_YEAR ? 'Year not recognised' : key);
   const toggle = key => setFolded(folded.includes(key) ? folded.filter(k => k !== key) : [...folded, key]);
@@ -180,8 +165,8 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onScan, reload }) {
   if (!data.datasets.length) {
     return (
       <div style={styles.hint}>
-        {data.folders.length ? 'No dataset folder has been found yet.'
-          : 'No data folder has been added yet. Dataset folders are listed once one is added.'}
+        {data.folders.length ? 'No dataset has been recorded yet. They appear here as the scanner records them.'
+          : 'No data folder has been added yet. Datasets appear here once one is added and has been scanned.'}
       </div>
     );
   }
@@ -200,25 +185,6 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onScan, reload }) {
         {filtered && <button type="button" style={styles.smallButton} onClick={() => setFilters(NO_FILTERS)}>Clear filters</button>}
         <span style={styles.hint}>{formatNumber(shown.length)} of {formatNumber(data.datasets.length)} datasets</span>
       </div>
-      {canManage && (
-        <div style={filterRow}>
-          {['quick', 'full'].map(mode => (
-            <button key={mode} type="button" style={styles.smallButton} disabled={!scannable.length}
-              onClick={() => setAsking(mode)}>
-              {mode === 'quick' ? 'Quick refresh' : 'Full scan'} of the {formatNumber(scannable.length)} shown
-            </button>
-          ))}
-          {asking && (
-            <span role="alertdialog" aria-label="Scan several datasets" style={{ ...styles.warn, margin: 0 }}>
-              Scan {formatNumber(scannable.length)} datasets ({asking === 'quick' ? 'quick' : 'full'}; one never scanned
-              is read in full)? This can take a long time.{' '}
-              <button type="button" style={styles.smallButton}
-                onClick={() => { onScan(scannable.map(d => d.id), asking); setAsking(null); }}>Start</button>{' '}
-              <button type="button" style={styles.smallButton} onClick={() => setAsking(null)}>Cancel</button>
-            </span>
-          )}
-        </div>
-      )}
       <div style={styles.scroll}>
         <table style={{ ...styles.table, minWidth: '1100px' }}>
           <thead>
@@ -249,7 +215,7 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onScan, reload }) {
                 </tr>
                 {!closed && rows.map(d => (
                   <React.Fragment key={d.id}>
-                    <DatasetRow dataset={d} kinds={data.kinds} canManage={canManage} onScan={onScan}
+                    <DatasetRow dataset={d} kinds={data.kinds} canManage={canManage}
                       onOpen={() => onOpen(d.id, null)} onEdit={() => edit(d)} />
                     {canManage && draft && draft.id === d.id && (
                       <EditRow dataset={d} draft={draft} setDraft={setDraft} api={coreApi.api} reload={reload} />

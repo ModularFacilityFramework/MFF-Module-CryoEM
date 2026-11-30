@@ -102,6 +102,10 @@ function CryosparcTab({ coreApi, canManage, canManagePlaces }) {
         canManage={canManage} reload={reload}
         removeNote={'MFF stops searching this folder. Links in its projects will no longer be checked before ' +
           'files are removed elsewhere, so that check covers less. Nothing on disc is changed.'} />
+      <PlacesPanel coreApi={coreApi} tab="cryosparc" kind="root" lists={data.places}
+        canManage={canManage} reload={reload} />
+      <PlacesPanel coreApi={coreApi} tab="cryosparc" kind="mount" lists={data.places}
+        canManage={canManage} reload={reload} />
       <PlacesPanel coreApi={coreApi} tab="cryosparc" kind="excluded" lists={data.places}
         canManage={canManagePlaces} canAdd={canManage} reload={reload} />
       <UnresolvedActions api={coreApi.api} actions={data.unresolved || []} canManage={canManage} reload={reload} />

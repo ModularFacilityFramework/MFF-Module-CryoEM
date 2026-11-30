@@ -2,17 +2,24 @@
 // developers and administrators only until an admin grants them at Setup ->
 // Preferences -> Access), enforced here on every call:
 //   rawdata          see the tab, browse and search
-//   rawdata_manage   also add folders, look for datasets, scan and edit them
-// Nothing here, or in anything it calls, writes in a data folder.
+//   rawdata_manage   also add and remove data folders, ask for a rescan and
+//                    correct dataset fields
+// This module does not scan. A scanner outside it (CREMP, started by Nucleo,
+// which watches the added folders) writes the records shown here; see the table
+// contract in the module's documentation. "Rescan" only notes when it was asked
+// for. The only disc work here is the check of a folder being added. Nothing
+// here writes in a data folder.
 // Calls made by another module on a user's behalf, and background calls, are
 // refused: core's requirePage lets the first through without a page grant.
 const express = require('express');
 const { readConfig, NO_SUCH_TABLE, missingTable } = require('../cryosparc/config');
 const { rulesFor, withRules } = require('../folders/rules');
 const { createFolderStore } = require('../folders/store');
-const { checkNewFolder, blockedReason } = require('../folders/folders');
+const { checkNewFolder, blockedReason, awayReason } = require('../folders/folders');
+const { readMounts } = require('../cryosparc/mounts');
+const { withinAny } = require('../cryosparc/paths');
 const { createRawStore } = require('../rawdata/store');
-const { createScanner, fieldsOf, yearOf, TAB } = require('../rawdata/scanner');
+const { fieldsOf, yearOf, TAB } = require('../rawdata/fields');
 const { datasetView, unknownExtensions, kindList } = require('../rawdata/view');
 const { readings } = require('../rawdata/names');
 const { KINDS } = require('../rawdata/kinds');
@@ -23,9 +30,7 @@ const MANAGE = 'rawdata_manage';
 const WHOLE_LIMIT = 20000;
 const PAGE = 200;
 const MAX_OFFSET = 1000000;
-const MAX_IDS = 5000;
 const MAX_DEPTH = 100;
-const NIGHTLY_EVERY_MS = 10 * 60 * 1000;
 const TOO_SLOW = 1969; // MariaDB: max_statement_time exceeded
 
 function directUserOnly(req, res, next) {
@@ -83,8 +88,7 @@ function editOf(dataset, typed, today) {
 }
 
 module.exports = function buildRouter(coreApi, {
-  scannerOptions = {}, folderOptions = {}, wholeLimit = WHOLE_LIMIT, pageSize = PAGE, timers = true,
-  rules = rulesFor(coreApi)
+  folderOptions = {}, mountsReader = readMounts, wholeLimit = WHOLE_LIMIT, pageSize = PAGE, rules = rulesFor(coreApi)
 } = {}) {
   const router = express.Router();
   const need = pages => (coreApi.requirePage
@@ -101,8 +105,7 @@ module.exports = function buildRouter(coreApi, {
       const config = withRules(readConfig(coreApi), rules);
       const folders = createFolderStore(coreApi.pool);
       const store = createRawStore(coreApi.pool);
-      const scanner = createScanner({ config, folders, store, rules, ...scannerOptions });
-      parts = { config, folders, store, scanner };
+      parts = { config, folders, store };
     }
     return parts;
   }
@@ -125,10 +128,6 @@ module.exports = function buildRouter(coreApi, {
     }
   };
 
-  const background = (what, task) => {
-    task.catch(err => console.error(`[cryoem] rawdata ${what}: ${err.stack || err.message}`));
-  };
-
   // the data folders on the list and their datasets
   async function listed({ folders, store }) {
     const added = await folders.list(TAB);
@@ -136,20 +135,17 @@ module.exports = function buildRouter(coreApi, {
     return { added, datasets };
   }
 
-  // how to show datasets now: which discs are away, which scans run
-  function showing({ scanner, config }, added) {
+  // how to show datasets now: which may not be looked at, and which discs are away
+  function showing({ config }, added) {
     const blockedBy = new Map(added.map(f => [f.id, blockedReason(f.path, config)]));
-    const awayBy = new Map(added.map(f => [f.id, scanner.away(f)]));
-    const jobs = new Map(scanner.running().map(j => [j.id, j]));
+    const mounts = mountsReader();
+    const awayBy = new Map(added.map(f => [f.id, awayReason(f, mounts, config)]));
     const now = Date.now();
+    const excluded = d => (withinAny(d.path, config.exclude) ? 'it is in an excluded place' : '');
     return {
       awayBy,
-      jobs,
       show: d => datasetView(d, {
-        blockedWhy: blockedBy.get(d.folderId) || scanner.excluded(d),
-        awayWhy: awayBy.get(d.folderId),
-        job: jobs.get(d.id),
-        now
+        blockedWhy: blockedBy.get(d.folderId) || excluded(d), awayWhy: awayBy.get(d.folderId), now
       })
     };
   }
@@ -164,27 +160,20 @@ module.exports = function buildRouter(coreApi, {
 
   router.get('/rawdata/state', view, handle('state', async (req, res, all) => {
     const { added, datasets } = await listed(all);
-    const { awayBy, jobs, show } = showing(all, added);
-    const nightly = await all.scanner.nightlySettings();
+    const { awayBy, show } = showing(all, added);
     res.json({
       now: Date.now(),
       setup: { problems: all.config.blocking },
-      places: rules.lists(),
+      places: { allowed: rules.lists().allowed, excluded: rules.lists().excluded },
       folders: added.map(f => ({
         id: f.id, path: f.path, disc: { point: f.discPoint, source: f.discSource }, addedByName: f.addedByName,
-        addedAt: f.addedAt, listedAt: f.listedAt, listProblem: f.listProblem, away: awayBy.get(f.id),
+        addedAt: f.addedAt, away: awayBy.get(f.id), scanState: f.scanState, scanStartedAt: f.scanStartedAt,
+        scanFinishedAt: f.scanFinishedAt, scanError: f.scanError, rescanRequestedAt: f.rescanRequestedAt,
         datasets: datasets.filter(d => d.folderId === f.id).length
       })),
       datasets: datasets.map(show),
       kinds: kindList(),
-      unknownExtensions: unknownExtensions(datasets),
-      scan: {
-        running: jobs.size,
-        waiting: datasets.filter(d => d.scanWanted && !jobs.has(d.id)).length,
-        finding: all.scanner.finding(),
-        stuckServers: all.scanner.stuckServers()
-      },
-      nightly
+      unknownExtensions: unknownExtensions(datasets)
     });
   }));
 
@@ -201,8 +190,19 @@ module.exports = function buildRouter(coreApi, {
       tab: TAB, path: checked.path, discPoint: checked.disc.point, discSource: checked.disc.source,
       userId: req.user.id, userName: req.user.name || req.user.username || '', at: Date.now()
     });
-    background('find datasets', all.scanner.findDatasets(folder.id));
     return res.json({ added: folder.path });
+  }));
+
+  // Starts nothing: it notes the time asked for, which the scanner watches
+  router.post('/rawdata/folders/:id/rescan', manage, handle('rescan', async (req, res, all) => {
+    const id = toId(req.params.id);
+    const folder = id && (await all.folders.list(TAB)).find(f => f.id === id);
+    if (!folder) return res.status(409).json({ error: 'That folder is not on the list any more.' });
+    const why = awayReason(folder, mountsReader(), all.config);
+    if (why) return res.status(409).json({ error: `It cannot be scanned now: ${why}.` });
+    const at = Date.now();
+    await all.folders.askRescan(TAB, id, at);
+    return res.status(202).json({ requested: at });
   }));
 
   // only takes it off MFF's list: what was recorded is kept for if it returns
@@ -210,38 +210,7 @@ module.exports = function buildRouter(coreApi, {
     const id = toId(req.params.id);
     const removed = id && await all.folders.remove(TAB, id, Date.now());
     if (!removed) return res.status(409).json({ error: 'That folder is not on the list any more.' });
-    await all.scanner.stop(d => d.folderId === id);
     return res.json({ removed: true });
-  }));
-
-  router.post('/rawdata/find', manage, handle('find datasets', async (req, res, all) => {
-    background('find datasets', all.scanner.findDatasets());
-    res.status(202).json({ started: true });
-  }));
-
-  router.post('/rawdata/scan', manage, express.json(), handle('scan', async (req, res, all) => {
-    const body = req.body || {};
-    const ids = Array.isArray(body.ids) && body.ids.length && body.ids.length <= MAX_IDS ? body.ids.map(toId) : null;
-    if (!ids || ids.includes(null) || !['quick', 'full'].includes(body.mode)) {
-      return res.status(400).json({ error: 'Choose datasets and the kind of scan.' });
-    }
-    const { added, datasets } = await listed(all);
-    const { awayBy } = showing(all, added);
-    const wanted = new Set(ids);
-    const can = datasets.filter(d => wanted.has(d.id) && d.goneSince === null && !awayBy.get(d.folderId) &&
-      !all.scanner.excluded(d)).map(d => d.id);
-    if (can.length) await all.scanner.request(can, body.mode);
-    return res.status(202).json({ queued: can.length, skipped: wanted.size - can.length });
-  }));
-
-  router.post('/rawdata/stop', manage, handle('stop', async (req, res, all) => {
-    res.json({ stopped: await all.scanner.stop() });
-  }));
-
-  router.post('/rawdata/nightly', manage, express.json(), handle('nightly', async (req, res, all) => {
-    if (typeof (req.body || {}).on !== 'boolean') return res.status(400).json({ error: 'On or off?' });
-    await all.scanner.setNightly(req.body.on);
-    return res.json({ on: req.body.on });
   }));
 
   // what a person typed over the guess, or { reset: true } for the guess again
@@ -326,23 +295,6 @@ module.exports = function buildRouter(coreApi, {
       datasets: [...new Set(result.files.map(f => f.datasetId))].map(id => show(names.get(id)))
     });
   }));
-
-  // Scans left unfinished by a restart go on, and the nightly refresh is looked
-  // at every few minutes. Where the tab is not set up this does nothing.
-  if (timers) {
-    const quietly = what => err => console.warn(`[cryoem] rawdata ${what}: ${err.message}`);
-    const run = (what, task) => {
-      try {
-        task(theParts().scanner).catch(quietly(what));
-      } catch (err) {
-        quietly(what)(err);
-      }
-    };
-    const started = setTimeout(() => run('resume', s => s.resume()), 5000);
-    const nightly = setInterval(() => run('nightly', s => s.nightly()), NIGHTLY_EVERY_MS);
-    if (started.unref) started.unref();
-    if (nightly.unref) nightly.unref();
-  }
 
   router.parts = theParts;
   return router;

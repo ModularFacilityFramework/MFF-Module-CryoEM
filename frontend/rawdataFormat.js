@@ -3,7 +3,6 @@ import { formatNumber, formatWhen, styles } from './cryosparcFormat';
 
 export const STATES = {
   never: { label: 'Never scanned', color: '#6c757d' },
-  queued: { label: 'Waiting to be scanned', color: '#0c5460' },
   scanning: { label: 'Scanning…', color: '#0c5460' },
   complete: { label: 'Complete', color: '#155724' },
   incomplete: { label: 'Incomplete', color: '#856404' },
@@ -11,8 +10,6 @@ export const STATES = {
   disc_unavailable: { label: 'Disc not available', color: '#856404' },
   not_looked_at: { label: 'Not looked at', color: '#856404' }
 };
-
-export const canBeScanned = d => !['not_found', 'disc_unavailable', 'not_looked_at', 'scanning', 'queued'].includes(d.state);
 
 export const stateLabel = state => (STATES[state] ? STATES[state].label : state);
 export const stateColor = state => (STATES[state] ? STATES[state].color : '#333');
@@ -34,7 +31,22 @@ export function otherKinds(dataset, kinds) {
 export const movies = dataset => (dataset.files === null ? null : ((dataset.kinds.movie || [0])[0]));
 export const nonMovies = dataset => (dataset.files === null ? null : dataset.files - movies(dataset));
 
-export const lastScan = d => (d.scannedAt ? `${formatWhen(d.scannedAt)} (${d.scannedMode})` : '');
+export const lastScan = d => (d.scannedAt
+  ? `${formatWhen(d.scannedAt)}${d.scannedMode ? ` (${d.scannedMode})` : ''}` : '');
+
+// what the scanner says of a data folder (scan_state)
+export const FOLDER_SCANS = {
+  never: { label: 'Not scanned yet', color: '#6c757d' },
+  running: { label: 'Scanning…', color: '#0c5460' },
+  ok: { label: 'Scanned', color: '#155724' },
+  incomplete: { label: 'Scan incomplete', color: '#856404' },
+  error: { label: 'Scan failed', color: '#721c24' },
+  unreachable: { label: 'The scanner could not reach it', color: '#856404' }
+};
+export const folderScan = state => FOLDER_SCANS[state] || { label: state, color: '#333' };
+// "Rescan" pressed, and no scan started since
+export const rescanWaiting = f => !!f.rescanRequestedAt &&
+  (!f.scanStartedAt || f.rescanRequestedAt > f.scanStartedAt);
 
 export const linkButton = {
   border: 'none', background: 'none', padding: 0, color: '#0056b3', cursor: 'pointer', textAlign: 'left',

@@ -31,8 +31,8 @@ const SLOWER = 12;
 // holding every other action back
 const UNDER_WAY = ['sending', 'running'];
 
-const ADDED_HERE = `Files are removed only in the folders listed in ${settingIn('CRYOSPARC_ROOTS')}, ` +
-  'not in a folder added here.';
+const ADDED_HERE = 'Files are removed only in the folders listed under "Folders where files may be removed", ' +
+  'not in a folder only added to be searched.';
 
 // The approved design brings this back to the user: reading every job takes
 // minutes, at the confirmation and again on sending. Until they have decided,

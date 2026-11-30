@@ -7,7 +7,7 @@
 // Calls made by another module on a user's behalf, and background calls, are
 // refused: core's requirePage lets the first through without a page grant.
 const express = require('express');
-const { readConfig, settingIn, NO_SUCH_TABLE, missingTable } = require('../cryosparc/config');
+const { readConfig, NO_SUCH_TABLE, missingTable } = require('../cryosparc/config');
 const { createClient } = require('../cryosparc/client');
 const { createStore } = require('../cryosparc/store');
 const { createService } = require('../cryosparc/service');
@@ -202,12 +202,12 @@ module.exports = function buildRouter(coreApi, {
         : res.status(409).json({ error: 'Only an action with an unknown outcome can be marked as checked.' });
     }));
 
-  // --- Add folder: a folder to search for project folders besides the
-  // configured ones. Files are never removed in one (see safety.js). ---
+  // --- Add folder: a folder to search for project folders besides those where
+  // files may be removed. Files are never removed in one (see safety.js). ---
   router.post('/cryosparc/folders', manage, asSelf, express.json(),
     handle('add folder', async (req, res, s, actions, store, { folders, config }) => {
       const others = [
-        ...config.roots.map(root => ({ path: root, what: `searched already (${settingIn('CRYOSPARC_ROOTS')})` })),
+        ...config.roots.map(root => ({ path: root, what: 'searched already (under "Folders where files may be removed")' })),
         ...(await folders.list(TAB)).map(f => ({ path: f.path, what: 'added already' }))
       ];
       const checked = await checkNewFolder({

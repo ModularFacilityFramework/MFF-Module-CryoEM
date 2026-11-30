@@ -89,6 +89,56 @@ async function checkAllowedPlace({ input, config, run = runWorker }) {
 // exist or be mounted.
 const checkExcludedPlace = ({ input }) => typedPath(input);
 
+// why a new folder overlaps one of `others`, [{ path, what }]; '' if none
+function overlap(target, others) {
+  for (const other of others) {
+    if (target === other.path) return `That folder is ${other.what}.`;
+    if (isWithin(target, other.path)) return `That folder is already covered: ${other.path} is ${other.what}.`;
+    if (isWithin(other.path, target)) return `That folder holds ${other.path}, which is ${other.what}.`;
+  }
+  return '';
+}
+
+// the disc a folder that is there is on: { disc } or { problem }
+function discUnder(target, look, mountsReader) {
+  const mount = mountOf(mountsReader(), target);
+  if (!mount) return refuse('Which disc the folder is on could not be told.');
+  // what an unmounted disc leaves behind
+  if (look.empty && mount.point === '/') {
+    return refuse('The folder is empty and on the system disc. If it should be on another disc, that disc is not mounted.');
+  }
+  return { disc: { point: mount.point, source: mount.source } };
+}
+
+// A folder where files may be removed: checked as an allowed place is, and it
+// must be on a mounted disc. { path, disc } or { problem }
+async function checkRemovalFolder({ input, config, others, mountsReader = readMounts, run = runWorker }) {
+  const typed = typedPath(input);
+  if (typed.problem) return typed;
+  const target = typed.path;
+  if (config.unsafe) return refuse(config.blocking.join(' '));
+  if (withinAny(target, SYSTEM)) return refuse('That is a folder of the server\'s own system, which cannot be listed.');
+  if (withinAny(target, config.exclude)) return refuse(EXCLUDED);
+  const clash = overlap(target, others);
+  if (clash) return refuse(clash);
+  const found = await lookAtFolder(target, config.exclude, run);
+  if (found.problem) return found;
+  const on = discUnder(target, found.look, mountsReader);
+  return on.problem ? on : { path: target, disc: on.disc };
+}
+
+// A disc that must be mounted: a mount point of this moment, read from the list
+// of mounts, so no disc is looked at. { path } or { problem }
+function checkMount({ input, config, mountsReader = readMounts }) {
+  const typed = typedPath(input);
+  if (typed.problem) return typed;
+  if (withinAny(typed.path, config.exclude)) return refuse(EXCLUDED);
+  if (!mountsReader().some(m => m.point === typed.path)) {
+    return refuse('No disc is mounted there now. Give a disc\'s mount point; it can be listed while it is mounted.');
+  }
+  return { path: typed.path };
+}
+
 //   config   { places, exclude, unsafe, blocking } (rules.js, withRules)
 //   others   [{ path, what }] folders that must not overlap the new one
 async function checkNewFolder({ input, config, others, mountsReader = readMounts, run = runWorker }) {
@@ -102,22 +152,15 @@ async function checkNewFolder({ input, config, others, mountsReader = readMounts
     return refuse(`Folders can be added only from the allowed places: ${config.places.join(', ')}. To add this one, ` +
       'first add it, or a folder above it, under "Allowed places".');
   }
-  for (const other of others) {
-    if (target === other.path) return refuse(`That folder is ${other.what}.`);
-    if (isWithin(target, other.path)) return refuse(`That folder is already covered: ${other.path} is ${other.what}.`);
-    if (isWithin(other.path, target)) return refuse(`That folder holds ${other.path}, which is ${other.what}.`);
-  }
+  const clash = overlap(target, others);
+  if (clash) return refuse(clash);
   const found = await lookAtFolder(target, config.exclude, run);
   if (found.problem) return found;
-  const mount = mountOf(mountsReader(), target);
-  if (!mount) return refuse('Which disc the folder is on could not be told.');
-  // what an unmounted disc leaves behind
-  if (found.look.empty && mount.point === '/') {
-    return refuse('The folder is empty and on the system disc. If it should be on another disc, that disc is not mounted.');
-  }
-  return { path: target, disc: { point: mount.point, source: mount.source } };
+  const on = discUnder(target, found.look, mountsReader);
+  return on.problem ? on : { path: target, disc: on.disc };
 }
 
 module.exports = {
-  checkNewFolder, checkAllowedPlace, checkExcludedPlace, awayReason, blockedReason, mountOf, NO_PLACES, SYSTEM
+  checkNewFolder, checkAllowedPlace, checkExcludedPlace, checkRemovalFolder, checkMount, awayReason, blockedReason,
+  mountOf, NO_PLACES, SYSTEM
 };
