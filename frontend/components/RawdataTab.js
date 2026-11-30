@@ -8,7 +8,6 @@
 // Dashboard.js shows the tab and the backend checks every call.
 import React from 'react';
 import FoldersPanel from './FoldersPanel';
-import PlacesPanel from './PlacesPanel';
 import RawdataDatasets from './RawdataDatasets';
 import RawdataBrowser from './RawdataBrowser';
 import RawdataSearch from './RawdataSearch';
@@ -68,7 +67,7 @@ function Unrecognised({ coreApi, extensions }) {
   );
 }
 
-function RawdataTab({ coreApi, canManage, canManagePlaces, canExport }) {
+function RawdataTab({ coreApi, canManage, canExport }) {
   const { data, problem, reload } = useRawdata(coreApi.api);
   const [view, setView] = usePageState(coreApi, 'rawdata.view', 'datasets', VIEWS.map(v => v.key));
   const [open, setOpen] = usePageState(coreApi, 'rawdata.open', null, isOpen);
@@ -114,15 +113,11 @@ function RawdataTab({ coreApi, canManage, canManagePlaces, canExport }) {
         <div key={f.id} style={styles.warn}>{f.path} is not available: {f.away}. Nothing in it is judged.</div>
       ))}
       {!(view === 'datasets' && opened) && (
-        <>
-          <FoldersPanel coreApi={coreApi} tab="rawdata" title="Data folders" added={data.folders || NONE} scans={data.scans}
-            problems={data.setup.problems} canManage={canManage} reload={reload}
-            removeNote={'Its datasets leave the list, and a scan job still under way is cancelled. What has been ' +
-              'recorded and typed about them is kept, and comes back if the folder is added again. Nothing on disc ' +
-              'is changed.'} />
-          <PlacesPanel coreApi={coreApi} tab="rawdata" kind="excluded" lists={data.places}
-            canManage={canManagePlaces} reload={reload} />
-        </>
+        <FoldersPanel coreApi={coreApi} tab="rawdata" title="Data folders" added={data.folders || NONE} scans={data.scans}
+          canManage={canManage} reload={reload}
+          removeNote={'Its datasets leave the list, and a scan job still under way is cancelled. What has been ' +
+            'recorded and typed about them is kept, and comes back if the folder is added again. Nothing on disc ' +
+            'is changed.'} />
       )}
       {view === 'search' && <RawdataSearch coreApi={coreApi} data={data} onOpen={openDataset} />}
       {exported && (

@@ -12,12 +12,12 @@ const { createClient } = require('../cryosparc/client');
 const { createStore } = require('../cryosparc/store');
 const { createService } = require('../cryosparc/service');
 const { createActions } = require('../cryosparc/actions');
-const { rulesFor, withRules } = require('../folders/rules');
 const { coreCheck } = require('../folders/browser');
 const { createFolderStore } = require('../folders/store');
-const { checkNewFolder } = require('../folders/folders');
+const { checkNewFolder, HOME } = require('../folders/folders');
 
 const TAB = 'cryosparc';
+const RAWDATA_TAB = 'rawdata';
 const VIEW = 'cryosparc';
 const MANAGE = 'cryosparc_manage';
 const MAX_IDS = 1000;
@@ -38,7 +38,7 @@ function toIds(value) {
 }
 
 module.exports = function buildRouter(coreApi, {
-  makeService, makeClient = createClient, actionOptions = {}, folderOptions = {}, rules = rulesFor(coreApi)
+  makeService, makeClient = createClient, actionOptions = {}, folderOptions = {}, home = HOME
 } = {}) {
   const router = express.Router();
   const need = pages => (coreApi.requirePage
@@ -51,14 +51,13 @@ module.exports = function buildRouter(coreApi, {
   let parts = null;
   function theParts() {
     if (!parts) {
-      // shows the lists of places as they are now
-      const config = withRules(readConfig(coreApi), rules);
+      const config = { ...readConfig(coreApi), home };
       const client = config.connection ? makeClient(config.connection) : null;
       const store = createStore(coreApi.pool);
       const folders = createFolderStore(coreApi.pool);
       const addedFolders = () => folders.list(TAB);
-      const service = makeService ? makeService({ config, client, store, addedFolders, rules })
-        : createService({ config, client, store, addedFolders, rules });
+      const rawFolders = () => folders.list(RAWDATA_TAB);
+      const service = (makeService || createService)({ config, client, store, addedFolders, rawFolders });
       const actions = createActions({
         config, client, store, service,
         notify: coreApi.notify ? (userId, message) => coreApi.notify(userId, message) : null,
@@ -72,7 +71,6 @@ module.exports = function buildRouter(coreApi, {
   const handle = (name, act) => async (req, res) => {
     try {
       const all = theParts();
-      await rules.load();
       await act(req, res, all.service, all.actions, all.store, all);
     } catch (err) {
       console.error(`[cryoem] cryosparc ${name}: ${err.stack || err.message}`);
@@ -108,8 +106,7 @@ module.exports = function buildRouter(coreApi, {
       ...state,
       rows,
       unresolved,
-      groups: await groups(),
-      places: rules.lists()
+      groups: await groups()
     });
   }));
 
@@ -203,19 +200,16 @@ module.exports = function buildRouter(coreApi, {
         : res.status(409).json({ error: 'Only an action with an unknown outcome can be marked as checked.' });
     }));
 
-  // --- Add folder: a folder to search for project folders besides those where
-  // files may be removed. Files are never removed in one (see safety.js). ---
+  // --- Add folder: a folder to search for project folders, besides the folders
+  // cryoSPARC records, which are looked at anyway ---
   router.post('/cryosparc/folders', manage, asSelf, express.json(),
     handle('add folder', async (req, res, s, actions, store, { folders, config }) => {
-      const others = [
-        ...config.roots.map(root => ({ path: root, what: 'searched already (under "Folders where files may be removed")' })),
-        ...(await folders.list(TAB)).map(f => ({ path: f.path, what: 'added already' }))
-      ];
+      const others = (await folders.list(TAB)).map(f => ({ path: f.path, what: 'added already' }));
       const checked = await checkNewFolder({
         input: (req.body || {}).path, config, others, ...folderOptions
       });
       if (checked.problem) return res.status(400).json({ error: checked.problem });
-      const agreed = await coreCheck(coreApi, checked.path, config.exclude);
+      const agreed = await coreCheck(coreApi, checked.path);
       if (agreed.problem) return res.status(400).json({ error: agreed.problem });
       const folder = await folders.add({
         tab: TAB, path: agreed.path, discPoint: checked.disc.point, discSource: checked.disc.source,

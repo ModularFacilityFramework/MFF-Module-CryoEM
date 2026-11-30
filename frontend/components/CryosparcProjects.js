@@ -32,7 +32,7 @@ function counted(row, now) {
   if (row.counting === 'counting') return 'counting…';
   if (row.counting === 'queued') return 'waiting to be counted';
   if (row.countState === 'never') {
-    if (!row.searched) return 'not searched';
+    if (!row.searched) return 'outside /home';
     return row.hasFolder ? 'never' : '';
   }
   const when = age(row.countedAt, now);
@@ -238,7 +238,7 @@ function GroupTable({ coreApi, section, groups, canManage, selected, onSelect, o
                   </td>
                   <td style={styles.td}>
                     <span style={stateStyle(row.state)} title={datesInText(row.notes.join(' '))}>{stateLabel(row.state)}</span>
-                    {!row.searched && <div style={styles.hint}>not searched</div>}
+                    {!row.searched && <div style={styles.hint}>outside /home</div>}
                   </td>
                   <td style={styles.number}>{atLeast(row, formatNumber(row.files))}</td>
                   <td style={styles.number}>

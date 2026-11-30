@@ -34,9 +34,7 @@ const STEPS = [
 // what a match that cannot be imported is, each followed by how many
 const REFUSED = {
   outside: 'leading outside the dataset folder',
-  excluded_place: 'leading into an excluded place',
   excluded_folder: 'leading into a folder of excluded movies',
-  away: 'on a disc that is not mounted',
   missing: 'leading nowhere',
   unreadable: 'that could not be looked at',
   not_a_file: 'that are not files'
@@ -45,9 +43,7 @@ const REFUSED = {
 // why the one file asked for was not opened
 const NOT_OPENED = {
   outside: 'it leads outside the dataset folder',
-  excluded_place: 'it leads into an excluded place',
   excluded_folder: 'it leads into a folder of excluded movies',
-  away: 'it is on a disc that is not mounted',
   missing: 'it is not there',
   unreadable: 'it could not be looked at',
   not_a_file: 'it is not a file'
@@ -71,8 +67,8 @@ class Busy extends Error {
 }
 
 function createExportChecks({
-  rules, run = runWorker, clientFor = createProbeClient, now = Date.now, log = console, discTimeoutMs = DISC_TIMEOUT_MS
-}) {
+  run = runWorker, clientFor = createProbeClient, now = Date.now, log = console, discTimeoutMs = DISC_TIMEOUT_MS
+} = {}) {
   const checks = new Map();
   const running = () => [...checks.values()].filter(c => c.finishedAt === null);
 
@@ -87,19 +83,7 @@ function createExportChecks({
     }
   }
 
-  // MFF may now look at less than when a check began: it is stopped
-  if (rules.onChange) {
-    rules.onChange(change => {
-      if (!change.narrower) return;
-      for (const check of running()) {
-        check.placesChanged = true;
-        check.abort.abort();
-      }
-    });
-  }
-
   const set = (check, key, status, text) => Object.assign(check.steps.find(s => s.key === key), { status, text });
-  const STOPPED = 'Stopped: the excluded places changed while the check ran. Run it again.';
 
   // sign-in, account and lane. Resolves a signed-in client, or null
   async function cryosparc(check, config) {
@@ -168,14 +152,11 @@ function createExportChecks({
 
   async function disc(check, request) {
     set(check, 'match', 'running', 'Following the links one by one.');
-    const { dataset, candidate, xml, gain, parent, rawFolders, home, away } = request;
-    await rules.load();
-    check.exclude = [...rules.exclude()];
-    if (rules.unsafe()) throw new Error(rules.problems().join(' '));
+    const { dataset, candidate, xml, gain, parent, rawFolders, home } = request;
     return run({
       task: 'exportCheck', dataset: dataset.path, pattern: candidate.pattern, xml, gain: gain || null,
-      parent: parent || null, rawFolders, home, exclude: check.exclude, away
-    }, { timeoutMs: discTimeoutMs, signal: check.abort.signal });
+      parent: parent || null, rawFolders, home
+    }, { timeoutMs: discTimeoutMs });
   }
 
   function judgeMatch(check, candidate, answer) {
@@ -242,15 +223,9 @@ function createExportChecks({
     if (/[?[\]\\]/.test(request.dataset.path) || request.dataset.path.includes('*')) {
       return set(check, 'browse', 'fail', 'The dataset folder\'s path holds a character cryoSPARC reads as a wildcard.');
     }
-    // asked only while what may be looked at is as it was for the disc check
-    await rules.load();
-    if (rules.unsafe() || JSON.stringify(rules.exclude()) !== JSON.stringify(check.exclude)) {
-      check.placesChanged = true;
-      return set(check, 'browse', 'fail', STOPPED);
-    }
     set(check, 'browse', 'running', 'cryoSPARC takes about a minute for every 3,500 links.');
     try {
-      const files = await client.browse(full, { signal: check.abort.signal });
+      const files = await client.browse(full);
       const bad = files.filter(f => f.type !== 'file' || f.error);
       const sizes = new Map(answer.match.files);
       const unknown = files.filter(f => !sizes.has(f.path)).length;
@@ -268,7 +243,7 @@ function createExportChecks({
       if (wrong.length) return set(check, 'browse', 'fail', wrong.join(' '));
       return set(check, 'browse', 'ok', `cryoSPARC matches the same ${some(files.length, 'file')}, with the same sizes.`);
     } catch (err) {
-      return set(check, 'browse', 'fail', check.placesChanged ? STOPPED : err.message);
+      return set(check, 'browse', 'fail', err.message);
     }
   }
 
@@ -295,7 +270,7 @@ function createExportChecks({
     try {
       answer = await disc(check, request);
     } catch (err) {
-      set(check, 'match', 'fail', check.placesChanged ? STOPPED : `The disc check failed: ${err.message}.`);
+      set(check, 'match', 'fail', `The disc check failed: ${err.message}.`);
       for (const key of ['headers', 'browse', 'parent']) set(check, key, 'skipped', 'The disc check did not finish.');
       return;
     }
@@ -332,7 +307,7 @@ function createExportChecks({
 
   return {
     // Starts one and answers at once. One per person, MAX_RUNNING in all.
-    //   request  { dataset, candidate, xml, gain, defects, parent, rawFolders, home, away }
+    //   request  { dataset, candidate, xml, gain, defects, parent, rawFolders, home }
     start({ userId, config, request }) {
       forget();
       const active = running();
@@ -349,10 +324,7 @@ function createExportChecks({
         steps: STEPS.map(([key, label]) => ({ key, label, status: 'waiting', text: '' })),
         match: null,
         values: [],
-        estimate: null,
-        abort: new AbortController(),
-        exclude: null,
-        placesChanged: false
+        estimate: null
       };
       checks.set(check.id, check);
       log.log(`[cryoem] export check ${check.id}: user ${userId}, dataset ${check.datasetId}`);

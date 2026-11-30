@@ -2,7 +2,7 @@
 // (MODULE_CRYOEM_CRYOSPARC_* in core's one .env, read through
 // coreApi.getModuleConfig()): the cryoSPARC account and which actions are
 // switched on. Hosts and account details live only there, never in this code.
-// The folders it works in are set in the tabs (../folders/rules.js).
+// Which folders MFF works in is not a setting: see ../folders/folders.js.
 const { cleanPath } = require('./paths');
 
 const ACTIONS = ['detach', 'clear', 'delete'];
@@ -23,19 +23,6 @@ const missingTable = err => {
   return `A database table of the CryoEM module is missing${name ? ` (${name[1]})` : ''}. Apply the module's ` +
     'schema: Setup → Preferences → Database → Apply Schema for CryoEM.';
 };
-
-// "a, b" -> ['/a', '/b']; entries that are not usable absolute paths are listed
-// in `bad`, as { key, entry }
-function pathList(value, bad, key) {
-  const paths = [];
-  for (const entry of String(value || '').split(',')) {
-    if (!entry.trim()) continue;
-    const clean = cleanPath(entry.trim());
-    if (clean) paths.push(clean);
-    else bad.push({ key, entry: entry.trim() });
-  }
-  return [...new Set(paths)];
-}
 
 // The sign-in and every call carry secrets, and cryoSPARC's own port is plain
 // HTTP: so plain HTTP is accepted only to this same machine.
@@ -87,13 +74,6 @@ function readConfig(coreApi) {
   const testPath = raw.CRYOSPARC_TEST_PATH ? cleanPath(String(raw.CRYOSPARC_TEST_PATH).trim()) : null;
 
   return {
-    // which folders and places is set in the tabs: ../folders/rules.js fills
-    // these in. By itself this allows no disc work.
-    roots: [],
-    mounts: [],
-    exclude: [],
-    unsafe: true,
-    problems: [],
     connection,
     connectionProblem,
     switchedOn,
@@ -103,4 +83,4 @@ function readConfig(coreApi) {
   };
 }
 
-module.exports = { readConfig, checkUrl, pathList, setting, settingIn, ACTIONS, ENV_FILE, RESTART, NO_SUCH_TABLE, missingTable };
+module.exports = { readConfig, checkUrl, setting, settingIn, ACTIONS, ENV_FILE, RESTART, NO_SUCH_TABLE, missingTable };

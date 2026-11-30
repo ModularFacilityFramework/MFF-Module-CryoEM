@@ -32,9 +32,6 @@ const SLOWER = 12;
 // holding every other action back
 const UNDER_WAY = ['sending', 'running'];
 
-const ADDED_HERE = 'Files are removed only in the folders listed under "Folders where files may be removed", ' +
-  'not in a folder only added to be searched.';
-
 // The approved design brings this back to the user: reading every job takes
 // minutes, at the confirmation and again on sending. Until they have decided,
 // the actions that need it work on the test folder only.
@@ -226,7 +223,6 @@ function createActions({
       if (!client) why = 'cryoSPARC is not connected: the message at the top of the page says which setting is missing.';
       else if (!spec.states.includes(row.state)) why = spec.wrongState;
       else if (spec.rowProblem && spec.rowProblem(row)) why = spec.rowProblem(row);
-      else if (spec.removesFiles && row.addedHere) why = ADDED_HERE;
       else if (!switchedOn(kind, row.path)) {
         why = `Switched off until it has been tested and switched on ("${spec.switch}" is not in ` +
           `${settingIn('CRYOSPARC_ACTIONS')}).`;
@@ -334,7 +330,7 @@ function createActions({
       // slow, so only when nothing else stands in the way
       if (!problems.length) {
         const settings = await safety.settingProblems({
-          client, service, uid: row.uid, target: row.path, rows: snapshot.rows, searched: service.searchedRoots()
+          client, service, uid: row.uid, target: row.path, rows: snapshot.rows, searched: service.projectAreas()
         });
         problems.push(...settings.problems);
         ({ unfollowed, gone } = settings);

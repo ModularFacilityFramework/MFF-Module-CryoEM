@@ -64,7 +64,10 @@ function createStore(pool) {
     id: r.id,
     path: r.path,
     groupId: r.group_id,
+    // the disc cryoSPARC's files were last seen on in this folder: its source
+    // and mount point (the latter NULL in rows of earlier versions)
     share: r.share,
+    discPoint: r.disc_point,
     inode: r.inode,
     lastRecord: parse(r.last_record),
     deletedAt: r.deleted_at,
@@ -142,12 +145,16 @@ function createStore(pool) {
     },
 
     // creates the folder's row or updates where it was last seen; returns its id
-    async saveSeen({ path, share, inode, lastRecord, deletedAt, hidden }) {
-      const values = [share, inode, lastRecord ? JSON.stringify(lastRecord) : null, deletedAt, hidden ? 1 : 0];
+    // share and discPoint are given only when cryoSPARC's files were seen there;
+    // otherwise what was kept stays
+    async saveSeen({ path, share, discPoint, inode, lastRecord, deletedAt, hidden }) {
+      const values = [share, discPoint, inode, lastRecord ? JSON.stringify(lastRecord) : null, deletedAt, hidden ? 1 : 0];
       await pool.query(
-        `INSERT INTO cryoem_cs_folders (path_hash, path, share, inode, last_record, deleted_at, hidden)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE share = COALESCE(VALUES(share), share), inode = COALESCE(VALUES(inode), inode),
+        `INSERT INTO cryoem_cs_folders (path_hash, path, share, disc_point, inode, last_record, deleted_at, hidden)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE share = COALESCE(VALUES(share), share),
+           disc_point = IF(VALUES(share) IS NULL, disc_point, VALUES(disc_point)),
+           inode = COALESCE(VALUES(inode), inode),
            last_record = VALUES(last_record), deleted_at = VALUES(deleted_at), hidden = VALUES(hidden)`,
         [hash(path), path, ...values]
       );

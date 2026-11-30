@@ -7,24 +7,17 @@ const MAX_ANSWER = 64 * 1024 * 1024;
 const KILL_WAIT_MS = 10000;
 
 class WorkerError extends Error {
-  constructor(message, { timedOut = false, aborted = false, stuck = null } = {}) {
+  constructor(message, { timedOut = false, stuck = null } = {}) {
     super(message);
     this.timedOut = timedOut;
-    // stopped by us, because what may be looked at has changed
-    this.aborted = aborted;
     // set when the process could not even be killed (a hung disc): a promise
     // that settles when it finally goes
     this.stuck = stuck;
   }
 }
 
-//   signal   aborting it kills the task, and its answer is not used
-function runWorker(input, { timeoutMs, signal }) {
+function runWorker(input, { timeoutMs }) {
   return new Promise((resolve, reject) => {
-    if (signal && signal.aborted) {
-      reject(new WorkerError('the disc task was stopped', { aborted: true }));
-      return;
-    }
     const child = spawn(process.execPath, [WORKER], {
       stdio: ['pipe', 'pipe', 'ignore'],
       // the worker needs nothing from the server's environment, secrets included
@@ -54,7 +47,6 @@ function runWorker(input, { timeoutMs, signal }) {
       gone.then(() => finish(new WorkerError(why, flags)));
     };
     const timer = setTimeout(() => end('the disc task took too long', { timedOut: true }), timeoutMs);
-    if (signal) signal.addEventListener('abort', () => end('the disc task was stopped', { aborted: true }), { once: true });
 
     child.on('error', err => finish(new WorkerError(`the disc task could not start: ${err.message}`)));
     child.stdout.on('data', chunk => {

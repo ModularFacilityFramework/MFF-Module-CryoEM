@@ -13,7 +13,6 @@ const { createExportChecks, Busy } = require('../export/checks');
 const { suggested } = require('../export/pattern');
 const { readConfig } = require('../cryosparc/config');
 const { cleanPath } = require('../cryosparc/paths');
-const { layout } = require('../cryosparc/mounts');
 const { addBrowserRoute, coreCheck } = require('../folders/browser');
 
 const EXPORT = 'cryosparc_export';
@@ -35,7 +34,7 @@ function blockedExport(shown) {
 }
 
 function addExportRoutes(router, {
-  coreApi, rules, need, guards, handle, theParts, oneDataset, showing, mountsReader, toId, checks
+  coreApi, need, guards, handle, theParts, oneDataset, showing, toId, checks
 }) {
   const guard = [coreApi.authenticateToken, need(guards.view), need(EXPORT), guards.directUserOnly, guards.asSelf];
   let records = null;
@@ -43,10 +42,10 @@ function addExportRoutes(router, {
     if (!records) records = createExportRecords(coreApi.pool);
     return records;
   };
-  const running = checks || createExportChecks({ rules });
+  const running = checks || createExportChecks();
 
   // the folders to choose a new project's parent from
-  addBrowserRoute(router, coreApi, rules, EXPORT, '/rawdata/export/server-folders');
+  addBrowserRoute(router, coreApi, EXPORT, '/rawdata/export/server-folders');
 
   // a dataset that can be shown, with what its records offer; null if not listed
   async function offered(all, id) {
@@ -100,7 +99,7 @@ function addExportRoutes(router, {
       if (!parent || Buffer.byteLength(parent) > 2000 || /\p{Cc}/u.test(parent)) {
         return res.status(400).json({ error: 'The folder for a new project is not a usable path.' });
       }
-      const agreed = await coreCheck(coreApi, parent, all.config.exclude);
+      const agreed = await coreCheck(coreApi, parent);
       if (agreed.problem) return res.status(400).json({ error: agreed.problem });
     }
     const added = await all.folders.list(guards.tab);
@@ -114,8 +113,7 @@ function addExportRoutes(router, {
       defects: found.references.defects.filter(under).map(d => d.path),
       parent,
       rawFolders: [...new Set([...added.map(f => f.path), path.normalize(found.dataset.path)])],
-      home: all.config.home,
-      away: layout(mountsReader(), all.config).missing
+      home: all.config.home
     };
     try {
       return res.status(202).json({

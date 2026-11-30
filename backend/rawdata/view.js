@@ -4,9 +4,8 @@ const { KINDS } = require('./kinds');
 
 const today = now => new Date(now).toISOString().slice(0, 10);
 
-// state: what the table shows. "not_looked_at" (excluded, outside /home, or the
-// excluded places cannot be relied on) and "disc_unavailable" say nothing about
-// the folder itself: it may not be, or cannot be, looked at now. why: the reason
+// state: what the table shows. "not_looked_at" (outside /home) and
+// "disc_unavailable" say nothing about the folder itself: it may not be, or cannot be, looked at now. why: the reason
 // for either. "scanning": the scanner has a scan of it open.
 function datasetView(dataset, { blockedWhy, awayWhy, now }) {
   let state = dataset.scanState;

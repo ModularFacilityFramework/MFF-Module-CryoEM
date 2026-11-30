@@ -9,7 +9,6 @@ import React, { useState } from 'react';
 import CryosparcDashboard from './CryosparcDashboard';
 import CryosparcProjects from './CryosparcProjects';
 import FoldersPanel from './FoldersPanel';
-import PlacesPanel from './PlacesPanel';
 import { ActionButtons, ConfirmAction, GreyReasons, UnresolvedActions } from './CryosparcActions';
 import { usePageState } from '../usePageState';
 import { useCryosparc, errorText } from '../cryosparcFeed';
@@ -28,7 +27,6 @@ function Notices({ data }) {
   const addedPaths = new Set(added.map(f => f.path));
   return (
     <>
-      {data.setup.problems.map(p => <div key={p} style={styles.error}>{p}</div>)}
       {data.recordsError && (
         <div style={styles.warn} data-records-problem="">
           {datesInText(data.recordsError)} {data.recordsAt ? `Records were last read ${formatWhen(data.recordsAt)}.` : ''}
@@ -51,7 +49,7 @@ function Notices({ data }) {
   );
 }
 
-function CryosparcTab({ coreApi, canManage, canManagePlaces }) {
+function CryosparcTab({ coreApi, canManage }) {
   const { data, problem, reload } = useCryosparc(coreApi.api);
   const [view, setView] = usePageState(coreApi, 'cryosparc.view', 'dashboard', VIEWS.map(v => v.key));
   const [message, setMessage] = useState('');
@@ -95,17 +93,17 @@ function CryosparcTab({ coreApi, canManage, canManagePlaces }) {
       {message && <div style={styles.info}>{message}</div>}
       {problem && <div style={styles.error} role="alert">{problem}</div>}
       <Notices data={data} />
+      <p style={{ ...styles.hint, marginTop: 0 }}>
+        MFF looks at each project folder cryoSPARC records inside /home, and searches the folders added here for more.
+        A missing disc is noticed by itself: nothing on it is judged. Files are only ever removed by cryoSPARC, in a
+        project&apos;s own folder.
+      </p>
       <FoldersPanel coreApi={coreApi} tab="cryosparc" title="Folders searched for projects"
-        configured={data.setup.searched} added={data.addedFolders}
+        added={data.addedFolders}
         canManage={canManage} reload={reload}
-        removeNote={'MFF stops searching this folder. Links in its projects will no longer be checked before ' +
-          'files are removed elsewhere, so that check covers less. Nothing on disc is changed.'} />
-      <PlacesPanel coreApi={coreApi} tab="cryosparc" kind="root" lists={data.places}
-        canManage={canManage} reload={reload} />
-      <PlacesPanel coreApi={coreApi} tab="cryosparc" kind="mount" lists={data.places}
-        canManage={canManage} reload={reload} />
-      <PlacesPanel coreApi={coreApi} tab="cryosparc" kind="excluded" lists={data.places}
-        canManage={canManagePlaces} reload={reload} />
+        removeNote={'MFF stops searching this folder. Projects in it that cryoSPARC records are still looked at. ' +
+          'Links in any other project there are no longer checked before files are removed elsewhere, so that check ' +
+          'covers less. Nothing on disc is changed.'} />
       <UnresolvedActions api={coreApi.api} actions={data.unresolved || []} canManage={canManage} reload={reload} />
       {view === 'dashboard'
         ? <CryosparcDashboard coreApi={coreApi} data={data} />
