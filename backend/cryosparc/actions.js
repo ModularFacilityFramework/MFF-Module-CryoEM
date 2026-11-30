@@ -13,6 +13,7 @@ const { randomUUID } = require('crypto');
 const { recordState, normaliseRecord } = require('./inventory');
 const safety = require('./safety');
 const { settingIn } = require('./config');
+const { datesInText } = require('../utils/dates');
 
 const TESTED_VERSION = '5.1.2';
 const TICKET_MS = 5 * 60 * 1000;
@@ -404,7 +405,8 @@ function createActions({
     try {
       await notify(action.userId, {
         title: `cryoSPARC: ${label.toLowerCase()} of ${action.projectUid} ${words}`,
-        message: detail,
+        // cryoSPARC's own words may hold year-first dates
+        message: datesInText(detail),
         link: '/dashboard?tab=cryoem'
       });
     } catch (err) {

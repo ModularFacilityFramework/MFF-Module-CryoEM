@@ -67,7 +67,7 @@ function typedFields(body) {
   const date = word(body.date, 10);
   if (place === null || sample === null || date === null) return { problem: 'A field is missing or too long.' };
   if (date && !(/^\d{4}-\d{2}-\d{2}$/.test(date) && (readings(date) || []).includes(date))) {
-    return { problem: 'Give the date as YYYY-MM-DD, or leave it empty.' };
+    return { problem: 'Give the date as dd/mm/yyyy, or leave it empty.' };
   }
   const year = body.year === null || body.year === '' ? null : Number(body.year);
   if (year !== null && !(Number.isInteger(year) && year >= 1990 && year <= 2099)) {

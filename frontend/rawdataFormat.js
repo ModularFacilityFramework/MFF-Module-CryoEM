@@ -1,5 +1,6 @@
 // Words and styles shared by the Raw data tab's parts.
 import { formatNumber, formatWhen, styles } from './cryosparcFormat';
+import { datesInText } from './dates';
 
 export const STATES = {
   never: { label: 'Never scanned', color: '#6c757d' },
@@ -51,9 +52,10 @@ export const folderScan = state => FOLDER_SCANS[state] || { label: state, color:
 export function addedMessage({ added, scan }, again = true) {
   if (!scan) return { text: `Added ${added}.` };
   if (scan.asked) return { text: `Added ${added}. A scan was asked for.` };
+  const problem = datesInText(scan.problem);
   const what = scan.mayHaveStarted
-    ? `${scan.problem} The scan may have been asked for all the same: its job then appears in the list.`
-    : `No scan was asked for. ${scan.problem}`;
+    ? `${problem} The scan may have been asked for all the same: its job then appears in the list.`
+    : `No scan was asked for. ${problem}`;
   return { bad: true, text: `Added ${added}. ${what}${again ? ' Press Rescan to ask again.' : ''}` };
 }
 
@@ -66,7 +68,8 @@ export function jobLine(folder) {
   const { job } = folder;
   if (!job) return null;
   const known = job.stale ? ' (last known)' : '';
-  const line = (text, color = '#0c5460') => ({ text: `${text}${known}`, color });
+  // the job's error and progress are Nucleo's and the scanner's own words
+  const line = (text, color = '#0c5460') => ({ text: `${datesInText(text)}${known}`, color });
   const why = job.error ? `: ${job.error}` : '';
   if (job.state === 'failed') return line(`The scan job failed${why}`, '#721c24');
   if (job.state === 'cancelled') return line(`The scan job was cancelled${why}`, '#856404');

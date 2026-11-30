@@ -10,6 +10,7 @@ import { formatBytes, formatNumber, styles } from '../cryosparcFormat';
 import {
   NO_YEAR, datasetName, filterRow, lastScan, linkButton, movies, nonMovies, otherKinds, stateColor, stateLabel
 } from '../rawdataFormat';
+import { datesInText, formatDate, shownDate, typedDate } from '../dates';
 
 const NO_FILTERS = { year: '', place: '', kind: '', search: '' };
 const isFilters = v => !!v && typeof v === 'object' && Object.keys(NO_FILTERS).every(k => typeof v[k] === 'string');
@@ -53,7 +54,13 @@ function EditRow({ dataset, draft, setDraft, api, reload }) {
   };
   const submit = e => {
     e.preventDefault();
-    save({ year: draft.year.trim() === '' ? null : Number(draft.year), place: draft.place, sample: draft.sample, date: draft.date });
+    // typed day/month/year; the API takes year-first
+    const date = typedDate(shownDate(draft.date));
+    if (date === null) {
+      setProblem('Give the date as dd/mm/yyyy, or leave it empty.');
+      return;
+    }
+    save({ year: draft.year.trim() === '' ? null : Number(draft.year), place: draft.place, sample: draft.sample, date });
   };
   const field = (key, label, guess, width, extra = {}) => (
     <label style={{ display: 'flex', flexDirection: 'column', gap: '2px', flex: `1 1 ${width}` }}>
@@ -70,7 +77,8 @@ function EditRow({ dataset, draft, setDraft, api, reload }) {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', maxWidth: '760px', fontSize: '12px' }}>
             {field('place', 'Place', dataset.guess.place, '140px', { maxLength: 200 })}
             {field('sample', 'Sample', dataset.guess.sample, '220px', { maxLength: 255 })}
-            {field('date', 'Date (YYYY-MM-DD)', dataset.guess.date, '130px', { maxLength: 10 })}
+            {field('date', 'Date (dd/mm/yyyy)', formatDate(dataset.guess.date), '130px',
+              { maxLength: 10, placeholder: 'dd/mm/yyyy', value: shownDate(draft.date) })}
             {field('year', 'Year', dataset.guess.year ? `${dataset.guess.year} (year folder)` : 'no year folder', '90px',
               { maxLength: 4, inputMode: 'numeric' })}
           </div>
@@ -97,7 +105,7 @@ function DatasetRow({ dataset: d, kinds, canManage, onOpen, onEdit }) {
       <td style={{ ...styles.td, ...dim }}>{d.place}</td>
       <td style={{ ...styles.td, ...dim, overflowWrap: 'anywhere' }}>{d.sample}</td>
       <td style={{ ...styles.td, ...dim, whiteSpace: 'nowrap' }}>
-        {d.date}
+        {formatDate(d.date)}
         {d.check && <span title={d.check} style={{ marginLeft: '4px', color: '#856404', fontWeight: 'bold' }}>check</span>}
       </td>
       <td style={{ ...styles.td, minWidth: '240px' }}>
@@ -111,7 +119,7 @@ function DatasetRow({ dataset: d, kinds, canManage, onOpen, onEdit }) {
       <td style={{ ...styles.td, fontSize: '11px', minWidth: '140px' }}>{otherKinds(d, kinds)}</td>
       <td style={styles.number}>{formatNumber(d.links)}</td>
       <td style={styles.td}>{lastScan(d)}</td>
-      <td style={{ ...styles.td, color: stateColor(d.state) }} title={[d.why, ...d.problems].filter(Boolean).join('\n')}>
+      <td style={{ ...styles.td, color: stateColor(d.state) }} title={datesInText([d.why, ...d.problems].filter(Boolean).join('\n'))}>
         {stateLabel(d.state)}
       </td>
       <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>
@@ -153,14 +161,15 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, reload }) {
     (!year || yearKey(d) === year) &&
     (!place || d.place === place) &&
     (!kind || !!d.kinds[kind]) &&
-    (!words || [d.place, d.sample, d.date, d.name, d.path].some(t => t.toLowerCase().includes(words))));
+    (!words || [d.place, d.sample, formatDate(d.date), d.date, d.name, d.path]
+      .some(t => t.toLowerCase().includes(words))));
   const filtered = !!(year || place || kind || words);
   const set = key => value => setFilters({ ...filters, [key]: value });
   const yearName = key => (key === NO_YEAR ? 'Year not recognised' : key);
   const toggle = key => setFolded(folded.includes(key) ? folded.filter(k => k !== key) : [...folded, key]);
 
   const edit = d => setDraft(draft && draft.id === d.id ? null
-    : { id: d.id, year: d.year === null ? '' : String(d.year), place: d.place, sample: d.sample, date: d.date });
+    : { id: d.id, year: d.year === null ? '' : String(d.year), place: d.place, sample: d.sample, date: formatDate(d.date) });
 
   if (!data.datasets.length) {
     return (

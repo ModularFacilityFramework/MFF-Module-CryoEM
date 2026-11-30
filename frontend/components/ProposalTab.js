@@ -12,6 +12,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
+import { formatDateTime } from '../dates';
 import {
   CreateTask, InfoNote, MoveField, NewRecordProject, ReadOnlyNote, WarningNote, WriteButton,
   inSelectedProject, isReadOnly, movedMessage, pageScope, refreshTabs, useEarlierDraft
@@ -891,7 +892,7 @@ function ProposalTab({ coreApi, selection }) {
               {table.rows.map(p => (
                 <tr key={p.id} style={isReadOnly(p) ? { color: '#888', backgroundColor: '#f8f9fa' } : undefined}>
                   <td style={tdStyle}>{p.title}</td>
-                  <td style={tdStyle}>{new Date(p.updated_at).toLocaleString()}</td>
+                  <td style={tdStyle}>{formatDateTime(p.updated_at)}</td>
                   <td style={tdStyle}>
                     <button type="button" style={btnStyle('#007bff')} onClick={() => startEdit(p)}>{isReadOnly(p) ? 'View' : 'Edit'}</button>
                     <button type="button" style={btnStyle('#28a745')} onClick={() => exportDocx(p.id, p.title)} disabled={busy}>Export .docx</button>

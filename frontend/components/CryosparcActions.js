@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
 import { formatBytes, formatNumber, formatWhen, styles } from '../cryosparcFormat';
+import { datesInText } from '../dates';
 
 // the first request reads cryoSPARC and the folders again
 const SLOW = { timeout: 5 * 60 * 1000 };
@@ -87,7 +88,7 @@ export function GreyReasons({ row }) {
   return (
     <div style={{ ...styles.hint, marginTop: '8px', maxWidth: 'min(720px, calc(100vw - 80px))', overflowWrap: 'anywhere' }}
       data-grey-reasons="">
-      {greyed.map(b => <div key={b.label}>{b.label} is not available: {b.why}</div>)}
+      {greyed.map(b => <div key={b.label}>{b.label} is not available: {datesInText(b.why)}</div>)}
     </div>
   );
 }
@@ -110,7 +111,7 @@ export function UnresolvedActions({ api, actions, canManage, reload }) {
       {actions.map(action => (
         <div key={action.id} data-unresolved={action.id} style={action.status === 'unknown' ? styles.warn : styles.info}>
           <strong>{kindLabel(action.kind)} of {action.projectUid}: {statusLabel(action.status).toLowerCase()}.</strong>{' '}
-          {action.detail} <span style={styles.path}>{action.path}</span>{' '}
+          {datesInText(action.detail)} <span style={styles.path}>{action.path}</span>{' '}
           Asked by {action.userName || `user ${action.userId}`}, {formatWhen(action.requestedAt)}.
           {canManage && action.status === 'unknown' && (
             <button type="button" style={{ ...styles.smallButton, marginLeft: '8px' }} onClick={() => check(action)}>
@@ -136,7 +137,7 @@ const LOG_COLUMNS = [
   { key: 'project', label: 'Number', type: 'text', value: a => a.projectUid },
   { key: 'who', label: 'Who', type: 'text', value: a => a.userName || `user ${a.userId}` },
   { key: 'outcome', label: 'Outcome', type: 'text', value: a => statusLabel(a.status) },
-  { key: 'detail', label: 'Details', type: 'text', value: a => a.detail },
+  { key: 'detail', label: 'Details', type: 'text', value: a => a.detail, show: a => datesInText(a.detail) },
   { key: 'before', label: 'Before', type: 'number', value: a => (a.before ? a.before.bytes : null), show: before }
 ];
 
@@ -302,7 +303,7 @@ export function ConfirmAction({ api, row, kind, groups, onClose }) {
           <div style={styles.error} role="alert" data-refused="">
             <strong>It cannot be done now.</strong>
             <ul style={{ margin: '6px 0 0', paddingLeft: '18px' }}>
-              {step.problems.map(p => <li key={p}>{p}</li>)}
+              {step.problems.map(p => <li key={p}>{datesInText(p)}</li>)}
             </ul>
           </div>
         )}
@@ -348,7 +349,7 @@ export function ConfirmAction({ api, row, kind, groups, onClose }) {
         {step.name === 'result' && (
           <div role="status" data-result={step.action.status}
             style={step.action.status === 'running' ? styles.info : (step.action.status === 'unknown' ? styles.warn : styles.error)}>
-            <strong>{statusLabel(step.action.status)}.</strong> {step.action.detail}
+            <strong>{statusLabel(step.action.status)}.</strong> {datesInText(step.action.detail)}
             {step.action.status === 'running' && ' MFF is watching it and will notify you of the result.'}
           </div>
         )}

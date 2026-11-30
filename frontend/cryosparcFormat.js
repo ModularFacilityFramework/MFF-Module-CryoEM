@@ -1,4 +1,5 @@
 // Words, numbers and styles shared by the cryoSPARC page's parts.
+import { formatDateTime } from './dates';
 
 export const STATES = {
   attached: { label: 'Attached', tone: 'good' },
@@ -49,12 +50,8 @@ export function formatBytes(bytes) {
 
 export const formatNumber = n => (n === null || n === undefined ? '' : n.toLocaleString('en-GB'));
 
-export function formatWhen(at) {
-  if (!at) return '';
-  const date = new Date(at);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-}
+// dd/MM/yyyy HH:mm, as every date and time here
+export const formatWhen = at => (at ? formatDateTime(at) : '');
 
 export function age(at, now) {
   const minutes = Math.max(0, Math.round((now - at) / 60000));

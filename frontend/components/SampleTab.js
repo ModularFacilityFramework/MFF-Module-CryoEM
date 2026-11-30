@@ -9,6 +9,7 @@
 import React, { useEffect, useState } from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
+import { formatDate } from '../dates';
 import {
   CreateTask, InfoNote, MoveField, NewRecordProject, ReadOnlyNote, WarningNote, WriteButton,
   inSelectedProject, isReadOnly, movedMessage, pageScope, refreshTabs, useEarlierDraft
@@ -441,7 +442,7 @@ function SampleTab({ coreApi, selection }) {
                         {s.leftover_disposition === 'removed_by_user' && <span style={chipStyle('#6c757d')}>{LEFTOVER_LABELS.removed_by_user}</span>}
                         {!s.leftover_disposition && '—'}
                       </td>
-                      <td style={cell}>{new Date(s.created_at).toLocaleDateString()}</td>
+                      <td style={cell}>{formatDate(s.created_at)}</td>
                       <td style={cell}>
                         <WriteButton record={s} style={btnStyle('#007bff')} onClick={() => startEdit(s)}>Edit</WriteButton>
                       </td>
