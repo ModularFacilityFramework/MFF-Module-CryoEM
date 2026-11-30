@@ -1,17 +1,19 @@
 // The folders a tab looks in, with "Add folder" and "Remove folder", for the
-// cryoSPARC and Raw data tabs. The server decides what may be added. Removing a
-// folder only takes it off MFF's list. Only the list opens and closes: the box
-// and button that add a folder, and anything wrong with the settings, always
-// show. Whether the list is open and what has been typed are page state. On the
+// cryoSPARC and Raw data tabs. "Add folder" opens core's browser of the
+// server's folders under /home; the server decides what may be added. Removing a
+// folder only takes it off MFF's list. Only the list opens and closes: the
+// button that adds a folder, and anything wrong with the settings, always show.
+// Whether the list and the browser are open is page state (core remembers where
+// in the browser one was). On the
 // Raw data tab the list also shows what the scanner says of each folder and its
 // Nucleo job; adding a folder and "Rescan" ask for a scan. MFF itself scans
 // nothing.
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
 import { formatWhen, styles } from '../cryosparcFormat';
-import { folderScan, jobLine, jobUnderWay } from '../rawdataFormat';
+import { folderScan, jobLine, jobUnderWay, addedMessage } from '../rawdataFormat';
 
 const NONE = [];
 // the permission (module.manifest.json "pages") that adding a folder needs
@@ -50,12 +52,11 @@ function ScanCell({ folder }) {
 function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, noPlace, problems = NONE,
   canManage, removeNote, reload, scans = null }) {
   const [open, setOpen] = usePageState(coreApi, `${tab}.folders.open`, null, v => v === null || typeof v === 'boolean');
-  const [typed, setTyped] = usePageState(coreApi, `${tab}.folders.typed`, '',
-    v => typeof v === 'string' && v.length <= 4096);
+  const [picking, setPicking] = usePageState(coreApi, `${tab}.folders.picking`, false, [true, false]);
   const [message, setMessage] = useState(null);
   const [removing, setRemoving] = useState(null);
   const [working, setWorking] = useState(false);
-  const input = useRef(null);
+  const Picker = coreApi.ui && coreApi.ui.ServerFolderPicker;
 
   const rows = [
     ...configured.map(path => ({ id: `set:${path}`, path, fixed: true, state: 'On the list of folders where files may be removed' })),
@@ -76,30 +77,25 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, no
       .finally(() => { setWorking(false); reload(); });
   };
 
-  const add = event => {
-    event.preventDefault();
-    if (!typed.trim()) {
-      setMessage({ bad: true, text: 'Type the full path of the folder in the box first.' });
-      input.current.focus();
-      return;
-    }
-    // once the list is not empty the panel would close by itself
-    setOpen(true);
-    send(`/cryoem/${tab}/folders`, { path: typed }, res => {
-      setTyped('');
-      const { added: path, scan } = res.data;
-      if (!scan) setMessage({ text: `Added ${path}.` });
-      else if (scan.asked) setMessage({ text: `Added ${path}. A scan was asked for.` });
-      else {
-        const what = scan.mayHaveStarted
-          ? `${scan.problem} The scan may have been asked for all the same: its job then appears in the list.`
-          : `No scan was asked for. ${scan.problem}`;
-        // "Rescan" is off where this core cannot send jobs at all
-        const again = scans.ready ? ' Press Rescan to ask again.' : '';
-        setMessage({ bad: true, text: `Added ${path}. ${what}${again}` });
-      }
-    });
+  const browse = () => {
+    setMessage(null);
+    setPicking(true);
   };
+
+  // a refusal rejects, and the browser shows it and stays open
+  const choose = path => coreApi.api.post(`/cryoem/${tab}/folders`, { path }, { timeout: 2 * 60 * 1000 })
+    .then(res => {
+      setPicking(false);
+      // once the list is not empty the panel would close by itself
+      setOpen(true);
+      setMessage(addedMessage(res.data, !scans || scans.ready));
+      reload();
+    })
+    .catch(err => {
+      const refused = new Error(errorText(err));
+      refused.response = err.response;
+      throw refused;
+    });
 
   const rescan = folder => send(`/cryoem/${tab}/folders/${folder.id}/rescan`, {}, res => setMessage({
     text: res.data.scan.alreadyRunning
@@ -193,12 +189,15 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, no
           </div>
         )}
         {canManage && (
-          <form onSubmit={add} style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
-            <input ref={input} type="text" aria-label="Folder to add" placeholder="Full path of a folder" value={typed}
-              onChange={e => setTyped(e.target.value)} spellCheck="false"
-              style={{ ...styles.input, flex: '1 1 260px', fontFamily: 'monospace' }} />
-            <button type="submit" style={styles.button} disabled={working}>Add folder</button>
-          </form>
+          <div style={{ marginTop: '8px' }}>
+            <button type="button" style={styles.button} disabled={working || !Picker} onClick={browse}>Add folder</button>
+            {!Picker && <p style={styles.hint}>Choosing a folder needs MFF-core 0.1.244 or later.</p>}
+          </div>
+        )}
+        {canManage && Picker && picking && (
+          <Picker endpoint="/cryoem/server-folders" rememberAs={`cryoem.${tab}.addFolder`}
+            title={tab === 'rawdata' ? 'Choose a data folder' : 'Choose a folder to search for projects'}
+            chooseLabel="Add this folder" onChoose={choose} onCancel={() => setPicking(false)} />
         )}
         {canManage && noPlace && (
           <p style={styles.hint}>No place is allowed yet: allow one under “Allowed places” first.</p>

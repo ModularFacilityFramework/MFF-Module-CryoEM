@@ -9,6 +9,7 @@ import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
 import { formatWhen, styles } from '../cryosparcFormat';
+import { addedMessage } from '../rawdataFormat';
 
 const NONE = [];
 const COLUMNS = {
@@ -22,8 +23,10 @@ const KINDS = {
   allowed: {
     title: 'Allowed places',
     shared: true,
-    about: 'A folder can be added only if it is an allowed place or inside one, and it is looked at only while it is.',
+    about: 'MFF looks only inside /home. A folder can be added only if it is an allowed place or inside one, and it ' +
+      'is looked at only while it is.',
     box: 'Place to allow',
+    hint: 'Full path of a place in /home',
     button: 'Allow place',
     empty: 'Type the full path of the place in the box first.',
     done: path => `${path} is allowed.`,
@@ -45,9 +48,10 @@ const KINDS = {
   root: {
     title: 'Folders where files may be removed',
     about: 'Searched for project folders. Files are removed (Delete, Remove intermediate files) only inside these, ' +
-      'never in a folder only added to be searched. Their disc is added to the discs that must be mounted.',
+      'never in a folder only added to be searched. Only folders in /home can be listed. Their disc is added to the ' +
+      'discs that must be mounted.',
     box: 'Folder where files may be removed',
-    hint: 'Full path of a folder',
+    hint: 'Full path of a folder in /home',
     button: 'Add to this list',
     empty: 'Type the full path of the folder in the box first.',
     done: (path, mount) => `${path} is on the list.${mount ? ` Its disc, ${mount}, must now be mounted.` : ''}`,
@@ -56,7 +60,8 @@ const KINDS = {
   },
   mount: {
     title: 'Discs that must be mounted',
-    about: 'While one of these is not mounted, MFF judges and acts on nothing on it. Give the disc\'s mount point.',
+    about: 'While one of these is not mounted, MFF judges and acts on nothing on it. Give the disc\'s mount point, ' +
+      'which must be in /home.',
     box: 'Mount point of a disc',
     hint: 'Mount point of a disc',
     button: 'Add disc',
@@ -112,7 +117,8 @@ function Warning({ kind, place, lists, folders }) {
 //   canManage  may change this list (allowed, excluded: either tab's manage
 //              permission; root, mount: cryoSPARC's)
 //   canAdd     may add folders on this tab
-function PlacesPanel({ coreApi, tab, kind, lists, folders = NONE, canManage, canAdd, reload }) {
+//   canRescan  Raw data: a scan that could not be asked for can be asked again
+function PlacesPanel({ coreApi, tab, kind, lists, folders = NONE, canManage, canAdd, reload, canRescan = true }) {
   const text = KINDS[kind];
   const items = (lists && lists[kind]) || NONE;
   const [open, setOpen] = usePageState(coreApi, `${tab}.${kind}.open`, null, v => v === null || typeof v === 'boolean');
@@ -156,10 +162,10 @@ function PlacesPanel({ coreApi, tab, kind, lists, folders = NONE, canManage, can
   });
 
   // saves typing the same path twice
-  const addable = place => kind === 'allowed' && canAdd &&
+  const addable = place => kind === 'allowed' && canAdd && !place.unused &&
     !folders.some(f => within(place.path, f.path) || within(f.path, place.path));
   const addFolder = place => send(`/cryoem/${tab}/folders`, { path: place.path },
-    res => setMessage({ text: `Added the folder ${res.data.added}.` }));
+    res => setMessage(addedMessage(res.data, canRescan)));
 
   return (
     <div style={styles.section} data-places={kind}>
@@ -183,7 +189,10 @@ function PlacesPanel({ coreApi, tab, kind, lists, folders = NONE, canManage, can
               <tbody>
                 {table.rows.map(place => (
                   <tr key={place.id}>
-                    <td style={styles.td}><span style={styles.path}>{place.path}</span></td>
+                    <td style={styles.td}>
+                      <span style={styles.path}>{place.path}</span>
+                      {place.unused ? <div style={{ color: '#856404' }}>{place.unused}</div> : null}
+                    </td>
                     <td style={styles.td}>{place.addedByName || ''}</td>
                     <td style={styles.td}>{formatWhen(place.addedAt)}</td>
                     {canManage && (

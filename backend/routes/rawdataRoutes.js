@@ -15,6 +15,7 @@ const express = require('express');
 const { readConfig, NO_SUCH_TABLE, missingTable } = require('../cryosparc/config');
 const { rulesFor, withRules } = require('../folders/rules');
 const { createFolderStore } = require('../folders/store');
+const { coreCheck } = require('../folders/browser');
 const { checkNewFolder, blockedReason, awayReason } = require('../folders/folders');
 const { readMounts } = require('../cryosparc/mounts');
 const { withinAny } = require('../cryosparc/paths');
@@ -192,8 +193,10 @@ module.exports = function buildRouter(coreApi, {
       ...folderOptions
     });
     if (checked.problem) return res.status(400).json({ error: checked.problem });
+    const agreed = await coreCheck(coreApi, checked.path, all.config.exclude);
+    if (agreed.problem) return res.status(400).json({ error: agreed.problem });
     const folder = await all.folders.add({
-      tab: TAB, path: checked.path, discPoint: checked.disc.point, discSource: checked.disc.source,
+      tab: TAB, path: agreed.path, discPoint: checked.disc.point, discSource: checked.disc.source,
       userId: req.user.id, userName: req.user.name || req.user.username || '', at: Date.now()
     });
     // the folder stays added whether or not the scan can be asked for

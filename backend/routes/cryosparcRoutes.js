@@ -13,6 +13,7 @@ const { createStore } = require('../cryosparc/store');
 const { createService } = require('../cryosparc/service');
 const { createActions } = require('../cryosparc/actions');
 const { rulesFor, withRules } = require('../folders/rules');
+const { coreCheck } = require('../folders/browser');
 const { createFolderStore } = require('../folders/store');
 const { checkNewFolder } = require('../folders/folders');
 
@@ -214,8 +215,10 @@ module.exports = function buildRouter(coreApi, {
         input: (req.body || {}).path, config, others, ...folderOptions
       });
       if (checked.problem) return res.status(400).json({ error: checked.problem });
+      const agreed = await coreCheck(coreApi, checked.path, config.exclude);
+      if (agreed.problem) return res.status(400).json({ error: agreed.problem });
       const folder = await folders.add({
-        tab: TAB, path: checked.path, discPoint: checked.disc.point, discSource: checked.disc.source,
+        tab: TAB, path: agreed.path, discPoint: checked.disc.point, discSource: checked.disc.source,
         userId: req.user.id, userName: req.user.name || req.user.username || '', at: Date.now()
       });
       s.refreshAfter()
