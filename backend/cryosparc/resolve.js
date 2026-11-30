@@ -1,5 +1,5 @@
 // Following a path on disc without looking at what must not be looked at. Used
-// by the disc worker's tasks (worker.js, ../rawdata/walk.js).
+// by the disc worker's tasks (worker.js, ../folders/check.js).
 const fs = require('fs');
 const path = require('path').posix;
 const { withinAny } = require('./paths');

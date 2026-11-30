@@ -222,9 +222,11 @@ CREATE TABLE IF NOT EXISTS cryoem_cs_actions (
   KEY idx_path (path_hash)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- The allowed and excluded places (backend/folders/rules.js), set in the
--- cryoSPARC or Raw data tab and shared by both. kind: allowed, excluded.
--- "Remove" only sets removed_at, so a place carried over from the old server
+-- The lists of places (backend/folders/rules.js), set in the tabs. kind:
+-- allowed and excluded (shared by the cryoSPARC and Raw data tabs); root (folders
+-- where cryoSPARC files may be removed) and mount (discs that must be mounted),
+-- both the cryoSPARC tab's. A row is on its list while removed_at is NULL.
+-- "Remove" only sets removed_at, so a place carried over from an old server
 -- setting and then removed does not come back. Times are milliseconds since 1970.
 CREATE TABLE IF NOT EXISTS cryoem_places (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -243,6 +245,14 @@ CREATE TABLE IF NOT EXISTS cryoem_places (
 -- "Add folder" (backend/folders/), for the cryoSPARC and the Raw data tab: the
 -- folders added in MFF, each with the disc it was on then. "Remove folder" only
 -- sets removed_at; nothing on disc is touched.
+-- The scan_* columns are for the Raw data rows (tab = 'rawdata'), which a
+-- scanner outside this module watches (see the table contract in the module's
+-- documentation). The module sets them only when a folder is added or added
+-- again (scan_state 'never'); after that only the scanner writes them.
+-- scan_state: never, running, ok, incomplete, error, unreachable.
+-- rescan_requested_at is the module's: when "Rescan" was last pressed. A folder
+-- is due for a scan when its scan_state is 'never', or when that time is later
+-- than scan_started_at (or there is none).
 CREATE TABLE IF NOT EXISTS cryoem_added_folders (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   tab VARCHAR(12) NOT NULL,
@@ -254,16 +264,23 @@ CREATE TABLE IF NOT EXISTS cryoem_added_folders (
   added_by_name VARCHAR(200) NOT NULL DEFAULT '',
   added_at BIGINT NOT NULL,
   removed_at BIGINT NULL,
-  -- Raw data: when its dataset folders were last looked for
-  listed_at BIGINT NULL,
-  list_problem VARCHAR(2000) NULL,
+  scan_state VARCHAR(12) NOT NULL DEFAULT 'never',
+  scan_started_at BIGINT NULL,
+  scan_finished_at BIGINT NULL,
+  -- why the last scan was not complete, or failed
+  scan_error TEXT NULL,
+  rescan_requested_at BIGINT NULL,
   UNIQUE KEY uq_tab_path (tab, path_hash)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Raw data tab (backend/rawdata/). One row per dataset folder. The *_edit
--- columns are what a person typed over the guess read from the folder's name
--- (NULL = use the guess; '' = deliberately empty). They are the only hand-made
--- data here: the two tables below can be emptied and rebuilt by scanning.
+-- Raw data tab. The records in cryoem_rd_datasets, cryoem_rd_dirs and
+-- cryoem_rd_files are written by a scanner outside this module and only shown by
+-- it (the table contract is in the module's documentation).
+-- One row per dataset folder. The *_edit columns, edited_by and edited_at are
+-- what a person typed over the guess read from the folder's name (NULL = use the
+-- guess; '' = deliberately empty). Only the module writes them, never the
+-- scanner. They are the only hand-made data in these three tables: the rest can
+-- be rebuilt by scanning.
 -- loose = 1: the files lying directly in a data or year folder; path_hash then
 -- covers that too, so such a row never takes over a dataset's row.
 CREATE TABLE IF NOT EXISTS cryoem_rd_datasets (
@@ -287,11 +304,8 @@ CREATE TABLE IF NOT EXISTS cryoem_rd_datasets (
   first_seen BIGINT NOT NULL,
   -- set while the folder is not found; its records are kept
   gone_since BIGINT NULL,
-  -- a scan asked for and not yet finished: 'quick' or 'full'
-  scan_wanted VARCHAR(8) NULL,
-  wanted_at BIGINT NULL,
-  -- the number of the latest scan; run_open while it is unfinished, so that
-  -- after a restart the directories already done are not listed again
+  -- the scanner's number for the latest scan; run_open while it is unfinished
+  -- (the page then says "Scanning")
   run INT NOT NULL DEFAULT 0,
   run_open TINYINT(1) NOT NULL DEFAULT 0,
   run_mode VARCHAR(8) NULL,
@@ -357,7 +371,9 @@ CREATE TABLE IF NOT EXISTS cryoem_rd_files (
   PRIMARY KEY (dir_id, name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Small saved values of the Raw data tab (the nightly refresh's switch).
+-- Small saved values. The row 'places', written by the module, is
+-- {"usable": true or false, "updatedAt": ms}: a scanner looks at nothing unless
+-- it is there and usable is true.
 CREATE TABLE IF NOT EXISTS cryoem_rd_state (
   name VARCHAR(40) NOT NULL PRIMARY KEY,
   value TEXT NOT NULL

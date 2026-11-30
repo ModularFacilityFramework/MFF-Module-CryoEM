@@ -1,7 +1,8 @@
 // Settings of the cryoSPARC page, from the module's configuration
 // (MODULE_CRYOEM_CRYOSPARC_* in core's one .env, read through
-// coreApi.getModuleConfig()). Hosts, folders and account details live only
-// there, never in this code.
+// coreApi.getModuleConfig()): the cryoSPARC account and which actions are
+// switched on. Hosts and account details live only there, never in this code.
+// The folders it works in are set in the tabs (../folders/rules.js).
 const { cleanPath } = require('./paths');
 
 const ACTIONS = ['detach', 'clear', 'delete'];
@@ -61,22 +62,6 @@ function readConfig(coreApi) {
   } catch (e) {
     raw = {};
   }
-  const bad = [];
-  const roots = pathList(raw.CRYOSPARC_ROOTS, bad, 'CRYOSPARC_ROOTS');
-  const mounts = pathList(raw.CRYOSPARC_MOUNTS, bad, 'CRYOSPARC_MOUNTS');
-  const badPaths = bad.map(({ key, entry }) => `Not a usable folder path in ${settingIn(key)}: "${entry}". ` +
-    "Until it is corrected and MFF's backend restarted, no folder is looked at.");
-  const problems = [...badPaths];
-  // Neither is needed to search folders added in the tab (each remembers its
-  // disc). Only with configured folders does a missing mount list matter.
-  if (roots.length && !mounts.length && !String(raw.CRYOSPARC_MOUNTS || '').trim()) {
-    problems.push(`${setting('CRYOSPARC_MOUNTS')} is not set in ${ENV_FILE}: MFF cannot tell when a disc of the ` +
-      `folders in ${setting('CRYOSPARC_ROOTS')} is not mounted. Set it to the mount points that must be there, ${RESTART}.`);
-  }
-
-  // A list that cannot be read as written is not half used.
-  const unsafe = bad.length > 0;
-
   let connection = null;
   let connectionProblem = '';
   const email = String(raw.CRYOSPARC_EMAIL || '').trim();
@@ -102,15 +87,13 @@ function readConfig(coreApi) {
   const testPath = raw.CRYOSPARC_TEST_PATH ? cleanPath(String(raw.CRYOSPARC_TEST_PATH).trim()) : null;
 
   return {
-    roots: unsafe ? [] : roots,
-    // a folder entry that cannot be read: no disc work may rely on the lists
-    unsafe,
-    mounts,
-    // the excluded places are set in the tabs: see ../folders/rules.js, which
-    // fills this in
+    // which folders and places is set in the tabs: ../folders/rules.js fills
+    // these in. By itself this allows no disc work.
+    roots: [],
+    mounts: [],
     exclude: [],
-    problems,
-    badPaths,
+    unsafe: true,
+    problems: [],
     connection,
     connectionProblem,
     switchedOn,

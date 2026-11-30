@@ -1,14 +1,14 @@
 // The Raw data tab's list, from this module's backend
-// (backend/routes/rawdataRoutes.js): fetched every few seconds while folders
-// are being listed or scanned, and when the tab comes into focus. Looking at
-// the tab never starts a scan.
+// (backend/routes/rawdataRoutes.js): fetched more often while the scanner says
+// it is scanning, and when the tab comes into focus. MFF itself does not scan.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText } from './cryosparcFeed';
 
-const BUSY_EVERY_MS = 3000;
+const BUSY_EVERY_MS = 10000;
 const QUIET_EVERY_MS = 30000;
 
-const isBusy = data => !!data && (data.scan.finding || data.scan.running + data.scan.waiting > 0);
+const isBusy = data => !!data && (data.folders.some(f => f.scanState === 'running') ||
+  data.datasets.some(d => d.state === 'scanning'));
 
 export function useRawdata(api) {
   const [data, setData] = useState(null);

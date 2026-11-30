@@ -1,19 +1,19 @@
 // What the Raw data tab is sent about a data folder and a dataset.
-const { fieldsOf } = require('./scanner');
+const { fieldsOf } = require('./fields');
 const { KINDS } = require('./kinds');
 
 const today = now => new Date(now).toISOString().slice(0, 10);
 
 // state: what the table shows. "not_looked_at" (excluded, or no longer allowed)
-// and "disc_unavailable" say nothing about the folder itself: it cannot be
-// looked at now. why: the reason for either.
-function datasetView(dataset, { blockedWhy, awayWhy, job, now }) {
+// and "disc_unavailable" say nothing about the folder itself: it may not be, or
+// cannot be, looked at now. why: the reason for either. "scanning": the scanner
+// has a scan of it open.
+function datasetView(dataset, { blockedWhy, awayWhy, now }) {
   let state = dataset.scanState;
   if (blockedWhy) state = 'not_looked_at';
   else if (awayWhy) state = 'disc_unavailable';
   else if (dataset.goneSince !== null) state = 'not_found';
-  else if (job) state = 'scanning';
-  else if (dataset.scanWanted) state = 'queued';
+  else if (dataset.runOpen) state = 'scanning';
   return {
     id: dataset.id,
     folderId: dataset.folderId,
@@ -24,7 +24,6 @@ function datasetView(dataset, { blockedWhy, awayWhy, job, now }) {
     ...fieldsOf(dataset, today(now)),
     state,
     why: blockedWhy || awayWhy || '',
-    progress: job ? { dirs: job.dirs, files: job.files, since: job.since } : null,
     scanState: dataset.scanState,
     scannedAt: dataset.scannedAt,
     scannedMode: dataset.scannedMode,

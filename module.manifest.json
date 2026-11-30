@@ -1,7 +1,7 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.48",
+  "version": "0.1.49",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "backendEntry": "backend/index.js",
@@ -49,14 +49,6 @@
     {
       "key": "CRYOSPARC_PASSWORD_SHA256",
       "description": "cryoSPARC page: the SHA-256 of that account's password, as 64 hex characters. It works as a password for cryoSPARC's API: protect it as one."
-    },
-    {
-      "key": "CRYOSPARC_ROOTS",
-      "description": "cryoSPARC page, optional: folders searched for project folders besides those added in the tab, separated by commas. Files are removed (Delete, Remove intermediate files) only inside these."
-    },
-    {
-      "key": "CRYOSPARC_MOUNTS",
-      "description": "cryoSPARC page: the mount points that must be there, separated by commas. While one is missing, nothing on it is judged or acted on."
     },
     {
       "key": "CRYOSPARC_ACTIONS",

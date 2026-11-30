@@ -1,19 +1,27 @@
-// The places a manager sets in the cryoSPARC or Raw data tab (table
-// cryoem_places), shared by both:
+// The places a manager sets in the tabs (table cryoem_places). The first two are
+// shared by the cryoSPARC and Raw data tabs, the others are the cryoSPARC tab's:
 //   allowed    a folder can be added only if it is one of these or inside one,
 //              and an added folder is looked at only while it still is
 //   excluded   MFF must not look at them in any way
+//   root       searched for project folders, and the only places where files may
+//              be removed
+//   mount      discs that must be mounted: while one is not, nothing on it is
+//              judged or acted on
 // Whatever reads a disc takes the lists from here, read again before it starts.
-// Until they have been read, nothing is looked at.
+// Until they have been read, nothing is looked at. A scanner outside this module
+// reads the table too: the "places" row of cryoem_rd_state tells it whether the
+// lists can be relied on.
 //
-// Exclusions used to be a server setting. What it still holds is put on the list
-// once, so that an update cannot drop a protection; the lists here are the only
-// ones used, and a place removed from them stays removed.
+// All but the allowed places used to be server settings. What those still hold
+// is put on its list once, so that an update cannot drop a protection; the lists
+// here are the only ones used, and a place removed from them stays removed.
 const { createHash } = require('crypto');
 const { pathList, settingIn } = require('../cryosparc/config');
 
-const KINDS = ['allowed', 'excluded'];
-const OLD_SETTING = 'CRYOSPARC_EXCLUDE';
+const KINDS = ['allowed', 'excluded', 'root', 'mount'];
+const OLD_SETTINGS = [['CRYOSPARC_EXCLUDE', 'excluded'], ['CRYOSPARC_ROOTS', 'root'], ['CRYOSPARC_MOUNTS', 'mount']];
+// the changes after which MFF may look at, or judge, less than before
+const narrows = (kind, added) => (added ? ['excluded', 'mount'] : ['allowed', 'root']).includes(kind);
 const CARRIED = 'Carried over from the old server setting';
 const NOT_READ = 'The allowed and excluded places have not been read yet, so nothing is looked at.';
 
@@ -25,6 +33,8 @@ const toPlace = r => ({
 function createRules(coreApi, { now = Date.now, log = console } = {}) {
   let state = null;
   let carried = false;
+  // what the "places" row of cryoem_rd_state was last written as
+  let told = null;
   let oldBad = [];
   // reads and changes take turns, so that an older reading never replaces a
   // newer one
@@ -44,18 +54,33 @@ function createRules(coreApi, { now = Date.now, log = console } = {}) {
   );
 
   async function carryOver() {
-    let old = '';
+    let settings = {};
     try {
-      old = ((coreApi.getModuleConfig && coreApi.getModuleConfig()) || {})[OLD_SETTING];
+      settings = (coreApi.getModuleConfig && coreApi.getModuleConfig()) || {};
     } catch (err) {
-      old = '';
+      settings = {};
     }
-    const bad = [];
-    // INSERT IGNORE: a place already known, removed ones too, is left as it is
-    for (const path of pathList(old, bad, OLD_SETTING)) await insert('excluded', path, 0, CARRIED, now(), false);
-    oldBad = bad.map(({ entry }) => `The old setting ${settingIn(OLD_SETTING)} has an entry that is not a usable ` +
+    const unusable = [];
+    for (const [key, kind] of OLD_SETTINGS) {
+      const bad = [];
+      // INSERT IGNORE: a place already known, removed ones too, is left as it is
+      for (const path of pathList(settings[key], bad, key)) await insert(kind, path, 0, CARRIED, now(), false);
+      unusable.push(...bad);
+    }
+    oldBad = unusable.map(({ key, entry }) => `The old setting ${settingIn(key)} has an entry that is not a usable ` +
       `folder path ("${entry}"), so it cannot be carried over. While it is there, nothing is looked at.`);
     carried = true;
+  }
+
+  // for a scanner outside this module, which cannot see what is known here
+  async function tellScanner() {
+    const usable = oldBad.length === 0;
+    if (told === usable) return;
+    await coreApi.pool.query(
+      'INSERT INTO cryoem_rd_state (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)',
+      ['places', JSON.stringify({ usable, updatedAt: now() })]
+    );
+    told = usable;
   }
 
   async function read() {
@@ -63,11 +88,14 @@ function createRules(coreApi, { now = Date.now, log = console } = {}) {
     const rows = await coreApi.pool.query('SELECT * FROM cryoem_places ORDER BY path');
     const active = rows.filter(r => r.removed_at === null).map(toPlace);
     const of = kind => active.filter(p => p.kind === kind);
+    const paths = kind => of(kind).map(p => p.path);
+    await tellScanner();
     state = {
-      allowed: of('allowed'),
-      excluded: of('excluded'),
-      places: of('allowed').map(p => p.path),
-      exclude: of('excluded').map(p => p.path),
+      ...Object.fromEntries(KINDS.map(kind => [kind, of(kind)])),
+      places: paths('allowed'),
+      exclude: paths('excluded'),
+      roots: paths('root'),
+      mounts: paths('mount'),
       // when an exclusion was last lifted: earlier link counts saw less
       reopenedAt: rows.reduce((last, r) => (r.kind === 'excluded' && r.removed_at !== null
         ? Math.max(last, Number(r.removed_at)) : last), 0)
@@ -96,22 +124,23 @@ function createRules(coreApi, { now = Date.now, log = console } = {}) {
         if (before[kind].some(p => p.path === path)) return false;
         await insert(kind, path, userId, userName, at, true);
         await read();
-        tell({ kind, added: true, narrower: kind === 'excluded' });
+        tell({ kind, added: true, narrower: narrows(kind, true) });
         return true;
       });
     },
 
-    // takes a place off its list; resolves the place, or null if it was not on it
-    remove(id, { userId, at = now() }) {
+    // takes a place off its list, if that is one of `kinds`; resolves the place,
+    // or null if it was not on one of them
+    remove(id, { userId, at = now(), kinds = KINDS }) {
       return inTurn(async () => {
         const before = await read();
-        const place = KINDS.flatMap(kind => before[kind]).find(p => p.id === id);
+        const place = kinds.flatMap(kind => before[kind]).find(p => p.id === id);
         if (!place) return null;
         await coreApi.pool.query(
           'UPDATE cryoem_places SET removed_at = ?, removed_by = ? WHERE id = ?', [at, userId, id]
         );
         await read();
-        tell({ kind: place.kind, added: false, narrower: place.kind === 'allowed' });
+        tell({ kind: place.kind, added: false, narrower: narrows(place.kind, false) });
         return place;
       });
     },
@@ -122,12 +151,14 @@ function createRules(coreApi, { now = Date.now, log = console } = {}) {
 
     places: () => (state ? state.places : []),
     exclude: () => (state ? state.exclude : []),
+    roots: () => (state ? state.roots : []),
+    mounts: () => (state ? state.mounts : []),
     reopenedAt: () => (state ? state.reopenedAt : 0),
     unsafe: () => !state || oldBad.length > 0,
     problems: () => (state ? oldBad : [NOT_READ]),
     lists() {
       const shown = list => list.map(({ id, path, addedByName, addedAt }) => ({ id, path, addedByName, addedAt }));
-      return { allowed: shown(state ? state.allowed : []), excluded: shown(state ? state.excluded : []) };
+      return Object.fromEntries(KINDS.map(kind => [kind, shown(state ? state[kind] : [])]));
     }
   };
 }
@@ -136,15 +167,20 @@ function createRules(coreApi, { now = Date.now, log = console } = {}) {
 // moment they are asked for.
 //   blocking   why nothing may be looked at, if so
 function withRules(settings, rules) {
-  const unsafe = () => settings.unsafe || rules.unsafe();
   const live = get => ({ enumerable: true, get });
+  // without the list, a missing disc under a folder where files may be removed
+  // would pass for an empty one
+  const noMounts = () => (rules.roots().length && !rules.mounts().length ? ['No disc is listed under "Discs that ' +
+    'must be mounted": MFF cannot tell when a disc of the folders where files may be removed is not mounted. Add ' +
+    'the mount points that must be there.'] : []);
   return Object.defineProperties({ ...settings }, {
-    places: live(() => (unsafe() ? [] : rules.places())),
+    places: live(() => (rules.unsafe() ? [] : rules.places())),
     exclude: live(() => rules.exclude()),
-    unsafe: live(unsafe),
-    roots: live(() => (unsafe() ? [] : settings.roots)),
-    problems: live(() => [...rules.problems(), ...settings.problems]),
-    blocking: live(() => [...rules.problems(), ...settings.badPaths])
+    unsafe: live(() => rules.unsafe()),
+    roots: live(() => (rules.unsafe() ? [] : rules.roots())),
+    mounts: live(() => rules.mounts()),
+    problems: live(() => [...rules.problems(), ...noMounts(), ...settings.problems]),
+    blocking: live(() => rules.problems())
   });
 }
 

@@ -9,7 +9,7 @@ import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
 import { formatBytes, formatNumber, formatWhen, styles } from '../cryosparcFormat';
 import {
-  canBeScanned, datasetName, filterRow, lastScan, linkButton, stateColor, stateLabel
+  datasetName, filterRow, lastScan, linkButton, stateColor, stateLabel
 } from '../rawdataFormat';
 import FileTable, { Pager, fileColumns } from './RawdataFiles';
 
@@ -57,8 +57,8 @@ function Facts({ dataset, kinds }) {
       <div style={{ color: stateColor(dataset.state), marginTop: '4px' }}>
         {stateLabel(dataset.state)}
         {dataset.why ? `: ${dataset.why}. What was recorded before is shown.` : ''}
-        {dataset.progress ? `: ${formatNumber(dataset.progress.dirs)} folders and ${formatNumber(dataset.progress.files)} files so far` : ''}
-        {dataset.scannedAt ? `. Last scan ${lastScan(dataset)}, took ${formatNumber(dataset.scanSeconds)} s.` : ''}
+        {dataset.scannedAt ? `. Last scan ${lastScan(dataset)}${
+          dataset.scanSeconds === null ? '' : `, took ${formatNumber(dataset.scanSeconds)} s`}.` : ''}
       </div>
       {dataset.files !== null && (
         <div style={{ marginTop: '4px' }}>
@@ -81,7 +81,7 @@ function Facts({ dataset, kinds }) {
   );
 }
 
-function RawdataBrowser({ coreApi, kinds, dataset, dirId, canManage, onOpen, onBack, onScan }) {
+function RawdataBrowser({ coreApi, kinds, dataset, dirId, onOpen, onBack }) {
   const { api } = coreApi;
   const [filter, setFilter] = usePageState(coreApi, 'rawdata.dirFilter', NO_FILTER, isFilter);
   const [place, setPlace] = usePageState(coreApi, 'rawdata.dirPage', { sig: '', offset: 0, shown: STEP }, isPlace);
@@ -144,26 +144,12 @@ function RawdataBrowser({ coreApi, kinds, dataset, dirId, canManage, onOpen, onB
 
   const crumbs = current ? current.crumbs : [];
   const loading = !current && !problem;
-  const canScan = canBeScanned(dataset);
 
   return (
     <div>
       <div style={filterRow}>
         <button type="button" style={styles.smallButton} onClick={onBack}>← All datasets</button>
         <strong style={{ overflowWrap: 'anywhere' }}>{datasetName(dataset)}</strong>
-        <span style={{ flex: 1 }} />
-        {canManage && (
-          <>
-            <button type="button" style={styles.smallButton} disabled={!canScan} onClick={() => onScan([dataset.id], 'quick')}>
-              {dataset.scanState === 'never' ? 'Scan' : 'Quick refresh'}
-            </button>
-            {dataset.scanState !== 'never' && (
-              <button type="button" style={styles.smallButton} disabled={!canScan} onClick={() => onScan([dataset.id], 'full')}>
-                Full scan
-              </button>
-            )}
-          </>
-        )}
       </div>
       <Facts dataset={dataset} kinds={kinds} />
       {problem && <div style={styles.error} role="alert">{problem}</div>}
