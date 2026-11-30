@@ -23,7 +23,8 @@ const COLUMNS = {
 //   added       [{ id, path, away, addedByName, addedAt }]
 //   configured  folders set up on the server, which cannot be removed here
 //   removeNote  what removing one means, shown in the confirmation
-function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, places = NONE, problems = NONE,
+//   noPlace     true while no place is allowed, so nothing can be added
+function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, noPlace, problems = NONE,
   canManage, removeNote, reload }) {
   const [open, setOpen] = usePageState(coreApi, `${tab}.folders.open`, null, v => v === null || typeof v === 'boolean');
   const [typed, setTyped] = usePageState(coreApi, `${tab}.folders.typed`, '',
@@ -38,6 +39,7 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, pl
     ...added.map(f => ({ ...f, state: f.away ? `Not available: ${f.away}` : 'Added here' }))
   ];
   const table = useTableSort(coreApi, rows, COLUMNS, `cryoem.${tab}.folders`);
+  const asked = added.find(f => f.id === removing);
   // until the user chooses: open while there is nothing to look in
   const shown = open === null ? rows.length === 0 : open;
 
@@ -104,23 +106,25 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, pl
                             Remove folder
                           </button>
                         )}
-                        {removing === f.id && (
-                          <div role="alertdialog" aria-label={`Remove ${f.path}`} style={{ ...styles.warn, maxWidth: '340px' }}>
-                            {removeNote}
-                            <div style={{ marginTop: '6px', display: 'flex', gap: '6px' }}>
-                              <button type="button" style={styles.smallButton} disabled={working} onClick={() => remove(f)}>
-                                Remove from the list
-                              </button>
-                              <button type="button" style={styles.smallButton} onClick={() => setRemoving(null)}>Keep it</button>
-                            </div>
-                          </div>
-                        )}
                       </td>
                     )}
                   </tr>
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+        {/* below the table, so that a narrow screen does not squeeze it into a column */}
+        {shown && canManage && asked && (
+          <div role="alertdialog" aria-label={`Remove ${asked.path}`}
+            style={{ ...styles.warn, marginTop: '8px', overflowWrap: 'anywhere' }}>
+            <strong>{asked.path}</strong>: {removeNote}
+            <div style={{ marginTop: '6px', display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+              <button type="button" style={styles.smallButton} disabled={working} onClick={() => remove(asked)}>
+                Remove from the list
+              </button>
+              <button type="button" style={styles.smallButton} onClick={() => setRemoving(null)}>Keep it</button>
+            </div>
           </div>
         )}
         {canManage && (
@@ -131,8 +135,8 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, pl
             <button type="submit" style={styles.button} disabled={working}>Add folder</button>
           </form>
         )}
-        {canManage && places.length > 0 && (
-          <p style={styles.hint}>Folders can be added from: {places.join(', ')}.</p>
+        {canManage && noPlace && (
+          <p style={styles.hint}>No place is allowed yet: allow one under “Allowed places” first.</p>
         )}
         {!canManage && (
           <p style={styles.hint}>

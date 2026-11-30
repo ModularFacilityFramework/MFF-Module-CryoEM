@@ -8,7 +8,7 @@ import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
 import { formatBytes, formatNumber, styles } from '../cryosparcFormat';
 import {
-  NO_YEAR, datasetName, filterRow, lastScan, linkButton, movies, nonMovies, otherKinds, stateColor, stateLabel
+  NO_YEAR, canBeScanned, datasetName, filterRow, lastScan, linkButton, movies, nonMovies, otherKinds, stateColor, stateLabel
 } from '../rawdataFormat';
 
 const NO_FILTERS = { year: '', place: '', kind: '', search: '' };
@@ -38,8 +38,6 @@ const HEADS = [
   ['state', 'State']
 ];
 const WIDTH = HEADS.length + 1;
-
-const canScan = d => !['not_found', 'disc_unavailable', 'scanning', 'queued'].includes(d.state);
 
 function EditRow({ dataset, draft, setDraft, api, reload }) {
   const [problem, setProblem] = useState('');
@@ -114,18 +112,18 @@ function DatasetRow({ dataset: d, kinds, canManage, onOpen, onEdit, onScan }) {
       <td style={{ ...styles.td, fontSize: '11px', minWidth: '140px' }}>{otherKinds(d, kinds)}</td>
       <td style={styles.number}>{formatNumber(d.links)}</td>
       <td style={styles.td}>{lastScan(d)}</td>
-      <td style={{ ...styles.td, color: stateColor(d.state) }} title={d.problems.join('\n')}>
+      <td style={{ ...styles.td, color: stateColor(d.state) }} title={[d.why, ...d.problems].filter(Boolean).join('\n')}>
         {stateLabel(d.state)}{progress}
       </td>
       <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>
         {canManage && (
           <>
-            <button type="button" style={styles.smallButton} disabled={!canScan(d)} onClick={() => onScan([d.id], 'quick')}
+            <button type="button" style={styles.smallButton} disabled={!canBeScanned(d)} onClick={() => onScan([d.id], 'quick')}
               title={d.scanState === 'never' ? 'The first scan reads every file.' : 'Lists only the folders that have changed.'}>
               {d.scanState === 'never' ? 'Scan' : 'Quick'}
             </button>{' '}
             {d.scanState !== 'never' && (
-              <button type="button" style={styles.smallButton} disabled={!canScan(d)} onClick={() => onScan([d.id], 'full')}
+              <button type="button" style={styles.smallButton} disabled={!canBeScanned(d)} onClick={() => onScan([d.id], 'full')}
                 title="Reads every file's size and date again.">Full</button>
             )}{' '}
             {!d.loose && <button type="button" style={styles.smallButton} onClick={onEdit}>Edit</button>}
@@ -171,7 +169,7 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onScan, reload }) {
     (!kind || !!d.kinds[kind]) &&
     (!words || [d.place, d.sample, d.date, d.name, d.path].some(t => t.toLowerCase().includes(words))));
   const filtered = !!(year || place || kind || words);
-  const scannable = shown.filter(canScan);
+  const scannable = shown.filter(canBeScanned);
   const set = key => value => setFilters({ ...filters, [key]: value });
   const yearName = key => (key === NO_YEAR ? 'Year not recognised' : key);
   const toggle = key => setFolded(folded.includes(key) ? folded.filter(k => k !== key) : [...folded, key]);

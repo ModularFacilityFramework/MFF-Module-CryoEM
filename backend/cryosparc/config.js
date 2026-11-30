@@ -15,9 +15,6 @@ const RESTART = 'then restart MFF\'s backend';
 const andList = list => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0]);
 const LOCAL_HOSTS = ['127.0.0.1', 'localhost', '[::1]', '::1'];
 
-const NO_PLACES = `Nothing can be added: ${setting('FOLDER_PLACES')} is not set in ${ENV_FILE}. ` +
-  `Set it to the places folders may be added from, ${RESTART}.`;
-
 // "a missing table" as MariaDB says it
 const NO_SUCH_TABLE = 1146;
 const missingTable = err => {
@@ -67,20 +64,17 @@ function readConfig(coreApi) {
   const bad = [];
   const roots = pathList(raw.CRYOSPARC_ROOTS, bad, 'CRYOSPARC_ROOTS');
   const mounts = pathList(raw.CRYOSPARC_MOUNTS, bad, 'CRYOSPARC_MOUNTS');
-  const exclude = pathList(raw.CRYOSPARC_EXCLUDE, bad, 'CRYOSPARC_EXCLUDE');
   const badPaths = bad.map(({ key, entry }) => `Not a usable folder path in ${settingIn(key)}: "${entry}". ` +
     "Until it is corrected and MFF's backend restarted, no folder is looked at.");
   const problems = [...badPaths];
-  if (!roots.length && !String(raw.CRYOSPARC_ROOTS || '').trim()) {
-    problems.push(`${setting('CRYOSPARC_ROOTS')} is not set in ${ENV_FILE}: only folders added with "Add folder" ` +
-      `are searched, and no files can be removed anywhere. Set it to the project folders to search, ${RESTART}.`);
-  }
-  if (!mounts.length && !String(raw.CRYOSPARC_MOUNTS || '').trim()) {
-    problems.push(`${setting('CRYOSPARC_MOUNTS')} is not set in ${ENV_FILE}: MFF cannot tell when an expected disc ` +
-      `is not mounted. Set it to the mount points that must be there, ${RESTART}.`);
+  // Neither is needed to search folders added in the tab (each remembers its
+  // disc). Only with configured folders does a missing mount list matter.
+  if (roots.length && !mounts.length && !String(raw.CRYOSPARC_MOUNTS || '').trim()) {
+    problems.push(`${setting('CRYOSPARC_MOUNTS')} is not set in ${ENV_FILE}: MFF cannot tell when a disc of the ` +
+      `folders in ${setting('CRYOSPARC_ROOTS')} is not mounted. Set it to the mount points that must be there, ${RESTART}.`);
   }
 
-  // A bad exclusion must not silently open up what it was meant to protect.
+  // A list that cannot be read as written is not half used.
   const unsafe = bad.length > 0;
 
   let connection = null;
@@ -112,7 +106,9 @@ function readConfig(coreApi) {
     // a folder entry that cannot be read: no disc work may rely on the lists
     unsafe,
     mounts,
-    exclude,
+    // the excluded places are set in the tabs: see ../folders/rules.js, which
+    // fills this in
+    exclude: [],
     problems,
     badPaths,
     connection,
@@ -122,4 +118,4 @@ function readConfig(coreApi) {
   };
 }
 
-module.exports = { readConfig, checkUrl, pathList, setting, settingIn, ACTIONS, ENV_FILE, RESTART, NO_PLACES, NO_SUCH_TABLE, missingTable };
+module.exports = { readConfig, checkUrl, pathList, setting, settingIn, ACTIONS, ENV_FILE, RESTART, NO_SUCH_TABLE, missingTable };

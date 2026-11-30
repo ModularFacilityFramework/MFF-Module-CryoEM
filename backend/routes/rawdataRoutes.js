@@ -7,10 +7,10 @@
 // Calls made by another module on a user's behalf, and background calls, are
 // refused: core's requirePage lets the first through without a page grant.
 const express = require('express');
-const { readFolderConfig } = require('../folders/config');
-const { NO_SUCH_TABLE, missingTable } = require('../cryosparc/config');
+const { readConfig, NO_SUCH_TABLE, missingTable } = require('../cryosparc/config');
+const { rulesFor, withRules } = require('../folders/rules');
 const { createFolderStore } = require('../folders/store');
-const { checkNewFolder } = require('../folders/folders');
+const { checkNewFolder, blockedReason } = require('../folders/folders');
 const { createRawStore } = require('../rawdata/store');
 const { createScanner, fieldsOf, yearOf, TAB } = require('../rawdata/scanner');
 const { datasetView, unknownExtensions, kindList } = require('../rawdata/view');
@@ -83,7 +83,8 @@ function editOf(dataset, typed, today) {
 }
 
 module.exports = function buildRouter(coreApi, {
-  scannerOptions = {}, folderOptions = {}, wholeLimit = WHOLE_LIMIT, pageSize = PAGE, timers = true
+  scannerOptions = {}, folderOptions = {}, wholeLimit = WHOLE_LIMIT, pageSize = PAGE, timers = true,
+  rules = rulesFor(coreApi)
 } = {}) {
   const router = express.Router();
   const need = pages => (coreApi.requirePage
@@ -96,10 +97,11 @@ module.exports = function buildRouter(coreApi, {
   let parts = null;
   function theParts() {
     if (!parts) {
-      const config = readFolderConfig(coreApi);
+      // shows the allowed and excluded places as they are now
+      const config = withRules(readConfig(coreApi), rules);
       const folders = createFolderStore(coreApi.pool);
       const store = createRawStore(coreApi.pool);
-      const scanner = createScanner({ config, folders, store, ...scannerOptions });
+      const scanner = createScanner({ config, folders, store, rules, ...scannerOptions });
       parts = { config, folders, store, scanner };
     }
     return parts;
@@ -107,7 +109,9 @@ module.exports = function buildRouter(coreApi, {
 
   const handle = (name, act) => async (req, res) => {
     try {
-      await act(req, res, theParts());
+      const all = theParts();
+      await rules.load();
+      await act(req, res, all);
     } catch (err) {
       if (err.errno === TOO_SLOW) {
         res.status(503).json({ error: 'That took the database too long. Narrow the search or choose a dataset.' });
@@ -133,14 +137,20 @@ module.exports = function buildRouter(coreApi, {
   }
 
   // how to show datasets now: which discs are away, which scans run
-  function showing({ scanner }, added) {
+  function showing({ scanner, config }, added) {
+    const blockedBy = new Map(added.map(f => [f.id, blockedReason(f.path, config)]));
     const awayBy = new Map(added.map(f => [f.id, scanner.away(f)]));
     const jobs = new Map(scanner.running().map(j => [j.id, j]));
     const now = Date.now();
     return {
       awayBy,
       jobs,
-      show: d => datasetView(d, { awayWhy: awayBy.get(d.folderId), job: jobs.get(d.id), now })
+      show: d => datasetView(d, {
+        blockedWhy: blockedBy.get(d.folderId) || scanner.excluded(d),
+        awayWhy: awayBy.get(d.folderId),
+        job: jobs.get(d.id),
+        now
+      })
     };
   }
 
@@ -158,7 +168,8 @@ module.exports = function buildRouter(coreApi, {
     const nightly = await all.scanner.nightlySettings();
     res.json({
       now: Date.now(),
-      setup: { places: all.config.places, problems: all.config.problems, excluded: all.config.exclude },
+      setup: { problems: all.config.blocking },
+      places: rules.lists(),
       folders: added.map(f => ({
         id: f.id, path: f.path, disc: { point: f.discPoint, source: f.discSource }, addedByName: f.addedByName,
         addedAt: f.addedAt, listedAt: f.listedAt, listProblem: f.listProblem, away: awayBy.get(f.id),
@@ -217,7 +228,8 @@ module.exports = function buildRouter(coreApi, {
     const { added, datasets } = await listed(all);
     const { awayBy } = showing(all, added);
     const wanted = new Set(ids);
-    const can = datasets.filter(d => wanted.has(d.id) && d.goneSince === null && !awayBy.get(d.folderId)).map(d => d.id);
+    const can = datasets.filter(d => wanted.has(d.id) && d.goneSince === null && !awayBy.get(d.folderId) &&
+      !all.scanner.excluded(d)).map(d => d.id);
     if (can.length) await all.scanner.request(can, body.mode);
     return res.status(202).json({ queued: can.length, skipped: wanted.size - can.length });
   }));

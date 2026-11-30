@@ -1,7 +1,7 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.47",
+  "version": "0.1.48",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "backendEntry": "backend/index.js",
@@ -39,10 +39,6 @@
       "description": "TemControl page: the instrument's name in Nucleo. Without it the simulator (temcontrol-sim) is used."
     },
     {
-      "key": "FOLDER_PLACES",
-      "description": "Add folder (cryoSPARC and Raw data tabs): the places a folder may be added from, separated by commas. A folder can be added only if it is one of these or inside one. Without it nothing can be added."
-    },
-    {
       "key": "CRYOSPARC_URL",
       "description": "cryoSPARC page: cryoSPARC's API address. Plain http is accepted only to the same machine (http://127.0.0.1:<API port>)."
     },
@@ -56,15 +52,11 @@
     },
     {
       "key": "CRYOSPARC_ROOTS",
-      "description": "cryoSPARC page: the folders to search for project folders, separated by commas."
+      "description": "cryoSPARC page, optional: folders searched for project folders besides those added in the tab, separated by commas. Files are removed (Delete, Remove intermediate files) only inside these."
     },
     {
       "key": "CRYOSPARC_MOUNTS",
       "description": "cryoSPARC page: the mount points that must be there, separated by commas. While one is missing, nothing on it is judged or acted on."
-    },
-    {
-      "key": "CRYOSPARC_EXCLUDE",
-      "description": "cryoSPARC and Raw data tabs, and Add folder: places MFF must not look at in any way, separated by commas."
     },
     {
       "key": "CRYOSPARC_ACTIONS",

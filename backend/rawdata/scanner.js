@@ -53,7 +53,10 @@ function fieldsOf(dataset, today) {
 
 function createScanner({
   config, folders, store, run = runWorker, mountsReader = readMounts, now = Date.now, log = console,
-  batchDirs = BATCH_DIRS, batchEntries = BATCH_ENTRIES, rulesVersion = RULES_VERSION
+  batchDirs = BATCH_DIRS, batchEntries = BATCH_ENTRIES, rulesVersion = RULES_VERSION,
+  // the allowed and excluded places set in the tabs (../folders/rules.js);
+  // config then shows them as they are now
+  rules = null
 }) {
   const running = new Map();
   const stuck = new Set();
@@ -63,34 +66,49 @@ function createScanner({
   // pumps asked for and not finished
   let pumps = 0;
 
-  const away = (folder, mounts = mountsReader()) => awayReason(folder, mounts, config.exclude);
+  // disc tasks under way, to stop them when MFF may look at less
+  const underWay = new Set();
+  // what may be looked at, read again before any disc work
+  const readRules = async () => { if (rules) await rules.load(); };
+  const away = (folder, mounts = mountsReader()) => awayReason(folder, mounts, config);
+  // '' unless the dataset itself may not be looked at
+  const excluded = dataset => (withinAny(dataset.path, config.exclude) ? 'it is in an excluded place' : '');
   const points = mounts => mounts.map(m => m.point);
   const serverOf = (mounts, target) => layout(mounts, { roots: [], mounts: [], exclude: [] }).serverOf(target);
 
   async function disc(server, input, timeoutMs) {
     if (stuck.has(server)) throw new Error('a disc of this server is not answering');
+    const control = new AbortController();
+    underWay.add(control);
     try {
-      return await run(input, { timeoutMs });
+      return await run(input, { timeoutMs, signal: control.signal });
     } catch (err) {
       if (err.stuck) {
         stuck.add(server);
         err.stuck.then(() => stuck.delete(server));
       }
       throw err;
+    } finally {
+      underWay.delete(control);
     }
   }
 
   // ---- the top two levels: which dataset folders there are ----
 
   async function findIn(folder) {
+    await readRules();
     const mounts = mountsReader();
     if (config.unsafe || away(folder, mounts)) return;
     let answer;
+    // what the listing leaves out: nothing there may be called gone
+    const leftOut = config.exclude;
     try {
       answer = await disc(serverOf(mounts, folder.path), {
-        task: 'containers', folder: folder.path, exclude: config.exclude, mountPoints: points(mounts)
+        task: 'containers', folder: folder.path, exclude: leftOut, mountPoints: points(mounts)
       }, LIST_TIMEOUT_MS);
     } catch (err) {
+      // stopped by a change of the lists, which also asks for a new look
+      if (err.aborted) return;
       answer = { ok: false, error: `The folder could not be listed: ${err.message}.` };
     }
     // a disc that left meanwhile: what was read proves nothing
@@ -130,7 +148,8 @@ function createScanner({
     const readRels = new Set(listed.map(c => c.rel));
     const presentRels = new Set(answer.containers.map(c => c.rel));
     const otherDiscs = new Set(listed.flatMap(c => (c.otherDiscs || []).map(n => path.join(folder.path, c.rel, n))));
-    const gone = known.filter(d => !there.has(key(d.path, d.loose)) && !withinAny(d.path, config.exclude) &&
+    const gone = known.filter(d => !there.has(key(d.path, d.loose)) && !withinAny(d.path, leftOut) &&
+      !withinAny(d.path, config.exclude) &&
       !withinAny(d.path, [...otherDiscs]) &&
       (readRels.has(d.container) || (readRels.has('') && !presentRels.has(d.container))));
     await store.markGone(gone.map(d => d.id), at);
@@ -153,7 +172,7 @@ function createScanner({
 
   // ---- scanning one dataset ----
 
-  async function applyListing({ dataset, dir, result, tree, runNo, problems, progress }) {
+  async function applyListing({ dataset, dir, result, tree, runNo, problems, progress, leftOut }) {
     const at = now();
     const folderNames = dir.rel ? dir.rel.split('/') : [];
     const here = path.join(dataset.path, dir.rel);
@@ -171,7 +190,8 @@ function createScanner({
     }
     // what was passed over on purpose has not disappeared
     const passedOver = new Set(result.skipped.map(s => s[0]));
-    const lost = name => !passedOver.has(name) && !withinAny(path.join(here, name), config.exclude);
+    const lost = name => !passedOver.has(name) && !withinAny(path.join(here, name), leftOut) &&
+      !withinAny(path.join(here, name), config.exclude);
     const gone = [...existing.values()].filter(f => f.goneSince === null && lost(f.name)).map(f => f.name);
 
     const children = tree.childrenOf(dir.id);
@@ -256,9 +276,11 @@ function createScanner({
       while (resumed && queue.length && queue[0].run === runNo) queue.push(...below(queue.shift()));
       if (!queue.length) break;
       const batch = queue.slice(0, batchDirs);
+      await readRules();
       const mounts = mountsReader();
-      let why = away(folder, mounts);
+      let why = away(folder, mounts) || excluded(dataset);
       let answer = null;
+      const leftOut = config.exclude;
       if (!why) {
         try {
           answer = await disc(job.server, {
@@ -267,18 +289,20 @@ function createScanner({
             queue: batch.map(d => ({ key: d.id, rel: d.rel, mtime: d.mtimeNs })),
             full: mode === 'full',
             loose: dataset.loose,
-            exclude: config.exclude,
+            exclude: leftOut,
             mountPoints: points(mounts),
             maxEntries: batchEntries,
             deadline: Date.now() + BATCH_TIMEOUT_MS - 60 * 1000,
             now: now()
           }, BATCH_TIMEOUT_MS);
         } catch (err) {
+          // stopped by a change of the lists: the batch is looked at afresh
+          if (err.aborted) continue;
           await fail(`The scan stopped: ${err.message}.`);
           return;
         }
         // a disc that left during the batch: what was read proves nothing
-        why = away(folder);
+        why = away(folder) || excluded(dataset);
       }
       if (why) {
         await fail(`The scan stopped: ${why}.`);
@@ -294,7 +318,7 @@ function createScanner({
         const shown = path.join(dataset.path, dir.rel);
         job.progress.dirs += 1;
         if (result.status === 'listed') {
-          await applyListing({ dataset, dir, result, tree, runNo, problems, progress: job.progress });
+          await applyListing({ dataset, dir, result, tree, runNo, problems, progress: job.progress, leftOut });
           queue.push(...below(dir));
         } else if (result.status === 'unchanged') {
           await store.transaction(connection => store.dirUnchanged(connection, dir.id, runNo));
@@ -334,6 +358,7 @@ function createScanner({
   }
 
   async function startWaiting() {
+    await readRules();
     if (config.unsafe) return;
     const wanted = await store.wanted();
     if (!wanted.length) return;
@@ -343,7 +368,7 @@ function createScanner({
       if (running.has(dataset.id)) continue;
       const folder = added.get(dataset.folderId);
       // not on MFF's list any more, not found, or its disc away: not scanned
-      if (!folder || dataset.goneSince !== null || away(folder, mounts)) {
+      if (!folder || dataset.goneSince !== null || away(folder, mounts) || excluded(dataset)) {
         await store.unwant([dataset.id]);
         continue;
       }
@@ -439,15 +464,27 @@ function createScanner({
     // written first: a failure is not tried again all night
     await store.setValue('nightly', { ...settings, lastDay: day, lastAt: now(), note: 'Started.' });
     await findDatasets();
+    await readRules();
     const added = new Map((await folders.list(TAB)).map(f => [f.id, f]));
     const mounts = mountsReader();
     const ids = (await store.listDatasets([...added.keys()]))
-      .filter(d => d.goneSince === null && yearOf(d) === date.getFullYear() && !away(added.get(d.folderId), mounts))
+      .filter(d => d.goneSince === null && yearOf(d) === date.getFullYear() && !away(added.get(d.folderId), mounts) &&
+        !excluded(d))
       .map(d => d.id);
     await request(ids, 'quick');
     const note = `${ids.length} dataset(s) of ${date.getFullYear()} queued.`;
     await store.setValue('nightly', { ...(await nightlySettings()), lastDay: day, lastAt: now(), note });
     return ids.length;
+  }
+
+  // the lists changed: what is running stops if MFF may now look at less, and
+  // the data folders are listed again
+  if (rules) {
+    rules.onChange(({ narrower }) => {
+      if (narrower) underWay.forEach(control => control.abort());
+      Promise.resolve(finding).catch(() => {}).then(() => findDatasets())
+        .catch(err => log.error(`[cryoem] rawdata: looking for datasets: ${err.message}`));
+    });
   }
 
   return {
@@ -465,6 +502,7 @@ function createScanner({
       await reclassifyStale();
     },
     away,
+    excluded,
     running: () => [...running.values()].map(j => ({ id: j.id, since: j.since, ...j.progress })),
     finding: () => !!finding,
     stuckServers: () => [...stuck],

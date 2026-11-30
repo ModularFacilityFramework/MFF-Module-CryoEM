@@ -24,6 +24,8 @@ function placeProblems({ row, rows, layout, config, look, figures }) {
   }
   if (config.mounts.includes(target) || layout.points.includes(target)) problems.push('The folder is a whole disc.');
   if (withinAny(target, config.exclude)) problems.push('The folder is in a place MFF must not touch.');
+  const held = config.exclude.filter(place => isStrictlyWithin(place, target));
+  if (held.length) problems.push(`An excluded place lies inside it: ${some(held)}.`);
   if (!row.record || row.record.dir !== target || !look.checked || look.realPath !== target) {
     problems.push('The path cryoSPARC records could not be confirmed to be the folder\'s real path.');
   }

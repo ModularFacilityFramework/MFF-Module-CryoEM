@@ -12,7 +12,7 @@ const { createClient } = require('../cryosparc/client');
 const { createStore } = require('../cryosparc/store');
 const { createService } = require('../cryosparc/service');
 const { createActions } = require('../cryosparc/actions');
-const { readFolderConfig } = require('../folders/config');
+const { rulesFor, withRules } = require('../folders/rules');
 const { createFolderStore } = require('../folders/store');
 const { checkNewFolder } = require('../folders/folders');
 
@@ -37,7 +37,7 @@ function toIds(value) {
 }
 
 module.exports = function buildRouter(coreApi, {
-  makeService, makeClient = createClient, actionOptions = {}, folderOptions = {}
+  makeService, makeClient = createClient, actionOptions = {}, folderOptions = {}, rules = rulesFor(coreApi)
 } = {}) {
   const router = express.Router();
   const need = pages => (coreApi.requirePage
@@ -50,19 +50,20 @@ module.exports = function buildRouter(coreApi, {
   let parts = null;
   function theParts() {
     if (!parts) {
-      const config = readConfig(coreApi);
+      // shows the allowed and excluded places as they are now
+      const config = withRules(readConfig(coreApi), rules);
       const client = config.connection ? makeClient(config.connection) : null;
       const store = createStore(coreApi.pool);
       const folders = createFolderStore(coreApi.pool);
       const addedFolders = () => folders.list(TAB);
-      const service = makeService ? makeService({ config, client, store, addedFolders })
-        : createService({ config, client, store, addedFolders });
+      const service = makeService ? makeService({ config, client, store, addedFolders, rules })
+        : createService({ config, client, store, addedFolders, rules });
       const actions = createActions({
         config, client, store, service,
         notify: coreApi.notify ? (userId, message) => coreApi.notify(userId, message) : null,
         ...actionOptions
       });
-      parts = { service, actions, store, folders, config, folderConfig: readFolderConfig(coreApi) };
+      parts = { service, actions, store, folders, config };
     }
     return parts;
   }
@@ -70,6 +71,7 @@ module.exports = function buildRouter(coreApi, {
   const handle = (name, act) => async (req, res) => {
     try {
       const all = theParts();
+      await rules.load();
       await act(req, res, all.service, all.actions, all.store, all);
     } catch (err) {
       console.error(`[cryoem] cryosparc ${name}: ${err.stack || err.message}`);
@@ -101,13 +103,12 @@ module.exports = function buildRouter(coreApi, {
       buttons: actions.buttons(row, { version: state.version, unresolved, recordsError: state.recordsError })
     }));
     // listed apart from the rows: an action may outlive its row
-    const { folderConfig } = theParts();
     res.json({
       ...state,
       rows,
       unresolved,
       groups: await groups(),
-      folderSetup: { places: folderConfig.places, problems: folderConfig.problems }
+      places: rules.lists()
     });
   }));
 
@@ -204,13 +205,13 @@ module.exports = function buildRouter(coreApi, {
   // --- Add folder: a folder to search for project folders besides the
   // configured ones. Files are never removed in one (see safety.js). ---
   router.post('/cryosparc/folders', manage, asSelf, express.json(),
-    handle('add folder', async (req, res, s, actions, store, { folders, config, folderConfig }) => {
+    handle('add folder', async (req, res, s, actions, store, { folders, config }) => {
       const others = [
         ...config.roots.map(root => ({ path: root, what: `searched already (${settingIn('CRYOSPARC_ROOTS')})` })),
         ...(await folders.list(TAB)).map(f => ({ path: f.path, what: 'added already' }))
       ];
       const checked = await checkNewFolder({
-        input: (req.body || {}).path, config: folderConfig, others, ...folderOptions
+        input: (req.body || {}).path, config, others, ...folderOptions
       });
       if (checked.problem) return res.status(400).json({ error: checked.problem });
       const folder = await folders.add({

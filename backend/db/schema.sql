@@ -222,6 +222,24 @@ CREATE TABLE IF NOT EXISTS cryoem_cs_actions (
   KEY idx_path (path_hash)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- The allowed and excluded places (backend/folders/rules.js), set in the
+-- cryoSPARC or Raw data tab and shared by both. kind: allowed, excluded.
+-- "Remove" only sets removed_at, so a place carried over from the old server
+-- setting and then removed does not come back. Times are milliseconds since 1970.
+CREATE TABLE IF NOT EXISTS cryoem_places (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  kind VARCHAR(10) NOT NULL,
+  path_hash CHAR(64) NOT NULL,
+  path VARCHAR(4096) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  -- 0 = carried over from the old server setting
+  added_by BIGINT NOT NULL,
+  added_by_name VARCHAR(200) NOT NULL DEFAULT '',
+  added_at BIGINT NOT NULL,
+  removed_at BIGINT NULL,
+  removed_by BIGINT NULL,
+  UNIQUE KEY uq_kind_path (kind, path_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- "Add folder" (backend/folders/), for the cryoSPARC and the Raw data tab: the
 -- folders added in MFF, each with the disc it was on then. "Remove folder" only
 -- sets removed_at; nothing on disc is touched.
