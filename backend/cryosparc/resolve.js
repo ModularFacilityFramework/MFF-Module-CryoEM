@@ -1,5 +1,5 @@
-// Following a path on disc without looking at what must not be looked at. Used
-// by the disc worker's tasks (worker.js, ../folders/check.js).
+// Following a path on disc without looking at what must not be looked at (a
+// disc that is away). Used by the disc worker's tasks (worker.js, ../folders/check.js).
 const fs = require('fs');
 const path = require('path').posix;
 const { withinAny } = require('./paths');
@@ -7,9 +7,9 @@ const { withinAny } = require('./paths');
 const MAX_HOPS = 40;
 
 // Follows a path the way the system would, one step at a time, so that nothing
-// excluded or unavailable is ever looked at. `via` collects every link passed
+// unavailable is ever looked at. `via` collects every link passed
 // through on the way: removing a folder that holds one of them breaks the path.
-function makeResolver({ exclude, away }) {
+function makeResolver({ away = [] } = {}) {
   const seen = new Map();
   function look(file) {
     let entry = seen.get(file);
@@ -36,7 +36,7 @@ function makeResolver({ exclude, away }) {
       if (part === '.') continue;
       if (part === '..') { current = path.dirname(current); isDir = true; continue; }
       const next = path.join(current, part);
-      if (withinAny(next, exclude) || withinAny(next, away)) return stop('unchecked', next);
+      if (withinAny(next, away)) return stop('unchecked', next);
       const entry = look(next);
       if (entry.error) return stop(entry.error, next);
       if (entry.link !== undefined) {

@@ -48,7 +48,8 @@ const KINDS = {
 };
 // what no check can see, said before files are removed
 const UNSEEN = 'MFF checked the links of the other project folders and the paths in other projects\' job settings. ' +
-  'It cannot see paths written inside cryoSPARC\'s own result files, nor anything outside the project folders it searches.';
+  'It cannot see paths written inside cryoSPARC\'s own result files, nor anything outside the project folders MFF ' +
+  'knows: those cryoSPARC records inside /home and those found in added folders.';
 const REMOVES_FILES = ['clear', 'delete'];
 export const kindLabel = kind => (KINDS[kind] ? KINDS[kind].label : kind);
 
@@ -321,8 +322,8 @@ export function ConfirmAction({ api, row, kind, groups, onClose }) {
             {ticket.preview && <Preview preview={ticket.preview} kind={kind} />}
             {ticket.gone && ticket.gone.count > 0 && (
               <div style={styles.warn} data-gone="">
-                {formatNumber(ticket.gone.count)} path(s) in other projects&apos; job settings point into the searched
-                folders at places that are not there, such as a project&apos;s folder before it was moved. MFF cannot
+                {formatNumber(ticket.gone.count)} path(s) in other projects&apos; job settings point into folders that
+                hold projects, at places that are not there, such as a project&apos;s folder before it was moved. MFF cannot
                 tell what they meant, so check them before going on. For example:
                 <ul style={{ margin: '4px 0 0', paddingLeft: '18px' }}>{names(ticket.gone.examples, p => p)}</ul>
               </div>

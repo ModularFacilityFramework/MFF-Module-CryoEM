@@ -4,11 +4,11 @@
 // project would go in. It only ever reads.
 //
 // A link is followed only while it stays inside the dataset: the first step out
-// of it, into an excluded place or into a folder named "excluded" is refused
-// without looking at where it leads.
+// of it or into a folder named "excluded" (movies set aside) is refused without
+// looking at where it leads.
 const fs = require('fs');
 const path = require('path').posix;
-const { cleanPath, isWithin, isStrictlyWithin, withinAny } = require('../cryosparc/paths');
+const { cleanPath, isWithin, isStrictlyWithin } = require('../cryosparc/paths');
 const { makeResolver } = require('../cryosparc/resolve');
 const { readEpuXml, readEerXml, readTiff, readMrc } = require('./readers');
 const { isLeftOut, patternProblem, segmentRegex, extensionOf } = require('./pattern');
@@ -23,7 +23,7 @@ const errorText = err => String(err.code || err.message);
 
 // resolve(realFolder, name): where the entry of a folder really leads, without
 // leaving the dataset. { why } or { real, isDir, isFile, size, mtime }
-function insideDataset(dataset, exclude, away) {
+function insideDataset(dataset) {
   const seen = new Map();
   function look(file) {
     let entry = seen.get(file);
@@ -54,8 +54,6 @@ function insideDataset(dataset, exclude, away) {
       }
       const next = path.join(current, part);
       if (isLeftOut(part)) return { why: 'excluded_folder' };
-      if (withinAny(next, exclude)) return { why: 'excluded_place' };
-      if (withinAny(next, away)) return { why: 'away' };
       const entry = look(next);
       if (entry.why) return { why: entry.why };
       if (entry.link !== undefined) {
@@ -208,14 +206,13 @@ function headerOf(shown, real, movie) {
 
 // The folder a new project would go in: it must be there already (cryoSPARC
 // does not make it), outside the raw data and every cryoSPARC project
-function parentFolder({ parent, home, rawFolders, exclude, away, projectMarks }) {
+function parentFolder({ parent, home, rawFolders, projectMarks }) {
   const target = cleanPath(parent);
   const no = problem => ({ path: parent, ok: false, problem });
   if (!target || !isStrictlyWithin(target, home)) return no(`it is not a folder inside ${home}`);
-  if (withinAny(target, exclude)) return no('it is in an excluded place');
   const raw = rawFolders.find(folder => isWithin(target, folder));
   if (raw) return no(`it is inside the raw data folder ${raw}`);
-  const at = makeResolver({ exclude, away })(target);
+  const at = makeResolver()(target);
   if (at.status === 'unchecked') return no('it could not be looked at');
   if (at.status !== 'ok' || !at.isDir) return no('there is no folder under that path');
   if (at.via.length) return no(`it is, or goes through, a link: it leads to ${at.path}`);
@@ -235,10 +232,14 @@ function parentFolder({ parent, home, rawFolders, exclude, away, projectMarks })
 //   pattern     the movie pattern, from the dataset folder
 //   xml, gain   paths from the dataset folder, or null
 //   parent      a folder, or null
-function exportCheck({ dataset, pattern, xml, gain, parent, home, rawFolders, exclude, away }, { projectMarks }) {
+function exportCheck({ dataset, pattern, xml, gain, parent, home, rawFolders }, { projectMarks }) {
   const result = { dataset: { ok: false }, match: null, movie: null, xml: null, gain: null, parent: null };
-  if (parent) result.parent = parentFolder({ parent, home, rawFolders, exclude, away, projectMarks });
-  const at = makeResolver({ exclude, away })(dataset);
+  if (parent) result.parent = parentFolder({ parent, home, rawFolders, projectMarks });
+  if (!isStrictlyWithin(dataset, home)) {
+    result.dataset.why = `it is not a folder inside ${home}`;
+    return result;
+  }
+  const at = makeResolver()(dataset);
   if (at.status !== 'ok' || !at.isDir || at.via.length) {
     result.dataset.why = at.status === 'unchecked' ? 'it could not be looked at'
       : (at.via.length ? 'it is, or goes through, a link' : 'the folder was not found');
@@ -250,7 +251,7 @@ function exportCheck({ dataset, pattern, xml, gain, parent, home, rawFolders, ex
     return result;
   }
   result.dataset.ok = true;
-  const resolve = insideDataset(dataset, exclude, away);
+  const resolve = insideDataset(dataset);
   const { files, refused, examples, capped } = matchPattern(dataset, pattern, resolve);
   result.match = {
     count: files.length,

@@ -45,12 +45,10 @@ function ScanCell({ folder }) {
 
 //   tab         'cryosparc' | 'rawdata': names the page state and the routes
 //   added       [{ id, path, away, addedByName, addedAt }]
-//   configured  folders set up on the server, which cannot be removed here
 //   removeNote  what removing one means, shown in the confirmation
 //   scans       the Raw data tab: { ready, problem }, whether scan jobs can be
 //               sent and looked up. Shows the scanner's account and "Rescan"
-function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, problems = NONE,
-  canManage, removeNote, reload, scans = null }) {
+function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, removeNote, reload, scans = null }) {
   const [open, setOpen] = usePageState(coreApi, `${tab}.folders.open`, null, v => v === null || typeof v === 'boolean');
   const [picking, setPicking] = usePageState(coreApi, `${tab}.folders.picking`, false, [true, false]);
   const [message, setMessage] = useState(null);
@@ -58,13 +56,10 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, pr
   const [working, setWorking] = useState(false);
   const Picker = coreApi.ui && coreApi.ui.ServerFolderPicker;
 
-  const rows = [
-    ...configured.map(path => ({ id: `set:${path}`, path, fixed: true, state: 'On the list of folders where files may be removed' })),
-    ...added.map(f => ({ ...f, state: f.away ? `Not available: ${f.away}` : 'Added here' }))
-  ];
+  const rows = added.map(f => ({ ...f, state: f.away ? `Not available: ${f.away}` : 'Added here' }));
   const table = useTableSort(coreApi, rows, COLUMNS, `cryoem.${tab}.folders`);
   const asked = added.find(f => f.id === removing);
-  // until the user chooses: open while there is nothing to look in, and always
+  // until the user chooses: open while none is added, and always
   // where the list tells how the scans went
   const shown = open === null ? !!scans || rows.length === 0 : open;
 
@@ -127,7 +122,6 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, pr
         {shown ? '▾' : '▸'} {title} ({rows.length})
       </button>
       <div style={{ marginTop: '8px' }}>
-        {problems.map(p => <div key={p} style={styles.error}>{p}</div>)}
         {shown && rows.length > 0 && (
           <div style={styles.scroll}>
             <table style={styles.table}>
@@ -153,7 +147,7 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, configured = NONE, pr
                     <td style={styles.td}>{f.addedAt ? formatWhen(f.addedAt) : ''}</td>
                     {canManage && (
                       <td style={styles.td}>
-                        {!f.fixed && removing !== f.id && (
+                        {removing !== f.id && (
                           <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '6px' }}>
                             {scans && (
                               <button type="button" style={styles.smallButton} onClick={() => rescan(f)}

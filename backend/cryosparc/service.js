@@ -1,10 +1,16 @@
-// The cryoSPARC page's data: reads cryoSPARC's records, searches the folders,
+// The cryoSPARC page's data: reads cryoSPARC's records, looks at the folders,
 // checks the discs and counts folders in the background. Everything slow is
 // saved, so the page shows the last figures at once.
-const { layout, readMounts } = require('./mounts');
+//
+// What is looked at: each project folder cryoSPARC records, if it is inside
+// /home, and the folders added in MFF, which are searched for more. A disc that
+// is missing is found by itself (see mounts.js): nothing on it is judged,
+// counted over or forgotten.
+const path = require('path').posix;
+const { layout, readMounts, sameDisc } = require('./mounts');
 const { runWorker } = require('./runWorker');
-const { buildRows, normaliseRecord } = require('./inventory');
-const { isWithin, isStrictlyWithin, withinAny } = require('./paths');
+const { buildRows, normaliseRecord, COUNT_RULES } = require('./inventory');
+const { isWithin, isStrictlyWithin } = require('./paths');
 const { awayReason, blockedReason } = require('../folders/folders');
 
 const HOUR = 3600 * 1000;
@@ -17,16 +23,15 @@ const COUNT_TIMEOUT_MS = 3 * HOUR;
 const DISCOVER_TIMEOUT_MS = 3 * 60 * 1000;
 const LOOK_TIMEOUT_MS = 2 * 60 * 1000;
 const DISCS_TIMEOUT_MS = 20 * 1000;
-// folder levels below a searched root
+// folder levels below an added folder
 const MAX_DEPTH = 6;
 
 function createService({
   config, client, store, run = runWorker, mountsReader = readMounts, now = Date.now, log = console,
-  // the folders added in MFF, searched as well as the configured ones
+  // the folders added in MFF, searched for projects
   addedFolders = async () => [],
-  // the lists of places set in the tabs (../folders/rules.js);
-  // config then shows them as they are now
-  rules = null
+  // the Raw data tab's folders: no project holding one has files removed
+  rawFolders = async () => []
 }) {
   let snapshot = null;
   let loaded = null;
@@ -39,32 +44,27 @@ function createService({
   const stuck = new Set();
   const owners = new Map();
   const idleWaiters = [];
-  // disc tasks under way, to stop them when MFF may look at less
-  const underWay = new Set();
   // folder id -> those waiting for its next count to end
   const countWaiters = new Map();
 
   let added = [];
-  // an added folder that is excluded, or outside /home, is not searched; with
-  // lists that cannot be relied on, nothing is, added or not
-  const addedPaths = () => (config.unsafe ? [] : added.filter(f => !blockedReason(f.path, config)).map(f => f.path));
-  const searchedRoots = () => [...config.roots, ...addedPaths()];
-  const reopenedAt = () => (rules ? rules.reopenedAt() : 0);
+  // an added folder outside /home (from an earlier version) is not searched
+  const addedPaths = () => added.filter(f => !blockedReason(f.path, config)).map(f => f.path);
 
-  // what may be looked at, read again before any disc work
+  // read again before any disc work
   async function readAdded() {
-    if (rules) await rules.load();
     added = await addedFolders();
   }
 
-  // an added folder whose disc is not the one it was added from counts as away
+  // An added folder whose disc is not the one it was added from counts as away.
+  // So does a disc that project folders were seen on and that has gone, leaving
+  // nothing mounted at its place
   function currentLayout() {
     const mounts = mountsReader();
     const searched = addedPaths();
     const away = added.filter(f => searched.includes(f.path) && awayReason(f, mounts, config)).map(f => f.path);
-    return layout(mounts, {
-      roots: searchedRoots(), mounts: config.mounts, exclude: config.exclude
-    }, away);
+    const gone = ((snapshot && snapshot.lostDiscs) || []).filter(point => !mounts.some(m => m.point === point));
+    return layout(mounts, { roots: searched, home: config.home }, [...new Set([...away, ...gone])]);
   }
 
   function noteStuck(server, err) {
@@ -75,15 +75,11 @@ function createService({
 
   async function disc(server, input, timeoutMs) {
     if (stuck.has(server)) throw new Error('a disc of this server is not answering');
-    const control = new AbortController();
-    underWay.add(control);
     try {
-      return await run(input, { timeoutMs, signal: control.signal });
+      return await run(input, { timeoutMs });
     } catch (err) {
       noteStuck(server, err);
       throw err;
-    } finally {
-      underWay.delete(control);
     }
   }
 
@@ -111,7 +107,6 @@ function createService({
           task: 'discover',
           area: area.path,
           maxDepth: MAX_DEPTH - depth,
-          exclude: config.exclude,
           skip: [...lay.points.filter(p => p !== area.path), ...lay.missing]
         }, DISCOVER_TIMEOUT_MS);
         for (const folder of answer.found) folders.set(folder.path, folder);
@@ -130,7 +125,7 @@ function createService({
     return { folders: [...folders.values()], unread, unsearched, problems };
   }
 
-  // what is at each recorded path that is in the searched places and reachable
+  // what is at each recorded path that is inside /home and reachable
   async function lookAt(lay, paths, unread) {
     const byServer = new Map();
     for (const target of paths) {
@@ -144,7 +139,7 @@ function createService({
     await Promise.all([...byServer].map(async ([, list]) => {
       try {
         const answer = await disc(lay.serverOf(list[0]), {
-          task: 'look', paths: list, exclude: config.exclude, away: lay.missing
+          task: 'look', paths: list, away: lay.missing
         }, LOOK_TIMEOUT_MS);
         Object.assign(looks, answer.results);
       } catch (err) {
@@ -155,27 +150,34 @@ function createService({
     return looks;
   }
 
-  // the expected discs and those that hold a searched place (not the system's own)
-  async function discSizes(lay) {
-    const shares = [...config.mounts, ...lay.areas.map(a => a.path)]
+  // the discs holding added folders and project folders (not the system's own)
+  async function discSizes(lay, rows) {
+    const shares = [...lay.areas.map(a => a.path), ...rows.filter(r => r.hasFolder).map(r => r.path)]
       .map(place => lay.mountOf(place))
-      .filter(m => m && m.point !== '/' && !withinAny(m.point, config.exclude) &&
-        !lay.missing.some(point => isWithin(point, m.point)));
+      .filter(m => m && m.point !== '/' && !lay.missing.some(point => isWithin(point, m.point)));
     const unique = [...new Map(shares.map(m => [m.point, m])).values()];
     const results = await Promise.all(unique.map(async mount => {
       const base = { point: mount.point, source: mount.source, type: mount.type };
       try {
         const answer = await disc(lay.serverOf(mount.point), {
-          task: 'discs', points: [mount.point], exclude: config.exclude
+          task: 'discs', points: [mount.point]
         }, DISCS_TIMEOUT_MS);
         return { ...base, ...answer.results[mount.point] };
       } catch (err) {
         return { ...base, error: err.message };
       }
     }));
-    const addedHere = addedPaths();
-    const gone = lay.missing.filter(point => !addedHere.includes(point)).map(point => ({ point, error: 'not mounted' }));
-    return [...results, ...gone].sort((a, b) => a.point.localeCompare(b.point));
+    return results.sort((a, b) => a.point.localeCompare(b.point));
+  }
+
+  // The mount points that folders listed here were seen on and where nothing is
+  // mounted now, with those of added folders that are away
+  function lostDiscs(rows, memory, mounts) {
+    const mounted = new Set(mounts.map(m => m.point));
+    const lost = rows.map(row => memory.get(row.path))
+      .filter(kept => kept && kept.discPoint && kept.discPoint !== '/' && !mounted.has(kept.discPoint))
+      .map(kept => kept.discPoint);
+    return [...new Set(lost)].sort();
   }
 
   async function ownerName(id) {
@@ -260,10 +262,14 @@ function createService({
     });
 
     const storedAt = new Map(stored.map(s => [s.path, s]));
+    // path -> the disc kept for it, as it will be after this reading
+    const memory = new Map(stored.map(s => [s.path, { share: s.share, discPoint: s.discPoint }]));
     for (const row of rows) {
       const kept = storedAt.get(row.path);
       const mount = row.searched ? lay.mountOf(row.path) : null;
       row.mount = mount ? mount.point : null;
+      const seenOn = row.seenFiles && mount ? mount : null;
+      if (seenOn) memory.set(row.path, { share: seenOn.source, discPoint: seenOn.point });
       // a folder with no record forgets one that now names another folder
       let lastRecord = null;
       if (row.record) lastRecord = row.keptRecord;
@@ -273,7 +279,8 @@ function createService({
       else if (!row.record && row.state !== 'no_record') deletedAt = (kept && kept.deletedAt) || null;
       row.id = await store.saveSeen({
         path: row.path,
-        share: row.hasFolder && mount ? mount.source : null,
+        share: seenOn ? seenOn.source : null,
+        discPoint: seenOn ? seenOn.point : null,
         inode: row.inode,
         lastRecord,
         deletedAt,
@@ -281,6 +288,7 @@ function createService({
       });
       row.owner = await ownerName(row.ownerId);
       delete row.keptRecord;
+      delete row.seenFiles;
     }
     // a record that has moved is no longer remembered at its old place
     if (records) {
@@ -291,6 +299,7 @@ function createService({
         .map(s => s.id));
     }
 
+    const lost = lostDiscs(rows, memory, mountsReader());
     snapshot = {
       refreshedAt: started,
       recordsAt: records ? started : (snapshot && snapshot.recordsAt) || null,
@@ -298,8 +307,13 @@ function createService({
       instanceUid,
       version,
       rows,
-      discs: await discSizes(lay),
-      missing: lay.missing,
+      discs: [
+        ...await discSizes(lay, rows),
+        ...lost.map(point => ({ point, error: 'not mounted' }))
+      ],
+      lostDiscs: lost,
+      // added folders that are away, and mount points that have gone
+      missing: [...new Set([...lay.missing.filter(point => addedPaths().includes(point)), ...lost])],
       // the added folders this reading took in
       addedRoots: lookedIn,
       // places where a project folder could be hiding unseen
@@ -331,17 +345,23 @@ function createService({
   }
 
   // whether a folder is there, under which real name, and still holds cs.lock;
-  // checked false if it cannot be told
+  // checked false if it cannot be told. Without cryoSPARC's files in it, that
+  // can be told only while the disc they were seen on is mounted there
   async function folderAt(target) {
     await readAdded();
     const lay = currentLayout();
     if (!lay.searched(target) || lay.reasonAway(target)) return { checked: false };
+    const kept = (await store.listFolders()).find(f => f.path === target);
     try {
       const answer = await disc(lay.serverOf(target), {
-        task: 'look', paths: [target], exclude: config.exclude, away: lay.missing
+        task: 'look', paths: [target], away: lay.missing
       }, LOOK_TIMEOUT_MS);
       const look = answer.results[target];
       if (!look || !look.checked) return { checked: false };
+      // asked after the look, so that a disc that left during it is noticed
+      if (!look.marks && !(kept && kept.share && sameDisc(currentLayout().mountOf(target), kept))) {
+        return { checked: false };
+      }
       if (!look.exists) return { checked: true, exists: false };
       return { checked: true, exists: true, realPath: look.realPath, hasLock: !!(look.marks && look.marks.hasLock) };
     } catch (err) {
@@ -353,7 +373,7 @@ function createService({
   async function resolvePaths(paths) {
     await readAdded();
     const answer = await disc('job settings', {
-      task: 'resolve', paths, exclude: config.exclude, away: currentLayout().missing
+      task: 'resolve', paths, away: currentLayout().missing
     }, LOOK_TIMEOUT_MS);
     return answer.results;
   }
@@ -366,15 +386,14 @@ function createService({
     const row = snapshot && snapshot.rows.find(r => r.id === id);
     if (!row) return null;
     const gaps = linkCheckGaps(folders, id);
-    if (folder && folder.countedAt !== null && folder.countedAt <= reopenedAt()) {
-      gaps.push({ path: row.path, why: 'counted before an excluded place was taken off the list' });
-    }
+    if (folder && folder.countedAt !== null && oldRules(folder)) gaps.push({ path: row.path, why: OLD_COUNT });
     return {
       row,
       rows: snapshot.rows,
       layout: currentLayout(),
       config,
       folder,
+      rawFolders: (await rawFolders()).map(f => f.path),
       figures: (folder && folder.figures) || null,
       look: await folderAt(row.path),
       gaps,
@@ -419,31 +438,40 @@ function createService({
     await readAdded();
     const lay = currentLayout();
     if (lay.reasonAway(job.path) || !lay.searched(job.path)) return;
+    const kept = (await store.listFolders()).find(f => f.id === job.id);
+    // counted only on the disc cryoSPARC's files were last seen on, so that an
+    // empty folder left by a missing disc never replaces its figures
+    const onItsDisc = () => !kept || !kept.share || sameDisc(currentLayout().mountOf(job.path), kept);
+    if (!onItsDisc()) return;
     const countedAt = now();
     let answer;
     try {
       answer = await disc(job.server, {
         task: 'count',
         folder: job.path,
-        exclude: config.exclude,
         away: lay.missing,
         mountPoints: lay.points,
         deadline: Date.now() + COUNT_TIMEOUT_MS - 60 * 1000
       }, COUNT_TIMEOUT_MS);
     } catch (err) {
-      // stopped because MFF may now look at less: counted again, if it still may be
-      if (err.aborted) {
-        job.again = true;
-        return;
-      }
       answer = { ok: false, error: err.message };
     }
     // a disc that left during the count: what was read proves nothing
-    if (currentLayout().reasonAway(job.path)) return;
+    if (currentLayout().reasonAway(job.path) || !onItsDisc()) return;
     if (!answer.ok) {
       log.warn(`[cryoem] cryosparc: ${job.path} could not be counted: ${answer.error}`);
       await store.saveCount(job.id, {
         state: 'failed', countedAt, signature: job.signature, figures: null, linksComplete: false, places: null
+      });
+      return;
+    }
+    // a disc seen inside it earlier and gone now would be counted as empty:
+    // the earlier figures and links are kept
+    const gone = discsGoneFrom(kept, lay);
+    if (gone.length) {
+      log.warn(`[cryoem] cryosparc: ${job.path}: not counted over, as ${gone.join(', ')} inside it is not mounted`);
+      await store.saveCount(job.id, {
+        state: 'incomplete', countedAt, signature: job.signature, figures: null, linksComplete: false, places: null
       });
       return;
     }
@@ -465,6 +493,11 @@ function createService({
     });
   }
 
+  // mount points an earlier count found inside the folder, where nothing is
+  // mounted now
+  const discsGoneFrom = (folder, lay) => ((folder && folder.figures && folder.figures.mountsInside) || [])
+    .filter(point => !lay.points.includes(point));
+
   function pump() {
     while (counting.size < COUNTS_AT_ONCE) {
       const busy = {};
@@ -482,14 +515,9 @@ function createService({
         .catch(err => log.error(`[cryoem] cryosparc: saving the count of ${job.path} failed: ${err.message}`))
         .finally(() => {
           counting.delete(job.id);
-          const again = job.again;
-          if (again) waiting.set(job.id, { ...job, again: false });
           pump();
-          // those waiting for the count wait for the one that is made again
-          if (!again) {
-            (countWaiters.get(job.id) || []).forEach(done => done());
-            countWaiters.delete(job.id);
-          }
+          (countWaiters.get(job.id) || []).forEach(done => done());
+          countWaiters.delete(job.id);
           settle();
         });
     }
@@ -540,13 +568,15 @@ function createService({
   // never counted first, then the oldest
   const queueStale = () => queue((row, folder) => {
     if (folder.countedAt === null) return 0;
-    const stale = now() - folder.countedAt > STALE_MS || folder.countSignature !== row.signature ||
-      folder.countedAt <= reopenedAt();
+    const stale = now() - folder.countedAt > STALE_MS || folder.countSignature !== row.signature;
     return stale ? folder.countedAt : null;
   });
   // asked for by a person: ahead of the rest
   const queueRows = ids => queue(row => (ids.includes(row.id) ? -1 : null));
   const queueAll = () => queue((row, folder) => folder.countedAt || 0);
+
+  const OLD_COUNT = 'counted by an earlier version of MFF';
+  const oldRules = folder => !String(folder.countSignature || '').startsWith(COUNT_RULES);
 
   // Is every folder found counted recently and completely enough to say that no
   // other folder's links lead somewhere? Returns what stands in the way.
@@ -564,12 +594,9 @@ function createService({
       if (!folder || folder.countedAt === null) gaps.push({ path: row.path, why: 'never counted' });
       else if (!folder.linksComplete) gaps.push({ path: row.path, why: 'its last count was not complete' });
       else if (now() - folder.countedAt > LINK_CHECK_MS) gaps.push({ path: row.path, why: 'counted more than 24 hours ago' });
-      else if (folder.countedAt <= reopenedAt()) {
-        gaps.push({ path: row.path, why: 'counted before an excluded place was taken off the list' });
-      }
+      else if (oldRules(folder)) gaps.push({ path: row.path, why: OLD_COUNT });
     }
-    // folders still on a list that may not be looked at: their links are unseen
-    for (const root of config.outsideRoots || []) gaps.push({ path: root, why: `it is outside ${config.home}` });
+    // added folders that may not be looked at: their links are unseen
     for (const folder of added) {
       const why = blockedReason(folder.path, config);
       if (why) gaps.push({ path: folder.path, why });
@@ -597,18 +624,19 @@ function createService({
   }
 
   // onDisc: the listed rows that have a folder
-  function rowView(row, folder, folders, onDisc) {
+  function rowView(row, folder, folders, onDisc, lay) {
     const figures = folder.figures || {};
+    const gone = discsGoneFrom(folder, lay);
     return {
       id: row.id,
       path: row.path,
       groupId: folder.groupId,
       state: row.state,
       busy: row.busy,
-      notes: row.notes,
+      notes: gone.length
+        ? [...row.notes, `Not mounted now: ${gone.join(', ')}, seen inside it earlier. Its last figures are kept.`]
+        : row.notes,
       searched: row.searched,
-      // in a folder added in MFF: no files are ever removed there
-      addedHere: row.searched && !withinAny(row.path, config.roots),
       hasFolder: row.hasFolder,
       lock: row.lock,
       autodumpFailed: !!(row.record && row.record.autodumpFailed),
@@ -644,17 +672,15 @@ function createService({
       return folder && !(folder.hidden && row.state === 'deleted' && !row.hasFolder);
     });
     const onDisc = visible.filter(r => r.hasFolder);
-    const rows = visible.map(row => rowView(row, byId.get(row.id), folders, onDisc));
+    const lay = currentLayout();
+    const rows = visible.map(row => rowView(row, byId.get(row.id), folders, onDisc, lay));
     const toCount = visible.filter(countable);
     const times = toCount.map(r => byId.get(r.id).countedAt).filter(t => t !== null);
     return {
       now: now(),
       setup: {
-        problems: config.problems,
         connected: !!client,
-        connectionProblem: config.connectionProblem,
-        searched: config.roots,
-        excluded: config.exclude
+        connectionProblem: config.connectionProblem
       },
       addedFolders: (() => {
         const mounts = mountsReader();
@@ -720,20 +746,17 @@ function createService({
     };
   }
 
-  // the lists changed: what is running stops if MFF may now look at less, and
-  // everything is read again
-  if (rules) {
-    rules.onChange(({ narrower }) => {
-      if (narrower) underWay.forEach(control => control.abort());
-      refreshAfter()
-        .then(() => queueStale())
-        .catch(err => log.error(`[cryoem] cryosparc refresh: ${err.message}`));
-    });
-  }
+  // where project folders are: the added folders, and the folders holding the
+  // projects there are
+  const projectAreas = () => [...new Set([
+    ...addedPaths(),
+    ...((snapshot && snapshot.rows) || []).filter(r => r.hasFolder).map(r => path.dirname(r.path))
+      .filter(folder => isStrictlyWithin(folder, config.home))
+  ])];
 
   return {
     setGroup: (ids, groupId) => store.setGroup(ids, groupId),
-    searchedRoots,
+    projectAreas,
     refreshAfter,
     folderAt,
     resolvePaths,

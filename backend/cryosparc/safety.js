@@ -1,8 +1,9 @@
 // The extra checks before cryoSPARC is asked to remove files ("Delete" of an
-// attached project and "Remove intermediate files"). cryoSPARC does not look at
-// whether anything else uses what it removes. Each check that cannot be made
-// counts as failed. Not seen by any of them: paths written inside cryoSPARC's
-// own result files, and anything outside the searched project folders.
+// attached project and "Remove intermediate files"). MFF removes nothing itself:
+// files are only ever removed by cryoSPARC's own call, inside that project's own
+// folder. cryoSPARC does not look at whether anything else uses what it removes.
+// Each check that cannot be made counts as failed. Not seen by any of them: paths written inside cryoSPARC's
+// own result files, and anything outside the project folders MFF knows.
 const path = require('path');
 const { cleanPath, isWithin, isStrictlyWithin, withinAny } = require('./paths');
 
@@ -12,19 +13,17 @@ const WILD = /[*?[\]{}]/;
 // "a, b, c and 4 more"
 const some = list => `${list.slice(0, SHOWN).join('; ')}${list.length > SHOWN ? `; and ${list.length - SHOWN} more` : ''}`;
 
-// where the folder is: really a project folder of its own, in a searched place
-function placeProblems({ row, rows, layout, config, look, figures }) {
+// where the folder is: really the project's own folder, inside /home, holding
+// nothing that is not the project's
+function placeProblems({ row, rows, layout, config, look, figures, rawFolders = [] }) {
   const problems = [];
   const target = row.path;
-  if (!config.roots.some(root => isStrictlyWithin(target, root))) {
-    // that list only: a folder added to be searched does not count
-    problems.push('The folder is not inside one of the folders listed under "Folders where files may be removed"; ' +
-      'files are removed only there.');
+  if (!isStrictlyWithin(target, config.home)) {
+    problems.push(`The folder is not a folder inside ${config.home}; files are removed only in a project's own folder there.`);
   }
-  if (config.mounts.includes(target) || layout.points.includes(target)) problems.push('The folder is a whole disc.');
-  if (withinAny(target, config.exclude)) problems.push('The folder is in a place MFF must not touch.');
-  const held = config.exclude.filter(place => isStrictlyWithin(place, target));
-  if (held.length) problems.push(`An excluded place lies inside it: ${some(held)}.`);
+  if (layout.points.includes(target)) problems.push('The folder is a whole disc.');
+  const raw = rawFolders.filter(folder => isWithin(folder, target));
+  if (raw.length) problems.push(`A data folder of the Raw data tab is this folder or lies inside it: ${some(raw)}.`);
   if (!row.record || row.record.dir !== target || !look.checked || look.realPath !== target) {
     problems.push('The path cryoSPARC records could not be confirmed to be the folder\'s real path.');
   }
@@ -34,7 +33,7 @@ function placeProblems({ row, rows, layout, config, look, figures }) {
   const around = rows.filter(r => r.id !== row.id && r.hasFolder && isStrictlyWithin(target, r.path)).map(r => r.path);
   if (around.length) problems.push(`It lies inside another project folder: ${some(around)}.`);
   const discs = [...new Set([
-    ...[...layout.points, ...config.mounts].filter(p => isStrictlyWithin(p, target)),
+    ...layout.points.filter(p => isStrictlyWithin(p, target)),
     ...((figures && figures.mountsInside) || [])
   ])];
   if (discs.length) problems.push(`A disc is mounted inside it: ${some(discs)}.`);
@@ -79,8 +78,8 @@ function splitSetting(value, projectDir) {
 //   entries   [{ uid, job, value, dir }] from every other project's job settings
 //   resolve   paths -> { [path]: { status, path, via } } (worker task "resolve")
 //   searched  the searched folders; known: the project folders that are there
-// Returns { hits, unfollowed, gone }: unfollowed paths lead through places MFF
-// does not look at, or cannot be read as a path. gone: paths into the searched
+// Returns { hits, unfollowed, gone }: unfollowed paths lead to a disc that is
+// away or somewhere that cannot be looked at, or cannot be read as a path. gone: paths into the searched
 // folders to something that is not there and in no known project folder, such
 // as a project's place before it was moved. What they meant cannot be told.
 async function pathsInto(entries, target, resolve, { searched = [], known = [] } = {}) {

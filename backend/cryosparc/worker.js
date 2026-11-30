@@ -4,12 +4,11 @@
 // answer goes as JSON to stdout. It only ever reads.
 //
 // Rules: links are never walked into (the export's check follows them one by
-// one, inside one dataset only); nothing in an excluded place is looked at, not
-// even to see whether it exists.
+// one, inside one dataset only); nothing on a disc that is away is looked at.
 const fs = require('fs');
 const os = require('os');
 const path = require('path').posix;
-const { isWithin, withinAny } = require('./paths');
+const { isWithin } = require('./paths');
 const { makeResolver } = require('./resolve');
 const folders = require('../folders/check');
 const { exportCheck } = require('../export/discCheck');
@@ -55,11 +54,11 @@ function projectMarks(dir, names) {
 
 // Project folders under one area: a folder holding cs.lock or a cryoSPARC
 // project.json. Job folders are not searched, other discs are other areas.
-function discover({ area, maxDepth, exclude, skip }) {
+function discover({ area, maxDepth, skip }) {
   const found = [];
   const errors = [];
   let unreadable = 0;
-  const resolve = makeResolver({ exclude, away: [] });
+  const resolve = makeResolver();
   const start = resolve(area);
   if (start.status !== 'ok' || !start.isDir) return { found, errors: [`${area}: not found`], unreadable: 1, ok: false };
   const stack = [{ shown: area, real: start.path, depth: 0 }];
@@ -88,7 +87,7 @@ function discover({ area, maxDepth, exclude, skip }) {
     for (const entry of entries) {
       if (!entry.isDirectory() || JOB_DIR.test(entry.name)) continue;
       const child = path.join(real, entry.name);
-      if (withinAny(child, exclude) || skip.includes(child)) continue;
+      if (skip.includes(child)) continue;
       stack.push({ shown: path.join(shown, entry.name), real: child, depth: depth + 1 });
     }
   }
@@ -96,8 +95,8 @@ function discover({ area, maxDepth, exclude, skip }) {
 }
 
 // What is at each recorded path: { exists, realPath, isDir, inode, marks }
-function look({ paths, exclude, away }) {
-  const resolve = makeResolver({ exclude, away });
+function look({ paths, away }) {
+  const resolve = makeResolver({ away });
   const results = {};
   for (const target of paths) {
     const at = resolve(target);
@@ -123,8 +122,8 @@ function look({ paths, exclude, away }) {
 }
 
 // One pass over a project folder.
-function count({ folder, exclude, away, mountPoints, deadline }) {
-  const resolve = makeResolver({ exclude, away });
+function count({ folder, away, mountPoints, deadline }) {
+  const resolve = makeResolver({ away });
   const totals = {
     files: 0, folders: 0, links: 0, brokenLinks: 0, uncheckedLinks: 0, outsideLinks: 0,
     bytesDisc: 0, bytesApparent: 0
@@ -138,7 +137,6 @@ function count({ folder, exclude, away, mountPoints, deadline }) {
   const hardLinked = new Set();
   const nested = [];
   const mountsInside = [];
-  const excludedInside = [];
   const topItems = [];
   // where links in this folder lead outside it: folder -> { links, example }
   const places = new Map();
@@ -201,7 +199,6 @@ function count({ folder, exclude, away, mountPoints, deadline }) {
       seen += 1;
       if (seen % 500 === 0 && Date.now() > deadline) { timedOut = true; break; }
       const file = path.join(dir, name);
-      if (withinAny(file, exclude)) { excludedInside.push(file); continue; }
       let stat;
       try {
         stat = fs.lstatSync(file);
@@ -240,7 +237,7 @@ function count({ folder, exclude, away, mountPoints, deadline }) {
     }
   }
 
-  const incomplete = timedOut || errorCount > 0 || excludedInside.length > 0;
+  const incomplete = timedOut || errorCount > 0;
   return {
     ok: true,
     complete: !incomplete,
@@ -257,10 +254,9 @@ function count({ folder, exclude, away, mountPoints, deadline }) {
 }
 
 // size and free space of each mounted disc
-function discs({ points, exclude }) {
+function discs({ points }) {
   const results = {};
   for (const point of points) {
-    if (withinAny(point, exclude)) continue;
     try {
       const s = fs.statfsSync(point);
       results[point] = {
@@ -277,8 +273,8 @@ function discs({ points, exclude }) {
 
 // where each path really leads, link by link, without looking at what must not
 // be looked at
-function resolveAll({ paths, exclude, away }) {
-  const resolve = makeResolver({ exclude, away });
+function resolveAll({ paths, away }) {
+  const resolve = makeResolver({ away });
   const results = {};
   for (const target of paths) {
     const at = resolve(target);

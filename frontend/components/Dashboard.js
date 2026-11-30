@@ -101,8 +101,6 @@ function Dashboard({ coreApi }) {
   const canManageRawdata = pages.includes('rawdata_manage');
   const canRawdata = canManageRawdata || pages.includes(RAWDATA_TAB.key);
   const canExport = pages.includes('cryosparc_export');
-  // one pair of place lists for both tabs: either manage permission changes them
-  const canManagePlaces = canManageCryosparc || canManageRawdata;
 
   useEffect(() => {
     api.get('/cryoem/page-access')
@@ -143,10 +141,9 @@ function Dashboard({ coreApi }) {
           ))}
         </div>
         <div style={contentPanelStyle}>
-          {currentTab.key === CRYOSPARC_TAB.key && <CryosparcTab coreApi={coreApi} canManage={canManageCryosparc}
-              canManagePlaces={canManagePlaces} />}
-          {currentTab.key === RAWDATA_TAB.key && <RawdataTab coreApi={coreApi} canManage={canManageRawdata}
-              canManagePlaces={canManagePlaces} canExport={canExport} />}
+          {currentTab.key === CRYOSPARC_TAB.key && <CryosparcTab coreApi={coreApi} canManage={canManageCryosparc} />}
+          {currentTab.key === RAWDATA_TAB.key &&
+            <RawdataTab coreApi={coreApi} canManage={canManageRawdata} canExport={canExport} />}
           {!currentTab.byProject && currentTab.key !== CRYOSPARC_TAB.key && currentTab.key !== RAWDATA_TAB.key &&
             <ActiveComponent coreApi={coreApi} />}
           {currentTab.byProject && shown && (

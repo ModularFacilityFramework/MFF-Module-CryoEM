@@ -166,7 +166,11 @@ CREATE TABLE IF NOT EXISTS cryoem_cs_folders (
   path_hash CHAR(64) NOT NULL,
   path VARCHAR(4096) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   group_id BIGINT NULL,
+  -- the disc cryoSPARC's files were last seen on in the folder: its source and
+  -- mount point (NULL in rows of modules before 0.1.59). While that disc is not
+  -- mounted there, nothing about the folder is judged
   share VARCHAR(500) NULL,
+  disc_point VARCHAR(4096) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL,
   inode VARCHAR(32) NULL,
   last_record MEDIUMTEXT NULL,
   deleted_at BIGINT NULL,
@@ -220,29 +224,6 @@ CREATE TABLE IF NOT EXISTS cryoem_cs_actions (
   resolved_at BIGINT NULL,
   KEY idx_status (status),
   KEY idx_path (path_hash)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
--- The lists of places (backend/folders/rules.js), set in the tabs. kind:
--- excluded (shared by the cryoSPARC and Raw data tabs); root (folders
--- where cryoSPARC files may be removed) and mount (discs that must be mounted),
--- both the cryoSPARC tab's. A row is on its list while removed_at is NULL.
--- "Remove" only sets removed_at, so a place carried over from an old server
--- setting and then removed does not come back. The module reads no row of kind
--- "allowed" (folders may be chosen anywhere in /home) but keeps one for '/home',
--- because the raw data scanner looks only inside an allowed place.
--- Times are milliseconds since 1970.
-CREATE TABLE IF NOT EXISTS cryoem_places (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  kind VARCHAR(10) NOT NULL,
-  path_hash CHAR(64) NOT NULL,
-  path VARCHAR(4096) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
-  -- 0 = carried over from the old server setting
-  added_by BIGINT NOT NULL,
-  added_by_name VARCHAR(200) NOT NULL DEFAULT '',
-  added_at BIGINT NOT NULL,
-  removed_at BIGINT NULL,
-  removed_by BIGINT NULL,
-  UNIQUE KEY uq_kind_path (kind, path_hash)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- "Add folder" (backend/folders/), for the cryoSPARC and the Raw data tab: the
@@ -369,12 +350,4 @@ CREATE TABLE IF NOT EXISTS cryoem_rd_files (
   kind TINYINT UNSIGNED NOT NULL,
   gone_since BIGINT NULL,
   PRIMARY KEY (dir_id, name)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
--- Small saved values. The row 'places', written by the module, is
--- {"usable": true or false, "updatedAt": ms}: a scanner looks at nothing unless
--- it is there and usable is true.
-CREATE TABLE IF NOT EXISTS cryoem_rd_state (
-  name VARCHAR(40) NOT NULL PRIMARY KEY,
-  value TEXT NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

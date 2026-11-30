@@ -32,9 +32,7 @@ const TRUSTS = {
 };
 const WHY_REFUSED = {
   outside: 'leads outside the dataset folder',
-  excluded_place: 'leads into an excluded place',
   excluded_folder: 'leads into a folder of excluded movies',
-  away: 'is on a disc that is not mounted',
   missing: 'leads nowhere',
   unreadable: 'could not be looked at',
   not_a_file: 'is not a file'

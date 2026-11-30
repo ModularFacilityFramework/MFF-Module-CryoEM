@@ -14,12 +14,10 @@
 // refused: core's requirePage lets the first through without a page grant.
 const express = require('express');
 const { readConfig, NO_SUCH_TABLE, missingTable } = require('../cryosparc/config');
-const { rulesFor, withRules } = require('../folders/rules');
 const { createFolderStore } = require('../folders/store');
 const { coreCheck } = require('../folders/browser');
-const { checkNewFolder, blockedReason, awayReason } = require('../folders/folders');
+const { checkNewFolder, blockedReason, awayReason, HOME } = require('../folders/folders');
 const { readMounts } = require('../cryosparc/mounts');
-const { withinAny } = require('../cryosparc/paths');
 const { createRawStore } = require('../rawdata/store');
 const { createScanJobs } = require('../rawdata/scanJobs');
 const { fieldsOf, yearOf, TAB } = require('../rawdata/fields');
@@ -92,7 +90,7 @@ function editOf(dataset, typed, today) {
 }
 
 module.exports = function buildRouter(coreApi, {
-  folderOptions = {}, mountsReader = readMounts, wholeLimit = WHOLE_LIMIT, pageSize = PAGE, rules = rulesFor(coreApi),
+  folderOptions = {}, mountsReader = readMounts, wholeLimit = WHOLE_LIMIT, pageSize = PAGE, home = HOME,
   jobs = createScanJobs(coreApi), checks
 } = {}) {
   const router = express.Router();
@@ -106,8 +104,7 @@ module.exports = function buildRouter(coreApi, {
   let parts = null;
   function theParts() {
     if (!parts) {
-      // shows the excluded places as they are now
-      const config = withRules(readConfig(coreApi), rules);
+      const config = { ...readConfig(coreApi), home };
       const folders = createFolderStore(coreApi.pool);
       const store = createRawStore(coreApi.pool);
       parts = { config, folders, store };
@@ -118,7 +115,6 @@ module.exports = function buildRouter(coreApi, {
   const handle = (name, act) => async (req, res) => {
     try {
       const all = theParts();
-      await rules.load();
       await act(req, res, all);
     } catch (err) {
       if (err.errno === TOO_SLOW) {
@@ -146,12 +142,9 @@ module.exports = function buildRouter(coreApi, {
     const mounts = mountsReader();
     const awayBy = new Map(added.map(f => [f.id, awayReason(f, mounts, config)]));
     const now = Date.now();
-    const excluded = d => (withinAny(d.path, config.exclude) ? 'it is in an excluded place' : '');
     return {
       awayBy,
-      show: d => datasetView(d, {
-        blockedWhy: blockedBy.get(d.folderId) || excluded(d), awayWhy: awayBy.get(d.folderId), now
-      })
+      show: d => datasetView(d, { blockedWhy: blockedBy.get(d.folderId), awayWhy: awayBy.get(d.folderId), now })
     };
   }
 
@@ -171,9 +164,7 @@ module.exports = function buildRouter(coreApi, {
     const { awayBy, show } = showing(all, added);
     res.json({
       now: Date.now(),
-      setup: { problems: all.config.blocking },
       scans: { ready: scans.ready, problem: scans.problem },
-      places: { excluded: rules.lists().excluded },
       folders: added.map(f => ({
         id: f.id, path: f.path, disc: { point: f.discPoint, source: f.discSource }, addedByName: f.addedByName,
         addedAt: f.addedAt, away: awayBy.get(f.id), scanState: f.scanState, scanStartedAt: f.scanStartedAt,
@@ -195,7 +186,7 @@ module.exports = function buildRouter(coreApi, {
       ...folderOptions
     });
     if (checked.problem) return res.status(400).json({ error: checked.problem });
-    const agreed = await coreCheck(coreApi, checked.path, all.config.exclude);
+    const agreed = await coreCheck(coreApi, checked.path);
     if (agreed.problem) return res.status(400).json({ error: agreed.problem });
     const folder = await all.folders.add({
       tab: TAB, path: agreed.path, discPoint: checked.disc.point, discSource: checked.disc.source,
@@ -318,7 +309,7 @@ module.exports = function buildRouter(coreApi, {
   }));
 
   router.exportChecks = addExportRoutes(router, {
-    coreApi, rules, need, handle, theParts, oneDataset, showing, mountsReader, toId, checks,
+    coreApi, need, handle, theParts, oneDataset, showing, toId, checks,
     guards: { view: [VIEW, MANAGE], directUserOnly, asSelf, tab: TAB }
   });
 

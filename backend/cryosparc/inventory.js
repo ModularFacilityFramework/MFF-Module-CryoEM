@@ -3,7 +3,39 @@
 //
 // Matching is by the folder's real path, never by project number: the same
 // number sits in the files of several folders.
+const path = require('path').posix;
 const { cleanPath, closest } = require('./paths');
+const { sameDisc } = require('./mounts');
+
+// put in front of what a count was made for: a count made by earlier rules
+// (before 0.1.59 places could be left out of it) is made again
+const COUNT_RULES = 'r2|';
+// said of a folder MFF cannot judge because it knows no disc for it
+const NEVER_SEEN = 'MFF has never seen cryoSPARC\'s files in it, or found them in a folder beside it on the disc ' +
+  'mounted there now, so it cannot tell whether it is gone or its disc is not mounted';
+
+// Why a folder without cryoSPARC's files in it cannot be judged, or ''. A missing
+// disc leaves an empty folder or none, so what is not there counts only if the
+// disc under the path is the one known for it:
+//   - MFF has seen cryoSPARC's files in this folder: the disc they were on;
+//   - it never has, and nothing at all is there: the disc of a project folder
+//     beside it, seen now or before
+function cannotJudge({ key, kept, mount, exists, folders, looks, stored, mountOf }) {
+  if (kept && kept.share) {
+    return sameDisc(mount, kept) ? ''
+      : `the disc it was on (${kept.share}${kept.discPoint ? ` at ${kept.discPoint}` : ''}) is not mounted there now`;
+  }
+  if (exists) return NEVER_SEEN;
+  const parent = path.dirname(key);
+  const beside = other => other.path !== key && path.dirname(other.path) === parent;
+  // seen in this reading: found by a search, or at a recorded folder
+  const now = [...folders, ...Object.entries(looks)
+    .filter(([, seen]) => seen.marks)
+    .map(([dir, seen]) => ({ path: seen.realPath || dir }))];
+  const known = now.some(f => beside(f) && mountOf(f.path) === mount) ||
+    stored.some(s => beside(s) && s.share && sameDisc(mount, s));
+  return known ? '' : NEVER_SEEN;
+}
 
 const BUSY = ['deleting', 'detaching', 'attaching', 'clearing', 'moving', 'archiving'];
 
@@ -56,7 +88,7 @@ const keptRecord = r => ({
 });
 
 // when this changes, the folder's figures are probably out of date
-const signature = (state, r) => (r ? [state, r.id, r.sizeUpdatedAt, r.jobCount].join('|') : state);
+const signature = (state, r) => COUNT_RULES + (r ? [state, r.id, r.sizeUpdatedAt, r.jobCount].join('|') : state);
 
 // the live record before any detached one; among equals the newest
 function newestFirst(a, b) {
@@ -68,12 +100,14 @@ function newestFirst(a, b) {
 //   records      normalised records, or null when they could not all be read
 //   folders      project folders found: { path, inode, uid, lockUid, hasLock, hasJson }
 //   looks        recorded path -> the worker's "look" answer
-//   stored       MFF's folder rows: { path, lastRecord, deletedAt, hidden }
+//   stored       MFF's folder rows: { path, lastRecord, deletedAt, hidden,
+//                share, discPoint }
 //   gone         ids of earlier records that cryoSPARC confirms no longer exist
 //   layout       from mounts.layout()
 //   unread       areas that could not be searched
 //   instanceUid  this cryoSPARC's identity, or null
-// Returns the rows to show.
+// Returns the rows to show. seenFiles: cryoSPARC's files were seen in the
+// folder now, so the disc under it is the one to remember.
 function buildRows({ records, folders, looks, stored, gone, layout, unread, instanceUid, now }) {
   const areaPaths = layout.areas.map(a => a.path);
   // '' when the place could be looked at in this pass
@@ -110,7 +144,15 @@ function buildRows({ records, folders, looks, stored, gone, layout, unread, inst
     const recordedDir = record ? dirOf.get(record.id) : key;
     const seen = looks[recordedDir] || looks[key] || null;
     const searched = layout.searched(key);
-    const away = searched ? awayReason(key) : '';
+    const marks = found || (seen && seen.marks) || null;
+    const unlooked = !found && !!seen && seen.checked === false;
+    let away = searched ? awayReason(key) : '';
+    if (searched && !away && !marks && !unlooked) {
+      away = cannotJudge({
+        key, kept, mount: layout.mountOf(key), exists: !!(seen && seen.exists), folders, looks, stored,
+        mountOf: layout.mountOf
+      });
+    }
     // true, false, or null when it cannot be told
     let hasFolder = null;
     if (searched && !away) {
@@ -118,7 +160,6 @@ function buildRows({ records, folders, looks, stored, gone, layout, unread, inst
       else if (seen && seen.checked === false) hasFolder = null;
       else hasFolder = false;
     }
-    const marks = found || (seen && seen.marks) || null;
     const inode = (found && found.inode) || (seen && seen.inode) || null;
     const notes = [];
     let state;
@@ -127,7 +168,7 @@ function buildRows({ records, folders, looks, stored, gone, layout, unread, inst
     if (record) {
       state = recordState(record);
       if (!searched) {
-        notes.push('This place is not searched: the folder is not looked at or counted.');
+        notes.push('This folder is not inside /home: MFF does not look at it or count it.');
       } else if (away) {
         notes.push(`cryoSPARC says ${state.replace('_', ' ')}, but ${away}.`);
         state = 'unavailable';
@@ -186,7 +227,7 @@ function buildRows({ records, folders, looks, stored, gone, layout, unread, inst
         const moved = records.find(r => r.id === kept.lastRecord.id);
         if (moved) notes.push(`The record of ${moved.uid}, once here, now names ${moved.dir}.`);
       }
-    } else if (away && kept) {
+    } else if (away && kept && kept.share) {
       state = 'unavailable';
       notes.push(`The folder cannot be looked at: ${away}.`);
     } else {
@@ -207,6 +248,7 @@ function buildRows({ records, folders, looks, stored, gone, layout, unread, inst
       notes,
       searched,
       hasFolder,
+      seenFiles: !!(hasFolder && marks),
       inode: hasFolder ? inode : null,
       lock,
       record: record || null,
@@ -224,4 +266,4 @@ function buildRows({ records, folders, looks, stored, gone, layout, unread, inst
   return rows;
 }
 
-module.exports = { buildRows, normaliseRecord, recordState };
+module.exports = { buildRows, normaliseRecord, recordState, COUNT_RULES };

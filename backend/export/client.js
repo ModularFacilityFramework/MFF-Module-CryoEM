@@ -22,7 +22,7 @@ const BROWSE_WAIT_MS = 8 * 60 * 1000;
 function createProbeClient(connection, { fetchImpl = fetch, waitMs = WAIT_MS, browseWaitMs = BROWSE_WAIT_MS } = {}) {
   let token = null;
 
-  async function send(name, { query, headers = {}, body, wait = waitMs, signal } = {}) {
+  async function send(name, { query, headers = {}, body, wait = waitMs } = {}) {
     const [method, route] = ROUTES[name];
     const url = new URL(connection.url + route);
     for (const [key, value] of query || []) url.searchParams.append(key, String(value));
@@ -36,7 +36,7 @@ function createProbeClient(connection, { fetchImpl = fetch, waitMs = WAIT_MS, br
         body,
         // a redirect is never followed: it could take the token elsewhere
         redirect: 'manual',
-        signal: signal ? AbortSignal.any([signal, limit]) : limit
+        signal: limit
       });
       reply = await response.text();
     } catch (err) {
@@ -112,8 +112,8 @@ function createProbeClient(connection, { fetchImpl = fetch, waitMs = WAIT_MS, br
       }).filter(t => t.lane);
     },
     // what a wildcard matches, as cryoSPARC itself sees it
-    async browse(pattern, { signal } = {}) {
-      const answer = await read('browse', { query: [['abs_path_glob', pattern]], wait: browseWaitMs, signal });
+    async browse(pattern) {
+      const answer = await read('browse', { query: [['abs_path_glob', pattern]], wait: browseWaitMs });
       if (!answer || !Array.isArray(answer.files)) unreadable('file list');
       return answer.files.map(f => ({
         path: String((f && f.path_abs) || ''),

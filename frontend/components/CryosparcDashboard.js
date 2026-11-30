@@ -97,7 +97,7 @@ function CryosparcDashboard({ coreApi, data }) {
               d => (d.total ? `${Math.round((100 * d.used) / d.total)} %` : '')),
             bytes('projects', 'cryoSPARC projects counted here', d => d.projects)
           ]} />
-        ) : <div style={styles.hint}>No disc is listed yet.</div>}
+        ) : <div style={styles.hint}>No disc to show yet.</div>}
         <p style={styles.hint}>Shares of one server may sit on the same disc, so capacities are not added together.</p>
       </div>
 

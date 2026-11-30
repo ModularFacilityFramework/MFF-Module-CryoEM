@@ -1,41 +1,33 @@
-// "Add folder" and the lists of places: what may be added, and whether an added
-// folder may still be looked at.
+// "Add folder": what may be added, and whether an added folder may still be
+// looked at. The rules are fixed here; there is nothing to set.
 //
-// A folder is accepted only if it is inside /home, is a real folder reached by no
-// link, is on a mounted disc and is in no excluded place (see rules.js). The
-// text of a path is checked first, so that a refused place is never looked at.
-// An excluded place is taken as written and never looked at.
-const { cleanPath, isWithin, withinAny } = require('../cryosparc/paths');
+// MFF looks nowhere outside /home, and everything inside it is allowed. A folder
+// is accepted only if it is inside /home (not /home itself), is a real folder
+// reached by no link and is on a mounted disc. The text of a path is checked
+// first, so that a refused place is never looked at. The disc a folder is on is
+// kept with it: while that disc is not the one under its path, nothing on it is
+// judged.
+const { cleanPath, isWithin } = require('../cryosparc/paths');
 const { readMounts, layout } = require('../cryosparc/mounts');
 const { runWorker } = require('../cryosparc/runWorker');
 
 const CHECK_TIMEOUT_MS = 30 * 1000;
-// MFF looks nowhere outside this folder: no folder or place outside it is
-// accepted, and one already listed is not looked at. Nothing set in the app or
-// on the server changes it; only tests, which work in made-up folders, give
-// another.
+// Nothing set in the app or on the server changes it; only tests, which work in
+// made-up folders, give another.
 const HOME = '/home';
 const homeOf = config => config.home || HOME;
-const inHome = (target, config) => isWithin(target, homeOf(config));
 const outside = config => `Only ${homeOf(config)} and the folders inside it can be used.`;
 // all of it holds every user's own files: any folder inside it can be chosen, but
-// not /home as a whole to search or to remove files in
+// not /home as a whole to search
 const whole = config => `Choose a folder inside ${homeOf(config)}, not ${homeOf(config)} itself.`;
-const UNRELIABLE = 'the excluded places cannot be relied on now';
 
 const refuse = problem => ({ problem });
 
-// the mount holding a path, read now
-const mountOf = (mounts, target) => layout(mounts, { roots: [], mounts: [], exclude: [] }).mountOf(target);
+// the mount holding a path
+const mountOf = (mounts, target) => layout(mounts, { roots: [], home: HOME }).mountOf(target);
 
-// '' while a path may be looked at: in /home and in no excluded place, with a
-// list of those that can be relied on
-function blockedReason(target, config) {
-  if (!inHome(target, config)) return `it is outside ${homeOf(config)}`;
-  if (config.unsafe) return UNRELIABLE;
-  if (withinAny(target, config.exclude)) return 'it is in an excluded place';
-  return '';
-}
+// '' while a path may be looked at
+const blockedReason = (target, config) => (isWithin(target, homeOf(config)) ? '' : `it is outside ${homeOf(config)}`);
 
 // '' while an added folder may be looked at and is on the disc it was added
 // from; otherwise why nothing on it can be judged
@@ -60,12 +52,12 @@ function typedPath(input) {
   return { path: target };
 }
 
-// what is there, asked in a disc process that keeps out of excluded places;
-// refused unless it is a real folder reached by no link
-async function lookAtFolder(target, exclude, run) {
+// what is there, asked in a disc process; refused unless it is a real folder
+// reached by no link
+async function lookAtFolder(target, run) {
   let look;
   try {
-    look = await run({ task: 'checkFolder', folder: target, exclude }, { timeoutMs: CHECK_TIMEOUT_MS });
+    look = await run({ task: 'checkFolder', folder: target }, { timeoutMs: CHECK_TIMEOUT_MS });
   } catch (err) {
     return refuse(`The folder could not be looked at: ${err.message}.`);
   }
@@ -78,12 +70,6 @@ async function lookAtFolder(target, exclude, run) {
   if (!look.isDir) return refuse('That is not a folder.');
   return { look };
 }
-
-const EXCLUDED = 'That is in an excluded place (see "Excluded places").';
-
-// "Exclude place": the path as written. It is never looked at, so it need not
-// exist or be mounted.
-const checkExcludedPlace = ({ input }) => typedPath(input);
 
 // why a new folder overlaps one of `others`, [{ path, what }]; '' if none
 function overlap(target, others) {
@@ -106,54 +92,21 @@ function discUnder(target, look, mountsReader) {
   return { disc: { point: mount.point, source: mount.source } };
 }
 
-// A folder where files may be removed: { path, disc } or { problem }
-async function checkRemovalFolder({ input, config, others, mountsReader = readMounts, run = runWorker }) {
-  const typed = typedPath(input);
-  if (typed.problem) return typed;
-  const target = typed.path;
-  if (!inHome(target, config)) return refuse(outside(config));
-  if (target === homeOf(config)) return refuse(whole(config));
-  if (config.unsafe) return refuse(config.blocking.join(' '));
-  if (withinAny(target, config.exclude)) return refuse(EXCLUDED);
-  const clash = overlap(target, others);
-  if (clash) return refuse(clash);
-  const found = await lookAtFolder(target, config.exclude, run);
-  if (found.problem) return found;
-  const on = discUnder(target, found.look, mountsReader);
-  return on.problem ? on : { path: target, disc: on.disc };
-}
-
-// A disc that must be mounted: a mount point of this moment, read from the list
-// of mounts, so no disc is looked at. { path } or { problem }
-function checkMount({ input, config, mountsReader = readMounts }) {
-  const typed = typedPath(input);
-  if (typed.problem) return typed;
-  if (!inHome(typed.path, config)) return refuse(outside(config));
-  if (withinAny(typed.path, config.exclude)) return refuse(EXCLUDED);
-  if (!mountsReader().some(m => m.point === typed.path)) {
-    return refuse('No disc is mounted there now. Give a disc\'s mount point; it can be listed while it is mounted.');
-  }
-  return { path: typed.path };
-}
-
-//   config   { home, exclude, unsafe, blocking } (rules.js, withRules)
+//   config   { home }
 //   others   [{ path, what }] folders that must not overlap the new one
+// Resolves { path, disc } or { problem }.
 async function checkNewFolder({ input, config, others, mountsReader = readMounts, run = runWorker }) {
   const typed = typedPath(input);
   if (typed.problem) return typed;
   const target = typed.path;
-  if (!inHome(target, config)) return refuse(outside(config));
+  if (blockedReason(target, config)) return refuse(outside(config));
   if (target === homeOf(config)) return refuse(whole(config));
-  if (config.unsafe) return refuse(config.blocking.join(' '));
-  if (withinAny(target, config.exclude)) return refuse(EXCLUDED);
   const clash = overlap(target, others);
   if (clash) return refuse(clash);
-  const found = await lookAtFolder(target, config.exclude, run);
+  const found = await lookAtFolder(target, run);
   if (found.problem) return found;
   const on = discUnder(target, found.look, mountsReader);
   return on.problem ? on : { path: target, disc: on.disc };
 }
 
-module.exports = {
-  checkNewFolder, checkExcludedPlace, checkRemovalFolder, checkMount, awayReason, blockedReason, mountOf, HOME
-};
+module.exports = { checkNewFolder, awayReason, blockedReason, mountOf, HOME };
