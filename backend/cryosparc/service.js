@@ -5,7 +5,7 @@ const { layout, readMounts } = require('./mounts');
 const { runWorker } = require('./runWorker');
 const { buildRows, normaliseRecord } = require('./inventory');
 const { isWithin, isStrictlyWithin, withinAny } = require('./paths');
-const { awayReason } = require('../folders/folders');
+const { awayReason, blockedReason } = require('../folders/folders');
 
 const HOUR = 3600 * 1000;
 const STALE_MS = 6 * HOUR;
@@ -23,7 +23,10 @@ const MAX_DEPTH = 6;
 function createService({
   config, client, store, run = runWorker, mountsReader = readMounts, now = Date.now, log = console,
   // the folders added in MFF, searched as well as the configured ones
-  addedFolders = async () => []
+  addedFolders = async () => [],
+  // the allowed and excluded places set in the tabs (../folders/rules.js);
+  // config then shows them as they are now
+  rules = null
 }) {
   let snapshot = null;
   let loaded = null;
@@ -36,23 +39,32 @@ function createService({
   const stuck = new Set();
   const owners = new Map();
   const idleWaiters = [];
+  // disc tasks under way, to stop them when MFF may look at less
+  const underWay = new Set();
   // folder id -> those waiting for its next count to end
   const countWaiters = new Map();
 
   let added = [];
-  // with a bad exclusion in the settings, nothing is searched, added or not
-  const addedPaths = () => (config.unsafe ? [] : added.map(f => f.path));
+  // an added folder that is excluded, or no longer allowed, is not searched; with
+  // lists that cannot be relied on, nothing is, added or not
+  const addedPaths = () => (config.unsafe ? [] : added.filter(f => !blockedReason(f.path, config)).map(f => f.path));
   const searchedRoots = () => [...config.roots, ...addedPaths()];
+  const reopenedAt = () => (rules ? rules.reopenedAt() : 0);
 
+  // what may be looked at, read again before any disc work
   async function readAdded() {
+    if (rules) await rules.load();
     added = await addedFolders();
   }
 
   // an added folder whose disc is not the one it was added from counts as away
   function currentLayout() {
     const mounts = mountsReader();
-    const away = config.unsafe ? [] : added.filter(f => awayReason(f, mounts, config.exclude)).map(f => f.path);
-    return layout(mounts, { ...config, roots: searchedRoots() }, away);
+    const searched = addedPaths();
+    const away = added.filter(f => searched.includes(f.path) && awayReason(f, mounts, config)).map(f => f.path);
+    return layout(mounts, {
+      roots: searchedRoots(), mounts: config.mounts, exclude: config.exclude
+    }, away);
   }
 
   function noteStuck(server, err) {
@@ -63,11 +75,15 @@ function createService({
 
   async function disc(server, input, timeoutMs) {
     if (stuck.has(server)) throw new Error('a disc of this server is not answering');
+    const control = new AbortController();
+    underWay.add(control);
     try {
-      return await run(input, { timeoutMs });
+      return await run(input, { timeoutMs, signal: control.signal });
     } catch (err) {
       noteStuck(server, err);
       throw err;
+    } finally {
+      underWay.delete(control);
     }
   }
 
@@ -349,6 +365,10 @@ function createService({
     const folder = folders.find(f => f.id === id) || null;
     const row = snapshot && snapshot.rows.find(r => r.id === id);
     if (!row) return null;
+    const gaps = linkCheckGaps(folders, id);
+    if (folder && folder.countedAt !== null && folder.countedAt <= reopenedAt()) {
+      gaps.push({ path: row.path, why: 'counted before an excluded place was taken off the list' });
+    }
     return {
       row,
       rows: snapshot.rows,
@@ -357,7 +377,7 @@ function createService({
       folder,
       figures: (folder && folder.figures) || null,
       look: await folderAt(row.path),
-      gaps: linkCheckGaps(folders, id),
+      gaps,
       inward: await store.linksInto(row.path, id),
       now: now(),
       maxAge: LINK_CHECK_MS
@@ -411,6 +431,11 @@ function createService({
         deadline: Date.now() + COUNT_TIMEOUT_MS - 60 * 1000
       }, COUNT_TIMEOUT_MS);
     } catch (err) {
+      // stopped because MFF may now look at less: counted again, if it still may be
+      if (err.aborted) {
+        job.again = true;
+        return;
+      }
       answer = { ok: false, error: err.message };
     }
     // a disc that left during the count: what was read proves nothing
@@ -457,9 +482,14 @@ function createService({
         .catch(err => log.error(`[cryoem] cryosparc: saving the count of ${job.path} failed: ${err.message}`))
         .finally(() => {
           counting.delete(job.id);
+          const again = job.again;
+          if (again) waiting.set(job.id, { ...job, again: false });
           pump();
-          (countWaiters.get(job.id) || []).forEach(done => done());
-          countWaiters.delete(job.id);
+          // those waiting for the count wait for the one that is made again
+          if (!again) {
+            (countWaiters.get(job.id) || []).forEach(done => done());
+            countWaiters.delete(job.id);
+          }
           settle();
         });
     }
@@ -510,7 +540,8 @@ function createService({
   // never counted first, then the oldest
   const queueStale = () => queue((row, folder) => {
     if (folder.countedAt === null) return 0;
-    const stale = now() - folder.countedAt > STALE_MS || folder.countSignature !== row.signature;
+    const stale = now() - folder.countedAt > STALE_MS || folder.countSignature !== row.signature ||
+      folder.countedAt <= reopenedAt();
     return stale ? folder.countedAt : null;
   });
   // asked for by a person: ahead of the rest
@@ -533,6 +564,14 @@ function createService({
       if (!folder || folder.countedAt === null) gaps.push({ path: row.path, why: 'never counted' });
       else if (!folder.linksComplete) gaps.push({ path: row.path, why: 'its last count was not complete' });
       else if (now() - folder.countedAt > LINK_CHECK_MS) gaps.push({ path: row.path, why: 'counted more than 24 hours ago' });
+      else if (folder.countedAt <= reopenedAt()) {
+        gaps.push({ path: row.path, why: 'counted before an excluded place was taken off the list' });
+      }
+    }
+    // folders still on the list that may not be looked at: their links are unseen
+    for (const folder of added) {
+      const why = blockedReason(folder.path, config);
+      if (why) gaps.push({ path: folder.path, why });
     }
     for (const point of (snapshot && snapshot.missing) || []) gaps.push({ path: point, why: 'disc not mounted' });
     for (const folder of addedPaths()) {
@@ -618,7 +657,7 @@ function createService({
       },
       addedFolders: (() => {
         const mounts = mountsReader();
-        return added.map(f => ({ ...f, away: awayReason(f, mounts, config.exclude) }));
+        return added.map(f => ({ ...f, away: awayReason(f, mounts, config) }));
       })(),
       refreshedAt: snapshot ? snapshot.refreshedAt : null,
       recordsAt: snapshot ? snapshot.recordsAt : null,
@@ -678,6 +717,17 @@ function createService({
       cryosparcSize: folder.lastRecord ? folder.lastRecord.size : null,
       cryosparcSizeAt: folder.lastRecord ? folder.lastRecord.sizeUpdatedAt : null
     };
+  }
+
+  // the lists changed: what is running stops if MFF may now look at less, and
+  // everything is read again
+  if (rules) {
+    rules.onChange(({ narrower }) => {
+      if (narrower) underWay.forEach(control => control.abort());
+      refreshAfter()
+        .then(() => queueStale())
+        .catch(err => log.error(`[cryoem] cryosparc refresh: ${err.message}`));
+    });
   }
 
   return {

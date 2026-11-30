@@ -9,6 +9,7 @@ import React, { useState } from 'react';
 import CryosparcDashboard from './CryosparcDashboard';
 import CryosparcProjects from './CryosparcProjects';
 import FoldersPanel from './FoldersPanel';
+import PlacesPanel from './PlacesPanel';
 import { ActionButtons, ConfirmAction, GreyReasons, UnresolvedActions } from './CryosparcActions';
 import { usePageState } from '../usePageState';
 import { useCryosparc, errorText } from '../cryosparcFeed';
@@ -49,7 +50,7 @@ function Notices({ data }) {
   );
 }
 
-function CryosparcTab({ coreApi, canManage }) {
+function CryosparcTab({ coreApi, canManage, canManagePlaces }) {
   const { data, problem, reload } = useCryosparc(coreApi.api);
   const [view, setView] = usePageState(coreApi, 'cryosparc.view', 'dashboard', VIEWS.map(v => v.key));
   const [message, setMessage] = useState('');
@@ -93,14 +94,16 @@ function CryosparcTab({ coreApi, canManage }) {
       {message && <div style={styles.info}>{message}</div>}
       {problem && <div style={styles.error} role="alert">{problem}</div>}
       <Notices data={data} />
+      <PlacesPanel coreApi={coreApi} tab="cryosparc" kind="allowed" lists={data.places} folders={data.addedFolders}
+        canManage={canManagePlaces} canAdd={canManage} reload={reload} />
       <FoldersPanel coreApi={coreApi} tab="cryosparc" title="Folders searched for projects"
         configured={data.setup.searched} added={data.addedFolders}
-        places={data.folderSetup && data.folderSetup.places}
-        // what the top of the page already says is not said twice
-        problems={data.folderSetup && data.folderSetup.problems.filter(p => !data.setup.problems.includes(p))}
+        noPlace={!!data.places && !data.places.allowed.length}
         canManage={canManage} reload={reload}
         removeNote={'MFF stops searching this folder. Links in its projects will no longer be checked before ' +
           'files are removed elsewhere, so that check covers less. Nothing on disc is changed.'} />
+      <PlacesPanel coreApi={coreApi} tab="cryosparc" kind="excluded" lists={data.places}
+        canManage={canManagePlaces} canAdd={canManage} reload={reload} />
       <UnresolvedActions api={coreApi.api} actions={data.unresolved || []} canManage={canManage} reload={reload} />
       {view === 'dashboard'
         ? <CryosparcDashboard coreApi={coreApi} data={data} />

@@ -7,17 +7,24 @@ const MAX_ANSWER = 64 * 1024 * 1024;
 const KILL_WAIT_MS = 10000;
 
 class WorkerError extends Error {
-  constructor(message, { timedOut = false, stuck = null } = {}) {
+  constructor(message, { timedOut = false, aborted = false, stuck = null } = {}) {
     super(message);
     this.timedOut = timedOut;
+    // stopped by us, because what may be looked at has changed
+    this.aborted = aborted;
     // set when the process could not even be killed (a hung disc): a promise
     // that settles when it finally goes
     this.stuck = stuck;
   }
 }
 
-function runWorker(input, { timeoutMs }) {
+//   signal   aborting it kills the task, and its answer is not used
+function runWorker(input, { timeoutMs, signal }) {
   return new Promise((resolve, reject) => {
+    if (signal && signal.aborted) {
+      reject(new WorkerError('the disc task was stopped', { aborted: true }));
+      return;
+    }
     const child = spawn(process.execPath, [WORKER], {
       stdio: ['pipe', 'pipe', 'ignore'],
       // the worker needs nothing from the server's environment, secrets included
@@ -36,14 +43,18 @@ function runWorker(input, { timeoutMs }) {
       if (err) reject(err);
       else resolve(value);
     };
-    const timer = setTimeout(() => {
+    // kills the process and answers `why`; one that will not die is reported
+    const end = (why, flags) => {
+      if (settled || killWait) return;
       child.kill('SIGKILL');
       killWait = setTimeout(() => {
         child.unref();
-        finish(new WorkerError('a disc is not answering', { timedOut: true, stuck: gone }));
+        finish(new WorkerError('a disc is not answering', { ...flags, stuck: gone }));
       }, KILL_WAIT_MS);
-      gone.then(() => finish(new WorkerError('the disc task took too long', { timedOut: true })));
-    }, timeoutMs);
+      gone.then(() => finish(new WorkerError(why, flags)));
+    };
+    const timer = setTimeout(() => end('the disc task took too long', { timedOut: true }), timeoutMs);
+    if (signal) signal.addEventListener('abort', () => end('the disc task was stopped', { aborted: true }), { once: true });
 
     child.on('error', err => finish(new WorkerError(`the disc task could not start: ${err.message}`)));
     child.stdout.on('data', chunk => {
@@ -52,7 +63,7 @@ function runWorker(input, { timeoutMs }) {
       else chunks.push(chunk);
     });
     child.on('close', () => {
-      if (killWait) return; // the time limit answers
+      if (killWait) return; // whoever killed it answers
       let answer;
       try {
         answer = JSON.parse(Buffer.concat(chunks).toString('utf8'));

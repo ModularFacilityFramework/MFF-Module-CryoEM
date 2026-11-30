@@ -8,8 +8,11 @@ export const STATES = {
   complete: { label: 'Complete', color: '#155724' },
   incomplete: { label: 'Incomplete', color: '#856404' },
   not_found: { label: 'Folder not found', color: '#721c24' },
-  disc_unavailable: { label: 'Disc not available', color: '#856404' }
+  disc_unavailable: { label: 'Disc not available', color: '#856404' },
+  not_looked_at: { label: 'Not looked at', color: '#856404' }
 };
+
+export const canBeScanned = d => !['not_found', 'disc_unavailable', 'not_looked_at', 'scanning', 'queued'].includes(d.state);
 
 export const stateLabel = state => (STATES[state] ? STATES[state].label : state);
 export const stateColor = state => (STATES[state] ? STATES[state].color : '#333');

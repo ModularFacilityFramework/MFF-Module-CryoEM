@@ -9,7 +9,7 @@ import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
 import { formatBytes, formatNumber, formatWhen, styles } from '../cryosparcFormat';
 import {
-  datasetName, filterRow, lastScan, linkButton, stateColor, stateLabel
+  canBeScanned, datasetName, filterRow, lastScan, linkButton, stateColor, stateLabel
 } from '../rawdataFormat';
 import FileTable, { Pager, fileColumns } from './RawdataFiles';
 
@@ -56,6 +56,7 @@ function Facts({ dataset, kinds }) {
       <div style={styles.path}>{dataset.path}</div>
       <div style={{ color: stateColor(dataset.state), marginTop: '4px' }}>
         {stateLabel(dataset.state)}
+        {dataset.why ? `: ${dataset.why}. What was recorded before is shown.` : ''}
         {dataset.progress ? `: ${formatNumber(dataset.progress.dirs)} folders and ${formatNumber(dataset.progress.files)} files so far` : ''}
         {dataset.scannedAt ? `. Last scan ${lastScan(dataset)}, took ${formatNumber(dataset.scanSeconds)} s.` : ''}
       </div>
@@ -143,7 +144,7 @@ function RawdataBrowser({ coreApi, kinds, dataset, dirId, canManage, onOpen, onB
 
   const crumbs = current ? current.crumbs : [];
   const loading = !current && !problem;
-  const canScan = !['not_found', 'disc_unavailable', 'scanning', 'queued'].includes(dataset.state);
+  const canScan = canBeScanned(dataset);
 
   return (
     <div>

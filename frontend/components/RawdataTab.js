@@ -7,6 +7,7 @@
 // change things): Dashboard.js shows the tab and the backend checks every call.
 import React, { useState } from 'react';
 import FoldersPanel from './FoldersPanel';
+import PlacesPanel from './PlacesPanel';
 import RawdataDatasets from './RawdataDatasets';
 import RawdataBrowser from './RawdataBrowser';
 import RawdataSearch from './RawdataSearch';
@@ -60,7 +61,7 @@ function Unrecognised({ coreApi, extensions }) {
   );
 }
 
-function RawdataTab({ coreApi, canManage }) {
+function RawdataTab({ coreApi, canManage, canManagePlaces }) {
   const { data, problem, reload } = useRawdata(coreApi.api);
   const [view, setView] = usePageState(coreApi, 'rawdata.view', 'datasets', VIEWS.map(v => v.key));
   const [open, setOpen] = usePageState(coreApi, 'rawdata.open', null, isOpen);
@@ -125,10 +126,15 @@ function RawdataTab({ coreApi, canManage }) {
       ))}
       {!(view === 'datasets' && opened) && (
         <>
+          <PlacesPanel coreApi={coreApi} tab="rawdata" kind="allowed" lists={data.places} folders={data.folders}
+            canManage={canManagePlaces} canAdd={canManage} reload={reload} />
           <FoldersPanel coreApi={coreApi} tab="rawdata" title="Data folders" added={data.folders || NONE}
-            places={data.setup.places} problems={data.setup.problems} canManage={canManage} reload={reload}
+            noPlace={!!data.places && !data.places.allowed.length}
+            problems={data.setup.problems} canManage={canManage} reload={reload}
             removeNote={'Its datasets leave the list. What has been recorded and typed about them is kept, and comes ' +
               'back if the folder is added again. Nothing on disc is changed.'} />
+          <PlacesPanel coreApi={coreApi} tab="rawdata" kind="excluded" lists={data.places}
+            canManage={canManagePlaces} canAdd={canManage} reload={reload} />
           <div style={{ fontSize: '12px', marginBottom: '12px' }}>
             <label style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
               <input type="checkbox" checked={!!nightly.on} disabled={!canManage}
