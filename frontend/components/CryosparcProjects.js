@@ -8,7 +8,8 @@ import { errorText } from '../cryosparcFeed';
 import { datesInText } from '../dates';
 import { ActionLog } from './CryosparcActions';
 import {
-  NO_GROUP, age, byGroup, formatBytes, formatNumber, formatWhen, rowName, stateLabel, stateStyle, styles, totals
+  NO_GROUP, age, byGroup, formatBytes, formatNumber, formatWhen, outsideGroup, personName, personResult, rowName,
+  sharingOf, stateLabel, stateStyle, styles, totals
 } from '../cryosparcFormat';
 
 const isFilters = v => !!v && typeof v === 'object' &&
@@ -25,6 +26,14 @@ const COLUMNS = {
   files: { value: r => r.files, type: 'number' },
   links: { value: r => r.links, type: 'number' },
   size: { value: r => r.bytes, type: 'number' },
+  // those with most to look at first when sorted downwards
+  sharing: {
+    value: r => {
+      const shared = sharingOf(r);
+      return shared ? shared.outside.length * 1000 + shared.total : null;
+    },
+    type: 'number'
+  },
   counted: { value: r => (r.countedAt === null ? null : r.countedAt), type: 'date' }
 };
 
@@ -59,6 +68,58 @@ function GroupSelect({ groups, value, onChange, label, disabled }) {
         </option>
       ))}
     </select>
+  );
+}
+
+const groupName = (groups, id) => (groups.find(g => g.id === id) || {}).name || 'a group that has gone';
+
+// where a row's group comes from, in a few words, or ''
+function groupSource(row, groups) {
+  const link = row.groupLink || {};
+  const folder = link.folder;
+  if (link.how === 'name') return `from its folder ${folder}/`;
+  if (link.how === 'pi') return `from its folder ${folder}/ (a PI's name)`;
+  if (link.how === 'neighbours') return `given by hand to the other projects in ${folder}/`;
+  if (folder === null || folder === undefined) return link.how === 'hand' ? 'given by hand' : '';
+  const why = (link.several || []).length
+    ? `the folder ${folder}/ could be ${link.several.map(id => groupName(groups, id)).join(' or ')}`
+    : `the folder ${folder}/ names no MFF group`;
+  return link.how === 'hand' ? `given by hand; ${why}` : why;
+}
+
+// the folder decides, but something else was chosen by hand: both are said
+function HandDiffers({ row, groups, canManage, onAssign }) {
+  const link = row.groupLink || {};
+  if (!['name', 'pi'].includes(link.how) || row.handGroupId === null || row.handGroupId === row.groupId) return null;
+  return (
+    <div style={{ ...styles.hint, color: '#856404' }}>
+      Given by hand: {groupName(groups, row.handGroupId)}. The folder says otherwise, and counts.{' '}
+      {canManage && (
+        <button type="button" style={styles.smallButton} onClick={() => onAssign([row.id], null)}>
+          Forget the hand choice
+        </button>
+      )}
+    </div>
+  );
+}
+
+// who a project is shared with, besides MFF's own cryoSPARC account, in short.
+// Those outside the project's group are always named
+function SharingCell({ row }) {
+  const shared = sharingOf(row);
+  if (!shared) return null;
+  if (!shared.total) return <span style={{ color: '#777' }}>nobody else</span>;
+  if (row.groupId === null) {
+    return <div>{row.sharing.map(personName).join(', ')}<div style={styles.hint}>no group to check against</div></div>;
+  }
+  if (!shared.outside.length) {
+    return <span style={{ color: '#155724' }}>✓ {shared.total === 1 ? '1, in the group' : `${shared.total}, all in the group`}</span>;
+  }
+  return (
+    <div data-mismatch style={{ color: '#856404' }}>
+      <strong>⚠ {shared.outside.length} of {shared.total} not in the group</strong>
+      {shared.outside.map(p => <div key={p.login} style={{ overflowWrap: 'anywhere' }}>{personName(p)}</div>)}
+    </div>
   );
 }
 
@@ -97,7 +158,7 @@ function RowDetail({ coreApi, row, groups, canManage, actions, onRemove, now, lo
   const facts = [
     ['Folder', <span key="p" style={styles.path}>{row.path}</span>],
     ['cryoSPARC owner', row.owner],
-    ['Group', group ? group.name : 'Not assigned'],
+    ['Group', [group ? group.name : 'Not assigned', groupSource(row, groups)].filter(Boolean).join(': ')],
     ['Lock', lock]
   ];
   if (detail) {
@@ -123,6 +184,15 @@ function RowDetail({ coreApi, row, groups, canManage, actions, onRemove, now, lo
           <React.Fragment key={name}><dt style={{ color: '#666' }}>{name}</dt><dd style={{ margin: 0 }}>{value}</dd></React.Fragment>
         ))}
       </dl>
+      {row.sharing && (
+        <List title="Shared in cryoSPARC with, besides the account MFF signs in with" items={row.sharing.length
+          ? row.sharing.map(p => (
+            <li key={p.login} style={outsideGroup(p, row.groupId !== null) ? { color: '#856404' } : undefined}>
+              {personName(p)}, {p.level === 'full' ? 'full access' : 'read-only'}: {personResult(p)}
+              {p.account ? <span style={styles.hint}> MFF: {p.account}</span> : null}
+            </li>
+          )) : [<li key="none">nobody</li>]} />
+      )}
       {problem && <div style={styles.error}>{problem}</div>}
       {!detail && !problem && <div style={styles.hint}>Loading…</div>}
       {detail && (
@@ -173,7 +243,7 @@ function GroupTable({ coreApi, section, groups, canManage, selected, onSelect, o
   const th = (column, text, extra) => (
     <SortTh coreApi={coreApi} table={table} column={column} label={text} style={{ ...styles.th, ...extra }}>{text}</SortTh>
   );
-  const columns = 8 + (canManage ? 2 : 0) + (renderActions ? 1 : 0);
+  const columns = 9 + (canManage ? 2 : 0) + (renderActions ? 1 : 0);
   const allTicked = section.rows.every(r => selected.includes(r.id));
   return (
     <div style={styles.scroll}>
@@ -194,6 +264,7 @@ function GroupTable({ coreApi, section, groups, canManage, selected, onSelect, o
             {th('links', 'Links')}
             {th('size', 'Size')}
             {th('counted', 'Counted')}
+            {th('sharing', 'Shared with')}
             {canManage && <th style={styles.th}>Group</th>}
             {renderActions && <th style={styles.th}>Actions</th>}
           </tr>
@@ -219,6 +290,7 @@ function GroupTable({ coreApi, section, groups, canManage, selected, onSelect, o
                   <td style={{ ...styles.td, minWidth: '220px' }}>
                     <div>{rowName(row)}</div>
                     <div style={styles.path}>{row.path}</div>
+                    <HandDiffers row={row} groups={groups} canManage={canManage} onAssign={onAssign} />
                     {row.groupSuggestion && canManage && groups.some(g => g.id === row.groupSuggestion.groupId && !g.archived) && (
                       <div style={styles.hint}>
                         This looks like the folder that was at {row.groupSuggestion.fromPath}.{' '}
@@ -247,10 +319,16 @@ function GroupTable({ coreApi, section, groups, canManage, selected, onSelect, o
                   </td>
                   <td style={styles.number}>{atLeast(row, formatBytes(row.bytes))}</td>
                   <td style={styles.td}>{counted(row, now)}</td>
+                  <td style={{ ...styles.td, minWidth: '130px' }}><SharingCell row={row} /></td>
                   {canManage && (
-                    <td style={styles.td}>
-                      <GroupSelect groups={groups} value={row.groupId} label={`Group of ${row.path}`}
-                        onChange={groupId => onAssign([row.id], groupId)} />
+                    <td style={{ ...styles.td, minWidth: '150px' }}>
+                      {['name', 'pi'].includes((row.groupLink || {}).how) ? (
+                        <div>{groupName(groups, row.groupId)}</div>
+                      ) : (
+                        <GroupSelect groups={groups} value={row.handGroupId} label={`Group of ${row.path}`}
+                          onChange={groupId => onAssign([row.id], groupId)} />
+                      )}
+                      <div style={{ ...styles.hint, maxWidth: '190px' }}>{groupSource(row, groups)}</div>
                     </td>
                   )}
                   {renderActions && <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>{renderActions(row)}</td>}
@@ -286,7 +364,11 @@ function CryosparcProjects({ coreApi, data, reload, canManage, renderActions, re
   const state = states.includes(filters.state) ? filters.state : '';
   const mount = mounts.includes(filters.mount) ? filters.mount : '';
   const search = filters.search.trim().toLowerCase();
+  const mismatched = data.rows.filter(r => { const s = sharingOf(r); return !!s && s.outside.length > 0; });
+  // a saved "only these" filters nothing once there are none
+  const onlyMismatched = filters.mismatched === true && mismatched.length > 0;
   const shown = data.rows.filter(r => (!state || r.state === state) && (!mount || r.mount === mount) &&
+    (!onlyMismatched || mismatched.includes(r)) &&
     (!search || [r.title, r.path, r.uid, r.uidInFolder, r.owner].some(v => v && v.toLowerCase().includes(search))));
   const sections = byGroup(shown, data.groups);
   const logStamp = `${data.refreshedAt} ${(data.unresolved || []).map(a => `${a.id}:${a.status}`).join()}`;
@@ -325,6 +407,21 @@ function CryosparcProjects({ coreApi, data, reload, canManage, renderActions, re
         </label>
         <span style={styles.hint}>{shown.length} of {data.rows.length} shown</span>
       </div>
+      {data.sharingProblem && (
+        <div style={styles.warn}>Who projects are shared with cannot be checked against the groups: {data.sharingProblem}</div>
+      )}
+      {mismatched.length > 0 && (
+        <div style={{ ...styles.warn, display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }} data-mismatches>
+          <span>
+            {mismatched.length === 1 ? '1 project is' : `${mismatched.length} projects are`} shared with someone who is
+            not in the project&apos;s group in MFF.
+          </span>
+          <label style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+            <input type="checkbox" checked={onlyMismatched} onChange={e => set('mismatched', e.target.checked)} />
+            Show only these
+          </label>
+        </div>
+      )}
       {canManage && ticked.length > 0 && (
         <div style={{ ...styles.info, display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
           <strong>{ticked.length} ticked</strong>

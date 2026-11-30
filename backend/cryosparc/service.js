@@ -180,18 +180,49 @@ function createService({
     return [...new Set(lost)].sort();
   }
 
-  async function ownerName(id) {
-    if (!id || !client) return '';
+  // a cryoSPARC user, with only what the page uses: null when it cannot be read now
+  async function person(id) {
+    if (!id || !client) return null;
     if (owners.has(id)) return owners.get(id);
     try {
       const user = await client.user(id);
       const full = [user.first_name, user.last_name].filter(Boolean).join(' ');
-      const name = String(full || user.name || user.username || '').slice(0, 200);
-      owners.set(id, name);
-      return name;
+      const found = {
+        name: String(full || user.name || user.username || '').slice(0, 200),
+        login: String(user.name || user.username || '').slice(0, 120),
+        emails: (Array.isArray(user.emails) ? user.emails : [])
+          .map(e => e && e.address).filter(e => typeof e === 'string').slice(0, 5)
+      };
+      owners.set(id, found);
+      return found;
     } catch (err) {
-      return '';
+      return null;
     }
+  }
+
+  async function ownerName(id) {
+    const user = await person(id);
+    return user ? user.name : '';
+  }
+
+  // Who a project is shared with, MFF's own cryoSPARC account left out. One
+  // cryoSPARC cannot name stays in the list and says so
+  async function sharedWith(members, self) {
+    const levels = new Map();
+    for (const id of members.readOnly) levels.set(id, 'read');
+    for (const id of members.full) levels.set(id, 'full');
+    const own = String((config.connection && config.connection.email) || '').toLowerCase();
+    const shared = [];
+    for (const [id, level] of levels) {
+      if (id === self) continue;
+      const user = await person(id);
+      // should the account's id not be had, its sign-in address says which it is
+      if (user && own && user.emails.some(e => e.toLowerCase() === own)) continue;
+      shared.push(user ? { ...user, level }
+        : { name: '', login: id.slice(0, 120), emails: [], level, unknown: true });
+    }
+    return shared.sort((a, b) => String(a.name || a.login).localeCompare(String(b.name || b.login), 'en',
+      { numeric: true, sensitivity: 'base' }));
   }
 
   // Records cryoSPARC no longer lists: only its own "not found" for the number
@@ -261,6 +292,15 @@ function createService({
       layout: lay, unread: search.unread, instanceUid, now: started
     });
 
+    let self = null;
+    if (records && typeof client.ownId === 'function') {
+      try {
+        self = await client.ownId();
+      } catch (err) {
+        log.warn(`[cryoem] cryosparc: ${err.message}`);
+      }
+    }
+
     const storedAt = new Map(stored.map(s => [s.path, s]));
     // path -> the disc kept for it, as it will be after this reading
     const memory = new Map(stored.map(s => [s.path, { share: s.share, discPoint: s.discPoint }]));
@@ -287,6 +327,8 @@ function createService({
         hidden: row.state === 'deleted' && !row.hasFolder ? !!(kept && kept.hidden) : false
       });
       row.owner = await ownerName(row.ownerId);
+      row.shared = row.members ? await sharedWith(row.members, self) : null;
+      delete row.members;
       delete row.keptRecord;
       delete row.seenFiles;
     }
@@ -645,6 +687,7 @@ function createService({
       uidInFolder: row.uidInFolder,
       title: row.title,
       owner: row.owner,
+      shared: row.shared || null,
       deletedAt: row.deletedAt,
       earlier: row.earlier,
       counting: progressOf(row.id),

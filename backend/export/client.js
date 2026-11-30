@@ -330,7 +330,10 @@ function createWriter(connection, { fetchImpl, waitMs, browseWaitMs = BROWSE_WAI
       return list.filter(u => u && typeof u.name === 'string' && PARTS.user.test(String(u._id))).map(u => ({
         id: String(u._id),
         login: u.name.slice(0, 120),
-        name: [u.first_name, u.last_name].filter(v => typeof v === 'string' && v).join(' ').slice(0, 200)
+        name: [u.first_name, u.last_name].filter(v => typeof v === 'string' && v).join(' ').slice(0, 200),
+        // to find the person's MFF account; it never reaches the browser
+        emails: (Array.isArray(u.emails) ? u.emails : [])
+          .map(e => e && e.address).filter(e => typeof e === 'string').slice(0, 5)
       }));
     },
     // attached projects of one owner

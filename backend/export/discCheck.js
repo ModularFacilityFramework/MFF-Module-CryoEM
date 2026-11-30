@@ -13,12 +13,15 @@ const { cleanPath, isWithin, isStrictlyWithin } = require('../cryosparc/paths');
 const { makeResolver } = require('../cryosparc/resolve');
 const { readEpuXml, readEerXml, readTiff, readMrc } = require('./readers');
 const { isLeftOut, patternProblem, segmentRegex, extensionOf } = require('./pattern');
+const { looksLikeGain, outsideGainProblem } = require('./gainFiles');
 
 const MAX_HOPS = 40;
 const MAX_MATCHES = 200000;
 const MAX_XML = 4 * 1024 * 1024;
 const MAX_READ = 2 * 1024 * 1024;
 const EXAMPLES = 5;
+const MAX_GAINS = 200;
+const MAX_ENTRIES = 20000;
 
 const errorText = err => String(err.code || err.message);
 
@@ -163,6 +166,72 @@ function datasetFile(dataset, rel, resolve) {
   return at.isFile ? at : { why: 'not_a_file' };
 }
 
+// a path inside the home folder that is there and goes through no link:
+// { real, isDir } or { why }
+function plainPath(target, home) {
+  if (!isStrictlyWithin(target, home)) return { why: 'outside' };
+  const at = makeResolver()(target);
+  if (at.status !== 'ok') return { why: at.status === 'unchecked' ? 'unreadable' : 'missing' };
+  if (at.via.length) return { why: 'a_link' };
+  return { real: at.path, isDir: at.isDir };
+}
+
+// a gain reference kept outside the dataset, given by its full path
+function outsideGain(gain, home) {
+  if (outsideGainProblem(gain)) return { why: 'not_a_file' };
+  const at = plainPath(gain, home);
+  if (at.why) return at;
+  try {
+    return fs.lstatSync(at.real).isFile() ? at : { why: 'not_a_file' };
+  } catch (err) {
+    return { why: 'unreadable' };
+  }
+}
+
+// The files of one folder that can be a gain reference: names, sizes and dates
+// only. Links are not followed, and counted. { ok, gains, links, capped } or
+// { ok: false, problem }
+function gainFiles({ folder, home }) {
+  const target = cleanPath(folder);
+  const no = problem => ({ ok: false, problem });
+  if (!target) return no('it is not a folder');
+  const at = plainPath(target, home);
+  if (at.why) {
+    return no({ outside: `it is not a folder inside ${home}`, a_link: 'it is, or goes through, a link' }[at.why] ||
+      'there is no folder under that path');
+  }
+  if (!at.isDir) return no('there is no folder under that path');
+  const gains = [];
+  let links = 0;
+  let seen = 0;
+  let capped = false;
+  try {
+    const directory = fs.opendirSync(at.real);
+    try {
+      for (let entry = directory.readSync(); entry; entry = directory.readSync()) {
+        seen += 1;
+        if (seen > MAX_ENTRIES || gains.length >= MAX_GAINS) {
+          capped = true;
+          break;
+        }
+        const file = path.join(target, entry.name);
+        if (!looksLikeGain(entry.name, target) || outsideGainProblem(file)) continue;
+        if (entry.isSymbolicLink()) links += 1;
+        else if (entry.isFile()) {
+          const stat = fs.lstatSync(file);
+          gains.push({ path: file, name: entry.name, size: stat.size, newest: Math.round(stat.mtimeMs) });
+        }
+      }
+    } finally {
+      directory.closeSync();
+    }
+  } catch (err) {
+    return no(`it could not be read (${errorText(err)})`);
+  }
+  gains.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+  return { ok: true, gains, links, capped };
+}
+
 function xmlValues(dataset, rel, resolve) {
   const shown = path.join(dataset, rel);
   const at = datasetFile(dataset, rel, resolve);
@@ -232,7 +301,8 @@ function parentFolder({ parent, home, rawFolders, projectMarks }) {
 
 //   dataset     its folder
 //   pattern     the movie pattern, from the dataset folder
-//   xml, gain   paths from the dataset folder, or null
+//   xml, gain   paths from the dataset folder, or null; gain may be a full path
+//               to a file outside it
 //   parent      a folder, or null
 function exportCheck({ dataset, pattern, xml, gain, parent, home, rawFolders, quick }, { projectMarks }) {
   const result = { dataset: { ok: false }, match: null, movie: null, xml: null, gain: null, parent: null };
@@ -267,11 +337,12 @@ function exportCheck({ dataset, pattern, xml, gain, parent, home, rawFolders, qu
   if (files.length) result.movie = headerOf(files[0].shown, files[0].real, true);
   if (xml) result.xml = xmlValues(dataset, xml, resolve);
   if (gain) {
-    const found = datasetFile(dataset, gain, resolve);
-    const shown = path.join(dataset, gain);
+    const outside = path.isAbsolute(gain);
+    const found = outside ? outsideGain(gain, home) : datasetFile(dataset, gain, resolve);
+    const shown = outside ? gain : path.join(dataset, gain);
     result.gain = found.why ? { path: shown, why: found.why } : headerOf(shown, found.real, false);
   }
   return result;
 }
 
-module.exports = { exportCheck };
+module.exports = { exportCheck, gainFiles };

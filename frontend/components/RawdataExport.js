@@ -17,7 +17,8 @@ import { formatBytes, formatNumber, formatWhen, styles } from '../cryosparcForma
 import { datasetName } from '../rawdataFormat';
 import { datesInText, formatDate } from '../dates';
 import {
-  changed, checkProblem, defaultsOf, formOf, missingIn, namesOf, summaryOf, tickedFor, withoutAcquisition
+  changed, checkProblem, defaultsOf, folderMeaning, formOf, missingIn, namesOf, pickGain, projectOfDataset,
+  proposedShare, suggestedParent, summaryOf, targetGroup, tickedFor, withoutAcquisition
 } from '../exportForm';
 
 const POLL_MS = 3000;
@@ -93,15 +94,8 @@ function againIn(exports) {
   return Math.min(EXPORT_QUIET_MS, ...waits);
 }
 
-// the gain to choose beforehand: the only file in the chosen sample's own "gain"
-// folder; with no gain file at all, none
-function defaultGain(gains, candidate) {
-  if (!gains.length) return NO_GAIN;
-  if (!candidate) return NOT_CHOSEN;
-  const root = candidate.sampleRoot;
-  const own = gains.filter(g => (!root || g.path.startsWith(`${root}/`)) && /(^|\/)gain$/i.test(g.folder));
-  return own.length === 1 ? own[0].path : NOT_CHOSEN;
-}
+// what the gain box offers of a file from another folder
+const outsideEntry = (g, folder) => ({ ...g, folder, outside: true });
 
 function Patterns({ coreApi, candidates, chosen, choose }) {
   const table = useTableSort(coreApi, candidates, PATTERN_COLUMNS, 'cryoem.rawdata.export.patterns');
@@ -234,6 +228,58 @@ function Result({ coreApi, check, stale, folded, toggle }) {
   );
 }
 
+// what a folder under the cryoSPARC folder means for the group
+function meaningText(lists, parent) {
+  if (!parent || !lists) return '';
+  const meaning = folderMeaning(lists, parent);
+  if (!meaning) return lists.root ? `It is not in a group folder under ${lists.root}, so no MFF group is known for it.` : '';
+  const group = (lists.groups || []).find(g => g.id === meaning.groupId);
+  if (group) return `It is in ${meaning.name}/, the folder of the group ${group.name}.`;
+  return (meaning.several || []).length
+    ? `The folder ${meaning.name}/ could be ${meaning.several.join(' or ')}, so no group is taken for it.`
+    : `The folder ${meaning.name}/ names no MFF group.`;
+}
+
+// the folder a new project goes in: proposed where something says which, picked
+// from the folders under the cryoSPARC folder, or chosen anywhere under /home
+function ParentFolder({ lists, parent, suggestion, datasetName: name, choose, browse }) {
+  const places = (lists && lists.places) || [];
+  const short = place => (lists.root && place.startsWith(`${lists.root}/`) ? place.slice(lists.root.length + 1) : place);
+  const groupOf = place => {
+    const meaning = folderMeaning(lists, place);
+    const group = meaning && (lists.groups || []).find(g => g.id === meaning.groupId);
+    return group ? ` (${group.name})` : '';
+  };
+  const named = suggestion.split('/').pop().toLowerCase() === name.toLowerCase();
+  return (
+    <div style={{ marginTop: '8px' }}>
+      The folder the new project goes in (it must exist already; cryoSPARC makes the project&apos;s own folder in it)
+      {places.length > 0 && (
+        <select aria-label="Folder for the new project" value={places.includes(parent) ? parent : ''}
+          style={{ ...styles.input, fontSize: '12px', display: 'block', width: '100%', maxWidth: '520px', marginTop: '4px' }}
+          onChange={e => { if (e.target.value) choose(e.target.value); }}>
+          <option value="">{parent && !places.includes(parent) ? 'Another folder (below)' : 'Choose a group folder…'}</option>
+          {places.map(place => <option key={place} value={place}>{short(place)}{groupOf(place)}</option>)}
+        </select>
+      )}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center', marginTop: '4px' }}>
+        <span style={styles.path} data-parent>{parent || 'none chosen'}</span>
+        <button type="button" style={styles.smallButton} disabled={!browse} onClick={browse}>
+          Choose another folder
+        </button>
+        {parent && <button type="button" style={styles.smallButton} onClick={() => choose('')}>Clear</button>}
+      </div>
+      {parent && parent === suggestion && (
+        <p style={styles.hint}>
+          Proposed: {named ? 'it is named like this dataset.' : 'where this dataset\'s last export put its project.'}
+        </p>
+      )}
+      {meaningText(lists, parent) && <p style={styles.hint} data-parent-group>{meaningText(lists, parent)}</p>}
+      {!browse && <p style={styles.hint}>Choosing another folder needs MFF-core 0.1.244 or later.</p>}
+    </div>
+  );
+}
+
 // whether exports may create anything, and the button that says so or not
 function Switch({ writes, canSwitch, lists, busy, onSwitch }) {
   const [asking, setAsking] = useState(false);
@@ -281,8 +327,9 @@ function Switch({ writes, canSwitch, lists, busy, onSwitch }) {
   );
 }
 
-//   draft      this dataset's saved choices: { candidate, gain, parent, checkId,
-//              form }, each null until set; patch(changes) saves them
+//   draft      this dataset's saved choices: { candidate, gain, gainFolder,
+//              parent, checkId, form }, each null until set; patch(changes)
+//              saves them
 //   onChanged  the tab's list is to be fetched again
 function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   const [options, setOptions] = useState(null);
@@ -304,7 +351,11 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   const [refused, setRefused] = useState('');
   const [started, setStarted] = useState(false);
   const [switching, setSwitching] = useState(false);
-  const [picking, setPicking] = usePageState(coreApi, 'rawdata.export.picking', false, [true, false]);
+  // the folder picker open: true for a new project's folder, 'gain' for the gain's
+  const [picking, setPicking] = usePageState(coreApi, 'rawdata.export.picking', false, [true, false, 'gain']);
+  // the gain files of the folder chosen for them: { folder, gains, links, capped, problem }
+  const [outside, setOutside] = useState(null);
+  const takeBest = useRef(false);
   const [folded, setFolded] = usePageState(coreApi, 'rawdata.export.folded', [],
     v => Array.isArray(v) && v.every(x => typeof x === 'string'));
   const [last, setLast] = usePageState(coreApi, 'rawdata.export.last', [],
@@ -407,15 +458,54 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   }, []);
 
   const candidates = options ? options.candidates : [];
-  const gains = options ? options.gains : [];
+  const recorded = options ? options.gains : [];
   // a saved choice that is no longer offered falls back to the suggestion
   const wanted = candidates.some(c => c.key === draft.candidate) ? draft.candidate : options && options.suggested;
   const chosen = candidates.find(c => c.key === wanted) || null;
-  const gain = draft.gain === NO_GAIN || gains.some(g => g.path === draft.gain) ? draft.gain : defaultGain(gains, chosen);
-  const parent = draft.parent || '';
+  const candidateKey = chosen ? chosen.key : '';
+  const eer = !!chosen && /\.eer$/i.test(chosen.pattern);
+
+  // the gain files of the folder chosen for them
+  const gainFolder = draft.gainFolder || '';
+  useEffect(() => {
+    if (!usable || !gainFolder) {
+      setOutside(null);
+      return undefined;
+    }
+    let stopped = false;
+    setOutside(null);
+    api.post(`/cryoem/rawdata/datasets/${dataset.id}/export/gains`, { folder: gainFolder }, { timeout: 3 * 60 * 1000 })
+      .then(res => {
+        if (stopped) return;
+        setOutside({ ...res.data, folder: gainFolder, problem: '' });
+        // just chosen: the box is filled in from it at once
+        if (takeBest.current) {
+          takeBest.current = false;
+          const best = pickGain(res.data.gains.map(g => outsideEntry(g, gainFolder)), { eer }).path;
+          save.current({ gain: best });
+        }
+      })
+      .catch(err => { if (!stopped) setOutside({ folder: gainFolder, gains: [], problem: errorText(err) }); });
+    return () => { stopped = true; };
+    // eer only matters to the choice made when the folder is first read
+  }, [api, usable, dataset.id, gainFolder]); // eslint-disable-line react-hooks/exhaustive-deps
+  const outsideGains = outside && outside.folder === gainFolder
+    ? outside.gains.map(g => outsideEntry(g, gainFolder)) : [];
+  // a saved file of that folder stays chosen while the folder is being read
+  const waiting = !!gainFolder && (!outside || outside.folder !== gainFolder);
+  const picked = pickGain(recorded, { candidate: chosen, candidates, eer });
+  // EPU's own XML says which file is the gain, once it has been read
+  const named = read && read.candidate === candidateKey && recorded.some(g => g.path === read.gainNamed)
+    ? read.gainNamed : '';
+  const proposedGain = named || picked.path || NOT_CHOSEN;
+  const saved = draft.gain;
+  const stillOffered = typeof saved === 'string' && saved !== NOT_CHOSEN && (saved === NO_GAIN ||
+    recorded.some(g => g.path === saved) || outsideGains.some(g => g.path === saved) ||
+    (waiting && saved.startsWith(`${gainFolder}/`)));
+  // never "None" unless a person chose it
+  const gain = stillOffered ? saved : proposedGain;
 
   // the values the form starts with, read again for other movies or another gain
-  const candidateKey = chosen ? chosen.key : '';
   const gainToRead = gain === NOT_CHOSEN ? NO_GAIN : gain;
   useEffect(() => {
     if (!usable || !candidateKey) return undefined;
@@ -430,13 +520,39 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
 
   const mine = read && read.candidate === candidateKey ? read : null;
   const values = mine ? mine.values : [];
+  const name = datasetName(dataset);
   const names = namesOf({
-    dataset: datasetName(dataset), sample: chosen ? chosen.sample : '', day: formatDate(dataset.date)
+    dataset: name, sample: chosen ? chosen.sample : '', day: formatDate(dataset.date)
   });
-  const form = formOf(defaultsOf({ names, values, lanes: lists ? lists.lanes : [] }), draft.form, lists);
+  const exportsSoFar = (latest || options || {}).exports || [];
+  // a project an export has just made is not in a list read before it: the list
+  // is read afresh, once for each such project
+  const unlisted = lists ? exportsSoFar.filter(e => e.status !== 'creating' && e.projectUid &&
+    !lists.projects.some(p => p.uid === e.projectUid)).map(e => e.projectUid).join() : '';
+  const soughtFor = useRef('');
+  useEffect(() => {
+    if (!unlisted || soughtFor.current === unlisted) return;
+    soughtFor.current = unlisted;
+    setListsAsked(n => n + 1);
+  }, [unlisted]);
+  const parentSuggestion = suggestedParent(lists, name, exportsSoFar);
+  // null: nothing chosen yet, so the proposal stands; '': cleared by hand
+  const parent = draft.parent === null || draft.parent === undefined ? parentSuggestion : draft.parent;
+  const ownProject = projectOfDataset(lists, name, exportsSoFar);
+  // where the work goes decides the group, and the group who is proposed
+  const changesNow = draft.form || {};
+  const mode = changesNow.mode === 'existing' ? 'existing' : 'new';
+  const listed = lists && lists.projects.find(p => p.id === changesNow.projectId);
+  const target = { mode, projectId: listed ? listed.id : (ownProject ? ownProject.id : '') };
+  const groupId = targetGroup(lists, target, parent);
+  const group = (lists && (lists.groups || []).find(g => g.id === groupId)) || null;
+  const proposal = proposedShare(lists, groupId,
+    mode === 'existing' ? lists && lists.projects.find(p => p.id === target.projectId) : null);
+  const form = formOf(defaultsOf({
+    names, values, lanes: lists ? lists.lanes : [], projectId: ownProject ? ownProject.id : '', share: proposal
+  }), draft.form, lists, groupId);
   const signatures = tickedFor(form, { candidate: candidateKey, gain });
   const confirmed = Object.keys(signatures).filter(key => ticks[key] === signatures[key]);
-  const eer = !!chosen && /\.eer$/i.test(chosen.pattern);
   const gainPath = gain === NOT_CHOSEN ? NO_GAIN : gain;
 
   const newProject = form.mode === 'new';
@@ -473,9 +589,19 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   changes.current = draft.form;
   const set = (key, value, part) => {
     changes.current = changed(changes.current, key, value, part);
+    // who it is shared with was chosen for this group
+    if (key === 'share') changes.current = changed(changes.current, 'shareFor', groupId || 0);
     save.current({ form: changes.current });
     setAsking(false);
     setStarted(false);
+  };
+  const proposeAgain = () => {
+    const rest = { ...(changes.current || {}) };
+    delete rest.share;
+    delete rest.shareFor;
+    changes.current = rest;
+    save.current({ form: rest });
+    setAsking(false);
   };
   const confirm = (key, on) => setTicks(before => ({ ...before, [key]: on ? signatures[key] : null }));
 
@@ -537,6 +663,18 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
       });
   };
 
+  if (picking === 'gain' && Picker) {
+    return (
+      <Picker endpoint="/cryoem/rawdata/export/server-folders" rememberAs="cryoem.rawdata.export.gain"
+        title="Choose the folder the gain reference is in" chooseLabel="Look in this folder"
+        onChoose={chosenFolder => {
+          takeBest.current = true;
+          patch({ gainFolder: chosenFolder, gain: null });
+          setPicking(false);
+        }}
+        onCancel={() => setPicking(false)} />
+    );
+  }
   if (picking && Picker) {
     return (
       <Picker endpoint="/cryoem/rawdata/export/server-folders" rememberAs="cryoem.rawdata.export.parent"
@@ -546,17 +684,8 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   }
 
   const folder = (
-    <div style={{ marginTop: '8px' }}>
-      The folder the new project goes in (it must exist already; cryoSPARC makes the project&apos;s own folder in it)
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center', marginTop: '4px' }}>
-        <span style={styles.path} data-parent>{parent || 'none chosen'}</span>
-        <button type="button" style={styles.smallButton} disabled={!Picker} onClick={() => setPicking(true)}>
-          Choose folder
-        </button>
-        {parent && <button type="button" style={styles.smallButton} onClick={() => patch({ parent: '' })}>Clear</button>}
-      </div>
-      {!Picker && <p style={styles.hint}>Choosing a folder needs MFF-core 0.1.244 or later.</p>}
-    </div>
+    <ParentFolder lists={lists} parent={parent} suggestion={parentSuggestion} datasetName={name}
+      choose={value => patch({ parent: value })} browse={Picker ? () => setPicking(true) : null} />
   );
 
   return (
@@ -618,8 +747,40 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
                 onChange={e => patch({ gain: e.target.value === NOT_CHOSEN ? null : e.target.value })}>
                 <option value={NOT_CHOSEN}>Choose…</option>
                 <option value={NO_GAIN}>None (the movies are already gain-corrected)</option>
-                {gains.map(g => <option key={g.path} value={g.path}>{g.path}{g.link ? ' (a link)' : ''}</option>)}
+                {recorded.map(g => <option key={g.path} value={g.path}>{g.path}{g.link ? ' (a link)' : ''}</option>)}
+                {outsideGains.map(g => <option key={g.path} value={g.path}>{g.path} (another folder)</option>)}
+                {waiting && gain.startsWith(`${gainFolder}/`) && <option value={gain}>{gain}</option>}
               </select>
+              {!stillOffered && gain !== NOT_CHOSEN && (
+                <p style={styles.hint} data-gain-why>
+                  Filled in by MFF. {named ? 'The EPU XML names this file.' : picked.note}
+                </p>
+              )}
+              {!recorded.length && gain !== NO_GAIN && !gain.startsWith('/') && (
+                <div style={{ ...styles.warn, marginTop: '8px' }} data-no-gain>
+                  The records of this dataset hold no gain file. It may have been left where the data was copied from, or
+                  not have been recorded by its last scan. Choose the folder it is in, or choose None only if the movies
+                  are already gain-corrected.
+                </div>
+              )}
+              <div style={{ ...row, alignItems: 'center', marginTop: '6px' }}>
+                <button type="button" style={styles.smallButton} disabled={!Picker} onClick={() => setPicking('gain')}>
+                  Gain from another folder…
+                </button>
+                {gainFolder && (
+                  <>
+                    <span style={styles.hint}>
+                      Also looking in <span style={styles.path}>{gainFolder}</span>
+                      {waiting ? '…' : `: ${formatNumber(outsideGains.length)} gain file(s)`}
+                      {outside && outside.links ? `, and ${formatNumber(outside.links)} link(s), which are not offered` : ''}
+                    </span>
+                    <button type="button" style={styles.smallButton} onClick={() => patch({ gainFolder: null, gain: null })}>
+                      Forget this folder
+                    </button>
+                  </>
+                )}
+              </div>
+              {outside && outside.problem && <div style={{ ...styles.warn, marginTop: '8px' }}>{datesInText(outside.problem)}</div>}
             </Section>
             {chosen && !mine && !readProblem && <div style={styles.hint}>Reading the values from the files…</div>}
             {readProblem && <div style={styles.warn}>The values could not be read: {datesInText(readProblem)}</div>}
@@ -627,7 +788,10 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
             {chosen && (
               <ExportSettings coreApi={coreApi} form={form} set={set} values={values} lists={lists} eer={eer}
                 gain={gainPath} defects={options.defects.length} thresholds={options.thresholds}
-                confirmed={confirmed} confirm={confirm} folder={folder} last={last} folded={folded} toggle={toggle} />
+                confirmed={confirmed} confirm={confirm} folder={folder} last={last} folded={folded} toggle={toggle}
+                group={group} proposal={proposal} ownProject={ownProject}
+                shareChanged={!!draft.form && Array.isArray(draft.form.share) && (draft.form.shareFor || 0) === (groupId || 0)}
+                proposeAgain={proposeAgain} />
             )}
             <div style={{ ...row, alignItems: 'center', marginBottom: '10px' }}>
               <button type="button" style={button(starting || running || !chosen || gain === NOT_CHOSEN)} onClick={run}
@@ -679,7 +843,7 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
                 <ul style={{ margin: '6px 0', overflowWrap: 'anywhere' }}>
                   {summaryOf(form, {
                     project: lists.projects.find(p => p.id === form.projectId), parent,
-                    gain: check.input.gain, pattern: chosen.pattern, account: lists.me.name, users: lists.users
+                    gain: check.input.gain, pattern: chosen.pattern, account: lists.me.name, users: lists.users, group
                   }).map(line => <li key={line}>{line}</li>)}
                 </ul>
                 <div style={row}>

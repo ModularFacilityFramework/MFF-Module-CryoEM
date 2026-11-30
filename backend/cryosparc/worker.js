@@ -11,7 +11,7 @@ const path = require('path').posix;
 const { isWithin } = require('./paths');
 const { makeResolver } = require('./resolve');
 const folders = require('../folders/check');
-const { exportCheck } = require('../export/discCheck');
+const { exportCheck, gainFiles } = require('../export/discCheck');
 
 const LOCK_FILE = 'cs.lock';
 const PROJECT_FILE = 'project.json';
@@ -288,7 +288,9 @@ const TASKS = {
   // the Raw data tab's and Add folder's: names, sizes and dates only
   checkFolder: folders.checkFolder,
   // the export check's: follows a dataset's links and opens three files' headers
-  exportCheck: input => exportCheck(input, { projectMarks })
+  exportCheck: input => exportCheck(input, { projectMarks }),
+  // the names of the gain references in one folder a person chose
+  gainFiles
 };
 
 function run(input) {

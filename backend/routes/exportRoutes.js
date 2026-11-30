@@ -26,6 +26,10 @@ const { runWorker } = require('../cryosparc/runWorker');
 const { readConfig, NO_SUCH_TABLE } = require('../cryosparc/config');
 const { cleanPath } = require('../cryosparc/paths');
 const { addBrowserRoute, coreCheck } = require('../folders/browser');
+const { outsideGainProblem } = require('../export/gainFiles');
+const { withGroups } = require('../export/links');
+const { coreDirectory } = require('../cryosparc/coreDirectory');
+const { createStore: createCsStore } = require('../cryosparc/store');
 
 const EXPORT = 'cryosparc_export';
 const SWITCH = 'cryosparc_manage';
@@ -107,6 +111,23 @@ function addExportRoutes(router, {
   // the folders to choose a new project's parent from
   addBrowserRoute(router, coreApi, EXPORT, '/rawdata/export/server-folders');
 
+  // why `gain` cannot be used for this dataset, or ''. It is one of the records'
+  // files, or the full path of a gain file in a folder core lets the person pick
+  async function gainProblem(gain, found) {
+    if (!gain || found.references.gains.some(g => g.path === gain)) return '';
+    if (!gain.startsWith('/')) return 'That gain reference is not in the records any more. Choose again.';
+    const wrong = outsideGainProblem(gain);
+    if (wrong) return wrong;
+    return (await coreCheck(coreApi, path.dirname(gain))).problem || '';
+  }
+
+  // the file EPU's XML names as its gain, where the records have it
+  function namedGain(answer, gains) {
+    const named = String((((answer.xml || {}).values) || {}).gainName || '').split(/[\\/]/).pop();
+    const found = named ? gains.filter(g => g.name === named) : [];
+    return found.length ? found[found.length - 1].path : '';
+  }
+
   // a dataset that can be shown, with what its records offer; null if not listed
   async function offered(all, id) {
     const found = await oneDataset(all, id);
@@ -145,6 +166,8 @@ function addExportRoutes(router, {
         (settings.project && settings.project.title) || '',
       projectDir: (progress.project && progress.project.dir) || '',
       account: progress.account || '',
+      // the folder a new project was to go in
+      parent: settled.request.parent || '',
       settings,
       files,
       jobs: (progress.jobs || []).map(j => ({ ...j, label: JOB_LABELS[j.key] || j.key })),
@@ -225,9 +248,8 @@ function addExportRoutes(router, {
     const candidate = found.movies.candidates.find(c => c.key === body.candidate);
     if (!candidate) return res.status(409).json({ error: 'Choose the movies to import. The choices may have changed.' });
     const gain = typeof body.gain === 'string' ? body.gain : '';
-    if (gain && !found.references.gains.some(g => g.path === gain)) {
-      return res.status(409).json({ error: 'That gain reference is not in the records any more. Choose again.' });
-    }
+    const badGain = await gainProblem(gain, found);
+    if (badGain) return res.status(409).json({ error: badGain });
     const under = d => !candidate.sampleRoot || d.path.startsWith(`${candidate.sampleRoot}/`);
     let answer;
     try {
@@ -240,13 +262,40 @@ function addExportRoutes(router, {
       return res.status(503).json({ error: `The files could not be looked at: ${err.message}.` });
     }
     if (!answer.dataset.ok) return res.status(409).json({ error: `The dataset folder cannot be used: ${answer.dataset.why}.` });
-    const full = rel => path.join(found.dataset.path, rel);
+    const full = rel => path.resolve(found.dataset.path, rel);
     const filled = prefill({
       pattern: full(candidate.pattern),
       gain: gain ? full(gain) : '',
       defects: found.references.defects.filter(under).map(d => full(d.path))
     }, answer);
-    return res.json({ candidate: candidate.key, gain, values: filled.values, warnings: filled.warnings });
+    return res.json({
+      candidate: candidate.key, gain, values: filled.values, warnings: filled.warnings,
+      gainNamed: namedGain(answer, found.references.gains)
+    });
+  }));
+
+  // the gain references of one folder the person chose, for a dataset whose own
+  // gain is kept elsewhere or was not recorded. Names, sizes and dates only
+  router.post('/rawdata/datasets/:id/export/gains', guard, express.json(), handle('export gain folder', async (req, res) => {
+    const all = theParts();
+    const found = await offered(all, toId(req.params.id));
+    if (!found) return res.status(404).json({ error: 'That dataset is not listed any more.' });
+    if (found.blocked) return res.status(409).json({ error: found.blocked });
+    const given = (req.body || {}).folder;
+    const folder = typeof given === 'string' ? cleanPath(given) || '' : '';
+    if (!folder || Buffer.byteLength(folder) > 2000 || /\p{Cc}/u.test(folder)) {
+      return res.status(400).json({ error: 'That is not a usable folder.' });
+    }
+    const agreed = await coreCheck(coreApi, folder);
+    if (agreed.problem) return res.status(400).json({ error: agreed.problem });
+    let answer;
+    try {
+      answer = await disc({ task: 'gainFiles', folder, home: all.config.home }, { timeoutMs: VALUES_TIMEOUT_MS });
+    } catch (err) {
+      return res.status(503).json({ error: `The folder could not be looked at: ${err.message}.` });
+    }
+    if (!answer.ok) return res.status(409).json({ error: `That folder cannot be used: ${answer.problem}.` });
+    return res.json({ folder, gains: answer.gains, links: answer.links, capped: answer.capped });
   }));
 
   // starts a check of one pattern. Everything but the parent folder is chosen
@@ -260,9 +309,8 @@ function addExportRoutes(router, {
     const candidate = found.movies.candidates.find(c => c.key === body.candidate);
     if (!candidate) return res.status(409).json({ error: 'Choose the movies to import. The choices may have changed.' });
     const gain = typeof body.gain === 'string' ? body.gain : '';
-    if (gain && !found.references.gains.some(g => g.path === gain)) {
-      return res.status(409).json({ error: 'That gain reference is not in the records any more. Choose again.' });
-    }
+    const badGain = await gainProblem(gain, found);
+    if (badGain) return res.status(409).json({ error: badGain });
     let parent = '';
     if (typeof body.parent === 'string' && body.parent) {
       parent = cleanPath(body.parent) || '';
@@ -304,9 +352,31 @@ function addExportRoutes(router, {
     return res.json({ check });
   }));
 
-  // cryoSPARC's projects, people and lanes, for the form. Reads only
-  router.get('/rawdata/export/cryosparc', guard, handle('export cryoSPARC lists', async (req, res) =>
-    res.json(await lookUp(readConfig(coreApi), { fresh: req.query.fresh === '1' }))));
+  // the groups given by hand on the cryoSPARC page, for folders whose names
+  // name no group
+  async function handGroups() {
+    try {
+      return (await createCsStore(coreApi.pool).listFolders())
+        .filter(f => f.groupId !== null).map(f => ({ path: f.path, groupId: Number(f.groupId) }));
+    } catch (err) {
+      if (err.errno !== NO_SUCH_TABLE) console.error(`[cryoem] export hand groups: ${err.message}`);
+      return [];
+    }
+  }
+
+  // cryoSPARC's projects, people and lanes, for the form, with MFF's groups.
+  // Reads only
+  router.get('/rawdata/export/cryosparc', guard, handle('export cryoSPARC lists', async (req, res) => {
+    const lists = await lookUp(readConfig(coreApi), { fresh: req.query.fresh === '1' });
+    if (lists.problem) return res.json(lists);
+    const folders = coreApi.serverFolders;
+    return res.json(await withGroups(lists, {
+      directory: await coreDirectory(coreApi),
+      hand: await handGroups(),
+      home: theParts().config.home,
+      list: folders && typeof folders.list === 'function' ? dir => folders.list(dir) : null
+    }));
+  }));
 
   // whether exports may create anything in cryoSPARC. Switching on names the
   // account the person saw, and MFF must be signed in as it
@@ -359,7 +429,7 @@ function addExportRoutes(router, {
       const { check, request } = ticket;
       const candidate = found.movies.candidates.find(c => c.key === request.candidate.key);
       if (!candidate || candidate.pattern !== request.candidate.pattern ||
-        (request.gain && !found.references.gains.some(g => g.path === request.gain))) {
+        (await gainProblem(request.gain, found))) {
         return no('The records have changed since the check. Run the check again.');
       }
       const config = readConfig(coreApi);
@@ -372,7 +442,7 @@ function addExportRoutes(router, {
       const valueOf = key => (check.values.find(v => v.key === key) || {}).value || '';
       const files = {
         pattern: path.join(found.dataset.path, request.candidate.pattern),
-        gain: request.gain ? path.join(found.dataset.path, request.gain) : '',
+        gain: request.gain ? path.resolve(found.dataset.path, request.gain) : '',
         defect: valueOf('defect_path')
       };
       const result = readSettings(form, {

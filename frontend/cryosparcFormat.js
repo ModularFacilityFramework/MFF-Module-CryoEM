@@ -81,6 +81,36 @@ export function byGroup(rows, groups) {
   return [...sections.values()].filter(s => s.rows.length);
 }
 
+// What is said of one person a project is shared with (backend
+// cryosparc/groupLinks.js, checkSharing). `hasGroup`: the project has a group
+export const outsideGroup = (person, hasGroup) => hasGroup &&
+  (person.result === 'not_member' || person.result === 'no_account');
+
+export const personName = person => (person.name && person.name !== person.login
+  ? `${person.name} (${person.login})` : person.login);
+
+export function personResult(person) {
+  let text = 'no group to check against';
+  if (person.result === 'member') text = 'in the group';
+  else if (person.result === 'not_member') {
+    text = `not in the group in MFF${person.theirGroup ? ` (their group: ${person.theirGroup})` : ' (they have none there)'}`;
+  } else if (person.result === 'no_account') {
+    text = person.unknown ? 'cryoSPARC could not say who this is' : 'no MFF account matches';
+  }
+  const more = [
+    person.matchedBy === 'email' && 'MFF account found by e-mail address',
+    person.inactive && 'MFF account disabled'
+  ].filter(Boolean);
+  return more.length ? `${text}; ${more.join('; ')}` : text;
+}
+
+// a row's sharing in figures, or null when it could not be looked at
+export function sharingOf(row) {
+  if (!row.sharing) return null;
+  const outside = row.sharing.filter(p => outsideGroup(p, row.groupId !== null));
+  return { total: row.sharing.length, outside };
+}
+
 // whether a folder's size belongs in a total: it was counted, may still be on
 // disc, and is not already inside another folder listed
 export const inTotals = row => row.bytes !== null && row.hasFolder !== false && !row.insideAnother;

@@ -1,11 +1,11 @@
 // What a dataset's records (tables cryoem_rd_*) offer an export: movie patterns,
 // gain and defect files and an EPU XML. Only the database is read here.
 const { candidatesOf, isLeftOut, extensionOf } = require('./pattern');
+const { GAIN_EXTENSIONS } = require('./gainFiles');
 
 const SLOW_S = 60;
 const MAX_GROUPS = 20000;
 const MAX_REFERENCES = 200;
-const GAIN_EXTENSIONS = ['gain', 'mrc', 'mrcs', 'tif', 'tiff', 'dm4'];
 const MOVIE = 1;
 const REFERENCE = 3;
 const LINK = 10;

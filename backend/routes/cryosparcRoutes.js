@@ -14,6 +14,8 @@ const { createService } = require('../cryosparc/service');
 const { createActions } = require('../cryosparc/actions');
 const { coreCheck } = require('../folders/browser');
 const { createFolderStore } = require('../folders/store');
+const { groupsRoot, rowGroups, checkSharing, accountFinder } = require('../cryosparc/groupLinks');
+const { coreDirectory } = require('../cryosparc/coreDirectory');
 const { checkNewFolder, HOME } = require('../folders/folders');
 
 const TAB = 'cryosparc';
@@ -81,9 +83,33 @@ module.exports = function buildRouter(coreApi, {
     }
   };
 
+  const named = list => list.map(g => ({ id: g.id, name: g.group_name, archived: !!g.archived_at }));
   async function groups() {
     if (!coreApi.listGroups) return [];
-    return (await coreApi.listGroups()).map(g => ({ id: g.id, name: g.group_name, archived: !!g.archived_at }));
+    return named(await coreApi.listGroups());
+  }
+
+  const linksOf = (rows, directory) =>
+    rowGroups(rows, { root: groupsRoot(home), groups: directory.groups, pis: directory.pis });
+
+  // The rows with the group the folder gives them, and what is to be said of the
+  // people each is shared with. No e-mail address leaves here
+  function withGroups(rows, directory) {
+    const links = linksOf(rows, directory);
+    const find = accountFinder(directory.users);
+    return rows.map(row => {
+      const { shared, ...rest } = row;
+      const link = links.get(row.id);
+      return {
+        ...rest,
+        groupId: link.groupId,
+        handGroupId: link.handGroupId,
+        groupLink: { folder: link.folder, how: link.how, several: link.several },
+        groupSuggestion: link.groupId === null ? row.groupSuggestion : null,
+        sharing: shared && !directory.problem
+          ? checkSharing(shared, link.groupId, directory, find) : null
+      };
+    });
   }
 
   // The refresh goes on after the answer: the page asks for the state until it
@@ -97,7 +123,8 @@ module.exports = function buildRouter(coreApi, {
   router.get('/cryosparc/state', view, handle('state', async (req, res, s, actions, store) => {
     const state = await s.view();
     const unresolved = await store.unresolvedActions();
-    const rows = state.rows.map(row => ({
+    const directory = await coreDirectory(coreApi);
+    const rows = withGroups(state.rows, directory).map(row => ({
       ...row,
       buttons: actions.buttons(row, { version: state.version, unresolved, recordsError: state.recordsError })
     }));
@@ -106,7 +133,9 @@ module.exports = function buildRouter(coreApi, {
       ...state,
       rows,
       unresolved,
-      groups: await groups()
+      groups: named(directory.groups),
+      groupsRoot: groupsRoot(home),
+      sharingProblem: directory.problem
     });
   }));
 
@@ -152,6 +181,16 @@ module.exports = function buildRouter(coreApi, {
     if (ids.some(id => !listed.has(id))) {
       return res.status(409).json({ error: 'The list has changed. Check it and try again.' });
     }
+    if (groupId !== null) {
+      const links = linksOf(state.rows, await coreDirectory(coreApi));
+      const fixed = ids.filter(id => ['name', 'pi'].includes(links.get(id).how)).length;
+      if (fixed) {
+        return res.status(409).json({
+          error: `${fixed === 1 ? 'One of these folders gets' : `${fixed} of these folders get`} the group from the ` +
+            'cryoSPARC group folder it is in, which a choice by hand does not change.'
+        });
+      }
+    }
     await s.setGroup(ids, groupId);
     return res.json({ assigned: ids.length });
   }));
@@ -181,6 +220,11 @@ module.exports = function buildRouter(coreApi, {
       const id = /^\d{1,15}$/.test(req.params.id) ? Number(req.params.id) : null;
       const kind = String(req.params.kind);
       const result = id ? await actions.prepare(req.user, id, kind) : { problems: ['Unknown folder.'] };
+      if (result.figures) {
+        // the group as the page shows it
+        const link = linksOf((await s.view()).rows, await coreDirectory(coreApi)).get(id);
+        if (link) result.figures.groupId = link.groupId;
+      }
       return result.problems ? refusal(res, result) : res.json(result);
     }));
 
