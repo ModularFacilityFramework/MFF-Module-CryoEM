@@ -100,6 +100,7 @@ function Dashboard({ coreApi }) {
   const canCryosparc = canManageCryosparc || pages.includes(CRYOSPARC_TAB.key);
   const canManageRawdata = pages.includes('rawdata_manage');
   const canRawdata = canManageRawdata || pages.includes(RAWDATA_TAB.key);
+  const canExport = pages.includes('cryosparc_export');
   // one pair of place lists for both tabs: either manage permission changes them
   const canManagePlaces = canManageCryosparc || canManageRawdata;
 
@@ -145,7 +146,7 @@ function Dashboard({ coreApi }) {
           {currentTab.key === CRYOSPARC_TAB.key && <CryosparcTab coreApi={coreApi} canManage={canManageCryosparc}
               canManagePlaces={canManagePlaces} />}
           {currentTab.key === RAWDATA_TAB.key && <RawdataTab coreApi={coreApi} canManage={canManageRawdata}
-              canManagePlaces={canManagePlaces} />}
+              canManagePlaces={canManagePlaces} canExport={canExport} />}
           {!currentTab.byProject && currentTab.key !== CRYOSPARC_TAB.key && currentTab.key !== RAWDATA_TAB.key &&
             <ActiveComponent coreApi={coreApi} />}
           {currentTab.byProject && shown && (

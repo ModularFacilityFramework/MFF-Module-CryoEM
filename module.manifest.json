@@ -1,7 +1,7 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.57",
+  "version": "0.1.58",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "backendEntry": "backend/index.js",
@@ -50,11 +50,15 @@
     },
     {
       "key": "CRYOSPARC_EMAIL",
-      "description": "cryoSPARC page: the e-mail of the cryoSPARC administrator account made for MFF alone."
+      "description": "cryoSPARC page and export: the e-mail of the cryoSPARC administrator account MFF signs in with."
     },
     {
       "key": "CRYOSPARC_PASSWORD_SHA256",
       "description": "cryoSPARC page: the SHA-256 of that account's password, as 64 hex characters. It works as a password for cryoSPARC's API: protect it as one."
+    },
+    {
+      "key": "CRYOSPARC_EXPORT_ACCOUNT",
+      "description": "Export to cryoSPARC: the cryoSPARC user name that exported jobs are to belong to. The check then fails if MFF's sign-in is any other account. Empty: the check only shows which account it is."
     },
     {
       "key": "CRYOSPARC_ACTIONS",
@@ -85,6 +89,10 @@
     {
       "key": "rawdata_manage",
       "label": "Raw data: manage"
+    },
+    {
+      "key": "cryosparc_export",
+      "label": "Export to cryoSPARC"
     }
   ]
 }

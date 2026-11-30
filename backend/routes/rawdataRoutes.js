@@ -8,7 +8,8 @@
 // the records shown here; see the table contract in the module's documentation.
 // "Add folder" and "Rescan" send Nucleo the scan request through core, and
 // "Remove folder" cancels it (rawdata/scanJobs.js). The only disc work here is
-// the check of a folder being added. Nothing here writes in a data folder.
+// the check of a folder being added, and the export's check (exportRoutes.js).
+// Nothing here writes in a data folder.
 // Calls made by another module on a user's behalf, and background calls, are
 // refused: core's requirePage lets the first through without a page grant.
 const express = require('express');
@@ -25,6 +26,7 @@ const { fieldsOf, yearOf, TAB } = require('../rawdata/fields');
 const { datasetView, unknownExtensions, kindList } = require('../rawdata/view');
 const { readings } = require('../rawdata/names');
 const { KINDS } = require('../rawdata/kinds');
+const { addExportRoutes } = require('./exportRoutes');
 
 const VIEW = 'rawdata';
 const MANAGE = 'rawdata_manage';
@@ -91,7 +93,7 @@ function editOf(dataset, typed, today) {
 
 module.exports = function buildRouter(coreApi, {
   folderOptions = {}, mountsReader = readMounts, wholeLimit = WHOLE_LIMIT, pageSize = PAGE, rules = rulesFor(coreApi),
-  jobs = createScanJobs(coreApi)
+  jobs = createScanJobs(coreApi), checks
 } = {}) {
   const router = express.Router();
   const need = pages => (coreApi.requirePage
@@ -314,6 +316,11 @@ module.exports = function buildRouter(coreApi, {
       datasets: [...new Set(result.files.map(f => f.datasetId))].map(id => show(names.get(id)))
     });
   }));
+
+  router.exportChecks = addExportRoutes(router, {
+    coreApi, rules, need, handle, theParts, oneDataset, showing, mountsReader, toId, checks,
+    guards: { view: [VIEW, MANAGE], directUserOnly, asSelf, tab: TAB }
+  });
 
   router.parts = theParts;
   return router;

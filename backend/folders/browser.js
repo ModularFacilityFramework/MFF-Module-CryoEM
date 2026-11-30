@@ -16,9 +16,9 @@ async function excludedNow(rules) {
 
 // the route the browser asks, for a user who may add folders on either tab. On a
 // core without the browser there is none
-function addBrowserRoute(router, coreApi, rules, pages) {
+function addBrowserRoute(router, coreApi, rules, pages, address = '/server-folders') {
   if (!has(coreApi, 'route')) return;
-  router.get('/server-folders', coreApi.serverFolders.route(pages, { exclude: () => excludedNow(rules) }));
+  router.get(address, coreApi.serverFolders.route(pages, { exclude: () => excludedNow(rules) }));
 }
 
 // Core's own check of a folder the module's checks have passed, where core has
