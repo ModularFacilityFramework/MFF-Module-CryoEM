@@ -1,7 +1,7 @@
 // The Raw data tab's list, from this module's backend
 // (backend/routes/rawdataRoutes.js): fetched more often while a scan job is
-// unfinished or the scanner says it is scanning, and when the tab comes into
-// focus. MFF itself does not scan.
+// unfinished, the scanner says it is scanning or an export is under way, and when
+// the tab comes into focus. MFF itself does not scan.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText } from './cryosparcFeed';
 
@@ -12,7 +12,8 @@ const QUIET_EVERY_MS = 30000;
 // leave the scanner's own "running" behind
 const folderBusy = f => (f.job ? !f.job.finished && !f.job.stale : f.scanState === 'running');
 const isBusy = data => !!data && (data.folders.some(folderBusy) ||
-  data.datasets.some(d => d.state === 'scanning'));
+  data.datasets.some(d => d.state === 'scanning') ||
+  Object.values(data.exports || {}).some(e => e.state.tone === 'busy'));
 
 export function useRawdata(api) {
   const [data, setData] = useState(null);

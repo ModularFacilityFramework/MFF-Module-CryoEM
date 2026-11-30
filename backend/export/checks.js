@@ -1,4 +1,5 @@
-// The export's check (step 1 of the export: it changes nothing anywhere). It asks
+// The export's check: it changes nothing anywhere, and an export can only be
+// started from one that passed. It asks
 // cryoSPARC whether MFF's sign-in and lane are fit for an export, looks at what
 // the movie pattern matches on disc, has cryoSPARC say what it would match, and
 // returns the values an import would be given. It takes minutes with thousands
@@ -18,6 +19,10 @@ const KEEP = 30;
 const KEEP_MS = 24 * 60 * 60 * 1000;
 // a file changed within this long may still be arriving
 const FRESH_MS = 60 * 60 * 1000;
+// how long a finished check still allows an export to be started from it
+const TICKET_MS = 60 * 60 * 1000;
+// the steps an export cannot do without
+const NEEDED = ['version', 'account', 'lane', 'match', 'headers', 'browse'];
 // what motion correction wrote per movie in recent jobs here
 const MOTION_BYTES = { low: 73e6, high: 280e6 };
 
@@ -324,7 +329,9 @@ function createExportChecks({
         steps: STEPS.map(([key, label]) => ({ key, label, status: 'waiting', text: '' })),
         match: null,
         values: [],
-        estimate: null
+        estimate: null,
+        request,
+        used: false
       };
       checks.set(check.id, check);
       log.log(`[cryoem] export check ${check.id}: user ${userId}, dataset ${check.datasetId}`);
@@ -352,9 +359,35 @@ function createExportChecks({
       return check && check.userId === userId ? view(check) : null;
     },
 
+    // What an export may be started from: this person's finished check, passed,
+    // recent and not used yet. { check, request } or { problem }
+    //   newProject  the folder for it must have passed too
+    ticket(id, userId, { datasetId, newProject }) {
+      forget();
+      const check = checks.get(String(id));
+      const no = problem => ({ problem: `${problem} Run the check again.` });
+      if (!check || check.userId !== userId || check.datasetId !== datasetId) return no('That check is not kept any more.');
+      if (check.finishedAt === null) return { problem: 'The check is still running.' };
+      if (check.used) return no('An export was started from that check already.');
+      if (now() - check.finishedAt > TICKET_MS) return no('That check is more than an hour old.');
+      const needed = newProject ? [...NEEDED, 'parent'] : NEEDED;
+      const passed = key => ['ok', 'warn'].includes(check.steps.find(s => s.key === key).status);
+      const failed = needed.filter(key => !passed(key));
+      if (failed.length) {
+        const labels = failed.map(key => check.steps.find(s => s.key === key).label);
+        return no(`The check did not pass: ${labels.join('; ')}.`);
+      }
+      return { check: view(check), request: check.request };
+    },
+
+    use(id) {
+      const check = checks.get(String(id));
+      if (check) check.used = true;
+    },
+
     // for the tests: resolves when the check has finished
     finished: id => (checks.has(id) ? checks.get(id).done : Promise.resolve())
   };
 }
 
-module.exports = { createExportChecks, Busy, TESTED_VERSIONS, MOTION_BYTES, STEPS };
+module.exports = { createExportChecks, Busy, TESTED_VERSIONS, MOTION_BYTES, STEPS, TICKET_MS };

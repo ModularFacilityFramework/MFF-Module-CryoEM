@@ -1,0 +1,251 @@
+// What an export is to make, worked out from the form: the checking of every
+// value a person sent, the four jobs with their settings, and what their states
+// add up to. Pure functions: nothing here talks to cryoSPARC.
+const { extensionOf } = require('./pattern');
+
+// the jobs in order; each takes its input from the one before
+const STEPS = [
+  { key: 'import', type: 'import_movies', label: 'Import Movies', input: null, from: null },
+  { key: 'motion', type: 'patch_motion_correction_multi', label: 'Patch Motion Correction', input: 'movies', from: 'imported_movies' },
+  { key: 'ctf', type: 'patch_ctf_estimation_multi', label: 'Patch CTF Estimation', input: 'exposures', from: 'micrographs' },
+  { key: 'curate', type: 'curate_exposures_v2', label: 'Curate Exposures', input: 'exposures', from: 'exposures' }
+];
+// Curate Exposures: with any of these it runs without a person
+const THRESHOLDS = {
+  auto_threshold_ctf_fit_to_A: 'CTF fit resolution (Å)',
+  auto_threshold_df_avg: 'Average defocus',
+  auto_threshold_ice_thickness_rel: 'Relative ice thickness',
+  auto_threshold_motion_total_pix: 'Total motion (pixels)'
+};
+const MAX_GPUS = 4;
+const MAX_SHARES = 30;
+const LEVELS = ['read', 'full'];
+
+const isText = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max &&
+  !/\p{Cc}/u.test(value);
+
+// a number typed as text or sent as a number, within limits; null if neither
+function numberIn(value, min, max, { whole = false } = {}) {
+  const text = String(value === undefined || value === null ? '' : value).trim().replace(',', '.');
+  if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(text)) return null;
+  const n = Number(text);
+  return n >= min && n <= max && (!whole || Number.isInteger(n)) ? n : null;
+}
+
+// "min,max" -> the same, tidied; null if it is not two numbers in order
+function rangeOf(value) {
+  const parts = String(value).split(/\s*[,;]\s*|\s+to\s+/);
+  if (parts.length !== 2) return null;
+  const [low, high] = parts.map(p => numberIn(p, -1e9, 1e9));
+  return low === null || high === null || low > high ? null : `${low},${high}`;
+}
+
+//   body     what the form sent
+//   facts    { eer, frames (or null), gain ('' for none), defect ('' for none) }
+//   offered  { lanes: [..], projects: [{ id, uid, title }], users: [{ id, login, name }], ownerId, readOnly }
+// Returns { settings } or { problems: [..] }
+function readSettings(body, facts, offered) {
+  const problems = [];
+  const say = text => { problems.push(text); return null; };
+  const form = body && typeof body === 'object' ? body : {};
+  const part = name => (form[name] && typeof form[name] === 'object' ? form[name] : {});
+  const need = (value, min, max, name, how) => {
+    const n = numberIn(value, min, max, how);
+    return n === null ? say(`${name} must be a${how && how.whole ? ' whole' : ''} number from ${min} to ${max}.`) : n;
+  };
+  const flag = value => value === true;
+  const title = (value, name) => (isText(value, 200) ? value.trim() : say(`Give the ${name} (at most 200 characters).`));
+
+  const settings = { mode: form.mode === 'existing' ? 'existing' : 'new' };
+  if (settings.mode === 'new') settings.projectTitle = title(form.projectTitle, 'new project a title');
+  else {
+    const chosen = offered.projects.find(p => p.id === form.projectId);
+    if (!chosen) say('Choose the project. The list may have changed.');
+    else settings.project = { id: chosen.id, uid: chosen.uid, title: chosen.title };
+  }
+  settings.workspaceTitle = title(form.workspaceTitle, 'workspace a title');
+
+  const given = part('import');
+  const imported = {
+    psize_A: need(given.psize_A, 0.05, 20, 'Pixel size'),
+    accel_kv: need(given.accel_kv, 40, 300, 'Voltage'),
+    cs_mm: need(given.cs_mm, 0, 20, 'Spherical aberration'),
+    total_dose_e_per_A2: need(given.total_dose_e_per_A2, 0.1, 1000, 'Total dose'),
+    gainref_flip_x: !!facts.gain && flag(given.gainref_flip_x),
+    gainref_flip_y: !!facts.gain && flag(given.gainref_flip_y),
+    gainref_rotate_num: facts.gain ? need(given.gainref_rotate_num, 0, 3, 'Gain rotations', { whole: true }) : 0,
+    phase_plate_data: flag(given.phase_plate_data),
+    defect: !!facts.defect && flag(given.defect)
+  };
+  if (facts.eer) {
+    imported.eer_num_fractions = need(given.eer_num_fractions, 1, 2000, 'EER fractions', { whole: true });
+    imported.eer_upsamp_factor = [1, 2, 4].includes(Number(given.eer_upsamp_factor)) ? Number(given.eer_upsamp_factor)
+      : say('EER upsampling must be 1, 2 or 4.');
+    if (imported.eer_num_fractions && facts.frames && imported.eer_num_fractions > facts.frames) {
+      say(`The movie has ${facts.frames} frames: there cannot be more fractions than that.`);
+    }
+  }
+  settings.import = imported;
+
+  // a job turned off turns off those after it
+  let on = true;
+  const processing = name => {
+    on = on && flag(part(name).on);
+    return on;
+  };
+  const trial = (value, name) => (String(value === undefined || value === null ? '' : value).trim() === '' ? null
+    : need(value, 1, 1000000, `${name}: movies to process`, { whole: true }));
+  settings.motion = processing('motion')
+    ? { on: true, gpus: need(part('motion').gpus, 1, MAX_GPUS, 'Motion correction GPUs', { whole: true }),
+      trial: trial(part('motion').trial, 'Motion correction') }
+    : { on: false };
+  settings.ctf = processing('ctf')
+    ? { on: true, gpus: need(part('ctf').gpus, 1, MAX_GPUS, 'CTF estimation GPUs', { whole: true }),
+      amp_contrast: need(part('ctf').amp_contrast, 0.01, 1, 'Amplitude contrast'), trial: trial(part('ctf').trial, 'CTF') }
+    : { on: false };
+  if (processing('curate')) {
+    const thresholds = {};
+    for (const [key, label] of Object.entries(THRESHOLDS)) {
+      const value = (part('curate').thresholds || {})[key];
+      if (value === undefined || value === null || String(value).trim() === '') continue;
+      const range = rangeOf(value);
+      if (range === null) say(`${label}: give the lowest and highest value, as "2, 5".`);
+      else thresholds[key] = range;
+    }
+    settings.curate = { on: true, thresholds };
+  } else settings.curate = { on: false };
+
+  settings.queue = flag(form.queue);
+  settings.lane = offered.lanes.includes(form.lane) ? form.lane : say('Choose the cluster lane.');
+
+  const shares = Array.isArray(form.share) ? form.share : [];
+  if (shares.length > MAX_SHARES) say(`Share with at most ${MAX_SHARES} people.`);
+  const seen = new Set();
+  settings.share = [];
+  for (const share of shares.slice(0, MAX_SHARES)) {
+    const user = offered.users.find(u => u.id === (share && share.userId));
+    if (!user) say('Someone chosen for sharing is not a cryoSPARC user. Choose again.');
+    else if (!LEVELS.includes(share.level)) say(`Say how ${user.login} is to have access.`);
+    else if (user.id === offered.ownerId) say(`${user.login} owns the project already.`);
+    else if (!seen.has(user.id)) {
+      seen.add(user.id);
+      settings.share.push({ userId: user.id, login: user.login, name: user.name, level: share.level });
+    }
+  }
+  if (settings.share.some(s => s.level === 'read') && !offered.readOnly) {
+    say('This cryoSPARC cannot share read-only at the moment. MFF never gives full access instead.');
+  }
+
+  // values a person must say they have checked
+  const confirmed = new Set(Array.isArray(form.confirmed) ? form.confirmed : []);
+  if (!confirmed.has('psize_A')) say('Confirm the pixel size.');
+  if (!confirmed.has('total_dose_e_per_A2')) say('Confirm the total dose.');
+  if (!confirmed.has('gain')) {
+    say(facts.gain ? 'Confirm the gain reference with its flips and rotation.'
+      : 'Confirm that the movies are already gain-corrected.');
+  }
+  return problems.length ? { problems } : { settings };
+}
+
+// the settings of each job that is to be made: [{ key, type, label, input, from,
+// params, unset }]. `unset` names settings that must be left at nothing: a
+// project's own defaults could otherwise fill them in
+//   files  { pattern, gain, defect } as full paths, '' for none
+function jobPlan(settings, files) {
+  const imported = settings.import;
+  const params = {
+    blob_paths: files.pattern,
+    psize_A: imported.psize_A,
+    accel_kv: imported.accel_kv,
+    cs_mm: imported.cs_mm,
+    total_dose_e_per_A2: imported.total_dose_e_per_A2,
+    gainref_flip_x: imported.gainref_flip_x,
+    gainref_flip_y: imported.gainref_flip_y,
+    gainref_rotate_num: imported.gainref_rotate_num,
+    phase_plate_data: imported.phase_plate_data,
+    skip_header_check: true
+  };
+  const unset = [];
+  if (files.gain) params.gainref_path = files.gain;
+  else unset.push('gainref_path');
+  if (imported.defect && files.defect) params.defect_path = files.defect;
+  else unset.push('defect_path');
+  if (extensionOf(files.pattern) === 'eer') {
+    params.eer_num_fractions = imported.eer_num_fractions;
+    params.eer_upsamp_factor = imported.eer_upsamp_factor;
+  }
+  const jobs = [{ ...STEPS[0], params, unset }];
+  const trialled = (values, trial) => (trial ? { params: { ...values, random_num: trial }, unset: [] }
+    : { params: values, unset: ['random_num'] });
+  if (settings.motion.on) jobs.push({ ...STEPS[1], ...trialled({ compute_num_gpus: settings.motion.gpus }, settings.motion.trial) });
+  if (settings.ctf.on) {
+    jobs.push({ ...STEPS[2],
+      ...trialled({ compute_num_gpus: settings.ctf.gpus, amp_contrast: settings.ctf.amp_contrast }, settings.ctf.trial) });
+  }
+  if (settings.curate.on) {
+    jobs.push({ ...STEPS[3], params: { ...settings.curate.thresholds },
+      unset: Object.keys(THRESHOLDS).filter(k => !(k in settings.curate.thresholds)) });
+  }
+  return jobs;
+}
+
+const same = (wanted, got) => (typeof wanted === 'number'
+  ? typeof got === 'number' && Math.abs(got - wanted) <= 1e-9 * Math.max(1, Math.abs(wanted)) : got === wanted);
+
+// how a job as cryoSPARC holds it differs from the plan, as sentences
+function differences(planned, job) {
+  const found = [];
+  if (job.type !== planned.type) found.push(`it is a ${job.type} job`);
+  if (job.buildErrors.length) found.push(`cryoSPARC reports: ${job.buildErrors.join('; ')}`);
+  for (const [name, value] of Object.entries(planned.params)) {
+    if (!same(value, job.params[name])) {
+      found.push(`${name} is ${JSON.stringify(job.params[name] === undefined ? null : job.params[name])}, not ${JSON.stringify(value)}`);
+    }
+  }
+  for (const name of planned.unset) {
+    const got = job.params[name];
+    if (got !== undefined && got !== null && got !== '') found.push(`${name} is ${JSON.stringify(got)}, but was to be left empty`);
+  }
+  return found;
+}
+
+// one line, and nothing about a person in it
+const markerOf = (id, step) => `mff-export:${id} step:${step}`;
+const hasMarker = (description, id, step) => String(description || '').split(/\r?\n/)
+  .some(line => line.trim() === markerOf(id, step));
+
+const two = n => String(n).padStart(2, '0');
+const dayOf = ms => {
+  const date = new Date(ms);
+  return `${two(date.getDate())}/${two(date.getMonth() + 1)}/${date.getFullYear()}`;
+};
+
+// what is written into a new project, workspace or job
+const descriptionOf = ({ marker, step, datasetPath, at }) =>
+  `Raw data: ${datasetPath}\nExported from MFF on ${dayOf(at)}.\n${markerOf(marker, step)}`;
+
+const jobTitle = (settings, step) => `${step.label}: ${settings.workspaceTitle}`.slice(0, 200);
+
+// What the jobs of an export add up to.
+//   jobs  [{ key, status }] in order; status is cryoSPARC's, or 'gone'
+// state: built, queued, running, waiting (for a person), done, failed, gone
+function stateOf(jobs) {
+  if (!jobs.length) return { state: '', job: '' };
+  const first = statuses => jobs.find(j => statuses.includes(j.status));
+  const answer = (state, job) => ({ state, job: job ? job.key : '' });
+  if (first(['gone'])) return answer('gone', first(['gone']));
+  if (first(['failed', 'killed'])) return answer('failed', first(['failed', 'killed']));
+  if (jobs.every(j => j.status === 'completed')) return answer('done');
+  if (first(['waiting'])) return answer('waiting', first(['waiting']));
+  if (first(['running', 'started', 'launched'])) return answer('running', first(['running', 'started', 'launched']));
+  if (first(['queued'])) return answer('queued', first(['queued']));
+  return answer('built', first(['building']));
+}
+
+// nothing further is expected to change by itself
+const settled = state => ['done', 'gone', 'built'].includes(state);
+
+module.exports = {
+  STEPS, THRESHOLDS, MAX_GPUS, readSettings, jobPlan, differences, markerOf, hasMarker, descriptionOf, jobTitle,
+  stateOf, settled, dayOf, numberIn, rangeOf
+};

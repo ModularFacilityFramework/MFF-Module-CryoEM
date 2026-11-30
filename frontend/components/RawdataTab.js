@@ -24,9 +24,15 @@ const isOpen = v => v === null || (typeof v === 'object' && Number.isInteger(v.d
   (v.dirId === null || Number.isInteger(v.dirId)));
 // the unsent export choices of the datasets last worked on, newest first
 const KEPT_DRAFTS = 10;
-const EMPTY_DRAFT = { candidate: null, gain: null, parent: null, checkId: null };
+const EMPTY_DRAFT = { candidate: null, gain: null, parent: null, checkId: null, form: null };
+const TEXTS = ['candidate', 'gain', 'parent', 'checkId'];
+// form: what the person changed in the export form. Drafts saved before there was
+// one have no such key
+const isForm = v => v === null || v === undefined || (typeof v === 'object' && !Array.isArray(v) &&
+  ['import', 'motion', 'ctf', 'curate'].every(part => v[part] === undefined || (!!v[part] && typeof v[part] === 'object')) &&
+  (v.share === undefined || Array.isArray(v.share)));
 const isDrafts = v => Array.isArray(v) && v.every(d => d && typeof d === 'object' && Number.isInteger(d.id) &&
-  Object.keys(EMPTY_DRAFT).every(k => d[k] === null || typeof d[k] === 'string'));
+  TEXTS.every(k => d[k] === null || typeof d[k] === 'string') && isForm(d.form));
 const EXT_COLUMNS = {
   ext: { value: e => e.ext, type: 'text' },
   files: { value: e => e.files, type: 'number' }
@@ -123,7 +129,7 @@ function RawdataTab({ coreApi, canManage, canExport }) {
       {exported && (
         <RawdataExport key={exported.id} coreApi={coreApi} dataset={exported}
           draft={drafts.find(d => d.id === exported.id) || EMPTY_DRAFT} patch={patchDraft(exported.id)}
-          onClose={() => setExportId(null)} />
+          onClose={() => setExportId(null)} onChanged={reload} />
       )}
       {view === 'datasets' && opened && (
         <RawdataBrowser coreApi={coreApi} kinds={data.kinds} dataset={opened} dirId={open.dirId}

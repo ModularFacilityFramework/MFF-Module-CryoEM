@@ -351,3 +351,47 @@ CREATE TABLE IF NOT EXISTS cryoem_rd_files (
   gone_since BIGINT NULL,
   PRIMARY KEY (dir_id, name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- "Export to cryoSPARC" (backend/export/). One row per export asked for: what was
+-- asked, what exists in cryoSPARC for it so far, and what its jobs were last seen
+-- to do. This is the first record of an export; the line "mff-export:<marker>" in
+-- cryoSPARC's descriptions is the fallback. Times are milliseconds since 1970.
+-- status: creating, stopped, unknown, created, closed.
+CREATE TABLE IF NOT EXISTS cryoem_cs_exports (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  marker CHAR(16) NOT NULL,
+  dataset_id BIGINT NOT NULL,
+  dataset_path VARCHAR(4096) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  created_by BIGINT NOT NULL,
+  created_by_name VARCHAR(200) NOT NULL DEFAULT '',
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  status VARCHAR(12) NOT NULL,
+  -- the step it is at, or stopped at
+  step VARCHAR(20) NOT NULL DEFAULT '',
+  detail TEXT NULL,
+  -- JSON
+  request MEDIUMTEXT NOT NULL,
+  progress MEDIUMTEXT NOT NULL,
+  state VARCHAR(12) NOT NULL DEFAULT '',
+  state_job VARCHAR(20) NOT NULL DEFAULT '',
+  state_at BIGINT NULL,
+  -- the last change the person who asked was told of
+  notified VARCHAR(40) NOT NULL DEFAULT '',
+  UNIQUE KEY uq_marker (marker),
+  KEY idx_dataset (dataset_id),
+  KEY idx_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Whether exports may create anything in cryoSPARC at all: one row, switched on
+-- and off in the app. No row, or writes_on = 0: off. account is the cryoSPARC
+-- user name confirmed when it was switched on; exports are made only while MFF
+-- signs in as that user.
+CREATE TABLE IF NOT EXISTS cryoem_cs_export_switch (
+  id TINYINT NOT NULL PRIMARY KEY,
+  writes_on TINYINT NOT NULL DEFAULT 0,
+  account VARCHAR(120) NOT NULL DEFAULT '',
+  changed_by BIGINT NOT NULL,
+  changed_by_name VARCHAR(200) NOT NULL DEFAULT '',
+  changed_at BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

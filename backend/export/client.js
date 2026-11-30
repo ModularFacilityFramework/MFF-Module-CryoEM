@@ -1,7 +1,12 @@
-// The export check's cryoSPARC calls. MFF signs in with the cryoSPARC account in
-// the server settings, which can do anything there, so the limit is here: this
-// file makes only the requests listed in ROUTES, all of which read, besides the
-// sign-in. Nothing in it creates, changes, queues or removes anything.
+// The export's cryoSPARC calls. MFF signs in with the cryoSPARC account in the
+// server settings, which can do anything there, so the limit is here: each
+// client makes only the requests in its own list.
+//   createProbeClient  the check: reads only, besides the sign-in
+//   createWriter       an export: those and the reads it needs, and the few calls
+//                      that create, connect, share and queue (WRITES)
+// There is no DELETE in either list, nothing that kills, clears, restarts,
+// detaches or moves, nothing that changes an owner or a user, and no way to send
+// any other request. A call that writes is never sent twice.
 //
 // The token stays in memory. Neither it nor the password hash is ever logged,
 // returned or put into an error message, and no part of a reply is either.
@@ -14,17 +19,65 @@ const ROUTES = Object.freeze({
   targets: ['GET', '/resources/targets'],
   browse: ['GET', '/instance/files:browse']
 });
+// what an export reads besides
+const READS = Object.freeze({
+  // the list of calls this cryoSPARC has, asked without signing in
+  schema: ['GET', '/openapi.json'],
+  users: ['GET', '/users/'],
+  projects: ['GET', '/projects/'],
+  project: ['GET', '/projects/{project}'],
+  workspaces: ['GET', '/projects/workspaces'],
+  jobs: ['GET', '/projects/jobs'],
+  job: ['GET', '/projects/{project}/jobs/{job}']
+});
+const WRITES = Object.freeze({
+  createProject: ['POST', '/projects/'],
+  createWorkspace: ['POST', '/projects/{project}/workspaces'],
+  createJob: ['POST', '/projects/{project}/workspaces/{workspace}/jobs'],
+  connect: ['POST', '/projects/{project}/jobs/{job}/inputs/{input}'],
+  enqueue: ['POST', '/projects/{project}/jobs/{job}:enqueue'],
+  addFullAccess: ['POST', '/projects/{project}/users_with_access/{user}'],
+  // a site's addition to cryoSPARC
+  addReadOnly: ['POST', '/projects/{project}/site_read_only_users/{user}']
+});
+// what each part of a path may look like. All come from cryoSPARC's own replies
+const PARTS = {
+  project: /^P\d{1,9}$/,
+  workspace: /^W\d{1,9}$/,
+  job: /^J\d{1,9}$/,
+  user: /^[0-9a-f]{24}$/,
+  input: /^[a-z][a-z0-9_]{0,60}$/
+};
+const READ_ONLY_PATH = '/projects/{project_uid}/site_read_only_users/{user_id}';
 const TOKEN_SECONDS = 3600;
 const WAIT_MS = 30000;
 // cryoSPARC takes about a minute for 3,500 links
 const BROWSE_WAIT_MS = 8 * 60 * 1000;
+// making a project or a job writes on its disc
+const WRITE_WAIT_MS = 2 * 60 * 1000;
+const PAGE_SIZE = 1000;
+const MAX_PAGES = 50;
+// answers that say cryoSPARC did not do what was asked
+const REFUSALS = [400, 401, 403, 404, 409, 422];
 
-function createProbeClient(connection, { fetchImpl = fetch, waitMs = WAIT_MS, browseWaitMs = BROWSE_WAIT_MS } = {}) {
+const unreadable = what => { throw new CryosparcError(`cryoSPARC's ${what} could not be read.`); };
+
+function pathOf(template, parts) {
+  return template.replace(/\{([a-z]+)\}/g, (all, name) => {
+    const value = String(parts[name] === undefined ? '' : parts[name]);
+    if (!PARTS[name] || !PARTS[name].test(value)) throw new CryosparcError(`MFF will not send an unusable ${name} number.`);
+    return value;
+  });
+}
+
+// the sign-in and the sending, for the routes of one list
+function createSession(connection, routes, { fetchImpl = fetch, waitMs = WAIT_MS } = {}) {
   let token = null;
 
-  async function send(name, { query, headers = {}, body, wait = waitMs } = {}) {
-    const [method, route] = ROUTES[name];
-    const url = new URL(connection.url + route);
+  // sensitive: a reply's own words are kept out of errors
+  async function send(name, { parts = {}, query, headers = {}, body, wait = waitMs, detail = false } = {}) {
+    const [method, template] = routes[name];
+    const url = new URL(connection.url + pathOf(template, parts));
     for (const [key, value] of query || []) url.searchParams.append(key, String(value));
     const limit = AbortSignal.timeout(wait);
     let response;
@@ -42,7 +95,9 @@ function createProbeClient(connection, { fetchImpl = fetch, waitMs = WAIT_MS, br
     } catch (err) {
       throw new CryosparcError(limit.aborted ? 'cryoSPARC did not answer in time.' : 'cryoSPARC did not answer.');
     }
-    if (!response.ok) throw new CryosparcError(`cryoSPARC answered ${response.status}.`, response.status);
+    if (!response.ok) {
+      throw new CryosparcError(`cryoSPARC answered ${response.status}${detail ? saidWhy(reply) : ''}.`, response.status);
+    }
     try {
       return JSON.parse(reply);
     } catch (err) {
@@ -50,7 +105,16 @@ function createProbeClient(connection, { fetchImpl = fetch, waitMs = WAIT_MS, br
     }
   }
 
-  const unreadable = what => { throw new CryosparcError(`cryoSPARC's ${what} could not be read.`); };
+  // why cryoSPARC refused, where it says so in a short sentence of its own
+  function saidWhy(reply) {
+    try {
+      const said = JSON.parse(reply).detail;
+      if (typeof said !== 'string' || (token && said.includes(token)) || said.includes(connection.passwordHash)) return '';
+      return `: ${said.replace(/\p{Cc}+/gu, ' ').slice(0, 300)}`;
+    } catch (err) {
+      return '';
+    }
+  }
 
   async function signIn() {
     token = null;
@@ -68,10 +132,12 @@ function createProbeClient(connection, { fetchImpl = fetch, waitMs = WAIT_MS, br
     token = answer.access_token;
   }
 
+  const bearer = () => ({ Authorization: `Bearer ${token}` });
+
   // a read with the token; if that has run out, signs in once more and asks again
   async function read(name, options = {}) {
     if (!token) await signIn();
-    const ask = () => send(name, { ...options, headers: { Authorization: `Bearer ${token}` } });
+    const ask = () => send(name, { ...options, headers: bearer() });
     try {
       return await ask();
     } catch (err) {
@@ -81,6 +147,37 @@ function createProbeClient(connection, { fetchImpl = fetch, waitMs = WAIT_MS, br
     }
   }
 
+  // One call that changes something, sent once whatever happens. The error says
+  // whether cryoSPARC clearly refused (nothing was done) or the outcome is open.
+  async function write(name, { parts, query, body } = {}) {
+    if (!token) {
+      try {
+        await signIn();
+      } catch (err) {
+        // nothing was sent
+        err.refused = true;
+        throw err;
+      }
+    }
+    try {
+      return await send(name, {
+        parts,
+        query,
+        headers: body === undefined ? bearer() : { ...bearer(), 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        wait: Math.max(waitMs, WRITE_WAIT_MS),
+        detail: true
+      });
+    } catch (err) {
+      err.refused = REFUSALS.includes(err.status);
+      throw err;
+    }
+  }
+
+  return { send, signIn, read, write };
+}
+
+function probeCalls({ send, signIn, read }, browseWaitMs) {
   return {
     signIn,
     // asked before signing in: no token goes with it
@@ -89,13 +186,13 @@ function createProbeClient(connection, { fetchImpl = fetch, waitMs = WAIT_MS, br
       if (!answer || typeof answer.version !== 'string') unreadable('version');
       return answer.version.slice(0, 40);
     },
-    // who MFF is signed in as. The reply holds tokens and more: only the name and
-    // whether it is an administrator leave this function
+    // who MFF is signed in as. The reply holds tokens and more: only the number,
+    // the name and whether it is an administrator leave this function
     async me() {
       const user = await read('me');
       if (!user || typeof user.name !== 'string') unreadable('account');
       const roles = (user.roles && user.roles.__global_roles__) || [];
-      return { name: user.name.slice(0, 120), admin: Array.isArray(roles) && roles.includes('admin') };
+      return { id: String(user._id || ''), name: user.name.slice(0, 120), admin: Array.isArray(roles) && roles.includes('admin') };
     },
     // the lanes jobs can be queued to; their scripts stay here
     async targets() {
@@ -125,4 +222,146 @@ function createProbeClient(connection, { fetchImpl = fetch, waitMs = WAIT_MS, br
   };
 }
 
-module.exports = { createProbeClient, ROUTES };
+function createProbeClient(connection, { fetchImpl, waitMs, browseWaitMs = BROWSE_WAIT_MS } = {}) {
+  return probeCalls(createSession(connection, ROUTES, { fetchImpl, waitMs }), browseWaitMs);
+}
+
+const textOf = (value, max = 4000) => (typeof value === 'string' ? value.slice(0, max) : '');
+const listOf = value => (Array.isArray(value) ? value.map(String) : []);
+
+// a project's record, with only what the export uses
+function projectOf(record) {
+  if (!record || typeof record.uid !== 'string' || !record._id) unreadable('project record');
+  const busy = ['deleted', 'deleting', 'archived', 'archiving', 'detached', 'detaching', 'moving', 'is_cleanup_in_progress']
+    .filter(flag => record[flag] === true);
+  return {
+    id: String(record._id),
+    uid: record.uid,
+    title: textOf(record.title, 500),
+    description: textOf(record.description),
+    dir: textOf(record.project_dir),
+    ownerId: String(record.owner_user_id || ''),
+    fullAccess: listOf(record.users_with_access),
+    readOnly: listOf(record.site_read_only_users),
+    // why nothing can be added to it now: '' if it can
+    unusable: busy.length ? `it is ${busy[0].replace('is_cleanup_in_progress', 'being cleared').replace(/_/g, ' ')}` : ''
+  };
+}
+
+function workspaceOf(record) {
+  if (!record || typeof record.uid !== 'string') unreadable('workspace record');
+  return { uid: record.uid, title: textOf(record.title, 500), description: textOf(record.description) };
+}
+
+// a job, with only what the export uses. Its record also holds the whole cluster
+// script: that stays here
+function jobOf(record) {
+  if (!record || typeof record.uid !== 'string' || !record.spec) unreadable('job record');
+  const connections = {};
+  for (const [name, input] of Object.entries(record.spec.inputs || {})) {
+    connections[name] = ((input && input.connections) || []).map(c => ({ job: String(c.job_uid), output: String(c.output) }));
+  }
+  const items = {};
+  for (const [name, output] of Object.entries(record.spec.outputs || {})) {
+    if (output && Number.isInteger(output.num_items)) items[name] = output.num_items;
+  }
+  const errors = []
+    .concat((record.errors_run || []).map(e => (e && (e.message || e.warning)) || ''))
+    .filter(e => typeof e === 'string' && e);
+  return {
+    uid: record.uid,
+    type: textOf(record.spec.type, 100),
+    description: textOf(record.description),
+    status: textOf(record.status, 40),
+    queueStatus: textOf(record.queue_status, 60),
+    queueMessage: textOf(record.queue_message, 300),
+    error: textOf(errors.length ? errors[errors.length - 1] : '', 500),
+    buildErrors: (record.build_errors || []).map(e => textOf((e && e.message) || String(e), 300)),
+    params: record.spec.params || {},
+    connections,
+    items
+  };
+}
+
+function createWriter(connection, { fetchImpl, waitMs, browseWaitMs = BROWSE_WAIT_MS } = {}) {
+  const session = createSession(connection, { ...ROUTES, ...READS, ...WRITES }, { fetchImpl, waitMs });
+  const { send, read, write } = session;
+
+  // every record of a list: cryoSPARC returns 100 unless asked for more
+  async function pages(name, filters, convert, what) {
+    const records = [];
+    let after = null;
+    for (let page = 0; page < MAX_PAGES; page += 1) {
+      const query = [...filters, ['order', 1], ['limit', PAGE_SIZE]];
+      if (after) query.push(['after', after]);
+      const batch = await read(name, { query });
+      if (!Array.isArray(batch)) unreadable(what);
+      records.push(...batch);
+      if (batch.length < PAGE_SIZE) return records.map(convert);
+      const next = batch[batch.length - 1] && batch[batch.length - 1]._id;
+      if (!next || next === after) break;
+      after = next;
+    }
+    throw new CryosparcError(`cryoSPARC's ${what} could not be read to its end.`);
+  }
+
+  const orNull = async act => {
+    try {
+      return await act();
+    } catch (err) {
+      if (err.status === 404) return null;
+      throw err;
+    }
+  };
+
+  return {
+    ...probeCalls(session, browseWaitMs),
+    // whether this cryoSPARC can share a project read-only. It is an addition
+    // that an update of cryoSPARC removes
+    async hasReadOnlySharing() {
+      const schema = await send('schema');
+      if (!schema || typeof schema.paths !== 'object') unreadable('list of calls');
+      return !!(schema.paths[READ_ONLY_PATH] && schema.paths[READ_ONLY_PATH].post);
+    },
+    // the people of cryoSPARC. Its reply holds far more than leaves here
+    async users() {
+      const list = await read('users');
+      if (!Array.isArray(list)) unreadable('list of users');
+      return list.filter(u => u && typeof u.name === 'string' && PARTS.user.test(String(u._id))).map(u => ({
+        id: String(u._id),
+        login: u.name.slice(0, 120),
+        name: [u.first_name, u.last_name].filter(v => typeof v === 'string' && v).join(' ').slice(0, 200)
+      }));
+    },
+    // attached projects of one owner
+    projectsOf: ownerId => pages('projects', [['owner_user_id', ownerId], ['archived', false], ['detached', false]],
+      projectOf, 'list of projects'),
+    // null only when cryoSPARC says there is none
+    project: uid => orNull(async () => projectOf(await read('project', { parts: { project: uid } }))),
+    workspaces: uid => pages('workspaces', [['project_uid', uid]], workspaceOf, 'list of workspaces'),
+    jobsIn: (uid, workspace) => pages('jobs', [['project_uid', uid], ['workspace_uid', workspace]], jobOf, 'list of jobs'),
+    // these jobs of one project; one that is gone is simply not in the answer
+    jobsNamed: (uid, jobUids) => pages('jobs', [['project_uid', uid], ...jobUids.map(j => ['uid', j])], jobOf, 'list of jobs'),
+    job: (uid, job) => orNull(async () => jobOf(await read('job', { parts: { project: uid, job } }))),
+
+    // --- calls that change cryoSPARC ---
+    createProject: async ({ parent, title, description }) => projectOf(await write('createProject',
+      { query: [['title', title], ['description', description], ['parent_dir', parent]] })),
+    createWorkspace: async (project, { title, description }) => workspaceOf(await write('createWorkspace',
+      { parts: { project }, query: [['title', title], ['description', description]] })),
+    createJob: async (project, workspace, { type, title, description, params }) => jobOf(await write('createJob',
+      { parts: { project, workspace }, query: [['type', type], ['title', title], ['description', description]], body: params })),
+    connect: async (project, job, input, from, output) => {
+      await write('connect',
+        { parts: { project, job, input }, query: [['source_job_uid', from], ['source_output_name', output]] });
+    },
+    // lane: null for a job that runs on cryoSPARC's own machine (curation)
+    enqueue: async (project, job, lane) => {
+      await write('enqueue', { parts: { project, job }, query: lane ? [['lane', lane]] : [] });
+    },
+    addFullAccess: async (project, user) => { await write('addFullAccess', { parts: { project, user } }); },
+    addReadOnly: async (project, user) => { await write('addReadOnly', { parts: { project, user } }); }
+  };
+}
+
+module.exports = { createProbeClient, createWriter, ROUTES, READS, WRITES };
