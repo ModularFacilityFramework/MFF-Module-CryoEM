@@ -310,6 +310,17 @@ CREATE TABLE IF NOT EXISTS cryoem_rd_datasets (
   KEY idx_folder (folder_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- "Rescan" on the Raw data tab (also a removed folder added back): for each
+-- dataset of the folder, the scanner's run number (cryoem_rd_datasets.run) when
+-- the scan was asked for. The dataset waits for its rescan until its run is
+-- higher. Only the module writes this table, never the scanner; of the scanner's
+-- own columns the module writes none.
+CREATE TABLE IF NOT EXISTS cryoem_rd_rescans (
+  dataset_id BIGINT NOT NULL PRIMARY KEY,
+  run INT NOT NULL,
+  asked_at BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Every directory of a scanned dataset. parent_id 0 = the dataset folder itself.
 -- Where a file is, is stored here once and not on every file. Names are kept as
 -- bytes, so that no two different names are ever taken for one.

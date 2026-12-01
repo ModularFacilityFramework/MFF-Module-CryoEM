@@ -5,6 +5,8 @@ import { datesInText } from './dates';
 export const STATES = {
   never: { label: 'Never scanned', color: '#6c757d' },
   scanning: { label: 'Scanning…', color: '#0c5460' },
+  rescan_waiting: { label: 'Waiting for rescan', color: '#0c5460' },
+  not_rescanned: { label: 'Not rescanned', color: '#856404' },
   complete: { label: 'Complete', color: '#155724' },
   incomplete: { label: 'Incomplete', color: '#856404' },
   not_found: { label: 'Folder not found', color: '#721c24' },
@@ -23,8 +25,19 @@ const NO_EXPORT = {
   not_found: 'Its folder was not found.',
   scanning: 'A scan of it is still open.'
 };
-export const noExport = d => NO_EXPORT[d.state] ||
+export const noExport = d => NO_EXPORT[d.state] || (d.scanOpen ? NO_EXPORT.scanning : '') ||
   (d.files ? '' : 'No file is recorded: it has to be scanned first.');
+
+// what a state's label leaves unsaid about a rescan, or ''
+export function scanNote(d) {
+  const asked = d.rescanAskedAt ? `Rescan was asked for on ${formatWhen(d.rescanAskedAt)}.` : '';
+  if (d.state === 'rescan_waiting') return `${asked} It shows complete again once this dataset has been scanned again.`;
+  if (d.state === 'not_rescanned') {
+    return `${asked} No scan job of its folder is under way, and this dataset has not been scanned since. ` +
+      'Press Rescan on its folder.';
+  }
+  return d.unfinishedScan ? 'A scan of it did not finish: no scan job of its folder is under way.' : '';
+}
 
 export const NO_YEAR = 'none';
 export const datasetName = d => (d.loose ? '(loose files)' : d.name);

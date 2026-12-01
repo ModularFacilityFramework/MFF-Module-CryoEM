@@ -92,11 +92,19 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, removeNote
       throw refused;
     });
 
-  const rescan = folder => send(`/cryoem/${tab}/folders/${folder.id}/rescan`, {}, res => setMessage({
-    text: res.data.scan.alreadyRunning
-      ? `${folder.path} has a scan job already; no second one was started.`
-      : `A scan of ${folder.path} was asked for.`
-  }));
+  const rescanned = (folder, { alreadyRunning, job }) => {
+    if (!alreadyRunning) return `A scan of ${folder.path} was asked for.`;
+    if (job && job.state === 'queued') {
+      return `${folder.path} has a scan job waiting already, which will scan it all; no second one was started.`;
+    }
+    return `${folder.path} has a scan job under way already; no second one was started. It does not go back over ` +
+      'what it has scanned: press Rescan again when it has finished.';
+  };
+  const rescan = folder => {
+    send(`/cryoem/${tab}/folders/${folder.id}/rescan`, {}, res => setMessage({ text: rescanned(folder, res.data.scan) }));
+    // the datasets wait from before Nucleo answers, which can take a while
+    setTimeout(reload, 1500);
+  };
 
   const remove = folder => send(`/cryoem/${tab}/folders/${folder.id}/remove`, {}, res => {
     setRemoving(null);

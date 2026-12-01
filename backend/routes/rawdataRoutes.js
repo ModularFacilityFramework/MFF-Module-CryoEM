@@ -21,7 +21,7 @@ const { readMounts } = require('../cryosparc/mounts');
 const { createRawStore } = require('../rawdata/store');
 const { createScanJobs } = require('../rawdata/scanJobs');
 const { fieldsOf, yearOf, TAB } = require('../rawdata/fields');
-const { datasetView, unknownExtensions, kindList } = require('../rawdata/view');
+const { datasetView, jobUnderWay, unknownExtensions, kindList } = require('../rawdata/view');
 const { readings } = require('../rawdata/names');
 const { KINDS } = require('../rawdata/kinds');
 const { addExportRoutes } = require('./exportRoutes');
@@ -136,17 +136,65 @@ module.exports = function buildRouter(coreApi, {
     return { added, datasets };
   }
 
-  // how to show datasets now: which may not be looked at, and which discs are away
-  function showing({ config }, added) {
+  // how to show these datasets now: which may not be looked at, which discs are
+  // away, and what a "Rescan" still waits for. `scans`: jobs.latest() of the
+  // added folders, where it was asked already. Otherwise Nucleo is asked only
+  // when what is shown depends on whether a job is under way
+  async function showing({ config, store }, added, datasets, scans = null) {
     const blockedBy = new Map(added.map(f => [f.id, blockedReason(f.path, config)]));
     const mounts = mountsReader();
     const awayBy = new Map(added.map(f => [f.id, awayReason(f, mounts, config)]));
+    const waiting = await store.rescanMarks(datasets.map(d => d.id));
+    let looked = scans;
+    if (!looked) {
+      const depends = new Set(datasets
+        .filter(d => d.runOpen || (waiting.has(d.id) && d.run <= waiting.get(d.id).run))
+        .map(d => d.folderId));
+      if (depends.size) looked = await jobs.latest(added.filter(f => depends.has(f.id)));
+    }
     const now = Date.now();
+    const underWay = id => (looked
+      ? jobUnderWay(looked.jobs.get(id), { known: looked.ready && !looked.problem, now }) : null);
     return {
       awayBy,
-      show: d => datasetView(d, { blockedWhy: blockedBy.get(d.folderId), awayWhy: awayBy.get(d.folderId), now })
+      show: d => datasetView(d, {
+        blockedWhy: blockedBy.get(d.folderId), awayWhy: awayBy.get(d.folderId), now, mark: waiting.get(d.id) || null,
+        underWay: underWay(d.folderId)
+      })
     };
   }
+
+  // one at a time for a folder: each asking for a scan sees what the one before
+  // it left
+  const asking = new Map();
+  function inTurn(folderId, act) {
+    const turn = (asking.get(folderId) || Promise.resolve()).then(act);
+    const done = turn.then(() => {}, () => {});
+    asking.set(folderId, done);
+    done.then(() => { if (asking.get(folderId) === done) asking.delete(folderId); });
+    return turn;
+  }
+
+  // asks for a scan of the folder. Every dataset recorded in it waits for its
+  // rescan from before the job is sent, so that none the job has reached already
+  // is waited for. What waited before is put back if no scan was asked for, or
+  // if only a job that is already scanning was found: it does not go back over
+  // what it has done. One still queued covers everything.
+  // Resolves to jobs.submit()'s answer
+  const askForScan = ({ store }, folder, user, { needsMarks = true } = {}) => inTurn(folder.id, async () => {
+    let putBack = async () => {};
+    try {
+      putBack = await store.markRescan(folder.id, Date.now());
+    } catch (err) {
+      if (needsMarks || err.errno !== NO_SUCH_TABLE) throw err;
+    }
+    const scan = await jobs.submit(folder, user);
+    const covered = scan.asked
+      ? !scan.alreadyRunning || !!(scan.job && scan.job.state === 'queued')
+      : scan.mayHaveStarted;
+    if (!covered) await putBack();
+    return scan;
+  });
 
   // a dataset of a data folder that is on the list, or null
   async function oneDataset(all, id) {
@@ -161,7 +209,7 @@ module.exports = function buildRouter(coreApi, {
     // written its rows, so they are never older than what is said of the job
     const scans = await jobs.latest(await all.folders.list(TAB));
     const { added, datasets } = await listed(all);
-    const { awayBy, show } = showing(all, added);
+    const { awayBy, show } = await showing(all, added, datasets, scans);
     res.json({
       now: Date.now(),
       scans: { ready: scans.ready, problem: scans.problem },
@@ -194,8 +242,9 @@ module.exports = function buildRouter(coreApi, {
       tab: TAB, path: agreed.path, discPoint: checked.disc.point, discSource: checked.disc.source,
       userId: req.user.id, userName: req.user.name || req.user.username || '', at: Date.now()
     });
-    // the folder stays added whether or not the scan can be asked for
-    return res.json({ added: folder.path, scan: await jobs.submit(folder, req.user) });
+    // the folder stays added whether or not the scan can be asked for. One added
+    // back has its earlier records, which wait for this scan as after "Rescan"
+    return res.json({ added: folder.path, scan: await askForScan(all, folder, req.user, { needsMarks: false }) });
   }));
 
   // asks for a scan, also of a folder whose first request failed
@@ -205,7 +254,7 @@ module.exports = function buildRouter(coreApi, {
     if (!folder) return res.status(409).json({ error: 'That folder is not on the list any more.' });
     const why = awayReason(folder, mountsReader(), all.config);
     if (why) return res.status(409).json({ error: `It cannot be scanned now: ${why}.` });
-    const scan = await jobs.submit(folder, req.user);
+    const scan = await askForScan(all, folder, req.user);
     if (!scan.asked) {
       return res.status(503).json({
         error: scan.mayHaveStarted
@@ -241,8 +290,9 @@ module.exports = function buildRouter(coreApi, {
       const today = new Date(now).toISOString().slice(0, 10);
       await all.store.editDataset(found.dataset.id, editOf(found.dataset, typed, today), req.user.id, now);
     }
-    const { show } = showing(all, found.added);
-    return res.json({ dataset: show(await all.store.getDataset(found.dataset.id)) });
+    const saved = await all.store.getDataset(found.dataset.id);
+    const { show } = await showing(all, found.added, [saved]);
+    return res.json({ dataset: show(saved) });
   }));
 
   // one directory of a dataset: its directories, and its files, whole or a page
@@ -250,7 +300,7 @@ module.exports = function buildRouter(coreApi, {
     const found = await oneDataset(all, toId(req.params.id));
     if (!found) return res.status(404).json({ error: 'That dataset is not listed any more.' });
     const { dataset } = found;
-    const { show } = showing(all, found.added);
+    const { show } = await showing(all, found.added, [dataset]);
     const root = await all.store.rootDir(dataset.id);
     const asked = toId(req.query.dir);
     const wantedDir = asked ? await all.store.dir(dataset.id, asked) : null;
@@ -298,8 +348,8 @@ module.exports = function buildRouter(coreApi, {
     }
     const chosen = datasets.filter(d => (!datasetId || d.id === datasetId) && (!year || yearOf(d) === year));
     const result = await all.store.search(chosen.map(d => d.id), { ...query, limit: pageSize });
-    const { show } = showing(all, added);
     const names = new Map(chosen.map(d => [d.id, d]));
+    const { show } = await showing(all, added, [...new Set(result.files.map(f => f.datasetId))].map(id => names.get(id)));
     return res.json({
       matches: result.matches,
       capped: result.capped,

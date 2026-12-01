@@ -10,7 +10,7 @@ import { errorText } from '../cryosparcFeed';
 import { formatBytes, formatNumber, formatWhen, styles } from '../cryosparcFormat';
 import { datesInText, formatDate } from '../dates';
 import {
-  datasetName, filterRow, lastScan, linkButton, stateColor, stateLabel
+  datasetName, filterRow, lastScan, linkButton, scanNote, stateColor, stateLabel
 } from '../rawdataFormat';
 import FileTable, { Pager, fileColumns } from './RawdataFiles';
 
@@ -60,6 +60,7 @@ function Facts({ dataset, kinds }) {
         {dataset.why ? `: ${dataset.why}. What was recorded before is shown.` : ''}
         {dataset.scannedAt ? `. Last scan ${lastScan(dataset)}${
           dataset.scanSeconds === null ? '' : `, took ${formatNumber(dataset.scanSeconds)} s`}.` : ''}
+        {scanNote(dataset) ? <div data-scan-note>{scanNote(dataset)}</div> : null}
       </div>
       {dataset.files !== null && (
         <div style={{ marginTop: '4px' }}>

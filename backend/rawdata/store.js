@@ -1,8 +1,10 @@
 // The records of raw data (tables cryoem_rd_*, see ../db/schema.sql). A scanner
 // outside this module writes them; the module only reads them, and writes
-// nothing but the fields people type over a dataset's guessed ones. Nothing here
+// nothing in them but the fields people type over a dataset's guessed ones. What
+// "Rescan" waits for is in the module's own cryoem_rd_rescans. Nothing here
 // touches a disc. Times are milliseconds since 1970.
 const { KINDS } = require('./kinds');
+const { NO_SUCH_TABLE } = require('../cryosparc/config');
 
 const marks = list => list.map(() => '?').join(',');
 const parse = (value, otherwise) => {
@@ -33,7 +35,9 @@ const toDataset = r => ({
   dateEdit: r.date_edit,
   firstSeen: num(r.first_seen),
   goneSince: num(r.gone_since),
-  // the scanner has a scan of it open
+  // the scanner's number for the latest scan it started, and whether it has that
+  // scan open
+  run: Number(r.run),
   runOpen: !!r.run_open,
   scanState: r.scan_state,
   scannedAt: num(r.scanned_at),
@@ -99,6 +103,52 @@ function createRawStore(pool) {
     async getDataset(id) {
       const rows = await pool.query('SELECT * FROM cryoem_rd_datasets WHERE id = ?', [id]);
       return rows.length ? toDataset(rows[0]) : null;
+    },
+
+    // ---- "Rescan" ----
+    // what each of these datasets waits for: Map(id -> { run, askedAt })
+    async rescanMarks(datasetIds) {
+      if (!datasetIds.length) return new Map();
+      let rows;
+      try {
+        rows = await pool.query(
+          `SELECT dataset_id, run, asked_at FROM cryoem_rd_rescans WHERE dataset_id IN (${marks(datasetIds)})`, datasetIds
+        );
+      } catch (err) {
+        // nothing can have been asked for yet: the tab still shows, and "Rescan"
+        // says that the schema has to be applied
+        if (err.errno === NO_SUCH_TABLE) return new Map();
+        throw err;
+      }
+      return new Map(rows.map(r => [Number(r.dataset_id), { run: Number(r.run), askedAt: Number(r.asked_at) }]));
+    },
+
+    // every dataset of the folder now waits for a scan later than its latest.
+    // Resolves to a function that puts back what was there, for when no scan was
+    // asked for after all
+    async markRescan(folderId, at) {
+      const before = await pool.query(
+        `SELECT m.dataset_id, m.run, m.asked_at FROM cryoem_rd_rescans m
+           JOIN cryoem_rd_datasets s ON s.id = m.dataset_id WHERE s.folder_id = ?`, [folderId]
+      );
+      const ids = (await pool.query('SELECT id FROM cryoem_rd_datasets WHERE folder_id = ?', [folderId])).map(r => Number(r.id));
+      if (!ids.length) return async () => {};
+      // one statement, so that each number is the one the scanner has then
+      await pool.query(
+        `INSERT INTO cryoem_rd_rescans (dataset_id, run, asked_at)
+         SELECT id, run, ? FROM cryoem_rd_datasets WHERE id IN (${marks(ids)})
+         ON DUPLICATE KEY UPDATE run = VALUES(run), asked_at = VALUES(asked_at)`,
+        [at, ...ids]
+      );
+      return async () => {
+        await pool.query(
+          `DELETE FROM cryoem_rd_rescans WHERE asked_at = ? AND dataset_id IN (${marks(ids)})`, [at, ...ids]
+        );
+        for (const row of before) {
+          await pool.query('INSERT IGNORE INTO cryoem_rd_rescans (dataset_id, run, asked_at) VALUES (?, ?, ?)',
+            [Number(row.dataset_id), Number(row.run), Number(row.asked_at)]);
+        }
+      };
     },
 
     // edit null: back to the guess
