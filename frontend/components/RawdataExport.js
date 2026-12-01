@@ -15,7 +15,7 @@ import { useTableSort } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
 import { formatBytes, formatNumber, formatWhen, styles } from '../cryosparcFormat';
 import { datasetName } from '../rawdataFormat';
-import { datesInText, formatDate } from '../dates';
+import { datesInText } from '../dates';
 import {
   changed, checkProblem, defaultsOf, folderMeaning, formOf, missingIn, namesOf, pickGain, projectOfDataset,
   proposedShare, suggestedParent, summaryOf, targetGroup, tickedFor, withoutAcquisition
@@ -523,9 +523,7 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   const mine = read && read.candidate === candidateKey ? read : null;
   const values = mine ? mine.values : [];
   const name = datasetName(dataset);
-  const names = namesOf({
-    dataset: name, sample: chosen ? chosen.sample : '', day: formatDate(dataset.date)
-  });
+  const names = namesOf({ dataset: name });
   const exportsSoFar = (latest || options || {}).exports || [];
   // a project an export has just made is not in a list read before it: the list
   // is read afresh, once for each such project

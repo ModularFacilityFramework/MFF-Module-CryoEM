@@ -56,8 +56,7 @@ export function otherKinds(dataset, kinds) {
 export const movies = dataset => (dataset.files === null ? null : ((dataset.kinds.movie || [0])[0]));
 export const nonMovies = dataset => (dataset.files === null ? null : dataset.files - movies(dataset));
 
-export const lastScan = d => (d.scannedAt
-  ? `${formatWhen(d.scannedAt)}${d.scannedMode ? ` (${d.scannedMode})` : ''}` : '');
+export const lastScan = d => (d.scannedAt ? formatWhen(d.scannedAt) : '');
 
 // what the scanner says of a data folder (scan_state)
 export const FOLDER_SCANS = {
