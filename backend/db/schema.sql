@@ -446,8 +446,38 @@ CREATE TABLE IF NOT EXISTS cryoem_cs_export_mail_people (
   PRIMARY KEY (export_id, mark, user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- The EPU tab (backend/epu/). Its places, the folders where EPU sessions arrive,
--- are rows of cryoem_added_folders with tab = 'epu'.
+-- The EPU tab (backend/epu/). Its folders, those added with "Add folder", are
+-- rows of cryoem_added_folders with tab = 'epu'; a scanner outside this module
+-- (CREMP's task epu_scan, asked for through Nucleo) writes their scan_* columns
+-- and cryoem_epu_sessions below, and the module only shows them. The app assumes
+-- nothing about what a folder holds: the scanner says what it found.
+-- cryoem_epu_sessions: one row per session the scanner found in a folder (a
+-- folder it did not recognise as one is listed with is_epu = 0). path_hash is
+-- the SHA-256, lower-case hex, of the UTF-8 path. Times are milliseconds since
+-- 1970. gone_since is set while the folder is not found; its row is kept.
+-- scan_state: never, complete, incomplete. marks: JSON of what was recognised.
+CREATE TABLE IF NOT EXISTS cryoem_epu_sessions (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  folder_id BIGINT NOT NULL,
+  path_hash CHAR(64) NOT NULL,
+  path VARCHAR(4096) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  name VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  first_seen BIGINT NOT NULL,
+  gone_since BIGINT NULL,
+  scan_state VARCHAR(12) NOT NULL DEFAULT 'never',
+  scanned_at BIGINT NULL,
+  files BIGINT NULL,
+  dirs BIGINT NULL,
+  bytes BIGINT NULL,
+  movies BIGINT NULL,
+  newest_at BIGINT NULL,
+  is_epu TINYINT NOT NULL DEFAULT 0,
+  marks TEXT NULL,
+  problems TEXT NULL,
+  UNIQUE KEY uq_path (path_hash),
+  KEY idx_folder (folder_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- cryoem_epu_jobs: the CREMP jobs this module asked Nucleo for (core's job
 -- number is the link to Nucleo's own record). kind: import, copy. An import is of
 -- the folder source_path; a copy is of the import job `import_id` (so of its

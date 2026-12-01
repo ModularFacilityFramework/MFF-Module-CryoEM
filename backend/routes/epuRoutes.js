@@ -1,11 +1,14 @@
 // The EPU tab's routes. Two permissions (module.manifest.json "pages"), enforced
 // here on every call:
-//   epu       see the tab: the places, the incoming folders, the jobs
-//   epu_run   also add and remove places, press Import from EPU and Copy from
-//             EPU, cancel those jobs and read in the old CREMP's events
-// The jobs are CREMP's import_epu and copy_epu, asked of Nucleo through core as
-// the signed-in user (epu/jobs.js). This module reads the incoming folders and
-// writes nothing in them; only the job writes, in the copy's destination.
+//   epu       see the tab: the folders, the sessions found in them, the jobs
+//   epu_run   also add and remove folders, ask for a scan, press Import from EPU
+//             and Copy from EPU, cancel those jobs and read in the old CREMP's events
+// Like the other two tabs this module scans nothing: "Add folder" and "Rescan"
+// ask Nucleo, through core, for CREMP's task epu_scan, which documents what is
+// in each folder (cryoem_epu_sessions) and writes the folder row's scan columns.
+// The app assumes no places and no layout. The jobs are CREMP's import_epu and
+// copy_epu, asked of Nucleo through core as the signed-in user (epu/jobs.js);
+// only they write, in the copy's destination.
 // Calls made by another module on a user's behalf, and background calls, are
 // refused.
 const express = require('express');
@@ -17,6 +20,7 @@ const { coreCheck } = require('../folders/browser');
 const { checkNewFolder, awayReason, HOME } = require('../folders/folders');
 const { readMounts } = require('../cryosparc/mounts');
 const { runWorker } = require('../cryosparc/runWorker');
+const { createScanJobs } = require('../rawdata/scanJobs');
 const { createEpuStore, hash } = require('../epu/store');
 const { createEpuJobs, IMPORT_TASK, COPY_TASK } = require('../epu/jobs');
 const { buildView, UNFINISHED } = require('../epu/view');
@@ -26,8 +30,7 @@ const VIEW = 'epu';
 const RUN = 'epu_run';
 const TAB = 'epu';
 const RAWDATA_TAB = 'rawdata';
-const LISTING_TIMEOUT_MS = 30 * 1000;
-const LISTING_KEPT_MS = 20 * 1000;
+const SCAN_TASK = 'epu_scan'; // also in module.manifest.json "nucleoTasks"
 const HISTORY_LIMIT = '12mb';
 
 function directUserOnly(req, res, next) {
@@ -55,7 +58,8 @@ const jobNumber = core => {
 };
 
 module.exports = function buildRouter(coreApi, {
-  mountsReader = readMounts, home = HOME, run = runWorker, jobs = createEpuJobs(coreApi), folderOptions = {}
+  mountsReader = readMounts, home = HOME, run = runWorker, jobs = createEpuJobs(coreApi), folderOptions = {},
+  scans = createScanJobs(coreApi, { task: SCAN_TASK, keyPrefix: 'cryoem:epu-folder' })
 } = {}) {
   const router = express.Router();
   const need = pages => (coreApi.requirePage
@@ -88,33 +92,16 @@ module.exports = function buildRouter(coreApi, {
     }
   };
 
-  // ---- what is directly inside each place ----
-  const kept = new Map();
-  async function listPlace(place) {
-    const old = kept.get(place.id);
-    if (old && Date.now() - old.at < LISTING_KEPT_MS) return old.listing;
-    let listing;
-    try {
-      listing = await run({ task: 'listIncoming', place: place.path }, { timeoutMs: LISTING_TIMEOUT_MS });
-    } catch (err) {
-      listing = { checked: false, why: err.message };
-    }
-    kept.set(place.id, { at: Date.now(), listing });
-    return listing;
-  }
-  const forget = () => kept.clear();
-
-  async function placesOf(all) {
+  async function foldersOf(all) {
     const added = await all.folders.list(TAB);
     return added.map(f => ({ ...f, away: awayReason(f, mountsReader(), all.config) }));
   }
 
-  // The state of every incoming folder. Jobs that have finished are kept as they
-  // ended; only the unfinished ones are asked about
+  // The state of every session the scanner found. Jobs that have finished are
+  // kept as they ended; only the unfinished ones are asked about
   async function theView(all) {
-    const places = await placesOf(all);
-    const listings = new Map();
-    await Promise.all(places.filter(p => !p.away).map(async p => { listings.set(p.id, await listPlace(p)); }));
+    const places = await foldersOf(all);
+    const sessions = await all.store.sessions(places.map(f => f.id));
     const rows = await all.store.jobs();
     const open = rows.filter(j => !j.settled && j.coreJobId);
     const asked = await jobs.statuses(open.map(j => j.coreJobId));
@@ -130,27 +117,30 @@ module.exports = function buildRouter(coreApi, {
       }
     }
     const events = await all.store.events();
-    const built = buildView({
-      places, listings, jobs: rows, core: asked.jobs, events, datasets: new Map()
-    });
     // the Raw data datasets that copies led to
     const wanted = new Set();
-    built.rows.forEach(r => r.records.forEach(x => { if (x.kind === 'copy' && x.destPath) wanted.add(hash(x.destPath)); }));
+    [...rows.filter(j => j.kind === 'copy' && j.destPath), ...events.filter(e => e.kind === 'copy' && e.destPath)]
+      .forEach(x => wanted.add(hash(x.destPath)));
     const datasets = wanted.size ? await all.store.datasetsByHash([...wanted]) : new Map();
-    const final = buildView({ places, listings, jobs: rows, core: asked.jobs, events, datasets });
-    return { places, ...final, problem: asked.problem, ready: jobs.available() && jobs.configured(), notReady: jobs.notReady() };
+    const built = buildView({ places, sessions, jobs: rows, core: asked.jobs, events, datasets });
+    return { places, ...built, problem: asked.problem, ready: jobs.available() && jobs.configured(), notReady: jobs.notReady() };
   }
 
   router.get('/epu/state', view, handle('state', async (req, res, all) => {
+    // Nucleo is asked before the rows are read: a scan that has finished has
+    // written its rows, so they are never older than what is said of the job
+    const looked = await scans.latest(await all.folders.list(TAB));
     const built = await theView(all);
     res.json({
       now: Date.now(),
       nucleo: { ready: built.ready, problem: built.notReady || built.problem },
+      scans: { ready: looked.ready, problem: looked.problem },
       places: built.places.map(f => ({
         id: f.id, path: f.path, disc: { point: f.discPoint, source: f.discSource }, addedByName: f.addedByName,
-        addedAt: f.addedAt, away: f.away
+        addedAt: f.addedAt, away: f.away, scanState: f.scanState, scanStartedAt: f.scanStartedAt,
+        scanFinishedAt: f.scanFinishedAt, scanError: f.scanError, job: looked.jobs.get(f.id) || null,
+        sessions: built.rows.filter(r => r.folderId === f.id).length
       })),
-      problems: built.problems,
       // the Raw data folders: where a copy may be made
       destinations: (await all.folders.list(RAWDATA_TAB)).map(f => f.path),
       folders: built.rows,
@@ -158,13 +148,16 @@ module.exports = function buildRouter(coreApi, {
     });
   }));
 
-  // ---- places ----
-  router.post('/epu/folders', act, express.json(), handle('add place', async (req, res, all) => {
+  // ---- folders ----
+  // asks for a scan of a folder: { asked, ... } as scans.submit() answers
+  const askForScan = (folder, user) => scans.submit(folder, user);
+
+  router.post('/epu/folders', act, express.json(), handle('add folder', async (req, res, all) => {
     const added = await all.folders.list(TAB);
     const checked = await checkNewFolder({
       input: (req.body || {}).path,
       config: all.config,
-      others: added.map(f => ({ path: f.path, what: 'a place already' })),
+      others: added.map(f => ({ path: f.path, what: 'added already' })),
       mountsReader,
       run,
       ...folderOptions
@@ -176,31 +169,47 @@ module.exports = function buildRouter(coreApi, {
       tab: TAB, path: agreed.path, discPoint: checked.disc.point, discSource: checked.disc.source,
       userId: req.user.id, userName: req.user.name || req.user.username || '', at: Date.now()
     });
-    forget();
-    return res.json({ added: folder.path });
+    // the folder stays added whether or not the scan can be asked for
+    return res.json({ added: folder.path, scan: await askForScan(folder, req.user) });
   }));
 
-  router.post('/epu/folders/:id/remove', act, handle('remove place', async (req, res, all) => {
+  router.post('/epu/folders/:id/rescan', act, handle('rescan', async (req, res, all) => {
     const id = toId(req.params.id);
-    const removed = id && await all.folders.remove(TAB, id, Date.now());
-    if (!removed) return res.status(409).json({ error: 'That place is not on the list any more.' });
-    forget();
-    return res.json({ removed: true });
+    const folder = id && (await all.folders.list(TAB)).find(f => f.id === id);
+    if (!folder) return res.status(409).json({ error: 'That folder is not on the list any more.' });
+    const why = awayReason(folder, mountsReader(), all.config);
+    if (why) return res.status(409).json({ error: `It cannot be scanned now: ${why}.` });
+    const scan = await askForScan(folder, req.user);
+    if (!scan.asked) {
+      return res.status(503).json({
+        error: scan.mayHaveStarted
+          ? `${scan.problem} The scan may have been asked for all the same: its job then appears in the list. Pressing Rescan again is safe.`
+          : `No scan was asked for. ${scan.problem}`
+      });
+    }
+    return res.status(202).json({ scan });
+  }));
+
+  // only takes it off MFF's list: what was found is kept for if it returns
+  router.post('/epu/folders/:id/remove', act, handle('remove folder', async (req, res, all) => {
+    const id = toId(req.params.id);
+    const folder = id && (await all.folders.list(TAB)).find(f => f.id === id);
+    const removed = folder && await all.folders.remove(TAB, id, Date.now());
+    if (!removed) return res.status(409).json({ error: 'That folder is not on the list any more.' });
+    // after the row says removed, so that a job still running writes nothing on it
+    return res.json({ removed: true, scan: await scans.cancel(folder, req.user) });
   }));
 
   // ---- jobs ----
-  // an incoming folder that is directly inside a place and is there now
-  async function incomingFolder(all, input) {
+  // a session the scanner found, in a folder that is on the list and there now
+  async function knownSession(all, input) {
     const target = typeof input === 'string' ? cleanPath(input) : null;
-    if (!target) return { problem: 'Give the folder.' };
-    const place = (await placesOf(all)).find(p => path.dirname(target) === p.path);
-    if (!place) return { problem: 'That folder is not directly inside one of the places.' };
-    if (place.away) return { problem: `Its place is not available: ${place.away}.` };
-    forget();
-    const listing = await listPlace(place);
-    if (!listing.checked) return { problem: `Its place cannot be looked at: ${listing.why}.` };
-    if (!listing.items.some(i => i.name === path.basename(target))) return { problem: 'That folder is not there any more.' };
-    return { path: target, place };
+    if (!target) return { problem: 'Give the session folder.' };
+    const session = await all.store.sessionByHash(hash(target));
+    const folder = session && (await foldersOf(all)).find(f => f.id === session.folderId);
+    if (!folder) return { problem: 'That folder is not one the scan found in the folders on the list.' };
+    if (folder.away) return { problem: `Its disc is not available: ${folder.away}.` };
+    return { path: target, session, folder };
   }
 
   // where a job was asked for, in a form that tells the person what happened
@@ -220,7 +229,7 @@ module.exports = function buildRouter(coreApi, {
   }
 
   router.post('/epu/import', act, express.json(), handle('import', async (req, res, all) => {
-    const found = await incomingFolder(all, (req.body || {}).path);
+    const found = await knownSession(all, (req.body || {}).path);
     if (found.problem) return res.status(409).json({ error: found.problem });
     const not = jobs.notReady();
     if (not) return res.status(503).json({ error: not });
@@ -277,7 +286,7 @@ module.exports = function buildRouter(coreApi, {
     if (!importRow || importRow.kind !== 'import') return res.status(409).json({ error: 'That import is not on the list.' });
     const checked = copyParams(body);
     if (checked.problem) return res.status(400).json({ error: checked.problem });
-    const place = await incomingFolder(all, importRow.sourcePath);
+    const place = await knownSession(all, importRow.sourcePath);
     if (place.problem) return res.status(409).json({ error: place.problem });
     const dest = await destination(all, body.dest, importRow.sourcePath);
     if (dest.problem) return res.status(400).json({ error: dest.problem });
@@ -304,10 +313,12 @@ module.exports = function buildRouter(coreApi, {
     const importRow = await all.store.getJob(toId(req.params.id));
     if (!importRow || importRow.kind !== 'import' || !importRow.coreJobId) return res.status(404).json({ error: 'That import is not on the list.' });
     const asked = await jobs.statuses([importRow.coreJobId]);
-    const number = jobNumber(asked.jobs.get(importRow.coreJobId) || importRow.settled);
-    if (!number) return res.status(409).json({ error: 'CREMP\'s number of that import job is not known.' });
+    const known = asked.jobs.get(importRow.coreJobId) || importRow.settled;
+    const number = jobNumber(known);
+    const project = known && known.nucleo && known.nucleo.project;
+    if (!number || !project) return res.status(409).json({ error: 'CREMP\'s number and project of that import job are not known.' });
     const [atlases, collections] = await Promise.all([
-      jobs.options('atlases.list', number, req.user), jobs.options('collections.list', number, req.user)
+      jobs.options('atlases.list', number, project, importRow.requestedBy), jobs.options('collections.list', number, project, importRow.requestedBy)
     ]);
     const problem = (!atlases.ok && atlases.problem) || (!collections.ok && collections.problem) || '';
     return res.json({ atlases: atlases.options || [], collections: collections.options || [], problem });

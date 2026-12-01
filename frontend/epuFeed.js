@@ -9,7 +9,9 @@ const QUIET_EVERY_MS = 30000;
 
 const UNFINISHED = ['queued', 'running'];
 export const isUnfinished = record => UNFINISHED.includes(record.state);
-const isBusy = data => !!data && data.folders.some(f => f.records.some(r => r.origin === 'job' && isUnfinished(r)));
+const scanning = f => (f.job ? !f.job.finished && !f.job.stale : f.scanState === 'running');
+const isBusy = data => !!data && (data.places.some(scanning) ||
+  data.folders.some(f => f.records.some(r => r.origin === 'job' && isUnfinished(r))));
 
 export function useEpu(api) {
   const [data, setData] = useState(null);

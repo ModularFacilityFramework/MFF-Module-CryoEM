@@ -9,7 +9,7 @@ const COPY_TASK = 'copy_epu';
 const ASK_MS = 8000;
 const ACT_MS = 20000;
 // core's job fields that are kept once a job has finished
-const KEPT = ['state', 'progress', 'error', 'startedAt', 'finishedAt'];
+const KEPT = ['state', 'progress', 'error', 'startedAt', 'finishedAt', 'nucleo'];
 
 function createEpuJobs(coreApi, { askMs = ASK_MS, actMs = ACT_MS, log = console } = {}) {
   const available = () => !!coreApi.nucleo && typeof coreApi.nucleo.submit === 'function';
@@ -93,9 +93,11 @@ function createEpuJobs(coreApi, { askMs = ASK_MS, actMs = ACT_MS, log = console 
     },
 
     // the options of a picker of an import job: [{ label, value }]
-    async options(request, importJob, user) {
+    // `project` is the import job's own project in Nucleo, where its files are
+    async options(request, importJob, project, user) {
       if (!configured() || typeof coreApi.nucleo.quick !== 'function') return { ok: false, problem: this.notReady() || 'This MFF-core cannot ask Nucleo quick questions.' };
-      const result = await ask(() => coreApi.nucleo.quick({ app: APP, request, args: { job: importJob }, requestedBy: user }), actMs);
+      if (coreApi.nucleo.quickProject !== true) return { ok: false, problem: 'This MFF-core cannot name the import\'s project in a quick request; it needs version 0.1.270 or later.' };
+      const result = await ask(() => coreApi.nucleo.quick({ app: APP, request, args: { job: importJob }, project, requestedBy: user }), actMs);
       if (!result.ok) return { ok: false, problem: problemOf(result) };
       const list = result.result && Array.isArray(result.result.options) ? result.result.options : [];
       return { ok: true, options: list.filter(o => o && typeof o.value === 'string').map(o => ({ label: String(o.label || o.value), value: o.value })) };
