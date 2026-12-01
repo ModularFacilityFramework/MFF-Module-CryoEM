@@ -3,6 +3,7 @@
 // coreApi.getModuleConfig()): the cryoSPARC account and which actions are
 // switched on. Hosts and account details live only there, never in this code.
 // Which folders MFF works in is not a setting: see ../folders/folders.js.
+const os = require('os');
 const { cleanPath } = require('./paths');
 
 const ACTIONS = ['detach', 'clear', 'delete'];
@@ -42,13 +43,30 @@ function checkUrl(value) {
   return { url: url.href.replace(/\/+$/, '') };
 }
 
-// where people open cryoSPARC's web pages, for links in e-mails: plain http is
-// normal there. '' when it is not set or is not a web address
-function webAddress(value) {
+// where people open cryoSPARC's web pages, for links in e-mails. Nothing is
+// set by hand: it is the machine of the cryoSPARC connection MFF already uses,
+// at cryoSPARC's base port (its API is two ports above it), over plain http,
+// which is what cryoSPARC's web page speaks. The optional CRYOSPARC_WEB_URL
+// replaces all of that. '' when it cannot be worked out
+const BASE_PORT_BELOW_API = 2;
+function webAddress(override, apiUrl, hostname) {
+  const given = String(override || '').trim();
+  if (given) {
+    try {
+      const url = new URL(given);
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) return '';
+      return url.href.replace(/\/+$/, '');
+    } catch (e) {
+      return '';
+    }
+  }
   try {
-    const url = new URL(String(value || '').trim());
-    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) return '';
-    return url.href.replace(/\/+$/, '');
+    const api = new URL(apiUrl);
+    const port = Number(api.port);
+    if (!port || port <= BASE_PORT_BELOW_API) return '';
+    // this same machine: the name it is known by, not 127.0.0.1
+    const host = LOCAL_HOSTS.includes(api.hostname) ? (String(hostname || '').includes('.') ? hostname : '') : api.hostname;
+    return host ? `http://${host}:${port - BASE_PORT_BELOW_API}` : '';
   } catch (e) {
     return '';
   }
@@ -92,7 +110,7 @@ function readConfig(coreApi) {
     testPath,
     // the cryoSPARC user name that exported jobs are to belong to; '' if not said
     exportAccount: String(raw.CRYOSPARC_EXPORT_ACCOUNT || '').trim(),
-    webUrl: webAddress(raw.CRYOSPARC_WEB_URL)
+    webUrl: webAddress(raw.CRYOSPARC_WEB_URL, connection && connection.url, os.hostname())
   };
 }
 
