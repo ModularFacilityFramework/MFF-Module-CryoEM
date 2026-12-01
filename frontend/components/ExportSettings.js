@@ -227,9 +227,10 @@ function Sharing({ coreApi, lists, form, set, last, group, proposal, shareChange
 //   group     the MFF group the work goes to, or null; proposal: who is proposed
 //             for sharing; ownProject: the project that is this dataset's already
 //   curationAt  when a new project is shared where Curate Exposures is last
+//   gpu       the server's { gpus } or { problem }, or undefined while unread
 function ExportSettings({
   coreApi, form, set, values, lists, eer, gain, defects, thresholds, confirmed, confirm, folder, last, folded, toggle,
-  group, proposal, ownProject, shareChanged, proposeAgain, curationAt
+  group, proposal, ownProject, shareChanged, proposeAgain, curationAt, gpu
 }) {
   const read = key => values.find(v => v.key === key);
   const field = (key, label, unit, basis) => (
@@ -354,11 +355,17 @@ function ExportSettings({
       </Section>
 
       <Section name="processing" title="Processing" folded={folded} toggle={toggle}>
+        {on.motion && gpu && gpu.problem && <div style={styles.warn} data-gpu="problem">{datesInText(gpu.problem)}</div>}
+        {on.motion && gpu && gpu.gpus && (
+          <p style={{ ...styles.hint, marginTop: 0 }} data-gpu={gpu.gpus}>
+            Each GPU job asks for {gpu.gpus} GPU{gpu.gpus === 1 ? '' : 's'}: the most SLURM allows you, and never more
+            than 4. It waits while your or your group&apos;s other jobs hold them.
+          </p>
+        )}
         <div style={{ ...row, alignItems: 'flex-end' }} data-job="motion">
           <div style={column('220px')}>
             <Tick label="Patch Motion Correction" checked={on.motion} onChange={v => set('on', v, 'motion')} />
           </div>
-          {on.motion && small('motion', 'gpus', 'GPUs (1 to 4)')}
           {on.motion && small('motion', 'trial', 'Only this many movies (empty: all)', '190px')}
         </div>
         <div style={{ ...row, alignItems: 'flex-end', marginTop: '8px' }} data-job="ctf">
@@ -366,7 +373,6 @@ function ExportSettings({
             <Tick label="Patch CTF Estimation" checked={on.ctf} disabled={!on.motion}
               onChange={v => set('on', v, 'ctf')} />
           </div>
-          {on.ctf && small('ctf', 'gpus', 'GPUs (1 to 4)')}
           {on.ctf && small('ctf', 'amp_contrast', 'Amplitude contrast')}
           {on.ctf && small('ctf', 'trial', 'Only this many (empty: all)', '190px')}
         </div>

@@ -42,8 +42,8 @@ export function defaultsOf({ names, values, lanes, projectId = '', share = [] })
       eer_num_fractions: valueOf(values, 'eer_num_fractions'),
       eer_upsamp_factor: valueOf(values, 'eer_upsamp_factor')
     },
-    motion: { on: true, gpus: '4', trial: '' },
-    ctf: { on: true, gpus: '4', amp_contrast: '0.1', trial: '' },
+    motion: { on: true, trial: '' },
+    ctf: { on: true, amp_contrast: '0.1', trial: '' },
     curate: { on: true, thresholds: {} },
     queue: true,
     lane: (lanes && lanes[0]) || '',
@@ -233,8 +233,10 @@ const blank = value => String(value === undefined || value === null ? '' : value
 //   readOnly   false when cryoSPARC cannot share read-only at the moment
 //   movies     false while none are chosen: what is read from them is not asked for yet
 //   gain       the gain file, '' for none, null while not chosen
-export function missingIn(form, { eer, gain, confirmed, parent, readOnly = true, movies = true }) {
+//   gpu        the server's { gpus } or { problem }: the person's GPU limit
+export function missingIn(form, { eer, gain, confirmed, parent, readOnly = true, movies = true, gpu = null }) {
   const missing = [];
+  if (jobsOn(form).motion && gpu && gpu.problem) missing.push(gpu.problem);
   if (form.mode === 'new' && blank(form.projectTitle)) missing.push('Give the new project a title.');
   if (form.mode === 'new' && blank(parent)) missing.push('Choose the folder for the new project.');
   if (form.mode === 'new' && !readOnly && form.share.some(s => s.level === 'read')) {
@@ -274,7 +276,7 @@ export function checkProblem(check, { stale, newProject, now }) {
 
 // what an export will make, in lines, for the last question before it starts
 //   group    { id, name } of the group the work goes to, or null
-export function summaryOf(form, { project, parent, gain, pattern, account, users, group = null, curationAt }) {
+export function summaryOf(form, { project, parent, gain, pattern, account, users, group = null, curationAt, gpu = null }) {
   const on = jobsOn(form);
   const jobs = ['Import Movies', on.motion && 'Patch Motion Correction', on.ctf && 'Patch CTF Estimation',
     on.curate && 'Curate Exposures'].filter(Boolean);
@@ -292,6 +294,7 @@ export function summaryOf(form, { project, parent, gain, pattern, account, users
       : `In the project ${project ? `${project.uid} "${project.title}"` : ''}`,
     `A new workspace "${form.workspaceTitle}"`,
     `Jobs: ${jobs.join(', ')}`,
+    ...(on.motion && gpu && gpu.gpus ? [`GPUs: ${gpu.gpus} for each GPU job`] : []),
     `Movies: ${pattern}`,
     `Gain reference: ${gain || 'none (already gain-corrected)'}`,
     `Pixel size ${imported.psize_A} Å, ${imported.accel_kv} kV, Cs ${imported.cs_mm} mm, total dose ` +
