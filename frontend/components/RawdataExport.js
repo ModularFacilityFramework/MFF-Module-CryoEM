@@ -8,7 +8,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import ExportSettings from './ExportSettings';
 import ExportHistory from './ExportHistory';
-import { Section, Head, Badge, row, button } from './ExportParts';
+import { Section, Head, row, button } from './ExportParts';
 import { usePageState } from '../usePageState';
 import { useTableSort } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
@@ -17,7 +17,7 @@ import { datasetName } from '../rawdataFormat';
 import { datesInText } from '../dates';
 import {
   changed, defaultsOf, folderMeaning, formOf, missingIn, namesOf, pickGain, projectOfDataset,
-  proposedShare, suggestedParent, targetGroup, withoutAcquisition
+  suggestedParent, targetGroup, withoutAcquisition
 } from '../exportForm';
 
 // how often the exports are asked about: while one is under way, and otherwise
@@ -171,8 +171,8 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   const [nudge, setNudge] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [refused, setRefused] = useState('');
-  // the export this button has just asked for, as the server answered
-  const [started, setStarted] = useState(null);
+  // the server has taken the export: the window closes
+  const [accepted, setAccepted] = useState(false);
   // the folder picker open: true for a new project's folder, 'gain' for the gain's
   const [picking, setPicking] = usePageState(coreApi, 'rawdata.export.picking', false, [true, false, 'gain']);
   // the gain files of the folder chosen for them: { folder, gains, links, capped, problem }
@@ -180,8 +180,6 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   const takeBest = useRef(false);
   const [folded, setFolded] = usePageState(coreApi, 'rawdata.export.folded', [],
     v => Array.isArray(v) && v.every(x => typeof x === 'string'));
-  const [last, setLast] = usePageState(coreApi, 'rawdata.export.last', [],
-    v => Array.isArray(v) && v.every(s => s && typeof s.userId === 'string' && ['read', 'full'].includes(s.level)));
   const [openExport, setOpenExport] = usePageState(coreApi, 'rawdata.export.history', null,
     v => v === null || Number.isInteger(v));
   const { api } = coreApi;
@@ -329,10 +327,9 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   const target = { mode, projectId: listed ? listed.id : (ownProject ? ownProject.id : '') };
   const groupId = targetGroup(lists, target, parent);
   const group = (lists && (lists.groups || []).find(g => g.id === groupId)) || null;
-  const proposal = proposedShare(lists, groupId);
   const form = formOf(defaultsOf({
-    names, values, lanes: lists ? lists.lanes : [], projectId: ownProject ? ownProject.id : '', share: proposal
-  }), draft.form, lists, groupId);
+    names, values, lanes: lists ? lists.lanes : [], projectId: ownProject ? ownProject.id : ''
+  }), draft.form, lists);
   // null: not chosen, which is not the same as no gain
   const gainPath = gain === NOT_CHOSEN ? null : gain;
 
@@ -342,12 +339,9 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   const exportsList = current.exports || [];
   const unfinished = exportsList.some(e => UNFINISHED.includes(e.status));
 
-  // how the one just asked for is getting on: shown by the button
-  const mineNow = started && (exportsList.find(e => e.id === started.id) || started);
-
   // why "Export to cryoSPARC" is off
   const reasons = [];
-  if (unfinished && !(mineNow && mineNow.status === 'creating')) {
+  if (unfinished) {
     reasons.push('An export of this dataset is not finished: see "Exports of this dataset".');
   }
   if (!lists) reasons.push('cryoSPARC has not been read.');
@@ -364,19 +358,10 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   changes.current = draft.form;
   const set = (key, value, part) => {
     changes.current = changed(changes.current, key, value, part);
-    // who it is shared with was chosen for this group
-    if (key === 'share') changes.current = changed(changes.current, 'shareFor', groupId || 0);
+    // the list is the person's own picking
+    if (key === 'share') changes.current = changed(changes.current, 'sharePicked', true);
     save.current({ form: changes.current });
-    setStarted(null);
   };
-  const proposeAgain = () => {
-    const rest = { ...(changes.current || {}) };
-    delete rest.share;
-    delete rest.shareFor;
-    changes.current = rest;
-    save.current({ form: rest });
-  };
-
   const changedExports = () => {
     setNudge(n => n + 1);
     onChanged();
@@ -385,7 +370,6 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   const startExport = () => {
     setExporting(true);
     setRefused('');
-    setStarted(null);
     api.post(`/cryoem/rawdata/datasets/${dataset.id}/export`,
       // sharing is chosen for a new project only: with an existing one none is sent
       {
@@ -397,16 +381,24 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
       { timeout: 3 * 60 * 1000 })
       .then(res => {
         setOpenExport(res.data.export.id);
-        if (newProject && form.share.length) setLast(form.share);
-        setStarted(res.data.export);
         setFolded(folded.filter(n => n !== 'exports'));
+        onChanged();
+        setAccepted(true);
       })
-      .catch(err => setRefused(errorText(err)))
-      .finally(() => {
+      // refused: the window stays, with the reason
+      .catch(err => {
+        setRefused(errorText(err));
         setExporting(false);
         changedExports();
       });
   };
+
+  // closed only after what was just chosen to be remembered has been saved
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (accepted) close.current();
+  }, [accepted]);
 
   if (picking === 'gain' && Picker) {
     return (
@@ -520,9 +512,8 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
             {mine && mine.problems.map(text => <div key={text} style={styles.warn}>{datesInText(text)}</div>)}
             <ExportSettings coreApi={coreApi} form={form} set={set} values={values} lists={lists} eer={eer}
               gain={gainPath} defects={options.defects.length}
-              folder={folder} last={last} folded={folded} toggle={toggle} group={group} ownProject={ownProject}
-              shareChanged={!!draft.form && Array.isArray(draft.form.share) && (draft.form.shareFor || 0) === (groupId || 0)}
-              proposeAgain={proposeAgain} gpu={(options || {}).gpu} />
+              folder={folder} folded={folded} toggle={toggle} group={group} ownProject={ownProject}
+              gpu={(options || {}).gpu} />
             <div style={{ ...row, alignItems: 'center', marginBottom: '10px' }}>
               {draft.form && (
                 <button type="button" style={styles.smallButton}
@@ -543,14 +534,6 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
               onClick={startExport}>
               Export to cryoSPARC
             </button>
-            {mineNow && (
-              <div style={{ marginTop: '8px' }} role="status" data-started={mineNow.state.key}>
-                <Badge state={mineNow.state} /> {mineNow.projectUid} {mineNow.workspaceUid}
-                {mineNow.detail && (
-                  <div style={{ ...styles.error, marginTop: '6px' }}>{datesInText(mineNow.detail)}</div>
-                )}
-              </div>
-            )}
             {reasons.length > 0 && (
               <ul style={{ ...styles.hint, marginBottom: 0 }} data-reasons>
                 {reasons.map(text => <li key={text}>{datesInText(text)}</li>)}

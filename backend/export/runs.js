@@ -123,6 +123,9 @@ function createExportRuns({
       if (marked.length > 1) {
         throw new Stop(`More than one project carries this export's mark: ${marked.map(p => p.uid).join(', ')}.`);
       }
+      // a new project is never made without its folder, or when another was asked for
+      if (!marked[0] && settings.mode !== 'new') throw new Stop('Choose the project.');
+      if (!marked[0] && !row.request.parent) throw new Stop('Choose the folder for the new project.');
       project = marked[0] || await ctx.write(() => client.createProject({
         parent: row.request.parent,
         title: settings.projectTitle,
@@ -324,7 +327,9 @@ function createExportRuns({
         status: 'created', step: '', detail: '', progress, state: total.state, stateJob: total.job, stateAt: now(),
         updatedAt: now()
       });
-      log.log(`[cryoem] export ${row.id}: made ${progress.project.uid} ${progress.workspace.uid}`);
+      const { uid, dir, made } = progress.project;
+      log.log(`[cryoem] export ${row.id}: ${made ? `new project ${uid} made in ${dir}, with workspace ${progress.workspace.uid}`
+        : `workspace ${progress.workspace.uid} added to the existing project ${uid} (${dir}); no project made`}`);
     } catch (err) {
       // a refusal says nothing was done; anything else during a write is open
       const open = writing && err.refused !== true;

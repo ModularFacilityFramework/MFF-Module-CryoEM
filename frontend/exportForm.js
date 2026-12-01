@@ -14,8 +14,7 @@ const valueOf = (values, key) => {
 //   names    { project, workspace } suggested titles
 //   values   what was read from the files, or []
 //   projectId  the project that is already this dataset's, or ''
-//   share      who is proposed for sharing (proposedShare)
-export function defaultsOf({ names, values, lanes, projectId = '', share = [] }) {
+export function defaultsOf({ names, values, lanes, projectId = '' }) {
   return {
     mode: 'new',
     projectTitle: names.project,
@@ -39,24 +38,24 @@ export function defaultsOf({ names, values, lanes, projectId = '', share = [] })
     curate: { on: true, ctf_fit_max: '' },
     queue: true,
     lane: (lanes && lanes[0]) || '',
-    share
+    // nobody, until the person picks
+    share: []
   };
 }
 
 const PARTS = ['import', 'motion', 'ctf', 'curate'];
 
 // the form as shown: the defaults with the person's changes over them. A saved
-// choice of something no longer offered falls back without a word. Who the work
-// is shared with was chosen for one group: for another, the proposal is back
+// choice of something no longer offered falls back without a word. Only a list
+// the person picked is kept: one saved while MFF still proposed people is not
 //   offered  { lanes, projects, users } from cryoSPARC, or null while unread
-//   group    the group the work goes to, or null
-export function formOf(defaults, changes, offered, group = null) {
+export function formOf(defaults, changes, offered) {
   const mine = changes || {};
   const form = { ...defaults, ...mine };
   delete form.shareFor;
+  delete form.sharePicked;
   for (const part of PARTS) form[part] = { ...defaults[part], ...(mine[part] || {}) };
-  const kept = Array.isArray(mine.share) && (mine.shareFor || 0) === (group || 0);
-  form.share = kept ? mine.share : defaults.share;
+  form.share = mine.sharePicked === true && Array.isArray(mine.share) ? mine.share : [];
   if (offered) {
     if (!offered.lanes.includes(form.lane)) form.lane = defaults.lane;
     if (!offered.projects.some(p => p.id === form.projectId)) form.projectId = defaults.projectId;
@@ -90,14 +89,6 @@ export function targetGroup(lists, { mode, projectId }, parent) {
   }
   const meaning = folderMeaning(lists, parent);
   return (meaning && meaning.groupId) || null;
-}
-
-// who is proposed for sharing a new project: the cryoSPARC users who are
-// members of its group in MFF, read-only. None where cryoSPARC cannot share
-// read-only: full access is never proposed
-export function proposedShare(lists, group) {
-  if (!lists || !group || !lists.readOnly) return [];
-  return lists.users.filter(u => (u.groups || []).includes(group)).map(u => ({ userId: u.id, level: 'read' }));
 }
 
 // the project that is this dataset's already: one an earlier export of it used,

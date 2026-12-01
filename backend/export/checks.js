@@ -238,7 +238,7 @@ function createExportChecks({
 
   function judgeParent(check, answer, estimate) {
     if (!check.parent) {
-      set(check, 'parent', 'skipped', 'No folder was chosen.');
+      set(check, 'parent', 'skipped', 'Not needed: no new project is made.');
       return;
     }
     const found = answer.parent;
