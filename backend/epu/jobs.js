@@ -64,6 +64,28 @@ function createEpuJobs(coreApi, { askMs = ASK_MS, actMs = ACT_MS, log = console 
 
     keep,
 
+    // what a finished job reported, cut down to what the tab shows: { ok: true,
+    // results } (null when it reported none), or { ok: false, final } where
+    // `final` says the answer will not change by asking again. A core without
+    // the call gives { ok: true, results: null }
+    async results(coreJobId) {
+      if (!available() || typeof coreApi.nucleo.result !== 'function') return { ok: true, results: null };
+      const answer = await ask(() => coreApi.nucleo.result(coreJobId), askMs);
+      if (!answer.ok) return { ok: false, final: !['unreachable', 'error'].includes(answer.reason) || /8 MiB|too large/i.test(answer.error || '') };
+      const r = answer.results;
+      if (!r || typeof r !== 'object') return { ok: true, results: null };
+      const stats = r.copyStats && typeof r.copyStats === 'object' ? r.copyStats : {};
+      const n = v => (Number.isFinite(v) && v >= 0 ? v : null);
+      return {
+        ok: true,
+        results: {
+          copied: n(r.copied_files), failed: n(r.failed_files), skipped: n(r.skipped_files), movies: n(r.movie_files),
+          bytes: n(stats.bytesCopied), seconds: n(stats.durationS),
+          atlases: n(r.atlasCount), collections: n(r.collectionCount), samples: n(r.sampleCount)
+        }
+      };
+    },
+
     async cancel(coreJobId, user) {
       if (!configured()) return { ok: false, problem: this.notReady() };
       const result = await ask(() => coreApi.nucleo.cancel(coreJobId, { requestedBy: user }), actMs);

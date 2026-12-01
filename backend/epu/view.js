@@ -21,6 +21,17 @@ const FROM_CORE = { queued: 'queued', running: 'running', done: 'succeeded', fai
 const OLD_STATES = ['succeeded', 'failed', 'cancelled'];
 const UNFINISHED = ['queued', 'running'];
 
+// what a finished job reported: the counts shown with it
+function resultOf(core) {
+  const r = core && core.results;
+  if (!r) return {};
+  const note = [];
+  if (r.atlases !== null && r.atlases !== undefined) note.push(`${r.atlases} atlases`);
+  if (r.collections !== null && r.collections !== undefined) note.push(`${r.collections} collections`);
+  if (r.skipped) note.push(`${r.skipped} already there`);
+  return { files: r.copied === undefined ? null : r.copied, failed: r.failed === undefined ? null : r.failed, bytes: r.bytes === undefined ? null : r.bytes, note: note.join(', ') };
+}
+
 // one job MFF asked for, with what Nucleo last said of it
 function jobRecord(job, last) {
   // what Nucleo said when the job had finished is kept: it is not asked again
@@ -40,6 +51,7 @@ function jobRecord(job, last) {
     destPath: job.destPath,
     importId: job.importId,
     by: job.requestedByName,
+    ...resultOf(core),
     params: job.params,
     stale: !!(core && core.stale)
   };

@@ -51,6 +51,7 @@ export function recordDetail(r) {
   if (r.files !== null && r.files !== undefined) parts.push(`${formatNumber(r.files)} files`);
   if (r.bytes) parts.push(formatBytes(r.bytes));
   if (r.failed) parts.push(`${formatNumber(r.failed)} failed`);
+  if (r.note) parts.push(r.note);
   if (r.error) parts.push(datesInText(r.error));
   if (r.stale) parts.push('last known: Nucleo could not be asked');
   return parts.filter(Boolean).join(' · ');
