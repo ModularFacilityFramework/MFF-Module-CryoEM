@@ -48,6 +48,8 @@ const BLOCKED = {
 function blockedExport(shown) {
   if (shown.loose) return 'Loose files are not a dataset.';
   if (BLOCKED[shown.state]) return `It cannot be exported while ${BLOCKED[shown.state]}.`;
+  // one that waits for a rescan may be scanned right now
+  if (shown.scanOpen) return `It cannot be exported while ${BLOCKED.scanning}.`;
   if (!shown.files) return 'No file is recorded: it has to be scanned first.';
   return '';
 }
@@ -133,7 +135,7 @@ function addExportRoutes(router, {
   async function offered(all, id) {
     const found = await oneDataset(all, id);
     if (!found) return null;
-    const { show, awayBy } = showing(all, found.added);
+    const { show, awayBy } = await showing(all, found.added, [found.dataset]);
     const shown = show(found.dataset);
     const blocked = awayBy.get(found.dataset.folderId)
       ? `It cannot be exported now: ${awayBy.get(found.dataset.folderId)}.` : blockedExport(shown);

@@ -11,8 +11,8 @@ import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
 import { formatBytes, formatNumber, styles } from '../cryosparcFormat';
 import {
-  NO_YEAR, datasetName, filterRow, lastScan, linkButton, movies, noExport, nonMovies, otherKinds, stateColor,
-  stateLabel
+  NO_YEAR, datasetName, filterRow, lastScan, linkButton, movies, noExport, nonMovies, otherKinds, scanNote,
+  stateColor, stateLabel
 } from '../rawdataFormat';
 import { datesInText, formatDate, shownDate, typedDate } from '../dates';
 import { Badge } from './ExportParts';
@@ -161,7 +161,8 @@ function DatasetRow({ dataset: d, kinds, canManage, withExports, onOpen, onEdit,
       <td style={{ ...styles.td, fontSize: '11px', minWidth: '140px' }}>{otherKinds(d, kinds)}</td>
       <td style={styles.number}>{formatNumber(d.links)}</td>
       <td style={styles.td}>{lastScan(d)}</td>
-      <td style={{ ...styles.td, color: stateColor(d.state) }} title={datesInText([d.why, ...d.problems].filter(Boolean).join('\n'))}>
+      <td style={{ ...styles.td, color: stateColor(d.state) }} data-state={d.state}
+        title={datesInText([d.why, scanNote(d), ...d.problems].filter(Boolean).join('\n'))}>
         {stateLabel(d.state)}
       </td>
       <td style={{ ...styles.td, ...(withExports ? PINNED : {}) }} data-last>

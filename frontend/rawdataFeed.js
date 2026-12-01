@@ -12,7 +12,7 @@ const QUIET_EVERY_MS = 30000;
 // leave the scanner's own "running" behind
 const folderBusy = f => (f.job ? !f.job.finished && !f.job.stale : f.scanState === 'running');
 const isBusy = data => !!data && (data.folders.some(folderBusy) ||
-  data.datasets.some(d => d.state === 'scanning') ||
+  data.datasets.some(d => d.state === 'scanning' || d.state === 'rescan_waiting') ||
   Object.values(data.exports || {}).some(e => e.state.tone === 'busy'));
 
 export function useRawdata(api) {
