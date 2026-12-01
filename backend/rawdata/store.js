@@ -123,16 +123,22 @@ function createRawStore(pool) {
       return new Map(rows.map(r => [Number(r.dataset_id), { run: Number(r.run), askedAt: Number(r.asked_at) }]));
     },
 
-    // every dataset of the folder now waits for a scan later than its latest.
+    // every dataset of the folder now waits for a scan later than its latest,
+    // those not found now too, as they may be found again. So do the records
+    // under its path that are still another folder's (one taken off the list):
+    // the scanner moves them here as soon as it finds them, before it scans them.
     // Resolves to a function that puts back what was there, for when no scan was
     // asked for after all
-    async markRescan(folderId, at) {
-      const before = await pool.query(
-        `SELECT m.dataset_id, m.run, m.asked_at FROM cryoem_rd_rescans m
-           JOIN cryoem_rd_datasets s ON s.id = m.dataset_id WHERE s.folder_id = ?`, [folderId]
-      );
-      const ids = (await pool.query('SELECT id FROM cryoem_rd_datasets WHERE folder_id = ?', [folderId])).map(r => Number(r.id));
+    async markRescan(folder, at) {
+      const inside = `${folder.path}/`;
+      const ids = (await pool.query(
+        'SELECT id FROM cryoem_rd_datasets WHERE folder_id = ? OR path = ? OR LEFT(path, ?) = ?',
+        [folder.id, folder.path, [...inside].length, inside]
+      )).map(r => Number(r.id));
       if (!ids.length) return async () => {};
+      const before = await pool.query(
+        `SELECT dataset_id, run, asked_at FROM cryoem_rd_rescans WHERE dataset_id IN (${marks(ids)})`, ids
+      );
       // one statement, so that each number is the one the scanner has then
       await pool.query(
         `INSERT INTO cryoem_rd_rescans (dataset_id, run, asked_at)
