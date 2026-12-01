@@ -229,39 +229,69 @@ function Result({ coreApi, check, stale, folded, toggle }) {
   );
 }
 
-// what a folder under the cryoSPARC folder means for the group
+// what a folder for a new project means for the group
 function meaningText(lists, parent) {
-  if (!parent || !lists) return '';
+  if (!parent || !lists || !lists.folderGroups) return '';
   const meaning = folderMeaning(lists, parent);
-  if (!meaning) return lists.root ? `It is not in a group folder under ${lists.root}, so no MFF group is known for it.` : '';
+  if (!meaning) return 'It is not in a folder added on the cryoSPARC tab, so no MFF group is known for it.';
   const group = (lists.groups || []).find(g => g.id === meaning.groupId);
-  if (group) return `It is in ${meaning.name}/, the folder of the group ${group.name}.`;
+  if (group) {
+    return ['hand', 'neighbours'].includes(meaning.how)
+      ? `Group ${group.name}: set by hand on the cryoSPARC page for projects in this folder.`
+      : `It is in ${meaning.name}/, the folder of the group ${group.name}.`;
+  }
+  if (!meaning.name) return 'No MFF group is known for this folder.';
   return (meaning.several || []).length
     ? `The folder ${meaning.name}/ could be ${meaning.several.join(' or ')}, so no group is taken for it.`
     : `The folder ${meaning.name}/ names no MFF group.`;
 }
 
 // the folder a new project goes in: proposed where something says which, picked
-// from the folders under the cryoSPARC folder, or chosen anywhere under /home
+// from the folders of the cryoSPARC tab, or chosen anywhere under /home
 function ParentFolder({ lists, parent, suggestion, datasetName: name, choose, browse }) {
   const places = (lists && lists.places) || [];
-  const short = place => (lists.root && place.startsWith(`${lists.root}/`) ? place.slice(lists.root.length + 1) : place);
+  const first = ((lists && lists.groupFolders) || []).filter(place => places.includes(place));
+  const others = places.filter(place => !first.includes(place));
+  const problems = (lists && lists.folderProblems) || [];
   const groupOf = place => {
     const meaning = folderMeaning(lists, place);
     const group = meaning && (lists.groups || []).find(g => g.id === meaning.groupId);
     return group ? ` (${group.name})` : '';
   };
+  const option = (place, none) => (
+    <option key={place} value={place}>{place}{groupOf(place) || none}</option>
+  );
   const named = suggestion.split('/').pop().toLowerCase() === name.toLowerCase();
   return (
     <div style={{ marginTop: '8px' }}>
       The folder the new project goes in (it must exist already; cryoSPARC makes the project&apos;s own folder in it)
       {places.length > 0 && (
         <select aria-label="Folder for the new project" value={places.includes(parent) ? parent : ''}
-          style={{ ...styles.input, fontSize: '12px', display: 'block', width: '100%', maxWidth: '520px', marginTop: '4px' }}
+          style={{ ...styles.input, fontSize: '12px', display: 'block', width: '100%', maxWidth: '620px', marginTop: '4px' }}
           onChange={e => { if (e.target.value) choose(e.target.value); }}>
           <option value="">{parent && !places.includes(parent) ? 'Another folder (below)' : 'Choose a group folder…'}</option>
-          {places.map(place => <option key={place} value={place}>{short(place)}{groupOf(place)}</option>)}
+          {first.length > 0 && (
+            <optgroup label={`Group folders (${first.length})`}>
+              {first.map(place => option(place, ' (no MFF group)'))}
+            </optgroup>
+          )}
+          {others.length > 0 && (
+            <optgroup label="Folders inside them">{others.map(place => option(place, ''))}</optgroup>
+          )}
         </select>
+      )}
+      {lists && lists.addedFolders && (
+        <p style={styles.hint} data-folders-from>
+          {lists.addedFolders.length
+            ? `Listed from the ${lists.addedFolders.length === 1 ? 'folder' : `${lists.addedFolders.length} folders`} added on the cryoSPARC tab. One added there is listed the next time this opens, or after "Read cryoSPARC again".`
+            : 'No folder is added on the cryoSPARC tab, so none is listed here. Add the group folders there.'}
+        </p>
+      )}
+      {problems.length > 0 && (
+        <div style={styles.warn} data-folder-problems>
+          {problems.slice(0, 8).map(p => <div key={`${p.path} ${p.why}`} style={{ overflowWrap: 'anywhere' }}>{p.path ? `${p.path}: ` : ''}{p.why}</div>)}
+          {problems.length > 8 && <div>and {problems.length - 8} more.</div>}
+        </div>
       )}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center', marginTop: '4px' }}>
         <span style={styles.path} data-parent>{parent || 'none chosen'}</span>

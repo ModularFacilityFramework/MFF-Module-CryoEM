@@ -1,7 +1,9 @@
 // Which MFF group a cryoSPARC project belongs to, and whether the people it is
-// shared with are in that group. cryoSPARC projects are kept in one folder per
-// research group, so the folder a project is in names its group. Pure functions:
-// the caller reads core's groups, PIs and users.
+// shared with are in that group. cryoSPARC projects are kept in folders of their
+// research group, so the folder a project is in names its group. The folders
+// read for names ("roots") are those added on the cryoSPARC tab, and the one that
+// holds a folder per group. Pure functions: the caller reads core's groups, PIs
+// and users, and the added folders.
 const path = require('path');
 
 // the folder that holds one folder per group, from the home folder
@@ -15,12 +17,27 @@ const plain = value => String(value || '').normalize('NFKD').replace(/\p{M}/gu, 
 const squeeze = value => plain(value).replace(/[^a-z0-9]/g, '');
 const words = value => plain(value).split(/[^a-z0-9]+/).filter(w => w && !FILLER.includes(w));
 
-// The group folder a project folder is in: the first folder below the root, or
-// null. The project must be below that folder, not be it.
-function groupFolderOf(root, dir) {
-  if (typeof dir !== 'string' || !dir.startsWith(`${root}/`)) return null;
-  const parts = dir.slice(root.length + 1).split('/').filter(Boolean);
-  return parts.length > 1 ? parts[0] : null;
+// the folders whose folder names name groups
+const namingRoots = (home, added = []) => [...new Set([groupsRoot(home), ...added])];
+
+// the deepest of the roots that holds a folder, or is it; or null
+const rootOf = (roots, dir) => roots.filter(r => dir === r || dir.startsWith(`${r}/`))
+  .sort((a, b) => b.length - a.length)[0] || null;
+
+// the first folder below the root on the way to a folder, or '' for the root
+const topBelow = (root, dir) => (dir === root ? '' : dir.slice(root.length + 1).split('/')[0]);
+
+// names that say what a folder holds, not whose it is
+const GENERIC = ['cryosparc', 'cryosparcprojects', 'projects'];
+const NEVER = ['home', 'data', 'local'];
+
+// The name a root goes by: its own, or, while it is only called "cryosparc",
+// that of the folder above (<disc>/<lab>/cryosparc is <lab>'s). '' if none says
+function ownName(root) {
+  const parts = String(root).split('/').filter(Boolean);
+  while (parts.length && GENERIC.includes(squeeze(parts[parts.length - 1]))) parts.pop();
+  const name = parts.length > 1 ? parts[parts.length - 1] : '';
+  return NEVER.includes(squeeze(name)) ? '' : name;
 }
 
 // the ways a folder's name can name a group, the surest first
@@ -55,45 +72,64 @@ function matchFolder(name, groups, pis = {}) {
 }
 
 // For each row ({ id, path, groupId: the group given by hand or null }), what
-// its group is and where that comes from:
-//   folder    the group folder's name, or null outside the root
+// its group is. A row is in the unit of the first folder below its root on the
+// way to it, or, with none between them, in the root's own. In this order:
+//   1. that first folder's name names a group ('name' | 'pi');
+//   2. the row's own group, given by hand ('hand');
+//   3. every row of the unit given a group by hand has the same ('neighbours');
+//   4. the root's own name names a group ('above').
+// A choice by hand changes nothing in 1; it counts over 4. Each result:
+//   folder    the folder the group is taken from, or the one that names none,
+//             or null outside the roots
+//   unit      the unit's path, or null
 //   groupId   the group, or null
-//   how       'name' | 'pi' (the folder names it), 'hand' (given by hand),
-//             'neighbours' (every hand-given project in the same folder has it),
-//             or ''
-//   several   the groups the folder's name could mean
+//   several   the groups the name could mean
 //   handGroupId  what was given by hand, also when the folder says otherwise
-function rowGroups(rows, { root, groups, pis = {} }) {
-  const folders = new Map(rows.map(r => [r.id, groupFolderOf(root, r.path)]));
+function rowGroups(rows, { roots, groups, pis = {} }) {
+  const where = new Map(rows.map(r => {
+    const dir = typeof r.path === 'string' ? path.posix.dirname(r.path) : '';
+    const root = rootOf(roots, dir);
+    if (root === null) return [r.id, { root: null, top: '', unit: null }];
+    const top = topBelow(root, dir);
+    return [r.id, { root, top, unit: top ? `${root}/${top}` : root }];
+  }));
   const byHand = new Map();
   for (const r of rows) {
-    const folder = folders.get(r.id);
-    if (folder === null || r.groupId === null) continue;
-    if (!byHand.has(folder)) byHand.set(folder, new Set());
-    byHand.get(folder).add(r.groupId);
+    const { unit } = where.get(r.id);
+    if (unit === null || r.groupId === null) continue;
+    if (!byHand.has(unit)) byHand.set(unit, new Set());
+    byHand.get(unit).add(r.groupId);
   }
   const matches = new Map();
-  const match = folder => {
-    if (!matches.has(folder)) matches.set(folder, matchFolder(folder, groups, pis));
-    return matches.get(folder);
+  const match = name => {
+    if (!matches.has(name)) matches.set(name, matchFolder(name, groups, pis));
+    return matches.get(name);
   };
   return new Map(rows.map(r => {
-    const folder = folders.get(r.id);
-    const found = folder === null ? { groupId: null } : match(folder);
-    const base = { folder, several: found.several || [], handGroupId: r.groupId };
-    if (found.groupId !== null) return [r.id, { ...base, groupId: found.groupId, how: found.how }];
-    if (r.groupId !== null) return [r.id, { ...base, groupId: r.groupId, how: 'hand' }];
-    const others = folder === null ? null : byHand.get(folder);
-    if (others && others.size === 1) return [r.id, { ...base, groupId: [...others][0], how: 'neighbours' }];
-    return [r.id, { ...base, groupId: null, how: '' }];
+    const { root, top, unit } = where.get(r.id);
+    const own = root === null ? '' : ownName(root);
+    const first = top ? match(top) : { groupId: null };
+    const above = own ? match(own) : { groupId: null };
+    const several = first.several || (top ? [] : above.several || []);
+    const base = { unit, several, handGroupId: r.groupId };
+    const named = top || own || null;
+    if (first.groupId !== null) return [r.id, { ...base, folder: top, groupId: first.groupId, how: first.how }];
+    if (r.groupId !== null) return [r.id, { ...base, folder: named, groupId: r.groupId, how: 'hand' }];
+    const others = unit === null ? null : byHand.get(unit);
+    if (others && others.size === 1) {
+      return [r.id, { ...base, folder: path.posix.basename(unit), groupId: [...others][0], how: 'neighbours' }];
+    }
+    if (above.groupId !== null) {
+      return [r.id, { ...base, several: [], folder: own, groupId: above.groupId, how: 'above' }];
+    }
+    return [r.id, { ...base, folder: named, groupId: null, how: '' }];
   }));
 }
 
-// the group of a folder a new project would go in (the group folder itself, or
-// anything below it), the same way
-function folderGroup(root, dir, { groups, pis = {}, rows = [] }) {
+// the group of a folder a new project would go in, the same way
+function folderGroup(dir, { roots, groups, pis = {}, rows = [] }) {
   const probe = { id: 'probe', path: `${dir}/a-new-project`, groupId: null };
-  return rowGroups([...rows.filter(r => r.id !== 'probe'), probe], { root, groups, pis }).get('probe');
+  return rowGroups([...rows.filter(r => r.id !== 'probe'), probe], { roots, groups, pis }).get('probe');
 }
 
 // Finds the MFF account of a cryoSPARC user: the same user name first, else an
@@ -168,5 +204,6 @@ function groupMembers(people, groupId, { users, pis = {} }, find = accountFinder
 }
 
 module.exports = {
-  groupsRoot, groupFolderOf, matchFolder, rowGroups, folderGroup, accountFinder, checkSharing, groupMembers
+  groupsRoot, namingRoots, rootOf, ownName, matchFolder, rowGroups, folderGroup, accountFinder, checkSharing,
+  groupMembers
 };
