@@ -2,6 +2,7 @@
 // value a person sent, the four jobs with their settings, and what their states
 // add up to. Pure functions: nothing here talks to cryoSPARC.
 const { extensionOf } = require('./pattern');
+const { MAX_GPUS } = require('./gpuLimit');
 
 // the jobs in order; each takes its input from the one before
 const STEPS = [
@@ -24,7 +25,6 @@ const THRESHOLDS = {
 //   'waiting'    as soon as it waits for that person (or is completed)
 // Any other last job must be completed.
 const SHARE_CURATION_AT = 'completed';
-const MAX_GPUS = 4;
 const MAX_SHARES = 30;
 const LEVELS = ['read', 'full'];
 
@@ -48,7 +48,8 @@ function rangeOf(value) {
 }
 
 //   body     what the form sent
-//   facts    { eer, frames (or null), gain ('' for none), defect ('' for none) }
+//   facts    { eer, frames (or null), gain ('' for none), defect ('' for none),
+//              gpu: what readGpuLimit() answered (gpuLimit.js), or null }
 //   offered  { lanes: [..], projects: [{ id, uid, title }], users: [{ id, login, name }], ownerId, readOnly }
 // Returns { settings } or { problems: [..] }
 function readSettings(body, facts, offered) {
@@ -94,6 +95,9 @@ function readSettings(body, facts, offered) {
   }
   settings.import = imported;
 
+  // how many GPUs is not the form's to say: the person's limit (gpuLimit.js)
+  const gpu = facts.gpu || {};
+  const gpus = Number.isInteger(gpu.gpus) && gpu.gpus > 0 ? Math.min(gpu.gpus, MAX_GPUS) : null;
   // a job turned off turns off those after it
   let on = true;
   const processing = name => {
@@ -103,11 +107,12 @@ function readSettings(body, facts, offered) {
   const trial = (value, name) => (String(value === undefined || value === null ? '' : value).trim() === '' ? null
     : need(value, 1, 1000000, `${name}: movies to process`, { whole: true }));
   settings.motion = processing('motion')
-    ? { on: true, gpus: need(part('motion').gpus, 1, MAX_GPUS, 'Motion correction GPUs', { whole: true }),
-      trial: trial(part('motion').trial, 'Motion correction') }
+    ? { on: true, gpus, trial: trial(part('motion').trial, 'Motion correction') }
     : { on: false };
+  // CTF runs only after motion correction, which has said so already
+  if (settings.motion.on && !gpus) say(gpu.problem || 'Your GPU limit is not known.');
   settings.ctf = processing('ctf')
-    ? { on: true, gpus: need(part('ctf').gpus, 1, MAX_GPUS, 'CTF estimation GPUs', { whole: true }),
+    ? { on: true, gpus,
       amp_contrast: need(part('ctf').amp_contrast, 0.01, 1, 'Amplitude contrast'), trial: trial(part('ctf').trial, 'CTF') }
     : { on: false };
   if (processing('curate')) {
@@ -279,6 +284,6 @@ function shareMoment(jobs, curationAt = SHARE_CURATION_AT) {
 const settled = state => ['done', 'gone', 'built'].includes(state);
 
 module.exports = {
-  STEPS, THRESHOLDS, MAX_GPUS, readSettings, jobPlan, differences, markerOf, hasMarker, descriptionOf, jobTitle,
+  STEPS, THRESHOLDS, readSettings, jobPlan, differences, markerOf, hasMarker, descriptionOf, jobTitle,
   stateOf, settled, dayOf, numberIn, rangeOf, shareDue, shareMoment, SHARE_CURATION_AT
 };

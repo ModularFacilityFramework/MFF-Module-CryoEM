@@ -20,6 +20,7 @@ const { createExportChecks, Busy } = require('../export/checks');
 const { createExportStore } = require('../export/store');
 const { createExportRuns, stepLabel } = require('../export/runs');
 const { createLookup } = require('../export/lookup');
+const { readGpuLimit } = require('../export/gpuLimit');
 const { prefill } = require('../export/prefill');
 const { suggested, extensionOf } = require('../export/pattern');
 const { readSettings, jobPlan, STEPS, THRESHOLDS } = require('../export/plan');
@@ -264,6 +265,8 @@ function addExportRoutes(router, {
       writes: await store().readSwitch(),
       canSwitch: !!coreApi.hasPage && !!(await coreApi.hasPage(req.user, SWITCH)),
       thresholds: THRESHOLDS,
+      // how many GPUs each GPU job will ask for, read again when it starts
+      gpu: await readGpuLimit(coreApi, req.headers.authorization),
       shareCurationAt: runs.sharing.curationAt,
       exports: await detailed(rows),
       followProblem: runs.followProblem()
@@ -490,7 +493,10 @@ function addExportRoutes(router, {
         gain: request.gain ? path.resolve(found.dataset.path, request.gain) : '',
         defect: valueOf('defect_path')
       };
+      // asked now, with the person's own sign-in, and only for GPU jobs
+      const gpu = (form.motion || {}).on === true ? await readGpuLimit(coreApi, req.headers.authorization) : null;
       const result = readSettings(form, {
+        gpu,
         eer: extensionOf(files.pattern) === 'eer',
         frames: Number(valueOf('frames')) || null,
         gain: files.gain,

@@ -1,12 +1,13 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.68",
+  "version": "0.1.69",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "backendEntry": "backend/index.js",
   "requires": [
-    "science"
+    "science",
+    "slurm"
   ],
   "nucleoTasks": [
     {

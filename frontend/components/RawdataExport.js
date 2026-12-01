@@ -580,7 +580,8 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   const notChecked = checkProblem(check, { stale, newProject, now: Date.now() });
   if (notChecked) reasons.push(notChecked);
   reasons.push(...missingIn(form, {
-    eer, gain: gainPath, confirmed, parent, readOnly: lists ? lists.readOnly : true, movies: !!chosen
+    eer, gain: gainPath, confirmed, parent, readOnly: lists ? lists.readOnly : true, movies: !!chosen,
+    gpu: (options || {}).gpu
   }));
   const needsSeen = exportsList.length > 0;
   const canExport = !!chosen && !reasons.length && (!needsSeen || seen);
@@ -800,7 +801,7 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
               confirmed={confirmed} confirm={confirm} folder={folder} last={last} folded={folded} toggle={toggle}
               group={group} proposal={proposal} ownProject={ownProject}
               shareChanged={!!draft.form && Array.isArray(draft.form.share) && (draft.form.shareFor || 0) === (groupId || 0)}
-              proposeAgain={proposeAgain} curationAt={(options || {}).shareCurationAt} />
+              proposeAgain={proposeAgain} curationAt={(options || {}).shareCurationAt} gpu={(options || {}).gpu} />
             <div style={{ ...row, alignItems: 'center', marginBottom: '10px' }}>
               <button type="button" style={button(starting || running || !chosen || gain === NOT_CHOSEN)} onClick={run}
                 disabled={starting || running || !chosen || gain === NOT_CHOSEN}>
@@ -852,7 +853,7 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
                   {summaryOf(form, {
                     project: lists.projects.find(p => p.id === form.projectId), parent,
                     gain: check.input.gain, pattern: chosen.pattern, account: lists.me.name, users: lists.users, group,
-                    curationAt: options.shareCurationAt
+                    curationAt: options.shareCurationAt, gpu: options.gpu
                   }).map(line => <li key={line}>{line}</li>)}
                 </ul>
                 <div style={row}>
