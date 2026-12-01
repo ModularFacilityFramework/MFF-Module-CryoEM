@@ -436,3 +436,12 @@ CREATE TABLE IF NOT EXISTS cryoem_cs_export_mails (
   PRIMARY KEY (export_id, mark),
   KEY idx_state (state)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- who each of those e-mails is for: everybody sees everybody (To and Cc).
+CREATE TABLE IF NOT EXISTS cryoem_cs_export_mail_people (
+  export_id BIGINT NOT NULL,
+  mark VARCHAR(60) NOT NULL,
+  user_id BIGINT NOT NULL,
+  is_cc TINYINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (export_id, mark, user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

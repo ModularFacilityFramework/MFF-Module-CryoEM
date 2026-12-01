@@ -127,6 +127,7 @@ function createExportStore(pool) {
     },
 
     async dropMail(exportId, mark) {
+      await pool.query('DELETE FROM cryoem_cs_export_mail_people WHERE export_id = ? AND mark = ?', [exportId, mark]);
       await pool.query('DELETE FROM cryoem_cs_export_mails WHERE export_id = ? AND mark = ?', [exportId, mark]);
     },
 
@@ -137,7 +138,25 @@ function createExportStore(pool) {
     },
 
     async mails() {
+      // fails here, early, where the table of people is not there
+      await pool.query('SELECT 1 FROM cryoem_cs_export_mail_people LIMIT 1');
       return (await pool.query('SELECT * FROM cryoem_cs_export_mails ORDER BY export_id, created_at')).map(toMail);
+    },
+
+    // who an e-mail is for: { to: [user ids], cc: [user ids] }
+    async setMailPeople(exportId, mark, { to, cc }) {
+      await pool.query('DELETE FROM cryoem_cs_export_mail_people WHERE export_id = ? AND mark = ?', [exportId, mark]);
+      const rows = [...to.map(id => [exportId, mark, id, 0]), ...cc.map(id => [exportId, mark, id, 1])];
+      if (rows.length) {
+        await pool.batch('INSERT INTO cryoem_cs_export_mail_people (export_id, mark, user_id, is_cc) VALUES (?, ?, ?, ?)', rows);
+      }
+    },
+
+    async mailPeople(exportId, mark) {
+      const rows = await pool.query(
+        'SELECT user_id, is_cc FROM cryoem_cs_export_mail_people WHERE export_id = ? AND mark = ? ORDER BY is_cc, user_id',
+        [exportId, mark]);
+      return { to: rows.filter(r => !r.is_cc).map(r => Number(r.user_id)), cc: rows.filter(r => r.is_cc).map(r => Number(r.user_id)) };
     },
 
     // as moveShare: only while the row is still in the state `from`

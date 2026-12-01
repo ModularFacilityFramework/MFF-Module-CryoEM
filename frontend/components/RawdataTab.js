@@ -29,7 +29,7 @@ const TEXTS = ['candidate', 'gain', 'parent'];
 // form: what the person changed in the export form. Drafts saved before there was
 // one have no such key
 const isForm = v => v === null || v === undefined || (typeof v === 'object' && !Array.isArray(v) &&
-  ['import', 'motion', 'ctf', 'curate'].every(part => v[part] === undefined || (!!v[part] && typeof v[part] === 'object')) &&
+  ['import', 'motion', 'ctf', 'curate', 'denoise', 'junk'].every(part => v[part] === undefined || (!!v[part] && typeof v[part] === 'object')) &&
   (v.share === undefined || Array.isArray(v.share)));
 const isDrafts = v => Array.isArray(v) && v.every(d => d && typeof d === 'object' && Number.isInteger(d.id) &&
   TEXTS.every(k => d[k] === null || typeof d[k] === 'string') && isForm(d.form) &&

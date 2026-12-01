@@ -36,6 +36,8 @@ export function defaultsOf({ names, values, lanes, projectId = '' }) {
     motion: { on: true, trial: '' },
     ctf: { on: true, amp_contrast: '0.1', trial: '' },
     curate: { on: true, ctf_fit_max: '' },
+    denoise: { on: true },
+    junk: { on: true },
     queue: true,
     lane: (lanes && lanes[0]) || '',
     // nobody, until the person picks
@@ -43,7 +45,7 @@ export function defaultsOf({ names, values, lanes, projectId = '' }) {
   };
 }
 
-const PARTS = ['import', 'motion', 'ctf', 'curate'];
+const PARTS = ['import', 'motion', 'ctf', 'curate', 'denoise', 'junk'];
 
 // the form as shown: the defaults with the person's changes over them. A saved
 // choice of something no longer offered falls back without a word. Only a list
@@ -183,7 +185,8 @@ export function withoutAcquisition(changes) {
 export function jobsOn(form) {
   const motion = !!form.motion.on;
   const ctf = motion && !!form.ctf.on;
-  return { motion, ctf, curate: ctf && !!form.curate.on };
+  const curate = ctf && !!form.curate.on;
+  return { motion, ctf, curate, denoise: curate && !!form.denoise.on, junk: curate && !!form.junk.on };
 }
 
 const blank = value => String(value === undefined || value === null ? '' : value).trim() === '';

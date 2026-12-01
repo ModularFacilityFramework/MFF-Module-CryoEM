@@ -278,6 +278,16 @@ function ExportSettings({
           </div>
           {on.curate && small('curate', 'ctf_fit_max', 'CTF fit resolution cut-off (Å)', '240px')}
         </div>
+        <div style={{ ...row, alignItems: 'flex-end', marginTop: '8px' }} data-job="denoise">
+          <div style={column('220px')}>
+            <Tick label="Micrograph Denoiser" checked={on.denoise} disabled={!on.curate} onChange={v => set('on', v, 'denoise')} />
+          </div>
+        </div>
+        <div style={{ ...row, alignItems: 'flex-end', marginTop: '8px' }} data-job="junk">
+          <div style={column('220px')}>
+            <Tick label="Micrograph Junk Detector" checked={on.junk} disabled={!on.curate} onChange={v => set('on', v, 'junk')} />
+          </div>
+        </div>
         <div style={{ ...row, marginTop: '10px', alignItems: 'center' }}>
           <Tick label="Queue the jobs at once" checked={form.queue} onChange={v => set('queue', v)} />
           <label style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
