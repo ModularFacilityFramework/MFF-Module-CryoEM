@@ -145,7 +145,8 @@ const under = (file, root) => !root || file.startsWith(`${root}/`);
 export function pickGain(gains, { candidate, candidates = [], eer = false } = {}) {
   if (!gains.length) return { path: null, note: '' };
   const own = candidate ? candidate.sampleRoot : '';
-  const others = candidates.map(c => c.sampleRoot).filter(root => root && root !== own);
+  // with no movies chosen there is no other sample yet
+  const others = candidate ? candidates.map(c => c.sampleRoot).filter(root => root && root !== own) : [];
   const place = g => {
     if (own && under(g.path, own)) return 0;
     return others.some(root => under(g.path, root)) ? 2 : 1;
@@ -227,7 +228,9 @@ const blank = value => String(value === undefined || value === null ? '' : value
 // what the form itself still lacks, as short sentences
 //   parent     the folder chosen for a new project
 //   readOnly   false when cryoSPARC cannot share read-only at the moment
-export function missingIn(form, { eer, gain, confirmed, parent, readOnly = true }) {
+//   movies     false while none are chosen: what is read from them is not asked for yet
+//   gain       the gain file, '' for none, null while not chosen
+export function missingIn(form, { eer, gain, confirmed, parent, readOnly = true, movies = true }) {
   const missing = [];
   if (form.mode === 'new' && blank(form.projectTitle)) missing.push('Give the new project a title.');
   if (form.mode === 'new' && blank(parent)) missing.push('Choose the folder for the new project.');
@@ -237,16 +240,17 @@ export function missingIn(form, { eer, gain, confirmed, parent, readOnly = true 
   if (form.mode === 'existing' && !form.projectId) missing.push('Choose the project.');
   if (blank(form.workspaceTitle)) missing.push('Give the workspace a title.');
   for (const [key, label] of Object.entries(NUMBERS)) {
-    if (blank(form.import[key])) missing.push(`Fill in: ${label}.`);
+    if (movies && blank(form.import[key])) missing.push(`Fill in: ${label}.`);
   }
   if (eer && (blank(form.import.eer_num_fractions) || blank(form.import.eer_upsamp_factor))) {
     missing.push('Fill in the EER fractions and upsampling.');
   }
   if (!form.lane) missing.push('Choose the cluster lane.');
+  if (!movies) return missing;
   for (const [key, label] of Object.entries(CONFIRM)) {
     if (!confirmed.includes(key)) missing.push(`Tick "${label}".`);
   }
-  if (!confirmed.includes('gain')) missing.push(`Tick "${confirmGain(gain)}".`);
+  if (gain !== null && !confirmed.includes('gain')) missing.push(`Tick "${confirmGain(gain)}".`);
   return missing;
 }
 
