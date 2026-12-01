@@ -1,6 +1,5 @@
-// What the export would send to cryoSPARC's Import Movies, from what the check
-// read, each value with where it came from ('' when nothing says it). Pure
-// functions.
+// What the export would send to cryoSPARC's Import Movies, from what was read
+// ('' when nothing says it). Pure functions.
 const path = require('path').posix;
 const { extensionOf } = require('./pattern');
 
@@ -12,9 +11,7 @@ const EER_UPSAMPLING = 1;
 
 const rounded = (value, digits) => String(Number(value.toFixed(digits)));
 
-function value(key, label, text, source, unit = '') {
-  return { key, label, value: text, unit, source };
-}
+const value = (key, label, text, unit = '') => ({ key, label, value: text, unit });
 
 //   chosen   { pattern (full path), gain (full path or ''), defects: [full paths] }
 //   disc     the disc check's answer
@@ -24,68 +21,55 @@ function prefill(chosen, disc) {
   const gain = disc.gain && !disc.gain.problem && !disc.gain.why ? disc.gain : null;
   const eer = extensionOf(chosen.pattern) === 'eer';
   const eerHeader = (movie && movie.eer) || {};
-  const XML = 'EPU XML';
   const values = [];
   // `warnings` are only recorded with an export; `errors` the person is shown
   const warnings = [];
   const errors = [];
 
-  values.push(value('blob_paths', 'Movie files', chosen.pattern, 'MFF\'s records, matched on disc'));
+  values.push(value('blob_paths', 'Movie files', chosen.pattern));
 
-  if (!chosen.gain) {
-    values.push(value('gainref_path', 'Gain reference', '', 'none chosen'));
-  } else {
+  values.push(value('gainref_path', 'Gain reference', chosen.gain || ''));
+  if (chosen.gain) {
     const name = path.basename(chosen.gain);
     const named = xml.gainName || '';
-    values.push(value('gainref_path', 'Gain reference', chosen.gain, 'the file chosen above'));
     if (named && !named.endsWith(name)) warnings.push(`The EPU XML names another gain file: ${named}.`);
     if (gain && movie && (gain.width !== movie.width || gain.height !== movie.height)) {
       errors.push(`The gain reference is ${gain.width} × ${gain.height} pixels and the movies are ` +
         `${movie.width} × ${movie.height}.`);
     }
   }
-  if (chosen.defects.length === 1) {
-    values.push(value('defect_path', 'Defect file', chosen.defects[0], 'the one defect file in MFF\'s records'));
-  }
+  if (chosen.defects.length === 1) values.push(value('defect_path', 'Defect file', chosen.defects[0]));
 
   const kv = xml.voltageV ? Number(rounded(xml.voltageV / 1000, 1)) : null;
-  values.push(value('accel_kv', 'Voltage', kv ? String(kv) : '', kv ? `${XML}: AccelerationVoltage` : '', 'kV'));
+  values.push(value('accel_kv', 'Voltage', kv ? String(kv) : '', 'kV'));
 
+  let pixel = '';
   if (xml.pixelSizeM && xml.readoutWidth && movie) {
-    const scaled = xml.pixelSizeM * 1e10 * xml.readoutWidth / movie.width;
-    const source = xml.readoutWidth === movie.width ? `${XML}: pixelSize`
-      : `${XML}: pixelSize × readout width ${xml.readoutWidth} ÷ movie width ${movie.width}`;
-    values.push(value('psize_A', 'Pixel size', rounded(scaled, 4), source, 'Å'));
+    pixel = rounded(xml.pixelSizeM * 1e10 * xml.readoutWidth / movie.width, 4);
   } else if (eerHeader.pixelSizeM) {
-    values.push(value('psize_A', 'Pixel size', rounded(eerHeader.pixelSizeM * 1e10, 4), 'EER header: sensorPixelSize', 'Å'));
-  } else {
-    values.push(value('psize_A', 'Pixel size', '', '', 'Å'));
+    pixel = rounded(eerHeader.pixelSizeM * 1e10, 4);
   }
+  values.push(value('psize_A', 'Pixel size', pixel, 'Å'));
 
   values.push(value('total_dose_e_per_A2', 'Total dose', xml.doseOnSample ? rounded(xml.doseOnSample / 1e20, 2) : '',
-    xml.doseOnSample ? `${XML}: DoseOnSample` : '', 'e⁻/Å²'));
+    'e⁻/Å²'));
 
   const cs = kv ? CS_BY_KV[Math.round(kv)] : undefined;
-  values.push(value('cs_mm', 'Spherical aberration (Cs)', cs ? String(cs) : '', cs ? `preset for ${kv} kV` : '', 'mm'));
+  values.push(value('cs_mm', 'Spherical aberration (Cs)', cs ? String(cs) : '', 'mm'));
 
   const frames = movie ? movie.frames : null;
   if (eer) {
-    values.push(value('eer_num_fractions', 'EER fractions', String(EER_FRACTIONS), 'this facility\'s practice'));
-    values.push(value('eer_upsamp_factor', 'EER upsampling', String(EER_UPSAMPLING), 'this facility\'s practice'));
+    values.push(value('eer_num_fractions', 'EER fractions', String(EER_FRACTIONS)));
+    values.push(value('eer_upsamp_factor', 'EER upsampling', String(EER_UPSAMPLING)));
     if (frames && frames < EER_FRACTIONS) {
       errors.push(`The movie has ${frames} frames, fewer than the ${EER_FRACTIONS} fractions.`);
     }
   }
-  if (frames) {
-    values.push(value('frames', 'Frames per movie', String(frames), movie.format === 'EER' ? 'EER header'
-      : `${movie.format} header`));
-  }
-  if (movie) {
-    values.push(value('frame_size', 'Movie size', `${movie.width} × ${movie.height}`, `${movie.format} header`, 'pixels'));
-  }
-  if (xml.microscope) values.push(value('microscope', 'Microscope', xml.microscope, `${XML}: InstrumentModel`));
+  if (frames) values.push(value('frames', 'Frames per movie', String(frames)));
+  if (movie) values.push(value('frame_size', 'Movie size', `${movie.width} × ${movie.height}`, 'pixels'));
+  if (xml.microscope) values.push(value('microscope', 'Microscope', xml.microscope));
   if (xml.phasePlate !== undefined && xml.phasePlate !== null) {
-    values.push(value('phase_plate', 'Phase plate', xml.phasePlate ? 'used' : 'not used', `${XML}: PhasePlateUsed`));
+    values.push(value('phase_plate', 'Phase plate', xml.phasePlate ? 'used' : 'not used'));
   }
   return { values, warnings, errors };
 }

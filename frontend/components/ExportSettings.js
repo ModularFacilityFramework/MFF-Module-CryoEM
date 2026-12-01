@@ -22,29 +22,13 @@ const USER_COLUMNS = {
 };
 const isText = v => typeof v === 'string';
 
-function Hint({ children }) {
-  return children ? <span style={styles.hint}>{children}</span> : null;
-}
-
-// a box of the form, with where its value came from, and the suggestion again
-// once the person has typed something else
-function Field({ label, unit, value, onChange, read, basis, inputMode = 'decimal' }) {
-  const suggested = read ? read.value : '';
+function Field({ label, unit, value, onChange, basis, inputMode = 'decimal' }) {
   return (
-    <div style={{ ...column(basis), maxWidth: '300px' }}>
-      <label style={column('auto')}>
-        <span>{label}{unit ? ` (${unit})` : ''}</span>
-        <input type="text" inputMode={inputMode} value={value} onChange={e => onChange(e.target.value)} style={input}
-          maxLength={40} />
-      </label>
-      {suggested !== '' && <Hint>From: {read.source}</Hint>}
-      {suggested !== '' && value !== suggested && (
-        <span style={styles.hint}>
-          Suggested: {suggested}{' '}
-          <button type="button" style={styles.smallButton} onClick={() => onChange(suggested)}>Use it</button>
-        </span>
-      )}
-    </div>
+    <label style={{ ...column(basis), maxWidth: '300px' }}>
+      <span>{label}{unit ? ` (${unit})` : ''}</span>
+      <input type="text" inputMode={inputMode} value={value} onChange={e => onChange(e.target.value)} style={input}
+        maxLength={40} />
+    </label>
   );
 }
 
@@ -184,7 +168,7 @@ function ExportSettings({
 }) {
   const read = key => values.find(v => v.key === key);
   const field = (key, label, unit, basis) => (
-    <Field label={label} unit={unit} basis={basis} value={form.import[key]} read={read(key)}
+    <Field label={label} unit={unit} basis={basis} value={form.import[key]}
       onChange={v => set(key, v, 'import')} />
   );
   const on = jobsOn(form);

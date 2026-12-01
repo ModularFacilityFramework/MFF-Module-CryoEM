@@ -10,6 +10,7 @@ const { CryosparcError } = require('../cryosparc/client');
 const { TESTED_VERSIONS } = require('./checks');
 const { shareDue, shareMoment, STEPS, SHARE_CURATION_AT } = require('./plan');
 const { mails } = require('./mail');
+const { accountFinder } = require('../cryosparc/groupLinks');
 const { datesInText } = require('../utils/dates');
 
 const LOST = 'It is not known whether cryoSPARC did it.';
@@ -27,7 +28,9 @@ const accessOf = (project, userId) => {
 
 const peopleOf = row => ((row.request || {}).settings || {}).share || [];
 
-function createSharing({ store, mail, now = Date.now, log = console, unknownWaitMs, curationAt = SHARE_CURATION_AT }) {
+function createSharing({
+  store, mail, listUsers = null, now = Date.now, log = console, unknownWaitMs, curationAt = SHARE_CURATION_AT
+}) {
   const active = new Set();
 
   // one that says it is being shared, but is not: MFF was restarted
@@ -39,8 +42,24 @@ function createSharing({ store, mail, now = Date.now, log = console, unknownWait
   const waitLeft = share => (share && share.state === 'held' && share.why === 'unknown'
     ? Math.max(0, Math.ceil((share.updatedAt + unknownWaitMs - now()) / 1000)) : 0);
 
-  const tell = (row, why) => mail.tell(row, `not shared ${now()}`,
-    mails.notShared(row, why, shareDue((row.progress || {}).jobs || [], curationAt).due));
+  const tell = (row, why, share = null) => mail.tell(row, `not shared ${now()}`,
+    mails.notShared(row, why, shareDue((row.progress || {}).jobs || [], curationAt).due, share));
+
+  // the MFF account of each cryoSPARC user, for the e-mail: found now, while
+  // cryoSPARC's addresses are at hand. They are not kept
+  async function accountsOf(cryosparcUsers) {
+    let find = () => null;
+    try {
+      if (listUsers) find = accountFinder(await listUsers());
+    } catch (err) {
+      log.error(`[cryoem] listUsers: ${err.message}`);
+    }
+    return wanted => {
+      const user = cryosparcUsers.find(u => u.id === wanted.userId);
+      const found = find({ login: wanted.login, emails: user ? user.emails : [] });
+      return found ? Number(found.user.id) : null;
+    };
+  }
 
   // what has to hold before anything is shared, looked at afresh each time
   async function ready({ client, config, row }) {
@@ -65,12 +84,13 @@ function createSharing({ store, mail, now = Date.now, log = console, unknownWait
     if (people.some(s => s.level === 'read') && !(await client.hasReadOnlySharing())) {
       throw new Refused('This cryoSPARC cannot share read-only at the moment. MFF does not give full access instead.');
     }
-    return { me, people, project: progress.project };
+    return { me, people, users, project: progress.project };
   }
 
   // only ever adds. A person who has more than was asked keeps it, and is named
-  async function give({ client, row, results, wrote }, { me, people, project: made }) {
+  async function give({ client, row, results, wrote }, { me, people, users, project: made }) {
     const uid = made.uid;
+    const accountOf = await accountsOf(users);
     const read = async () => {
       const project = await client.project(uid);
       if (!project || project.id !== made.id) throw new Refused(`cryoSPARC no longer has the project ${uid}.`);
@@ -99,7 +119,9 @@ function createSharing({ store, mail, now = Date.now, log = console, unknownWait
             `not ${wanted.level === 'read' ? 'read-only' : 'full'}. Look at the project's sharing in cryoSPARC.`);
         }
       }
-      const entry = { login: wanted.login, name: wanted.name, level: wanted.level, result };
+      const entry = {
+        login: wanted.login, name: wanted.name, level: wanted.level, result, mffUser: accountOf(wanted)
+      };
       if (before >= 0) results[before] = entry;
       else results.push(entry);
       await store().moveShare(row.id, 'sharing', { results });
@@ -149,7 +171,7 @@ function createSharing({ store, mail, now = Date.now, log = console, unknownWait
         });
         // one that is put off for the same reason every minute is written down once
         if (!again || detail !== share.detail) log.log(`[cryoem] export ${row.id}: sharing ${again ? 'put off' : 'held'}`);
-        if (!again && !by) await tell(row, detail);
+        if (!again && !by) await tell(row, detail, { state: 'held', results });
       }
       return true;
     } finally {

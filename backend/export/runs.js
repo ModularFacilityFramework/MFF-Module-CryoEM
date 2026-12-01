@@ -2,7 +2,8 @@
 // project or workspace, the jobs and their connections are made in cryoSPARC and
 // the jobs queued, in that order; then what the jobs do is followed. A new
 // project is shared only once the last job is finished (sharing.js), and whoever
-// asked is e-mailed once all of it is done (mail.js).
+// asked, and whoever was given access, is e-mailed once all of it is done
+// (mail.js).
 //
 // cryoSPARC has no call that is safe to send twice, and a repeated project title
 // silently makes a second folder. So: each number is saved as soon as it comes
@@ -44,12 +45,12 @@ const stepLabel = key => {
 class Stop extends Error {}
 
 function createExportRuns({
-  store, clientFor = createWriter, run = runWorker, notify = null, now = Date.now, log = console,
+  store, clientFor = createWriter, run = runWorker, notify = null, listUsers = null, now = Date.now, log = console,
   unknownWaitMs = UNKNOWN_WAIT_MS, discTimeoutMs = DISC_TIMEOUT_MS, curationAt, shareEveryMs = SHARE_EVERY_MS
 }) {
-  const mail = createExportMail({ store, notify, now, log, ...(curationAt ? { curationAt } : {}) });
+  const mail = createExportMail({ store, notify, listUsers, now, log, ...(curationAt ? { curationAt } : {}) });
   const sharing = createSharing({
-    store, mail, now, log, unknownWaitMs, ...(curationAt ? { curationAt } : {})
+    store, mail, listUsers, now, log, unknownWaitMs, ...(curationAt ? { curationAt } : {})
   });
   const active = new Map();
   let follower = null;
