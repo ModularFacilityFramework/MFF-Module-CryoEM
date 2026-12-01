@@ -12,6 +12,8 @@
 // returned or put into an error message, and no part of a reply is either.
 const { CryosparcError } = require('../cryosparc/client');
 
+const NO_FOLDER = 'Choose the folder for the new project.';
+
 const ROUTES = Object.freeze({
   signIn: ['POST', '/token'],
   version: ['GET', '/'],
@@ -348,8 +350,14 @@ function createWriter(connection, { fetchImpl, waitMs, browseWaitMs = BROWSE_WAI
     job: (uid, job) => orNull(async () => jobOf(await read('job', { parts: { project: uid, job } }))),
 
     // --- calls that change cryoSPARC ---
-    createProject: async ({ parent, title, description }) => projectOf(await write('createProject',
-      { query: [['title', title], ['description', description], ['parent_dir', parent]] })),
+    // never without its folder: cryoSPARC is not to choose the place itself
+    createProject: async ({ parent, title, description }) => {
+      if (typeof parent !== 'string' || !parent.startsWith('/')) {
+        throw Object.assign(new CryosparcError(NO_FOLDER), { refused: true });
+      }
+      return projectOf(await write('createProject',
+        { query: [['title', title], ['description', description], ['parent_dir', parent]] }));
+    },
     createWorkspace: async (project, { title, description }) => workspaceOf(await write('createWorkspace',
       { parts: { project }, query: [['title', title], ['description', description]] })),
     createJob: async (project, workspace, { type, title, description, params }) => jobOf(await write('createJob',

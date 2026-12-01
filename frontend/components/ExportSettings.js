@@ -82,7 +82,7 @@ function Projects({ coreApi, projects, chosen, choose }) {
 }
 
 // only for a new project: one that is there already is set up and shared
-function Sharing({ coreApi, lists, form, set, last, group, shareChanged, proposeAgain }) {
+function Sharing({ coreApi, lists, form, set, group }) {
   const [search, setSearch] = usePageState(coreApi, 'rawdata.export.userSearch', '', isText);
   const [onlyChosen, setOnlyChosen] = usePageState(coreApi, 'rawdata.export.onlyChosen', false, [true, false]);
   const levelOf = id => (form.share.find(s => s.userId === id) || {}).level || '';
@@ -94,8 +94,6 @@ function Sharing({ coreApi, lists, form, set, last, group, shareChanged, propose
   const choose = (userId, level) => set('share', [
     ...form.share.filter(s => s.userId !== userId), ...(level ? [{ userId, level }] : [])
   ]);
-  // "same as last time", for those still there
-  const before = last.filter(s => lists.users.some(u => u.id === s.userId));
   const heads = [['access', 'Access to give'], ['name', 'Name'], ['login', 'cryoSPARC user'],
     ...(group ? [['member', `In ${group.name}`]] : [])];
   return (
@@ -111,12 +109,6 @@ function Sharing({ coreApi, lists, form, set, last, group, shareChanged, propose
             onClick={() => set('share', form.share.map(s => ({ ...s, level: 'full' })))}>
             Give all chosen full access
           </button>
-        )}
-        {shareChanged && (
-          <button type="button" style={styles.smallButton} onClick={proposeAgain}>Back to the proposal</button>
-        )}
-        {before.length > 0 && (
-          <button type="button" style={styles.smallButton} onClick={() => set('share', before)}>Same as last time</button>
         )}
         {form.share.length > 0 && (
           <button type="button" style={styles.smallButton} onClick={() => set('share', [])}>Share with nobody</button>
@@ -163,8 +155,7 @@ function Sharing({ coreApi, lists, form, set, last, group, shareChanged, propose
 //   ownProject  the project that is this dataset's already
 //   gpu       the server's { gpus } or { problem }, or undefined while unread
 function ExportSettings({
-  coreApi, form, set, values, lists, eer, gain, defects, folder, last, folded, toggle, group, ownProject,
-  shareChanged, proposeAgain, gpu
+  coreApi, form, set, values, lists, eer, gain, defects, folder, folded, toggle, group, ownProject, gpu
 }) {
   const read = key => values.find(v => v.key === key);
   const field = (key, label, unit, basis) => (
@@ -302,8 +293,7 @@ function ExportSettings({
 
       {form.mode === 'new' && (
         <Section name="sharing" title="Sharing" folded={folded} toggle={toggle}>
-          {lists ? <Sharing coreApi={coreApi} lists={lists} form={form} set={set} last={last} group={group}
-            shareChanged={shareChanged} proposeAgain={proposeAgain} />
+          {lists ? <Sharing coreApi={coreApi} lists={lists} form={form} set={set} group={group} />
             : <div style={styles.hint}>Users not read yet.</div>}
         </Section>
       )}
