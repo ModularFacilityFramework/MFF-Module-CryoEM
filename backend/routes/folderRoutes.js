@@ -4,7 +4,7 @@
 const express = require('express');
 const { addBrowserRoute } = require('../folders/browser');
 
-const MANAGE = ['cryosparc_manage', 'rawdata_manage'];
+const MANAGE = ['cryosparc_manage', 'rawdata_manage', 'epu_run'];
 
 module.exports = function buildRouter(coreApi) {
   const router = express.Router();

@@ -1,7 +1,7 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.78",
+  "version": "0.1.79",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "backendEntry": "backend/index.js",
@@ -13,6 +13,24 @@
     {
       "app": "cremp",
       "task": "rawdata_scan"
+    },
+    {
+      "app": "cremp",
+      "task": "import_epu"
+    },
+    {
+      "app": "cremp",
+      "task": "copy_epu"
+    }
+  ],
+  "nucleoQuick": [
+    {
+      "app": "cremp",
+      "request": "atlases.list"
+    },
+    {
+      "app": "cremp",
+      "request": "collections.list"
     }
   ],
   "frontendEntry": "frontend/index.js",
@@ -98,6 +116,14 @@
     {
       "key": "cryosparc_export",
       "label": "Export to cryoSPARC"
+    },
+    {
+      "key": "epu",
+      "label": "EPU import: see"
+    },
+    {
+      "key": "epu_run",
+      "label": "EPU import: run"
     }
   ]
 }

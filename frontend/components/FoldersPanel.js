@@ -17,8 +17,12 @@ import { folderScan, jobLine, jobUnderWay, addedMessage } from '../rawdataFormat
 import { datesInText } from '../dates';
 
 const NONE = [];
+const PICK_TITLE = {
+  cryosparc: 'Choose a folder to search for projects', rawdata: 'Choose a data folder',
+  epu: 'Choose a place where EPU sessions arrive'
+};
 // the permission (module.manifest.json "pages") that adding a folder needs
-const MANAGE_PAGE = { cryosparc: 'cryoSPARC: manage', rawdata: 'Raw data: manage' };
+const MANAGE_PAGE = { cryosparc: 'cryoSPARC: manage', rawdata: 'Raw data: manage', epu: 'EPU import: run' };
 const COLUMNS = {
   folder: { value: f => f.path, type: 'text' },
   by: { value: f => f.addedByName || '', type: 'text' },
@@ -193,7 +197,7 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, reload, sc
         )}
         {canManage && Picker && picking && (
           <Picker endpoint="/cryoem/server-folders" rememberAs={`cryoem.${tab}.addFolder`}
-            title={tab === 'rawdata' ? 'Choose a data folder' : 'Choose a folder to search for projects'}
+            title={PICK_TITLE[tab]}
             chooseLabel="Add this folder" onChoose={choose} onCancel={() => setPicking(false)} />
         )}
         {!canManage && (

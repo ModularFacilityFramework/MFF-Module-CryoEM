@@ -445,3 +445,57 @@ CREATE TABLE IF NOT EXISTS cryoem_cs_export_mail_people (
   is_cc TINYINT NOT NULL DEFAULT 0,
   PRIMARY KEY (export_id, mark, user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- The EPU tab (backend/epu/). Its places, the folders where EPU sessions arrive,
+-- are rows of cryoem_added_folders with tab = 'epu'.
+-- cryoem_epu_jobs: the CREMP jobs this module asked Nucleo for (core's job
+-- number is the link to Nucleo's own record). kind: import, copy. An import is of
+-- the folder source_path; a copy is of the import job `import_id` (so of its
+-- source_path), into dest_path. The state of a job is Nucleo's, never kept here.
+CREATE TABLE IF NOT EXISTS cryoem_epu_jobs (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  kind VARCHAR(8) NOT NULL,
+  source_hash CHAR(64) NOT NULL,
+  source_path VARCHAR(4096) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  dest_hash CHAR(64) NULL,
+  dest_path VARCHAR(4096) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL,
+  import_id BIGINT NULL,
+  core_job_id BIGINT NULL,
+  -- the parameters sent, as JSON
+  params TEXT NULL,
+  -- what Nucleo said of the job when it had finished (JSON), so that finished
+  -- jobs are not asked about again; NULL while it is unfinished
+  settled TEXT NULL,
+  requested_by BIGINT NOT NULL,
+  requested_by_name VARCHAR(200) NOT NULL DEFAULT '',
+  requested_at BIGINT NOT NULL,
+  KEY idx_source (source_hash),
+  KEY idx_dest (dest_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- cryoem_epu_events: import and copy jobs of the old CREMP, read from a file a
+-- manager gave the tab, for display only (nothing is run from them). One row per
+-- old project and job; given again, a row is replaced. source_path of a copy is
+-- that of its import.
+CREATE TABLE IF NOT EXISTS cryoem_epu_events (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  old_project VARCHAR(20) NOT NULL,
+  old_job VARCHAR(20) NOT NULL,
+  kind VARCHAR(8) NOT NULL,
+  state VARCHAR(12) NOT NULL,
+  started_at BIGINT NULL,
+  ended_at BIGINT NULL,
+  source_hash CHAR(64) NULL,
+  source_path VARCHAR(4096) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL,
+  dest_hash CHAR(64) NULL,
+  dest_path VARCHAR(4096) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL,
+  files BIGINT NULL,
+  failed BIGINT NULL,
+  bytes BIGINT NULL,
+  error TEXT NULL,
+  loaded_by BIGINT NOT NULL,
+  loaded_at BIGINT NOT NULL,
+  UNIQUE KEY uq_old (old_project, old_job),
+  KEY idx_source (source_hash),
+  KEY idx_dest (dest_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
