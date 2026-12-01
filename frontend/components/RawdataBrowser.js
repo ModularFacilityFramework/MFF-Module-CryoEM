@@ -238,16 +238,12 @@ function RawdataBrowser({ coreApi, kinds, dataset, dirId, onOpen, onBack }) {
                 </>
               ) : (
                 <>
-                  <p style={styles.hint}>This folder is very large: the server sorts and filters it, a page at a time.</p>
                   <FileTable coreApi={coreApi} table={bigTable} kinds={kinds} files={current.files} />
                   <Pager offset={current.offset} size={current.pageSize} total={current.matches}
                     onGo={offset => setPlace({ ...kept, offset })} />
                 </>
               )}
             </>
-          )}
-          {current.total > 0 && (
-            <p style={styles.hint}>A link is recorded as itself: what it points to is never looked at.</p>
           )}
         </>
       )}

@@ -2,14 +2,6 @@
 // changed (only that is kept as a draft), and what is still missing. Pure
 // functions; the server checks everything again (backend/export/plan.js).
 
-// shown with a box to tick before an export can start
-export const CONFIRM = {
-  psize_A: 'I have checked the pixel size',
-  total_dose_e_per_A2: 'I have checked the total dose'
-};
-export const confirmGain = gain => (gain ? 'I have checked the gain reference, its flips and rotation'
-  : 'The movies are already gain-corrected');
-
 const NUMBERS = {
   psize_A: 'Pixel size', accel_kv: 'Voltage', cs_mm: 'Spherical aberration (Cs)', total_dose_e_per_A2: 'Total dose'
 };
@@ -108,14 +100,6 @@ export function proposedShare(lists, group) {
   return lists.users.filter(u => (u.groups || []).includes(group)).map(u => ({ userId: u.id, level: 'read' }));
 }
 
-// when MFF shares a new project: once the last of the jobs chosen is finished
-//   curationAt  the server's setting for Curate Exposures: 'completed' or 'waiting'
-export function shareMoment(form, curationAt) {
-  const on = jobsOn(form);
-  if (on.curate) return curationAt === 'waiting' ? 'when Curate Exposures waits for a person' : 'when Curate Exposures is completed';
-  return `when ${(on.ctf && 'Patch CTF Estimation') || (on.motion && 'Patch Motion Correction') || 'Import Movies'} is completed`;
-}
-
 // the project that is this dataset's already: one an earlier export of it used,
 // else the only one named like the dataset, by title or by folder
 export function projectOfDataset(lists, name, exports) {
@@ -140,20 +124,20 @@ export function suggestedParent(lists, name, exports) {
 // which of the gain files a person would choose first, as a number per question,
 // the first question counting most; smaller is better
 const GAIN_KINDS = [
-  { fits: (g, eer) => eer && /\.gain$/i.test(g.name), why: 'the .gain file of an EER camera' },
-  { fits: g => /_gain\.tiff?$/i.test(g.name), why: 'the gain EPU saved beside a movie' },
-  { fits: g => /\.gain$/i.test(g.name), why: 'a .gain file' },
-  { fits: g => /\.mrcs?$/i.test(g.name), why: 'an MRC gain' },
-  { fits: g => /\.dm4$/i.test(g.name), why: 'a DM4 gain' },
-  { fits: () => true, why: 'an image named or kept as a gain' }
+  (g, eer) => eer && /\.gain$/i.test(g.name),
+  g => /_gain\.tiff?$/i.test(g.name),
+  g => /\.gain$/i.test(g.name),
+  g => /\.mrcs?$/i.test(g.name),
+  g => /\.dm4$/i.test(g.name),
+  () => true
 ];
 const under = (file, root) => !root || file.startsWith(`${root}/`);
 
 // The gain to choose beforehand, so that the box is filled in whenever the
-// records hold any gain file: { path, note }, path null when they hold none.
+// records hold any gain file; null when they hold none.
 //   candidate  the movies chosen        candidates  all the movie patterns
 export function pickGain(gains, { candidate, candidates = [], eer = false } = {}) {
-  if (!gains.length) return { path: null, note: '' };
+  if (!gains.length) return null;
   const own = candidate ? candidate.sampleRoot : '';
   // with no movies chosen there is no other sample yet
   const others = candidate ? candidates.map(c => c.sampleRoot).filter(root => root && root !== own) : [];
@@ -161,7 +145,7 @@ export function pickGain(gains, { candidate, candidates = [], eer = false } = {}
     if (own && under(g.path, own)) return 0;
     return others.some(root => under(g.path, root)) ? 2 : 1;
   };
-  const kind = g => GAIN_KINDS.findIndex(k => k.fits(g, eer));
+  const kind = g => GAIN_KINDS.findIndex(fits => fits(g, eer));
   const questions = [
     place,
     g => (/(^|\/)secondary$/i.test(g.folder) ? 1 : 0),
@@ -178,26 +162,7 @@ export function pickGain(gains, { candidate, candidates = [], eer = false } = {}
     // the later name: EPU's names carry the time
     return b.name.localeCompare(a.name, 'en', { numeric: true });
   })[0];
-  const note = [];
-  if (gains.length > 1) {
-    note.push(`${gains.length} gain files are recorded. MFF filled in ${GAIN_KINDS[kind(best)].why}.`);
-  }
-  if (place(best) === 2) note.push('It is in another sample\'s folder: check that it belongs to these movies.');
-  if (gains.some(g => /_gain\.tiff?$/i.test(g.name)) && gains.some(g => /\.mrcs?$/i.test(g.name))) {
-    note.push('The gain saved beside a movie (…_gain.tiff) and a gain .mrc do not take the same Y flip.');
-  }
-  return { path: best.path, note: note.join(' ') };
-}
-
-// what a person must tick, each with what the tick is about: once any of that
-// changes, the tick is gone
-export function tickedFor(form, { candidate, gain }) {
-  const given = form.import;
-  return {
-    psize_A: JSON.stringify([candidate, given.psize_A]),
-    total_dose_e_per_A2: JSON.stringify([candidate, given.total_dose_e_per_A2]),
-    gain: JSON.stringify([candidate, gain, given.gainref_flip_x, given.gainref_flip_y, given.gainref_rotate_num])
-  };
+  return best.path;
 }
 
 // the suggested titles: both are the raw data folder's own name, as it is.
@@ -236,15 +201,14 @@ const blank = value => String(value === undefined || value === null ? '' : value
 //   parent     the folder chosen for a new project
 //   readOnly   false when cryoSPARC cannot share read-only at the moment
 //   movies     false while none are chosen: what is read from them is not asked for yet
-//   gain       the gain file, '' for none, null while not chosen
 //   gpu        the server's { gpus } or { problem }: the person's GPU limit
-export function missingIn(form, { eer, gain, confirmed, parent, readOnly = true, movies = true, gpu = null }) {
+export function missingIn(form, { eer, parent, readOnly = true, movies = true, gpu = null }) {
   const missing = [];
   if (jobsOn(form).motion && gpu && gpu.problem) missing.push(gpu.problem);
   if (form.mode === 'new' && blank(form.projectTitle)) missing.push('Give the new project a title.');
   if (form.mode === 'new' && blank(parent)) missing.push('Choose the folder for the new project.');
   if (form.mode === 'new' && !readOnly && form.share.some(s => s.level === 'read')) {
-    missing.push('This cryoSPARC cannot share read-only at the moment: change or remove read-only sharing.');
+    missing.push('cryoSPARC cannot share read-only: change or remove read-only sharing.');
   }
   if (form.mode === 'existing' && !form.projectId) missing.push('Choose the project.');
   if (blank(form.workspaceTitle)) missing.push('Give the workspace a title.');
@@ -255,60 +219,5 @@ export function missingIn(form, { eer, gain, confirmed, parent, readOnly = true,
     missing.push('Fill in the EER fractions and upsampling.');
   }
   if (!form.lane) missing.push('Choose the cluster lane.');
-  if (!movies) return missing;
-  for (const [key, label] of Object.entries(CONFIRM)) {
-    if (!confirmed.includes(key)) missing.push(`Tick "${label}".`);
-  }
-  if (gain !== null && !confirmed.includes('gain')) missing.push(`Tick "${confirmGain(gain)}".`);
   return missing;
-}
-
-// why an export cannot start from this check, or ''
-const NEEDED = ['version', 'account', 'lane', 'match', 'headers', 'browse'];
-export function checkProblem(check, { stale, newProject, now }) {
-  if (!check) return 'Run the check.';
-  if (check.finishedAt === null) return 'Wait for the check to finish.';
-  if (stale) return 'The choices have changed since the check: run it again.';
-  if (newProject && !check.input.parent) return 'The check was run without a folder for the new project: run it again.';
-  const needed = newProject ? [...NEEDED, 'parent'] : NEEDED;
-  if (needed.some(key => !check.steps.some(s => s.key === key && (s.status === 'ok' || s.status === 'warn')))) {
-    return 'The check did not pass. Put right what failed, then run it again.';
-  }
-  if (now - check.finishedAt > 60 * 60 * 1000) return 'The check is more than an hour old: run it again.';
-  return '';
-}
-
-// what an export will make, in lines, for the last question before it starts
-//   group    { id, name } of the group the work goes to, or null
-export function summaryOf(form, { project, parent, gain, pattern, account, users, group = null, curationAt, gpu = null }) {
-  const on = jobsOn(form);
-  const jobs = ['Import Movies', on.motion && 'Patch Motion Correction', on.ctf && 'Patch CTF Estimation',
-    on.curate && 'Curate Exposures'].filter(Boolean);
-  // only a new project is shared: one that is there already is left as it is
-  const share = form.mode === 'new' ? form.share : [];
-  const people = share.map(s => {
-    const user = users.find(u => u.id === s.userId);
-    return `${user ? user.login : '?'} (${s.level === 'full' ? 'full access' : 'read-only'})`;
-  });
-  const imported = form.import;
-  const outside = group ? share.map(s => users.find(u => u.id === s.userId))
-    .filter(u => u && !(u.groups || []).includes(group.id)).map(u => u.login) : [];
-  return [
-    form.mode === 'new' ? `A new project "${form.projectTitle}" in ${parent}`
-      : `In the project ${project ? `${project.uid} "${project.title}"` : ''}`,
-    `A new workspace "${form.workspaceTitle}"`,
-    `Jobs: ${jobs.join(', ')}`,
-    ...(on.motion && gpu && gpu.gpus ? [`GPUs: ${gpu.gpus} for each GPU job`] : []),
-    `Movies: ${pattern}`,
-    `Gain reference: ${gain || 'none (already gain-corrected)'}`,
-    `Pixel size ${imported.psize_A} Å, ${imported.accel_kv} kV, Cs ${imported.cs_mm} mm, total dose ` +
-      `${imported.total_dose_e_per_A2} e⁻/Å²`,
-    form.queue ? `Queued at once on the lane ${form.lane}` : 'Built, not queued',
-    `Owner: ${form.mode === 'new' ? account : `${account} (it owns the project already)`}`,
-    ...(form.mode === 'new' ? [
-      people.length ? `Shared with ${people.join(', ')}, not now but ${shareMoment(form, curationAt)}. If a job fails or ` +
-        'is killed, MFF does not share it' : 'Shared with nobody else'
-    ] : ['Sharing: nothing changes. The project keeps the sharing it has']),
-    ...(outside.length ? [`Not in the group ${group.name} in MFF: ${outside.join(', ')}`] : [])
-  ];
 }

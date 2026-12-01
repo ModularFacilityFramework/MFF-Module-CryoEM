@@ -191,7 +191,7 @@ export function ControlPanel({ state, controls }) {
       </div>
       {control === 'mine' && paused && (
         <div style={warnStyle} role="alert">
-          This page has not been used for 10 minutes, so your control is no longer renewed. Move the mouse to keep it.
+          Not used for 10 minutes: your control is no longer renewed. Move the mouse to keep it.
         </div>
       )}
       {control === 'mine' && !online && <div style={warnStyle}>The instrument is offline.</div>}
@@ -201,11 +201,6 @@ export function ControlPanel({ state, controls }) {
       {state && state.link === 'ok' && !lease && !state.leaseError && (
         <div style={hintStyle}>This Nucleo has no control lease.</div>
       )}
-      <div style={hintStyle}>
-        Commands that change the instrument need control; reading commands do not. Control is kept while you use this
-        page. It is given up when you leave the page, and after 10 minutes without use. The operator at the instrument
-        comes first and can take it back at any time.
-      </div>
     </div>
   );
 }

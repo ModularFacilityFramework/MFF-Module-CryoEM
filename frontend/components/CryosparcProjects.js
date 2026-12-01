@@ -94,7 +94,7 @@ function HandDiffers({ row, groups, canManage, onAssign }) {
   if (!['name', 'pi'].includes(link.how) || row.handGroupId === null || row.handGroupId === row.groupId) return null;
   return (
     <div style={{ ...styles.hint, color: '#856404' }}>
-      Given by hand: {groupName(groups, row.handGroupId)}. The folder says otherwise, and counts.{' '}
+      Given by hand: {groupName(groups, row.handGroupId)} (not used).{' '}
       {canManage && (
         <button type="button" style={styles.smallButton} onClick={() => onAssign([row.id], null)}>
           Forget the hand choice
@@ -167,7 +167,7 @@ function RowDetail({ coreApi, row, groups, canManage, actions, onRemove, now, lo
       ['Size on disc', row.bytes === null ? '' : atLeast(row, formatBytes(row.bytes))],
       ['Apparent size', atLeast(row, formatBytes(detail.bytesApparent))],
       ['cryoSPARC\'s own size', detail.cryosparcSize === null || detail.cryosparcSize === undefined ? '' :
-        `${formatBytes(detail.cryosparcSize)}${detail.cryosparcSizeAt ? `, worked out ${formatWhen(detail.cryosparcSizeAt)}` : ''} (not live)`],
+        `${formatBytes(detail.cryosparcSize)}${detail.cryosparcSizeAt ? `, worked out ${formatWhen(detail.cryosparcSizeAt)}` : ''}`],
       ['Links', row.links === null ? '' :
         `${formatNumber(row.links)}: ${formatNumber(detail.outsideLinks)} lead outside the folder, ${formatNumber(row.brokenLinks)} broken, ${formatNumber(row.uncheckedLinks)} not checked`]
     );
@@ -186,7 +186,7 @@ function RowDetail({ coreApi, row, groups, canManage, actions, onRemove, now, lo
         ))}
       </dl>
       {row.sharing && (
-        <List title="Shared in cryoSPARC with, besides the account MFF signs in with" items={row.sharing.length
+        <List title="Shared with" items={row.sharing.length
           ? row.sharing.map(p => (
             <li key={p.login} style={outsideGroup(p, row.groupId !== null) ? { color: '#856404' } : undefined}>
               {personName(p)}, {p.level === 'full' ? 'full access' : 'read-only'}: {personResult(p)}
@@ -304,7 +304,7 @@ function GroupTable({ coreApi, section, groups, canManage, selected, onSelect, o
                   </td>
                   <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>
                     {row.uid || (row.uidInFolder && (
-                      <span style={{ color: '#888' }} title="From the folder's own file. It may be another project in cryoSPARC.">
+                      <span style={{ color: '#888' }}>
                         {row.uidInFolder}<br /><small>from the folder</small>
                       </span>
                     ))}
@@ -409,7 +409,7 @@ function CryosparcProjects({ coreApi, data, reload, canManage, renderActions, re
         <span style={styles.hint}>{shown.length} of {data.rows.length} shown</span>
       </div>
       {data.sharingProblem && (
-        <div style={styles.warn}>Who projects are shared with cannot be checked against the groups: {data.sharingProblem}</div>
+        <div style={styles.warn}>Sharing cannot be checked: {data.sharingProblem}</div>
       )}
       {mismatched.length > 0 && (
         <div style={{ ...styles.warn, display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }} data-mismatches>

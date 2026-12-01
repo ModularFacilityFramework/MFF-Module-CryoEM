@@ -159,7 +159,7 @@ function Dashboard({ coreApi }) {
   if (!ProjectTabs) {
     return (
       <div>
-        <div style={oldCoreStyle}>Project tabs need MFF-core v0.1.227 or later. Until then nothing new can be created here.</div>
+        <div style={oldCoreStyle}>Project tabs need MFF-core v0.1.227 or later.</div>
         {page(NO_PROJECT_TABS)}
       </div>
     );

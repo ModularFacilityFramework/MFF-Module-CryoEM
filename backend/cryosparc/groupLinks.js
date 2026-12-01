@@ -31,6 +31,9 @@ const topBelow = (root, dir) => (dir === root ? '' : dir.slice(root.length + 1).
 const GENERIC = ['cryosparc', 'cryosparcprojects', 'projects'];
 const NEVER = ['home', 'data', 'local'];
 
+// what the folder that cryoSPARC projects are kept in is called
+const HOLDS_PROJECTS = ['cryosparc', 'cryosparcprojects'];
+
 // The name a root goes by: its own, or, while it is only called "cryosparc",
 // that of the folder above (<disc>/<lab>/cryosparc is <lab>'s). '' if none says
 function ownName(root) {
@@ -126,6 +129,41 @@ function rowGroups(rows, { roots, groups, pis = {} }) {
   }));
 }
 
+// The group folder that holds each project folder, worked out from the paths
+// alone: nothing is looked at on any disc. In the first folder called
+// "cryosparc" on the way to a project:
+//   - if that folder holds a folder per group (it is the one at groupsRoot, or
+//     it is named for no group itself and folders in it are named for groups),
+//     the group folder is the one directly in it;
+//   - else it is one group's own (<...>/<group>/cryosparc).
+// The project must be below the group folder.
+//   projects  the project folders' paths
+// Returns { folders: [{ path, root }] without doubles, root being the
+// "cryosparc" folder it was found by; none: [the projects with no such folder] }
+function projectGroupFolders(home, projects, { groups, pis = {} }) {
+  const names = name => !!name && matchFolder(name, groups, pis).groupId !== null;
+  const found = [];
+  const none = [];
+  for (const dir of new Set(projects)) {
+    if (typeof dir !== 'string' || !dir.startsWith(`${home}/`)) continue;
+    const parts = dir.split('/');
+    const at = parts.findIndex((part, i) => i > 1 && i < parts.length - 1 && HOLDS_PROJECTS.includes(squeeze(part)));
+    if (at < 0) none.push(dir);
+    else found.push({ dir, root: parts.slice(0, at + 1).join('/'), below: parts.slice(at + 1) });
+  }
+  const perGroup = new Set([
+    groupsRoot(home),
+    ...found.filter(f => !names(ownName(f.root)) && names(f.below[0])).map(f => f.root)
+  ]);
+  const folders = new Map();
+  for (const { dir, root, below } of found) {
+    if (!perGroup.has(root)) folders.set(root, root);
+    else if (below.length > 1) folders.set(`${root}/${below[0]}`, root);
+    else none.push(dir);
+  }
+  return { folders: [...folders].map(([folder, root]) => ({ path: folder, root })), none: none.sort() };
+}
+
 // the group of a folder a new project would go in, the same way
 function folderGroup(dir, { roots, groups, pis = {}, rows = [] }) {
   const probe = { id: 'probe', path: `${dir}/a-new-project`, groupId: null };
@@ -204,6 +242,6 @@ function groupMembers(people, groupId, { users, pis = {} }, find = accountFinder
 }
 
 module.exports = {
-  groupsRoot, namingRoots, rootOf, ownName, matchFolder, rowGroups, folderGroup, accountFinder, checkSharing,
-  groupMembers
+  groupsRoot, namingRoots, rootOf, ownName, matchFolder, rowGroups, projectGroupFolders, folderGroup, accountFinder,
+  checkSharing, groupMembers
 };

@@ -30,19 +30,18 @@ function Notices({ data }) {
       {data.recordsError && (
         <div style={styles.warn} data-records-problem="">
           {datesInText(data.recordsError)} {data.recordsAt ? `Records were last read ${formatWhen(data.recordsAt)}.` : ''}
-          {' '}Until then no folder is judged against cryoSPARC.
         </div>
       )}
       {added.filter(f => f.away).map(f => (
         <div key={f.id} style={styles.warn}>
-          The added folder {f.path} is not available: {f.away}. Nothing in it is judged or counted.
+          {f.path} is not available: {f.away}.
         </div>
       ))}
       {data.missing.filter(point => !addedPaths.has(point)).map(point => (
-        <div key={point} style={styles.warn}>The disc at {point} is not mounted. Nothing on it is judged or counted.</div>
+        <div key={point} style={styles.warn}>The disc at {point} is not mounted.</div>
       ))}
       {data.stuckServers.map(server => (
-        <div key={server} style={styles.warn}>A disc of {server} is not answering. It gets no more work until it does.</div>
+        <div key={server} style={styles.warn}>A disc of {server} is not answering.</div>
       ))}
       {data.searchProblems.map(p => <div key={p} style={styles.warn}>{p}</div>)}
     </>
@@ -84,8 +83,7 @@ function CryosparcTab({ coreApi, canManage }) {
           {busy ? ` Counting: ${scan.running} now, ${scan.waiting} waiting.` : ''}
         </span>
         {canManage && (
-          <button type="button" style={styles.smallButton} onClick={recountAll}
-            title="Counts every folder again. This is also the link check; it can take an hour or more.">
+          <button type="button" style={styles.smallButton} onClick={recountAll}>
             Recount all
           </button>
         )}
@@ -93,17 +91,9 @@ function CryosparcTab({ coreApi, canManage }) {
       {message && <div style={styles.info}>{message}</div>}
       {problem && <div style={styles.error} role="alert">{problem}</div>}
       <Notices data={data} />
-      <p style={{ ...styles.hint, marginTop: 0 }}>
-        MFF looks at each project folder cryoSPARC records inside /home, and searches the folders added here for more.
-        A missing disc is noticed by itself: nothing on it is judged. Files are only ever removed by cryoSPARC, in a
-        project&apos;s own folder.
-      </p>
       <FoldersPanel coreApi={coreApi} tab="cryosparc" title="Folders searched for projects"
         added={data.addedFolders}
-        canManage={canManage} reload={reload}
-        removeNote={'MFF stops searching this folder. Projects in it that cryoSPARC records are still looked at. ' +
-          'Links in any other project there are no longer checked before files are removed elsewhere, so that check ' +
-          'covers less. Nothing on disc is changed.'} />
+        canManage={canManage} reload={reload} />
       <UnresolvedActions api={coreApi.api} actions={data.unresolved || []} canManage={canManage} reload={reload} />
       {view === 'dashboard'
         ? <CryosparcDashboard coreApi={coreApi} data={data} />

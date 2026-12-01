@@ -243,7 +243,7 @@ module.exports = function buildRouter(coreApi, {
       const done = /^\d{1,15}$/.test(req.params.id) && await actions.markChecked(req.user, Number(req.params.id));
       return done
         ? res.json({ checked: true })
-        : res.status(409).json({ error: 'Only an action with an unknown outcome can be marked as checked.' });
+        : res.status(409).json({ error: 'Only an action with an unknown outcome can be dismissed.' });
     }));
 
   // --- Add folder: a folder to search for project folders, besides the folders

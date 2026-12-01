@@ -102,7 +102,7 @@ function ConnectionStatus({ state }) {
         </span>
       </div>
       {detail && <div style={hintStyle}>{detail}</div>}
-      {state && state.instrument && <div style={hintStyle}>Instrument in Nucleo: {state.instrument}. This page does not belong to a project.</div>}
+      {state && state.instrument && <div style={hintStyle}>Instrument in Nucleo: {state.instrument}.</div>}
     </div>
   );
 }
@@ -161,7 +161,7 @@ function CommandForm({ coreApi, state, onSent }) {
   // only a command the instrument publishes with "control": false is a read
   const needsControl = !!info && info.control !== false;
   if (!state || state.link !== 'ok') blocked = 'No connection to Nucleo.';
-  else if (!status.online) blocked = 'The instrument is offline. Nothing is queued: send when it is back.';
+  else if (!status.online) blocked = 'The instrument is offline.';
   else if (!selected) blocked = 'Choose a command.';
   else if (needsControl && controlBlock(state)) blocked = controlBlock(state);
   else if (parsed.error) blocked = parsed.error;
@@ -185,7 +185,7 @@ function CommandForm({ coreApi, state, onSent }) {
     coreApi.api.post('/cryoem/temcontrol/commands', { command: name, args: parsed.args }, { timeout: 30000 })
       .then(res => {
         const sent = res.data.command || {};
-        setResult({ ok: true, text: `Nucleo accepted ${name} as ${sent.id}. Its progress and reply are in the list below.` });
+        setResult({ ok: true, text: `Nucleo accepted ${name} as ${sent.id}.` });
         onSent();
       })
       .catch(err => {
@@ -223,7 +223,7 @@ function CommandForm({ coreApi, state, onSent }) {
           <textarea id="cryoem-tem-args" style={argsStyle} rows={3} maxLength={8000} spellCheck={false}
             placeholder='{"name": value}' value={argsText} disabled={!selected} onChange={e => setArgs(e.target.value)} />
           {hint && <div style={hintStyle}>{hint}</div>}
-          {info && <div style={hintStyle}>{needsControl ? 'Needs control.' : 'Reads only: no control needed.'}</div>}
+          {info && <div style={hintStyle}>{needsControl ? 'Needs control.' : 'No control needed.'}</div>}
         </div>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px' }}>

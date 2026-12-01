@@ -1,8 +1,8 @@
 // The exports MFF has asked cryoSPARC for (cryoem_cs_exports), the sharing that
-// waits for their jobs (cryoem_cs_export_shares), and the switch that lets MFF
-// ask for anything at all (cryoem_cs_export_switch). MFF's own row is the first
-// record of an export; the mark in cryoSPARC's descriptions is the fallback.
-// Times are milliseconds since 1970.
+// waits for their jobs (cryoem_cs_export_shares) and the e-mails they send
+// (cryoem_cs_export_mails). MFF's own row is the first record of an export; the
+// mark in cryoSPARC's descriptions is the fallback. Times are milliseconds
+// since 1970.
 
 const json = (value, empty) => {
   try {
@@ -22,7 +22,7 @@ const toExport = r => ({
   createdByName: r.created_by_name,
   createdAt: Number(r.created_at),
   updatedAt: Number(r.updated_at),
-  // creating, stopped, unknown, created, closed
+  // creating, stopped, unknown, created, closed, failed
   status: r.status,
   step: r.step || '',
   detail: r.detail || '',
@@ -54,9 +54,29 @@ const SHARE_SAVED = {
   sharedByName: 'shared_by_name', sharedAt: 'shared_at', updatedAt: 'updated_at'
 };
 
+const toMail = r => ({
+  exportId: Number(r.export_id),
+  mark: r.mark,
+  toUser: Number(r.to_user),
+  state: r.state,
+  title: r.title || '',
+  message: r.message || '',
+  tries: Number(r.tries),
+  notified: Number(r.notified),
+  emailed: Number(r.emailed),
+  error: r.error || '',
+  createdAt: Number(r.created_at),
+  updatedAt: Number(r.updated_at)
+});
+const MAIL_SAVED = {
+  state: 'state', title: 'title', message: 'message', tries: 'tries', notified: 'notified', emailed: 'emailed',
+  error: 'error', updatedAt: 'updated_at'
+};
+
 // the column each field is kept in
 const SAVED = {
-  status: 'status', step: 'step', detail: 'detail', progress: 'progress', state: 'state', stateJob: 'state_job',
+  status: 'status', step: 'step', detail: 'detail', request: 'request', progress: 'progress', state: 'state',
+  stateJob: 'state_job',
   stateAt: 'state_at', notified: 'notified', updatedAt: 'updated_at'
 };
 
@@ -65,28 +85,13 @@ function createExportStore(pool) {
     (await pool.query(`SELECT * FROM cryoem_cs_exports ${where} ORDER BY id DESC`, values)).map(toExport);
 
   return {
-    // off until somebody switches it on in the app
-    async readSwitch() {
-      const rows = await pool.query('SELECT * FROM cryoem_cs_export_switch WHERE id = 1');
-      const row = rows[0];
-      return row ? {
-        on: Number(row.writes_on) === 1, account: row.account, changedByName: row.changed_by_name,
-        changedAt: Number(row.changed_at)
-      } : { on: false, account: '', changedByName: '', changedAt: null };
-    },
-
-    async setSwitch({ on, account, userId, userName, at }) {
-      await pool.query(
-        `INSERT INTO cryoem_cs_export_switch (id, writes_on, account, changed_by, changed_by_name, changed_at)
-         VALUES (1, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE writes_on = VALUES(writes_on), account = VALUES(account),
-           changed_by = VALUES(changed_by), changed_by_name = VALUES(changed_by_name), changed_at = VALUES(changed_at)`,
-        [on ? 1 : 0, account, userId, String(userName || '').slice(0, 200), at]
-      );
-    },
-
     async createShare(exportId, at) {
       await pool.query('INSERT INTO cryoem_cs_export_shares (export_id, updated_at) VALUES (?, ?)', [exportId, at]);
+    },
+
+    // of an export that made nothing: there is nothing to share
+    async dropShare(exportId) {
+      await pool.query('DELETE FROM cryoem_cs_export_shares WHERE export_id = ?', [exportId]);
     },
 
     // by export number
@@ -108,6 +113,40 @@ function createExportStore(pool) {
         `UPDATE cryoem_cs_export_shares SET ${names.map(n => `${SHARE_SAVED[n]} = ?`).join(', ')}
          WHERE export_id = ? AND state = ?`,
         [...names.map(n => (n === 'results' ? JSON.stringify(fields[n]) : fields[n])), exportId, from]
+      );
+      return result.affectedRows > 0;
+    },
+
+    // one that is there already is left as it is
+    async addMail({ exportId, mark, toUser, at }) {
+      await pool.query(
+        `INSERT IGNORE INTO cryoem_cs_export_mails (export_id, mark, to_user, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?)`,
+        [exportId, mark, toUser, at, at]
+      );
+    },
+
+    async dropMail(exportId, mark) {
+      await pool.query('DELETE FROM cryoem_cs_export_mails WHERE export_id = ? AND mark = ?', [exportId, mark]);
+    },
+
+    async mailOf(exportId, mark) {
+      const rows = await pool.query('SELECT * FROM cryoem_cs_export_mails WHERE export_id = ? AND mark = ?',
+        [exportId, mark]);
+      return rows.length ? toMail(rows[0]) : null;
+    },
+
+    async mails() {
+      return (await pool.query('SELECT * FROM cryoem_cs_export_mails ORDER BY export_id, created_at')).map(toMail);
+    },
+
+    // as moveShare: only while the row is still in the state `from`
+    async moveMail(exportId, mark, from, fields) {
+      const names = Object.keys(fields).filter(name => MAIL_SAVED[name]);
+      const result = await pool.query(
+        `UPDATE cryoem_cs_export_mails SET ${names.map(n => `${MAIL_SAVED[n]} = ?`).join(', ')}
+         WHERE export_id = ? AND mark = ? AND state = ?`,
+        [...names.map(n => fields[n]), exportId, mark, from]
       );
       return result.affectedRows > 0;
     },
@@ -136,7 +175,7 @@ function createExportStore(pool) {
       if (!names.length) return;
       await pool.query(
         `UPDATE cryoem_cs_exports SET ${names.map(n => `${SAVED[n]} = ?`).join(', ')} WHERE id = ?`,
-        [...names.map(n => (n === 'progress' ? JSON.stringify(fields[n]) : fields[n])), id]
+        [...names.map(n => (n === 'progress' || n === 'request' ? JSON.stringify(fields[n]) : fields[n])), id]
       );
     }
   };

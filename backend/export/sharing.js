@@ -9,11 +9,10 @@
 const { CryosparcError } = require('../cryosparc/client');
 const { TESTED_VERSIONS } = require('./checks');
 const { shareDue, shareMoment, STEPS, SHARE_CURATION_AT } = require('./plan');
+const { mails } = require('./mail');
 const { datesInText } = require('../utils/dates');
 
-const LOST = 'Whether cryoSPARC did what was asked is not known. Look at the project\'s sharing in cryoSPARC ' +
-  'before using "Share now".';
-const SWITCHED_OFF = 'It waits: creating in cryoSPARC is switched off.';
+const LOST = 'It is not known whether cryoSPARC did it.';
 
 // sharing is not to be done, for a reason that leaves nothing in doubt
 class Refused extends Error {}
@@ -28,7 +27,7 @@ const accessOf = (project, userId) => {
 
 const peopleOf = row => ((row.request || {}).settings || {}).share || [];
 
-function createSharing({ store, notify = null, now = Date.now, log = console, unknownWaitMs, curationAt = SHARE_CURATION_AT }) {
+function createSharing({ store, mail, now = Date.now, log = console, unknownWaitMs, curationAt = SHARE_CURATION_AT }) {
   const active = new Set();
 
   // one that says it is being shared, but is not: MFF was restarted
@@ -40,20 +39,11 @@ function createSharing({ store, notify = null, now = Date.now, log = console, un
   const waitLeft = share => (share && share.state === 'held' && share.why === 'unknown'
     ? Math.max(0, Math.ceil((share.updatedAt + unknownWaitMs - now()) / 1000)) : 0);
 
-  async function tell(row, why) {
-    if (!notify) return;
-    const where = (((row.progress || {}).project) || {}).uid || '';
-    await notify(row.createdBy, {
-      title: 'Export to cryoSPARC: project not shared',
-      message: `MFF has not shared the project ${where} of your export of ${row.datasetPath}. ${why}`,
-      link: '/cryoem'
-    });
-  }
+  const tell = (row, why) => mail.tell(row, `not shared ${now()}`,
+    mails.notShared(row, why, shareDue((row.progress || {}).jobs || [], curationAt).due));
 
   // what has to hold before anything is shared, looked at afresh each time
   async function ready({ client, config, row }) {
-    const on = await store().readSwitch();
-    if (!on.on) throw new Later(SWITCHED_OFF);
     const progress = row.progress || {};
     if (!progress.project) throw new Refused('This export made no project.');
     const version = await client.version();
@@ -65,10 +55,8 @@ function createSharing({ store, notify = null, now = Date.now, log = console, un
     if (!me.admin || me.id !== progress.ownerId) {
       throw new Refused(`MFF is signed in to cryoSPARC as "${me.name}", not as the account that made the project.`);
     }
-    for (const wanted of [on.account, config.exportAccount]) {
-      if (wanted && me.name !== wanted) {
-        throw new Refused(`MFF is signed in to cryoSPARC as "${me.name}", but exports are to belong to "${wanted}".`);
-      }
+    if (config.exportAccount && me.name !== config.exportAccount) {
+      throw new Refused(`MFF is signed in to cryoSPARC as "${me.name}", but exports are to belong to "${config.exportAccount}".`);
     }
     const people = peopleOf(row);
     const users = await client.users();
@@ -101,10 +89,6 @@ function createSharing({ store, notify = null, now = Date.now, log = console, un
         result = before >= 0 && results[before].result === 'added' ? 'added' : 'had it already';
       } else if (has === 'full') result = 'had full access already, which was left as it is';
       else {
-        // the switch, read again before every write
-        const on = await store().readSwitch();
-        if (!on.on) throw new Later(SWITCHED_OFF);
-        if (on.account !== me.name) throw new Refused(`Creating in cryoSPARC is now switched on for "${on.account}".`);
         wrote.open = true;
         await (wanted.level === 'full' ? client.addFullAccess(uid, wanted.userId) : client.addReadOnly(uid, wanted.userId));
         wrote.open = false;
@@ -212,4 +196,4 @@ function createSharing({ store, notify = null, now = Date.now, log = console, un
   };
 }
 
-module.exports = { createSharing, SWITCHED_OFF, LOST };
+module.exports = { createSharing, LOST };

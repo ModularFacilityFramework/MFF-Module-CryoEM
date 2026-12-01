@@ -26,6 +26,17 @@ const DISCS_TIMEOUT_MS = 20 * 1000;
 // folder levels below an added folder
 const MAX_DEPTH = 6;
 
+// the rows of the last reading that the page shows: a deleted project that was
+// hidden, with no folder left, is not among them
+//   folders  the store's folder rows
+function shownRows(rows, folders) {
+  const byId = new Map(folders.map(f => [f.id, f]));
+  return rows.filter(row => {
+    const folder = byId.get(row.id);
+    return folder && !(folder.hidden && row.state === 'deleted' && !row.hasFolder);
+  });
+}
+
 function createService({
   config, client, store, run = runWorker, mountsReader = readMounts, now = Date.now, log = console,
   // the folders added in MFF, searched for projects
@@ -710,10 +721,7 @@ function createService({
     const folders = await store.listFolders();
     const byId = new Map(folders.map(f => [f.id, f]));
     const snapshotRows = (snapshot && snapshot.rows) || [];
-    const visible = snapshotRows.filter(row => {
-      const folder = byId.get(row.id);
-      return folder && !(folder.hidden && row.state === 'deleted' && !row.hasFolder);
-    });
+    const visible = shownRows(snapshotRows, folders);
     const onDisc = visible.filter(r => r.hasFolder);
     const lay = currentLayout();
     const rows = visible.map(row => rowView(row, byId.get(row.id), folders, onDisc, lay));
@@ -824,4 +832,4 @@ function createService({
   };
 }
 
-module.exports = { createService, STALE_MS, LINK_CHECK_MS };
+module.exports = { createService, shownRows, STALE_MS, LINK_CHECK_MS };

@@ -1,6 +1,8 @@
-// An export: makes the project or workspace, the jobs and their connections in
-// cryoSPARC and queues the jobs, in that order; then follows what the jobs do. A
-// new project is shared only once the last job is finished (sharing.js).
+// An export: recorded as soon as it is asked for, checked (checks.js), then the
+// project or workspace, the jobs and their connections are made in cryoSPARC and
+// the jobs queued, in that order; then what the jobs do is followed. A new
+// project is shared only once the last job is finished (sharing.js), and whoever
+// asked is e-mailed once all of it is done (mail.js).
 //
 // cryoSPARC has no call that is safe to send twice, and a repeated project title
 // silently makes a second folder. So: each number is saved as soon as it comes
@@ -15,6 +17,7 @@ const { NO_SUCH_TABLE } = require('../cryosparc/config');
 const { TESTED_VERSIONS } = require('./checks');
 const { STEPS, jobPlan, differences, hasMarker, descriptionOf, jobTitle, stateOf } = require('./plan');
 const { createSharing } = require('./sharing');
+const { createExportMail, mails, FINISHED } = require('./mail');
 const { datesInText } = require('../utils/dates');
 
 const DISC_TIMEOUT_MS = 5 * 60 * 1000;
@@ -26,7 +29,10 @@ const TIMER_MS = 5 * 60 * 1000;
 // while a project waits to be shared, its jobs are asked about this often
 const SHARE_EVERY_MS = 60 * 1000;
 const UNFINISHED = ['creating', 'stopped', 'unknown'];
-const TOLD = { failed: 'failed', waiting: 'is waiting for you', done: 'is done' };
+// what the jobs add up to that the person is told of before everything is done
+const TOLD = ['failed', 'waiting'];
+// while nobody looks, jobs are asked about this long for the finished e-mail
+const OWED_FOR_MS = 30 * 24 * 60 * 60 * 1000;
 
 const stepLabel = key => {
   const job = STEPS.find(s => s.key === key);
@@ -41,24 +47,15 @@ function createExportRuns({
   store, clientFor = createWriter, run = runWorker, notify = null, now = Date.now, log = console,
   unknownWaitMs = UNKNOWN_WAIT_MS, discTimeoutMs = DISC_TIMEOUT_MS, curationAt, shareEveryMs = SHARE_EVERY_MS
 }) {
+  const mail = createExportMail({ store, notify, now, log, ...(curationAt ? { curationAt } : {}) });
   const sharing = createSharing({
-    store, notify, now, log, unknownWaitMs, ...(curationAt ? { curationAt } : {})
+    store, mail, now, log, unknownWaitMs, ...(curationAt ? { curationAt } : {})
   });
   const active = new Map();
   let follower = null;
   let following = null;
   let followedAt = 0;
   let followProblem = '';
-
-  // the switch, read again before every write: switched off means stop
-  async function allowed(account) {
-    const now1 = await store().readSwitch();
-    if (!now1.on) throw new Stop('Creating in cryoSPARC is switched off.');
-    if (account !== null && now1.account !== account) {
-      throw new Stop(`Creating in cryoSPARC is now switched on for "${now1.account}", not "${account}".`);
-    }
-    return now1;
-  }
 
   async function preflight(ctx) {
     const { client, config, settings, progress } = ctx;
@@ -68,15 +65,13 @@ function createExportRuns({
     }
     await client.signIn();
     const me = await client.me();
-    const on = await allowed(null);
     if (!me.admin || !me.id) throw new Stop(`MFF is signed in as "${me.name}", which is not a cryoSPARC administrator.`);
-    for (const wanted of [on.account, config.exportAccount]) {
-      if (wanted && me.name !== wanted) {
-        throw new Stop(`MFF is signed in to cryoSPARC as "${me.name}", but exports are to belong to "${wanted}".`);
-      }
+    if (config.exportAccount && me.name !== config.exportAccount) {
+      throw new Stop(`MFF is signed in to cryoSPARC as "${me.name}", but exports are to belong to "${config.exportAccount}".`);
     }
     if (progress.ownerId && progress.ownerId !== me.id) {
-      throw new Stop('This export was started with another cryoSPARC account.');
+      throw new Stop(`This export was started with the cryoSPARC account "${progress.account}", and MFF is now ` +
+        `signed in as "${me.name}".`);
     }
     ctx.me = me;
     progress.ownerId = me.id;
@@ -96,8 +91,8 @@ function createExportRuns({
       }
     }
     // Import Movies looks for the files only once, so they are looked at again
-    // for as long as that job does not exist
-    if (!(progress.jobs || []).some(j => j.key === 'import' && j.uid)) await discAgain(ctx);
+    // when an export goes on and that job does not exist yet
+    if (!ctx.fresh && !(progress.jobs || []).some(j => j.key === 'import' && j.uid)) await discAgain(ctx);
   }
 
   async function discAgain({ row, discRequest }) {
@@ -110,8 +105,7 @@ function createExportRuns({
     if (!answer.dataset.ok) throw new Stop(`The dataset folder cannot be used: ${answer.dataset.why}.`);
     const m = answer.match;
     if (m.capped || Object.keys(m.refused).length || m.count !== row.request.movies) {
-      throw new Stop(`The movies on disc are not those that were checked: ${m.count} now, ${row.request.movies} then. ` +
-        'Check again and start a new export.');
+      throw new Stop(`The movies on disc are not those that were checked: ${m.count} now, ${row.request.movies} then.`);
     }
     if (answer.parent && !answer.parent.ok) throw new Stop(`The folder for the new project cannot be used: ${answer.parent.problem}.`);
   }
@@ -242,7 +236,52 @@ function createExportRuns({
     }
   }
 
-  async function perform(row, config, discRequest) {
+  // whether anything exists in cryoSPARC for an export
+  const madeSomething = progress => !!((progress.project && progress.project.made) || progress.workspace ||
+    (progress.jobs || []).some(j => j.uid));
+
+  // whoever asked is told how an export ended, as they need not have waited for it
+  const tellEnd = (row, detail, progress) => mail.tell(row, `ended ${now()}`, mails.ended({ ...row, progress }, detail));
+
+  // ends one for which nothing was made: another can be asked for at once
+  async function failed(row, step, detail, progress) {
+    log.log(`[cryoem] export ${row.id} failed at ${step}, nothing was made: ${detail}`);
+    await store().dropShare(row.id);
+    await mail.forget(row.id);
+    await store().save(row.id, { status: 'failed', step, detail, progress, updatedAt: now() });
+    await tellEnd(row, detail, progress);
+  }
+
+  // The first part of a new export: what is asked for is looked at, and what is
+  // to be made is settled and recorded. `prepare` resolves { checked, problem }
+  // or { checked, request, discRequest }. Resolves the row to make, or null
+  async function prepared(row, prepare) {
+    let ready;
+    try {
+      ready = await prepare();
+    } catch (err) {
+      log.error(`[cryoem] export ${row.id}: ${err.stack || err.message}`);
+      ready = { problem: 'The export failed on the server.' };
+    }
+    const progress = { jobs: [], ...(ready.checked ? { check: ready.checked } : {}) };
+    for (const step of (ready.checked || {}).steps || []) {
+      if (step.status !== 'ok') log.log(`[cryoem] export ${row.id}: ${step.key} ${step.status}: ${step.text}`);
+    }
+    if (ready.problem) {
+      await failed(row, 'preflight', datesInText(ready.problem), progress);
+      return null;
+    }
+    await store().save(row.id, { request: ready.request, progress, updatedAt: now() });
+    // what is to be shared is written down before anything is made
+    const { settings } = ready.request;
+    if (settings.mode === 'new' && settings.share.length) await store().createShare(row.id, now());
+    await mail.expect(row.id, row.createdBy);
+    return { row: { ...row, request: ready.request, progress }, discRequest: ready.discRequest };
+  }
+
+  //   fresh  its movies have just been looked at, and nothing has been asked of
+  //          cryoSPARC for it before
+  async function perform(row, config, discRequest, fresh) {
     const progress = { jobs: [], ...row.progress };
     const settings = row.request.settings;
     const planned = jobPlan(settings, row.request.files);
@@ -252,7 +291,7 @@ function createExportRuns({
     let writing = false;
     let step = 'preflight';
     const ctx = {
-      row, config, settings, progress, planned, discRequest, me: null,
+      row, config, settings, progress, planned, discRequest, fresh, me: null,
       client: clientFor(config.connection),
       describe: at => descriptionOf({ marker: row.marker, step: at, datasetPath: row.datasetPath, at: row.createdAt }),
       keep: () => store().save(row.id, { progress, updatedAt: now() }),
@@ -261,7 +300,6 @@ function createExportRuns({
         await store().save(row.id, { step: key, updatedAt: now() });
       },
       write: async act => {
-        await allowed(progress.account);
         writing = true;
         const answer = await act();
         writing = false;
@@ -292,11 +330,16 @@ function createExportRuns({
       const known = err instanceof Stop || err instanceof CryosparcError;
       if (!known) log.error(`[cryoem] export ${row.id}: ${err.stack || err.message}`);
       let detail = known ? datesInText(err.message) : 'The export failed on the server.';
-      if (open) detail += ' Whether cryoSPARC did what was asked is not known. Look in cryoSPARC before going on.';
-      log.log(`[cryoem] export ${row.id} ${open ? 'outcome unknown' : 'stopped'} at ${step}`);
+      if (open) detail += ' It is not known whether cryoSPARC did it.';
+      if (fresh && !open && !madeSomething(progress)) {
+        await failed(row, step, detail, progress);
+        return;
+      }
+      log.log(`[cryoem] export ${row.id} ${open ? 'outcome unknown' : 'stopped'} at ${step}: ${detail}`);
       await store().save(row.id, {
         status: open ? 'unknown' : 'stopped', step, detail, progress, updatedAt: now()
       });
+      await tellEnd(row, detail, progress);
     }
   }
 
@@ -314,18 +357,27 @@ function createExportRuns({
     return progress.jobs.filter(j => j.uid);
   }
 
-  function begin(row, config, discRequest) {
-    const done = perform(row, config, discRequest)
+  function begin(row, config, discRequest, prepare = null) {
+    const work = async () => {
+      if (!prepare) return perform(row, config, discRequest, false);
+      const next = await prepared(row, prepare);
+      return next ? perform(next.row, config, next.discRequest, true) : undefined;
+    };
+    const done = work()
       .catch(err => log.error(`[cryoem] export ${row.id}: ${err.stack || err.message}`))
       .finally(() => active.delete(row.id));
     active.set(row.id, done);
   }
 
-  // an export that says it is being made, but is not: MFF was restarted. What its
-  // last call did is not known
-  const settle = row => (row.status === 'creating' && !active.has(row.id)
-    ? { ...row, status: 'unknown', detail: 'MFF was restarted while making it. Look in cryoSPARC before going on.' }
-    : row);
+  // an export that says it is being made, but is not: MFF was restarted. One
+  // still being checked had made nothing; of the others, what the last call did
+  // is not known
+  const settle = row => {
+    if (row.status !== 'creating' || active.has(row.id)) return row;
+    return (row.request || {}).movies === undefined
+      ? { ...row, status: 'failed', detail: 'MFF was restarted before anything was made in cryoSPARC.' }
+      : { ...row, status: 'unknown', detail: 'MFF was restarted while making it.' };
+  };
 
   // seconds still to wait before an export whose outcome is unknown may go on
   const waitLeft = row => (row.status === 'unknown'
@@ -358,19 +410,9 @@ function createExportRuns({
     const changes = { progress, state: total.state, stateJob: total.job, stateAt: now() };
     // told once for each of these
     const mark = `${total.state}:${total.job}`;
-    if (TOLD[total.state] && row.notified !== mark) {
+    if (TOLD.includes(total.state) && row.notified !== mark) {
       changes.notified = mark;
-      if (notify) {
-        const where = `${progress.project.uid} ${progress.workspace ? progress.workspace.uid : ''}`.trim();
-        const job = total.job ? ` at ${stepLabel(total.job)}` : '';
-        await notify(row.createdBy, {
-          title: `Export to cryoSPARC ${TOLD[total.state]}`,
-          message: `Your export of ${row.datasetPath} to cryoSPARC (${where}) ${TOLD[total.state]}${job}.` +
-            (total.state === 'failed' && share && share.state === 'pending'
-              ? ' MFF has not shared the project. "Share now" is in the export\'s history.' : ''),
-          link: '/cryoem'
-        });
-      }
+      await mail.tell(row, `jobs ${mark}`, mails.jobs(row, total, share));
     }
     await store().save(row.id, changes);
   }
@@ -389,9 +431,18 @@ function createExportRuns({
     following = (async () => {
       const shares = await store().shares();
       if (sharesOnly && ![...shares.values()].some(s => ['pending', 'sharing'].includes(s.state))) return;
+      let owed = new Set();
+      if (!sharesOnly) {
+        await mail.retry();
+        owed = new Set((await store().mails())
+          .filter(m => m.mark === FINISHED && m.state === 'pending' && !m.tries).map(m => m.exportId));
+      }
+      // one whose finished e-mail is still owed is followed whatever its jobs
+      // say, so that it goes though nobody looks
+      const owes = r => owed.has(r.id) && r.state !== 'gone' && now() - r.createdAt < OWED_FOR_MS;
       const rows = (await store().all()).filter(r => waitsToShare(r, shares.get(r.id)) || (!sharesOnly &&
-        r.status === 'created' && !['done', 'gone'].includes(r.state) &&
-        (watched || ['queued', 'running', ''].includes(r.state))));
+        r.status === 'created' && (owes(r) || (!['done', 'gone'].includes(r.state) &&
+        (watched || ['queued', 'running', ''].includes(r.state))))));
       if (!sharesOnly) followedAt = now();
       if (!rows.length) {
         if (!sharesOnly) followProblem = '';
@@ -416,6 +467,8 @@ function createExportRuns({
           if (waitsToShare(row, share)) {
             await sharing.consider({ client: follower.client, config, row: settle(row), share });
           }
+          // after the sharing, so that it can say the project is shared
+          await mail.finishIfDue(row);
         }
         followProblem = '';
       } catch (err) {
@@ -428,16 +481,18 @@ function createExportRuns({
 
   return {
     // makes the row and starts on it; resolves its number
-    async start({ user, config, datasetId, datasetPath, marker, request, discRequest }) {
+    //   request  what was asked for, as far as it is known before the check
+    //   prepare  see prepared()
+    //   account  the cryoSPARC user name the export belongs to
+    async start({ user, config, datasetId, datasetPath, marker, request, prepare, account }) {
       const at = now();
       const id = await store().create({
         marker, datasetId, datasetPath, userId: user.id, userName: user.name || user.username || '', at, request,
         progress: { jobs: [] }
       });
-      // what is to be shared is written down before anything is made
-      if (request.settings.mode === 'new' && request.settings.share.length) await store().createShare(id, at);
-      log.log(`[cryoem] export ${id}: started by user ${user.id}, dataset ${datasetId}`);
-      begin(await store().get(id), config, discRequest);
+      log.log(`[cryoem] export ${id}: asked for by user ${user.id} (${user.username}), dataset ${datasetId}, ` +
+        `cryoSPARC user ${account}`);
+      begin(await store().get(id), config, null, prepare);
       return id;
     },
 
@@ -451,13 +506,17 @@ function createExportRuns({
     // one left unfinished is not shared by MFF; "Share now" still can
     async close(row) {
       await store().save(row.id, { status: 'closed', updatedAt: now() });
+      await mail.forget(row.id);
       await sharing.hold(row.id, 'closed', 'The export was left unfinished, so MFF has not shared the project.');
     },
 
     sharing,
+    mail,
     // "Share now": a person has decided
     async shareNow({ user, config, row, share }) {
-      return sharing.attempt({ client: clientFor(config.connection), config, row, share, by: user });
+      const done = await sharing.attempt({ client: clientFor(config.connection), config, row, share, by: user });
+      if (done) await mail.finishIfDue(row);
+      return done;
     },
 
     isActive: id => active.has(id),
@@ -489,8 +548,9 @@ function createExportRuns({
       return timer;
     },
 
-    // for the tests: resolves when the export has stopped being made
-    finished: id => active.get(id) || Promise.resolve()
+    // for the tests: resolves when the export has stopped being made and what it
+    // had to e-mail by then is recorded
+    finished: id => (active.get(id) || Promise.resolve()).then(() => mail.idle())
   };
 }
 

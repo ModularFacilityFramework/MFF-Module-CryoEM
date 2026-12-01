@@ -84,7 +84,7 @@ export function CreateTask({ coreApi, selection, children }) {
 export function NewRecordProject({ selection }) {
   const project = selection.project;
   if (!project) return null;
-  return <div style={hintStyle}>It will be saved in {[project.number, project.title].filter(Boolean).join(' ')}, the selected project tab.</div>;
+  return <div style={hintStyle}>It will be saved in {[project.number, project.title].filter(Boolean).join(' ')}.</div>;
 }
 
 // Moving a saved record to another project: a one-off choice, made with core's
@@ -98,7 +98,7 @@ export function MoveField({ coreApi, record, selection, value, open, onChange, r
   return (
     <div style={{ marginTop: '10px' }}>
       {!inSelectedProject(record, selection) && <div style={noteStyle}>This record is now in {record.project_label || 'another project'}.</div>}
-      {isOldRecord(record) && <div style={hintStyle}>Made before projects. It can stay here, or be moved to a project.</div>}
+      {isOldRecord(record) && <div style={hintStyle}>Made before projects.</div>}
       {ProjectPicker && (
         <button type="button" style={moveButtonStyle} aria-expanded={!!open}
           onClick={() => onChange({ project_id: '', moving: !open })}>

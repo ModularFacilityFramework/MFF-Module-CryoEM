@@ -45,10 +45,9 @@ function ScanCell({ folder }) {
 
 //   tab         'cryosparc' | 'rawdata': names the page state and the routes
 //   added       [{ id, path, away, addedByName, addedAt }]
-//   removeNote  what removing one means, shown in the confirmation
 //   scans       the Raw data tab: { ready, problem }, whether scan jobs can be
 //               sent and looked up. Shows the scanner's account and "Rescan"
-function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, removeNote, reload, scans = null }) {
+function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, reload, scans = null }) {
   const [open, setOpen] = usePageState(coreApi, `${tab}.folders.open`, null, v => v === null || typeof v === 'boolean');
   const [picking, setPicking] = usePageState(coreApi, `${tab}.folders.picking`, false, [true, false]);
   const [message, setMessage] = useState(null);
@@ -94,11 +93,8 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, removeNote
 
   const rescanned = (folder, { alreadyRunning, job }) => {
     if (!alreadyRunning) return `A scan of ${folder.path} was asked for.`;
-    if (job && job.state === 'queued') {
-      return `${folder.path} has a scan job waiting already, which will scan it all; no second one was started.`;
-    }
-    return `${folder.path} has a scan job under way already; no second one was started. It does not go back over ` +
-      'what it has scanned: press Rescan again when it has finished.';
+    if (job && job.state === 'queued') return `${folder.path} has a scan job waiting already.`;
+    return `${folder.path} has a scan job under way already.`;
   };
   const rescan = folder => {
     send(`/cryoem/${tab}/folders/${folder.id}/rescan`, {}, res => setMessage({ text: rescanned(folder, res.data.scan) }));
@@ -108,11 +104,10 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, removeNote
 
   const remove = folder => send(`/cryoem/${tab}/folders/${folder.id}/remove`, {}, res => {
     setRemoving(null);
-    const done = `${folder.path} is off the list. Nothing on disc was changed.`;
+    const done = `${folder.path} is off the list.`;
     const { scan } = res.data;
     if (scan && scan.problem) {
-      setMessage({ bad: true, text: `${done} Its scan job, if any, could not be cancelled. ${datesInText(scan.problem)} ` +
-        'The scanner is to stop by itself when it sees that the folder was removed.' });
+      setMessage({ bad: true, text: `${done} Its scan job could not be cancelled. ${datesInText(scan.problem)}` });
     } else setMessage({ text: scan && scan.cancelled ? `${done} Its scan job is being cancelled.` : done });
   });
 
@@ -120,7 +115,7 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, removeNote
   const rescanTitle = f => {
     if (!scans.ready) return datesInText(scans.problem);
     if (jobUnderWay(f.job) && !f.job.stale) return 'A scan job is under way.';
-    return 'Asks Nucleo to scan this folder.';
+    return '';
   };
 
   return (
@@ -181,7 +176,7 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, removeNote
         {shown && canManage && asked && (
           <div role="alertdialog" aria-label={`Remove ${asked.path}`}
             style={{ ...styles.warn, marginTop: '8px', overflowWrap: 'anywhere' }}>
-            <strong>{asked.path}</strong>: {removeNote}
+            Remove <strong>{asked.path}</strong>?
             <div style={{ marginTop: '6px', display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
               <button type="button" style={styles.smallButton} disabled={working} onClick={() => remove(asked)}>
                 Remove from the list
@@ -203,7 +198,7 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, removeNote
         )}
         {!canManage && (
           <p style={styles.hint}>
-            Adding and removing folders needs the permission “{MANAGE_PAGE[tab]}” (Setup → Preferences → Access).
+            Adding and removing folders needs the permission “{MANAGE_PAGE[tab]}”.
           </p>
         )}
         {message && (

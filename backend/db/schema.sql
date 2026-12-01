@@ -367,7 +367,8 @@ CREATE TABLE IF NOT EXISTS cryoem_rd_files (
 -- asked, what exists in cryoSPARC for it so far, and what its jobs were last seen
 -- to do. This is the first record of an export; the line "mff-export:<marker>" in
 -- cryoSPARC's descriptions is the fallback. Times are milliseconds since 1970.
--- status: creating, stopped, unknown, created, closed.
+-- status: creating, stopped, unknown, created, closed, failed (nothing was made
+-- in cryoSPARC).
 CREATE TABLE IF NOT EXISTS cryoem_cs_exports (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   marker CHAR(16) NOT NULL,
@@ -414,15 +415,24 @@ CREATE TABLE IF NOT EXISTS cryoem_cs_export_shares (
   KEY idx_state (state)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Whether exports may create anything in cryoSPARC at all: one row, switched on
--- and off in the app. No row, or writes_on = 0: off. account is the cryoSPARC
--- user name confirmed when it was switched on; exports are made only while MFF
--- signs in as that user.
-CREATE TABLE IF NOT EXISTS cryoem_cs_export_switch (
-  id TINYINT NOT NULL PRIMARY KEY,
-  writes_on TINYINT NOT NULL DEFAULT 0,
-  account VARCHAR(120) NOT NULL DEFAULT '',
-  changed_by BIGINT NOT NULL,
-  changed_by_name VARCHAR(200) NOT NULL DEFAULT '',
-  changed_at BIGINT NOT NULL
+-- The e-mails exports send to whoever clicked Export (backend/export/mail.js),
+-- one row each, written before it is sent. mark: 'finished' (waits as pending
+-- from the start of the export), or which of the others it is.
+-- state: pending, sending, sent, failed.
+CREATE TABLE IF NOT EXISTS cryoem_cs_export_mails (
+  export_id BIGINT NOT NULL,
+  mark VARCHAR(60) NOT NULL,
+  to_user BIGINT NOT NULL,
+  state VARCHAR(8) NOT NULL DEFAULT 'pending',
+  title VARCHAR(200) NOT NULL DEFAULT '',
+  message TEXT NULL,
+  tries INT NOT NULL DEFAULT 0,
+  -- what core's notify() answered
+  notified INT NOT NULL DEFAULT 0,
+  emailed INT NOT NULL DEFAULT 0,
+  error VARCHAR(500) NOT NULL DEFAULT '',
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  PRIMARY KEY (export_id, mark),
+  KEY idx_state (state)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

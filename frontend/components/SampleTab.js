@@ -228,7 +228,7 @@ function SampleForm({ coreApi, selection, record, form, setForm, onSave, onCance
         </Field>
       </div>
 
-      <Field label="Nomenclature" hint="Auto-computed from the components above (PDB/EMDB-style stoichiometry code); override it below if it doesn't fit this assembly.">
+      <Field label="Nomenclature">
         <div style={{ fontSize: '13px', padding: '6px 0' }}>
           {preview.term ? `${preview.term} — ${preview.stoichiometryCode} (${preview.compositionSummary})` : preview.compositionSummary}
         </div>

@@ -150,17 +150,9 @@ function readSettings(body, facts, offered) {
     }
   }
   if (settings.share.some(s => s.level === 'read') && !offered.readOnly) {
-    say('This cryoSPARC cannot share read-only at the moment. MFF never gives full access instead.');
+    say('cryoSPARC cannot share read-only at the moment.');
   }
 
-  // values a person must say they have checked
-  const confirmed = new Set(Array.isArray(form.confirmed) ? form.confirmed : []);
-  if (!confirmed.has('psize_A')) say('Confirm the pixel size.');
-  if (!confirmed.has('total_dose_e_per_A2')) say('Confirm the total dose.');
-  if (!confirmed.has('gain')) {
-    say(facts.gain ? 'Confirm the gain reference with its flips and rotation.'
-      : 'Confirm that the movies are already gain-corrected.');
-  }
   return problems.length ? { problems } : { settings };
 }
 

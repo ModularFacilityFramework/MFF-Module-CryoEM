@@ -93,7 +93,7 @@ function RawdataSearch({ coreApi, data, onOpen }) {
           <button type="button" style={styles.smallButton} onClick={() => { setForm(BLANK); setMade(null); }}>Clear</button>
         )}
       </form>
-      <p style={styles.hint}>Give part of a name, a kind or a dataset. Only scanned datasets have files recorded.</p>
+      <p style={styles.hint}>Give part of a name, a kind or a dataset.</p>
       {problem && <div style={styles.error} role="alert">{problem}</div>}
       {usable && !shown && !problem && <div style={styles.hint}>Searching…</div>}
       {shown && (

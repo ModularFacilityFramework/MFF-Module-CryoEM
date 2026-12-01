@@ -62,8 +62,8 @@ function PageAccessTab({ coreApi }) {
 
   return (
     <div>
-      {!canManageUsers && <p style={hintStyle}>Read-only - only staff-level users in this module can change page access.</p>}
-      <p style={noteStyle}>TemControl is not in this list: an administrator gives access to it in Setup → Preferences → 🔐 Access.</p>
+      {!canManageUsers && <p style={hintStyle}>Read-only: changing page access needs staff level.</p>}
+      <p style={noteStyle}>TemControl access is set in Setup → Preferences → 🔐 Access.</p>
       <div style={wrapperStyle}>
         <table style={tableStyle}>
           <thead style={theadStyle}>
