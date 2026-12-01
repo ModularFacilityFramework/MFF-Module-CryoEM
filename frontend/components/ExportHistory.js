@@ -1,5 +1,5 @@
 // The exports of one dataset: what each made in cryoSPARC, what its jobs are
-// doing, and for one that stopped, "Continue" or "Mark as checked". Which one is
+// doing, and for one that stopped, "Continue" or "Close export". Which one is
 // open (kept by the pop-up, which opens one it starts) and the sorting are page
 // state.
 import React, { useState } from 'react';
@@ -67,7 +67,7 @@ function Jobs({ coreApi, jobs }) {
 
 // the sharing of an export's new project: what waits, what was done, and where a
 // person has to decide, "Share now"
-function Sharing({ coreApi, item, writesOn, working, shareNow }) {
+function Sharing({ coreApi, item, working, shareNow }) {
   const { sharing } = item;
   const rows = sharing.people.map(p => {
     const done = sharing.results.find(r => r.login === p.login);
@@ -75,13 +75,12 @@ function Sharing({ coreApi, item, writesOn, working, shareNow }) {
   });
   const table = useTableSort(coreApi, rows, SHARE_COLUMNS, 'cryoem.rawdata.export.shares');
   const made = !!item.projectUid;
-  const off = working || !writesOn || sharing.waitSeconds > 0;
+  const off = working || sharing.waitSeconds > 0;
   return (
     <div data-sharing={sharing.state} style={{ margin: '8px 0' }}>
       {sharing.state === 'pending' && (
         <div style={styles.info} role="status">
-          The project is not shared yet. MFF shares it {sharing.moment}, and asks cryoSPARC every minute.
-          {item.status !== 'created' ? ' The export has to be finished first.' : ''}
+          Not shared yet: to be shared {sharing.moment}.
           {sharing.detail ? ` ${datesInText(sharing.detail)}` : ''}
         </div>
       )}
@@ -117,81 +116,54 @@ function Sharing({ coreApi, item, writesOn, working, shareNow }) {
           <button type="button" style={{ ...button(off), marginTop: '6px' }} disabled={off} onClick={shareNow}>
             Share now
           </button>
-          <p style={styles.hint}>
-            Share now gives the access above, whatever the jobs are doing. It only adds access.
-            {!writesOn ? ' Creating in cryoSPARC is switched off.' : ''}
-            {sharing.waitSeconds > 0
-              ? ` cryoSPARC may still be doing what was last asked: wait about ${Math.ceil(sharing.waitSeconds / 60)} min.` : ''}
-          </p>
+          {sharing.waitSeconds > 0 && <p style={styles.hint}>Wait about {Math.ceil(sharing.waitSeconds / 60)} min.</p>}
         </>
       )}
     </div>
   );
 }
 
-function One({ coreApi, item, writesOn, onChanged }) {
+function One({ coreApi, item, onChanged }) {
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState('');
-  const [asking, setAsking] = useState(false);
   const stopped = item.status === 'stopped' || item.status === 'unknown';
   const post = what => {
     setWorking(true);
     setProblem('');
     coreApi.api.post(`/cryoem/rawdata/exports/${item.id}/${what}`, {}, { timeout: 3 * 60 * 1000 })
-      .then(() => { setAsking(false); onChanged(); })
+      .then(() => onChanged())
       .catch(err => setProblem(errorText(err)))
       .finally(() => setWorking(false));
   };
-  const settings = item.settings || {};
-  const imported = settings.import || {};
   return (
     <div style={{ padding: '4px 0' }}>
-      {item.detail && <div style={stopped ? styles.error : styles.warn}>{datesInText(item.detail)}</div>}
+      {item.detail && (
+        <div style={stopped || item.status === 'failed' ? styles.error : styles.warn} role="alert">
+          {datesInText(item.detail)}
+        </div>
+      )}
       <p style={{ ...styles.hint, marginTop: 0 }}>
         {item.projectTitle && <>Project &quot;{item.projectTitle}&quot;. </>}
         {item.projectDir && <>Folder <span style={styles.path}>{item.projectDir}</span>. </>}
-        {item.account && <>Made as {item.account}. </>}
         {item.stateAt ? `Jobs last asked about ${formatWhen(item.stateAt)}.` : ''}
       </p>
       {item.jobs.length > 0 && <Jobs coreApi={coreApi} jobs={item.jobs} />}
-      <p style={{ ...styles.hint, overflowWrap: 'anywhere' }}>
-        Asked for: movies {item.files.pattern}; gain {item.files.gain || 'none'}; pixel size {imported.psize_A} Å,{' '}
-        {imported.accel_kv} kV, Cs {imported.cs_mm} mm, total dose {imported.total_dose_e_per_A2} e⁻/Å².{' '}
-        {settings.queue ? `Queue on ${settings.lane}.` : 'Not to be queued.'}
-        {item.shared.length > 0 && ` Sharing: ${item.shared.map(s =>
-          `${s.login} ${s.level === 'full' ? 'full access' : 'read-only'} (${s.result})`).join(', ')}.`}
-      </p>
       {item.sharing && (
-        <Sharing coreApi={coreApi} item={item} writesOn={writesOn} working={working} shareNow={() => post('share')} />
+        <Sharing coreApi={coreApi} item={item} working={working} shareNow={() => post('share')} />
+      )}
+      {item.mailProblem && (
+        <div style={styles.error} role="alert" data-mail-problem>E-mail not sent: {datesInText(item.mailProblem)}</div>
       )}
       {stopped && (
         <>
           <div style={row}>
-            <button type="button" style={button(working || !writesOn || item.waitSeconds > 0)}
-              disabled={working || !writesOn || item.waitSeconds > 0} onClick={() => post('continue')}>Continue</button>
-            <button type="button" style={styles.smallButton} disabled={working} onClick={() => setAsking(!asking)}>
-              Mark as checked
+            <button type="button" style={button(working || item.waitSeconds > 0)}
+              disabled={working || item.waitSeconds > 0} onClick={() => post('continue')}>Continue</button>
+            <button type="button" style={styles.smallButton} disabled={working} onClick={() => post('close')}>
+              Close export
             </button>
           </div>
-          <p style={styles.hint}>
-            Continue first looks for what is there already, and makes only what is missing. Nothing is queued a second
-            time and nothing is deleted.
-            {!writesOn ? ' Creating in cryoSPARC is switched off.' : ''}
-            {item.waitSeconds > 0
-              ? ` cryoSPARC may still be doing what was last asked: wait about ${Math.ceil(item.waitSeconds / 60)} min.` : ''}
-          </p>
-          {asking && (
-            <div style={styles.warn}>
-              Have you looked in cryoSPARC? What was made there stays as it is, MFF stops working on this export, and the
-              dataset can be exported again.
-              <div style={{ ...row, marginTop: '6px' }}>
-                <button type="button" style={styles.button} disabled={working} onClick={() => post('close')}>
-                  Yes, I have looked
-                </button>
-                <button type="button" style={styles.smallButton} onClick={() => setAsking(false)}>Cancel</button>
-              </div>
-            </div>
-          )}
+          {item.waitSeconds > 0 && <p style={styles.hint}>Wait about {Math.ceil(item.waitSeconds / 60)} min.</p>}
         </>
       )}
       {problem && <div style={styles.error} role="alert">{problem}</div>}
@@ -200,13 +172,13 @@ function One({ coreApi, item, writesOn, onChanged }) {
 }
 
 //   open, setOpen   the export chosen to be open; 0 for none, null for no choice
-function ExportHistory({ coreApi, exports: list, writesOn, onChanged, open, setOpen }) {
+function ExportHistory({ coreApi, exports: list, onChanged, open, setOpen }) {
   const table = useTableSort(coreApi, list, COLUMNS, 'cryoem.rawdata.export.history');
   // the one chosen; with no choice, or one that is gone, an unfinished one, else
   // one whose project MFF did not share
   const shown = open === 0 || list.some(e => e.id === open) ? open
     : (list.find(e => ['creating', 'stopped', 'unknown'].includes(e.status)) ||
-      list.find(e => e.sharing && e.sharing.state === 'held') || {}).id;
+      list.find(e => e.sharing && e.sharing.state === 'held') || (list[0] && list[0].status === 'failed' ? list[0] : {})).id;
   return (
     <div style={styles.scroll}>
       <table style={{ ...styles.table, minWidth: '520px' }}>
@@ -240,7 +212,7 @@ function ExportHistory({ coreApi, exports: list, writesOn, onChanged, open, setO
               {shown === item.id && (
                 <tr>
                   <td colSpan={5} style={{ ...styles.td, backgroundColor: '#fcfcfd' }}>
-                    <One coreApi={coreApi} item={item} writesOn={writesOn} onChanged={onChanged} />
+                    <One coreApi={coreApi} item={item} onChanged={onChanged} />
                   </td>
                 </tr>
               )}

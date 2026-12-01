@@ -79,7 +79,6 @@ function CryosparcDashboard({ coreApi, data }) {
           {scan.incomplete ? `; ${scan.incomplete} incomplete or failed` : ''}
           {scan.running + scan.waiting ? `; ${scan.running} being counted, ${scan.waiting} waiting` : ''}.
           {data.missing.length ? ' A disc is not mounted: its figures are old.' : ''}
-          {' '}Data reached through a link is not counted.
         </p>
       </div>
 
@@ -98,7 +97,6 @@ function CryosparcDashboard({ coreApi, data }) {
             bytes('projects', 'cryoSPARC projects counted here', d => d.projects)
           ]} />
         ) : <div style={styles.hint}>No disc to show yet.</div>}
-        <p style={styles.hint}>Shares of one server may sit on the same disc, so capacities are not added together.</p>
       </div>
 
       <div style={styles.section}>

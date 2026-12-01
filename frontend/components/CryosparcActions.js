@@ -15,41 +15,23 @@ const SLOW = { timeout: 5 * 60 * 1000 };
 const KINDS = {
   detach: {
     label: 'Detach',
-    effects: [
-      'cryoSPARC writes the project\'s data into its folder, removes the lock file and takes the project out of use.',
-      'The files stay where they are. Queued jobs go back to "building".'
-    ],
-    undo: 'To undo it, attach the folder again in cryoSPARC (who may do that is set in cryoSPARC). It gets a new ' +
-      'project number, queued jobs are not queued again, and it cannot be attached while a lock file remains. ' +
-      'MFF does not offer attaching.'
+    effect: 'The files stay where they are. Queued jobs go back to "building".'
   },
   clear: {
     label: 'Remove intermediate files',
-    effects: [
-      'cryoSPARC deletes the intermediate outputs of this project\'s jobs that no job of the same project uses. ' +
-        'Final results are always kept. Where an output is a link, the link goes and what it leads to stays.'
-    ],
-    undo: 'This cannot be undone. Running the jobs again may not give identical results. cryoSPARC does not report ' +
-      'whether every job succeeded.'
+    effect: 'Deletes intermediate outputs that no job of this project uses. Final results are kept. This cannot be undone.'
   },
   delete: {
     label: 'Delete',
-    effects: ['cryoSPARC deletes the project\'s jobs, then its whole folder with everything in it, then its records. ' +
-      'What links in the folder lead to, outside it, stays.'],
-    undo: 'This cannot be undone: only a backup could bring it back.'
+    effect: 'Deletes the project\'s jobs, its whole folder and its records. What links lead to outside the folder stays. ' +
+      'This cannot be undone.'
   },
   records: {
     label: 'Delete records',
     warning: 'The files stay on disc and no space is freed.',
-    effects: ['cryoSPARC deletes its records of this detached project: its jobs and workspaces no longer appear there.'],
-    undo: 'The records cannot be restored. The files remain; attaching the folder again should make a new record ' +
-      '(not tested).'
+    effect: 'Deletes cryoSPARC\'s records of this detached project. This cannot be undone.'
   }
 };
-// what no check can see, said before files are removed
-const UNSEEN = 'MFF checked the links of the other project folders and the paths in other projects\' job settings. ' +
-  'It cannot see paths written inside cryoSPARC\'s own result files, nor anything outside the project folders MFF ' +
-  'knows: those cryoSPARC records inside /home and those found in added folders.';
 const REMOVES_FILES = ['clear', 'delete'];
 export const kindLabel = kind => (KINDS[kind] ? KINDS[kind].label : kind);
 
@@ -60,7 +42,7 @@ const STATUS = {
   failed: 'Failed',
   unknown: 'Outcome unknown',
   refused: 'Stopped by a check, nothing sent',
-  checked: 'Unknown outcome, marked as checked'
+  checked: 'Unknown outcome, dismissed'
 };
 const statusLabel = status => STATUS[status] || status;
 
@@ -97,11 +79,7 @@ export function GreyReasons({ row }) {
 // actions still under way or of unknown outcome, above both views
 export function UnresolvedActions({ api, actions, canManage, reload }) {
   const [problem, setProblem] = useState('');
-  const check = action => {
-    // eslint-disable-next-line no-alert
-    const sure = window.confirm(`Have you looked in cryoSPARC at what happened to ${action.projectUid}?\n\n` +
-      'This lets its buttons be used again. It changes nothing in cryoSPARC.');
-    if (!sure) return;
+  const dismiss = action => {
     setProblem('');
     api.post(`/cryoem/cryosparc/actions/${action.id}/checked`, {})
       .catch(err => setProblem(errorText(err)))
@@ -115,8 +93,8 @@ export function UnresolvedActions({ api, actions, canManage, reload }) {
           {datesInText(action.detail)} <span style={styles.path}>{action.path}</span>{' '}
           Asked by {action.userName || `user ${action.userId}`}, {formatWhen(action.requestedAt)}.
           {canManage && action.status === 'unknown' && (
-            <button type="button" style={{ ...styles.smallButton, marginLeft: '8px' }} onClick={() => check(action)}>
-              Mark as checked
+            <button type="button" style={{ ...styles.smallButton, marginLeft: '8px' }} onClick={() => dismiss(action)}>
+              Dismiss
             </button>
           )}
         </div>
@@ -195,14 +173,14 @@ function Preview({ preview, kind }) {
       )}
       {kind === 'delete' && (
         <>
-          <strong>At the top of the folder, besides job folders (all of it goes)</strong>
+          <strong>At the top of the folder, besides job folders</strong>
           <ul style={list}>
             {preview.topItems.length
               ? names(preview.topItems, i => `${i.name} (${i.kind})`) : <li>nothing seen at the last count</li>}
           </ul>
           {preview.outsidePlaces > 0 && (
             <>
-              <strong>Links here lead to {formatNumber(preview.outsidePlaces)} place(s) outside the folder. These stay.</strong>
+              <strong>Links here lead to {formatNumber(preview.outsidePlaces)} place(s) outside the folder, which are kept</strong>
               <ul style={list}>{names(preview.outsideExamples, l => l.target)}</ul>
             </>
           )}
@@ -226,7 +204,7 @@ export function ConfirmAction({ api, row, kind, groups, onClose }) {
   const [step, setStep] = useState({ name: 'checking' });
   const [typed, setTyped] = useState('');
   const [hint, setHint] = useState('');
-  const words = KINDS[kind] || { label: kindLabel(kind), effects: [], undo: '' };
+  const words = KINDS[kind] || { label: kindLabel(kind), effect: '' };
   const cancel = useRef(null);
 
   useEffect(() => {
@@ -268,8 +246,8 @@ export function ConfirmAction({ api, row, kind, groups, onClose }) {
         }
         setStep({
           name: 'refused',
-          problems: (data && data.problems) || [`MFF gave no answer (${errorText(err)}). It is not known whether ` +
-            'anything was sent: look at this folder\'s log before trying again.']
+          problems: (data && data.problems) || [`MFF gave no answer (${errorText(err)}): it is not known whether ` +
+            'anything was sent. See this folder\'s log.']
         });
       });
   };
@@ -297,7 +275,7 @@ export function ConfirmAction({ api, row, kind, groups, onClose }) {
         <h3 style={{ margin: '0 0 12px', fontSize: '16px' }}>{words.label}: {row.uid} {row.title}</h3>
 
         {step.name === 'checking' && (
-          <div role="status">Checking cryoSPARC and the folder again. This can take a minute…</div>
+          <div role="status">Checking cryoSPARC and the folder…</div>
         )}
 
         {step.name === 'refused' && (
@@ -317,24 +295,20 @@ export function ConfirmAction({ api, row, kind, groups, onClose }) {
               ))}
             </dl>
             {words.warning && <p style={{ ...styles.warn, fontSize: '13px' }}><strong>{words.warning}</strong></p>}
-            {words.effects.map(effect => <p key={effect} style={{ margin: '0 0 6px' }}>{effect}</p>)}
-            <p style={{ margin: '0 0 6px' }}>{words.undo}</p>
+            <p style={{ margin: '0 0 6px' }}>{words.effect}</p>
             {ticket.preview && <Preview preview={ticket.preview} kind={kind} />}
             {ticket.gone && ticket.gone.count > 0 && (
               <div style={styles.warn} data-gone="">
-                {formatNumber(ticket.gone.count)} path(s) in other projects&apos; job settings point into folders that
-                hold projects, at places that are not there, such as a project&apos;s folder before it was moved. MFF cannot
-                tell what they meant, so check them before going on. For example:
+                {formatNumber(ticket.gone.count)} path(s) in other projects&apos; job settings point to places that are
+                not there, for example:
                 <ul style={{ margin: '4px 0 0', paddingLeft: '18px' }}>{names(ticket.gone.examples, p => p)}</ul>
               </div>
             )}
-            {REMOVES_FILES.includes(kind) && (
+            {REMOVES_FILES.includes(kind) && ticket.unfollowed > 0 && (
               <p style={{ margin: '0 0 6px' }}>
-                {UNSEEN}
-                {ticket.unfollowed > 0 && ` ${formatNumber(ticket.unfollowed)} path(s) in job settings could not be followed.`}
+                {formatNumber(ticket.unfollowed)} path(s) in job settings could not be followed.
               </p>
             )}
-            <p style={styles.hint}>Nobody should use the project in cryoSPARC while this runs. This confirmation lasts 5 minutes.</p>
             {ticket.type !== null && (
               <label style={{ display: 'block', margin: '10px 0 0' }}>
                 Type <strong>{ticket.type}</strong> to confirm
@@ -343,7 +317,7 @@ export function ConfirmAction({ api, row, kind, groups, onClose }) {
               </label>
             )}
             {hint && <div style={{ ...styles.error, marginTop: '8px' }}>{hint}</div>}
-            {waiting && <div role="status" style={{ marginTop: '8px' }}>Checking once more, then asking cryoSPARC…</div>}
+            {waiting && <div role="status" style={{ marginTop: '8px' }}>Asking cryoSPARC…</div>}
           </>
         )}
 
@@ -351,7 +325,6 @@ export function ConfirmAction({ api, row, kind, groups, onClose }) {
           <div role="status" data-result={step.action.status}
             style={step.action.status === 'running' ? styles.info : (step.action.status === 'unknown' ? styles.warn : styles.error)}>
             <strong>{statusLabel(step.action.status)}.</strong> {datesInText(step.action.detail)}
-            {step.action.status === 'running' && ' MFF is watching it and will notify you of the result.'}
           </div>
         )}
 

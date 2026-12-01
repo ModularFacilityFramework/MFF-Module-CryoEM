@@ -248,8 +248,7 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
   if (!data.datasets.length) {
     return (
       <div style={styles.hint}>
-        {data.folders.length ? 'No dataset has been recorded yet. They appear here as the scanner records them.'
-          : 'No data folder has been added yet. Datasets appear here once one is added and has been scanned.'}
+        {data.folders.length ? 'No dataset has been recorded yet.' : 'No data folder has been added yet.'}
       </div>
     );
   }
@@ -319,10 +318,6 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
         </table>
       </div>
       {!shown.length && <div style={styles.hint}>No dataset matches the filters.</div>}
-      <p style={styles.hint}>
-        Place, sample and date are read from the folder&apos;s name and may be wrong. &quot;check&quot; marks a date
-        that needs a person to look. Kinds of file are guessed from names, not from contents.
-      </p>
     </div>
   );
 }

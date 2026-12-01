@@ -62,4 +62,26 @@ function createLookup({ clientFor = createWriter, now = Date.now } = {}) {
   };
 }
 
-module.exports = { createLookup };
+const NOT_FOUND = 'Your username could not be found on cryoSPARC';
+
+// An export and its cryoSPARC jobs belong to the person who asks for them, and
+// cryoSPARC runs a job as whoever made it. MFF can make them only as the account
+// it signs in with, so the person must be that account: '' if they are, else why
+// nothing can be made for them. A person is the cryoSPARC user of their own user
+// name; with no user of that name, of their e-mail address
+//   user         req.user            lists  what lookUp() answered
+//   signInEmail  the address MFF signs in to cryoSPARC with
+function ownerProblem(user, lists, signInEmail) {
+  const plain = value => String(value || '').trim().toLowerCase();
+  const named = plain(user && user.username);
+  const mail = plain(user && user.email);
+  const others = lists.users;
+  const notSignedIn = `MFF has no cryoSPARC sign-in for ${user && user.username}, so it cannot make jobs as you.`;
+  if (named && named === plain(lists.me.name)) return '';
+  if (named && others.some(u => plain(u.login) === named)) return notSignedIn;
+  if (mail && mail === plain(signInEmail)) return '';
+  if (mail && others.some(u => (u.emails || []).some(e => plain(e) === mail))) return notSignedIn;
+  return NOT_FOUND;
+}
+
+module.exports = { createLookup, ownerProblem, NOT_FOUND };

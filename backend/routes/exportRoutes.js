@@ -1,14 +1,13 @@
-// "Export to cryoSPARC" on the Raw data tab: the form's choices, the check that
-// changes nothing (../export/checks.js), and the export itself (../export/runs.js),
-// which creates the project or workspace and the jobs in cryoSPARC and queues
-// them, signed in with the account in the server settings; a new project is
-// shared once its last job is finished (../export/sharing.js). It creates
-// nothing unless somebody has switched that on in the app, and it is off until
-// then.
+// "Export to cryoSPARC" on the Raw data tab: the form's choices, and the export
+// itself (../export/runs.js), which is recorded as soon as it is asked for,
+// checked (../export/checks.js), and then creates the project or workspace and
+// the jobs in cryoSPARC and queues them; a new project is shared once its last
+// job is finished (../export/sharing.js). The export and its jobs belong to the
+// person who asks: nothing is made for someone MFF cannot make it as
+// (../export/lookup.js).
 //
 // All of it needs the permission "cryosparc_export" as well as one of the Raw
-// data tab's, from a signed-in person acting as themselves. The switch needs
-// "cryosparc_manage" too.
+// data tab's, from a signed-in person acting as themselves.
 //
 // Added to the Raw data tab's router (rawdataRoutes.js), which hands over how it
 // finds datasets.
@@ -16,10 +15,10 @@ const express = require('express');
 const { randomBytes } = require('crypto');
 const path = require('path').posix;
 const { createExportRecords } = require('../export/records');
-const { createExportChecks, Busy } = require('../export/checks');
+const { createExportChecks, checkProblem } = require('../export/checks');
 const { createExportStore } = require('../export/store');
 const { createExportRuns, stepLabel } = require('../export/runs');
-const { createLookup } = require('../export/lookup');
+const { createLookup, ownerProblem } = require('../export/lookup');
 const { readGpuLimit } = require('../export/gpuLimit');
 const { prefill } = require('../export/prefill');
 const { suggested, extensionOf } = require('../export/pattern');
@@ -32,10 +31,10 @@ const { outsideGainProblem } = require('../export/gainFiles');
 const { withGroups } = require('../export/links');
 const { coreDirectory } = require('../cryosparc/coreDirectory');
 const { createStore: createCsStore } = require('../cryosparc/store');
+const { shownRows } = require('../cryosparc/service');
 const { awayReason } = require('../folders/folders');
 
 const EXPORT = 'cryosparc_export';
-const SWITCH = 'cryosparc_manage';
 const VALUES_TIMEOUT_MS = 2 * 60 * 1000;
 // states in which a dataset's folder cannot be looked at now, or its records are
 // changing
@@ -56,6 +55,9 @@ function blockedExport(shown) {
   return '';
 }
 
+// why nothing can be made in cryoSPARC for this person, or ''
+const notFor = (user, lists, config) => ownerProblem(user, lists, (config.connection || {}).email);
+
 const JOB_LABELS = Object.fromEntries(STEPS.map(s => [s.key, s.label]));
 
 // what an export is doing, in a few words, with how it should look
@@ -65,6 +67,7 @@ function stateWords(row) {
   if (row.status === 'stopped') return { key: 'stopped', label: `Stopped at ${at}`, tone: 'bad' };
   if (row.status === 'unknown') return { key: 'unknown', label: `Outcome unknown at ${at}`, tone: 'bad' };
   if (row.status === 'closed') return { key: 'closed', label: 'Left unfinished', tone: 'plain' };
+  if (row.status === 'failed') return { key: 'not_made', label: 'Failed', tone: 'bad' };
   const job = JOB_LABELS[row.stateJob] || '';
   const words = {
     built: ['Built, not queued', 'plain'],
@@ -84,10 +87,9 @@ const uidsOf = row => ({
 });
 
 function addExportRoutes(router, {
-  coreApi, need, guards, handle, theParts, oneDataset, showing, toId, checks, mountsReader, exporting = {}
+  coreApi, need, guards, handle, theParts, oneDataset, showing, toId, checks: givenChecks, mountsReader, exporting = {}
 }) {
   const guard = [coreApi.authenticateToken, need(guards.view), need(EXPORT), guards.directUserOnly, guards.asSelf];
-  const switchGuard = [...guard, need(SWITCH)];
   let records = null;
   const read = () => {
     if (!records) records = createExportRecords(coreApi.pool);
@@ -98,7 +100,7 @@ function addExportRoutes(router, {
     if (!theStore) theStore = createExportStore(coreApi.pool);
     return theStore;
   });
-  const running = checks || createExportChecks();
+  const checks = givenChecks || createExportChecks();
   const disc = exporting.run || runWorker;
   const lookUp = exporting.lookUp || createLookup({ clientFor: exporting.clientFor });
   const notify = coreApi.notify ? (to, message) => coreApi.notify(to, message) : null;
@@ -173,7 +175,13 @@ function addExportRoutes(router, {
   }
 
   // an export as a person with the export permission sees it
-  function detail(row, shares) {
+  // why an e-mail of this export did not go, or ''
+  const mailProblem = (mails, id) => {
+    const failed = mails.filter(m => m.exportId === id && m.state === 'failed').pop();
+    return failed ? failed.error : '';
+  };
+
+  function detail(row, shares, mails) {
     const settled = runs.settle(row);
     const { settings = {}, files = {} } = settled.request;
     const progress = settled.progress || {};
@@ -191,7 +199,6 @@ function addExportRoutes(router, {
       projectTitle: (progress.project && progress.project.title) || settings.projectTitle ||
         (settings.project && settings.project.title) || '',
       projectDir: (progress.project && progress.project.dir) || '',
-      account: progress.account || '',
       // the folder a new project was to go in
       parent: settled.request.parent || '',
       settings,
@@ -199,14 +206,16 @@ function addExportRoutes(router, {
       jobs: (progress.jobs || []).map(j => ({ ...j, label: JOB_LABELS[j.key] || j.key })),
       // as exports made before 0.1.65 shared, while they were being made
       shared: progress.share || [],
-      sharing: shareDetail(settled, shares.get(settled.id))
+      sharing: shareDetail(settled, shares.get(settled.id)),
+      mailProblem: mailProblem(mails, settled.id)
     };
   }
 
   // exports as the pop-up shows them, each with its sharing
   async function detailed(rows) {
     const shares = rows.length ? await store().shares() : new Map();
-    return rows.map(row => detail(row, shares));
+    const mails = rows.length ? await store().mails() : [];
+    return rows.map(row => detail(row, shares, mails));
   }
 
   const oneDetail = async id => (await detailed([await store().get(id)]))[0];
@@ -263,8 +272,6 @@ function addExportRoutes(router, {
       gains: found.references.gains,
       defects: found.references.defects,
       cryosparc: { configured: !!settings.connection, problem: settings.connectionProblem },
-      writes: await store().readSwitch(),
-      canSwitch: !!coreApi.hasPage && !!(await coreApi.hasPage(req.user, SWITCH)),
       thresholds: THRESHOLDS,
       // how many GPUs each GPU job will ask for, read again when it starts
       gpu: await readGpuLimit(coreApi, req.headers.authorization),
@@ -280,7 +287,7 @@ function addExportRoutes(router, {
     const rows = await store().ofDataset(toId(req.params.id));
     if (rows.length) runs.watch(readConfig(coreApi));
     return res.json({
-      exports: await detailed(rows), writes: await store().readSwitch(), followProblem: runs.followProblem()
+      exports: await detailed(rows), followProblem: runs.followProblem()
     });
   }));
 
@@ -316,7 +323,7 @@ function addExportRoutes(router, {
       defects: found.references.defects.filter(under).map(d => full(d.path))
     }, answer);
     return res.json({
-      candidate: candidate.key, gain, values: filled.values, warnings: filled.warnings,
+      candidate: candidate.key, gain, values: filled.values, problems: filled.errors,
       gainNamed: namedGain(answer, found.references.gains)
     });
   }));
@@ -345,69 +352,21 @@ function addExportRoutes(router, {
     return res.json({ folder, gains: answer.gains, links: answer.links, capped: answer.capped });
   }));
 
-  // starts a check of one pattern. Everything but the parent folder is chosen
-  // from what the records offer: no path or pattern is taken as typed
-  router.post('/rawdata/datasets/:id/export/check', guard, express.json(), handle('export check', async (req, res) => {
-    const all = theParts();
-    const found = await offered(all, toId(req.params.id));
-    if (!found) return res.status(404).json({ error: 'That dataset is not listed any more.' });
-    if (found.blocked) return res.status(409).json({ error: found.blocked });
-    const body = req.body || {};
-    const candidate = found.movies.candidates.find(c => c.key === body.candidate);
-    if (!candidate) return res.status(409).json({ error: 'Choose the movies to import. The choices may have changed.' });
-    const gain = typeof body.gain === 'string' ? body.gain : '';
-    const badGain = await gainProblem(gain, found);
-    if (badGain) return res.status(409).json({ error: badGain });
-    let parent = '';
-    if (typeof body.parent === 'string' && body.parent) {
-      parent = cleanPath(body.parent) || '';
-      if (!parent || Buffer.byteLength(parent) > 2000 || /\p{Cc}/u.test(parent)) {
-        return res.status(400).json({ error: 'The folder for a new project is not a usable path.' });
-      }
-      const agreed = await coreCheck(coreApi, parent);
-      if (agreed.problem) return res.status(400).json({ error: agreed.problem });
-    }
-    // the defect files of the same sample
-    const under = d => !candidate.sampleRoot || d.path.startsWith(`${candidate.sampleRoot}/`);
-    const request = {
-      dataset: { id: found.dataset.id, path: found.dataset.path },
-      candidate,
-      xml: await read().epuXml(found.dataset.id, candidate.sampleRoot),
-      gain,
-      defects: found.references.defects.filter(under).map(d => d.path),
-      parent,
-      rawFolders: await rawFoldersOf(all, found.dataset.path),
-      home: all.config.home
-    };
+  // the cryoSPARC tab as it is now: the projects it shows, and the groups given by
+  // hand there
+  async function tabProjects() {
     try {
-      return res.status(202).json({
-        check: running.start({ userId: req.user.id, config: readConfig(coreApi), request })
-      });
+      const store = createCsStore(coreApi.pool);
+      const [folders, reading] = await Promise.all([store.listFolders(), store.getValue('snapshot')]);
+      return {
+        onTab: shownRows((reading && reading.rows) || [], folders).map(r => r.path),
+        hand: folders.filter(f => f.groupId !== null).map(f => ({ path: f.path, groupId: Number(f.groupId) })),
+        problems: []
+      };
     } catch (err) {
-      if (!(err instanceof Busy)) throw err;
-      return res.status(409).json({ error: err.message, checkId: err.checkId });
-    }
-  }));
-
-  router.get('/rawdata/export/checks/:checkId', guard, handle('export check state', async (req, res) => {
-    const check = running.get(req.params.checkId, req.user.id);
-    if (!check) {
-      return res.status(404).json({
-        error: 'That check is not kept any more (MFF may have restarted). Run it again.', code: 'check_gone'
-      });
-    }
-    return res.json({ check });
-  }));
-
-  // the groups given by hand on the cryoSPARC page, for folders whose names
-  // name no group
-  async function handGroups() {
-    try {
-      return (await createCsStore(coreApi.pool).listFolders())
-        .filter(f => f.groupId !== null).map(f => ({ path: f.path, groupId: Number(f.groupId) }));
-    } catch (err) {
-      if (err.errno !== NO_SUCH_TABLE) console.error(`[cryoem] export hand groups: ${err.message}`);
-      return [];
+      if (err.errno === NO_SUCH_TABLE) return { onTab: [], hand: [], problems: [] };
+      console.error(`[cryoem] export tab projects: ${err.message}`);
+      return { onTab: [], hand: [], problems: [{ path: '', why: 'The projects on the cryoSPARC tab could not be read.' }] };
     }
   }
 
@@ -425,114 +384,129 @@ function addExportRoutes(router, {
   // cryoSPARC's projects, people and lanes, for the form, with MFF's groups and
   // the folders a new project could go in. Reads only
   router.get('/rawdata/export/cryosparc', guard, handle('export cryoSPARC lists', async (req, res) => {
-    const lists = await lookUp(readConfig(coreApi), { fresh: req.query.fresh === '1' });
+    const config = readConfig(coreApi);
+    const lists = await lookUp(config, { fresh: req.query.fresh === '1' });
     if (lists.problem) return res.json(lists);
     const folders = coreApi.serverFolders;
-    return res.json(await withGroups(lists, {
+    const answer = await withGroups(lists, {
       directory: await coreDirectory(coreApi),
-      hand: await handGroups(),
+      ...await tabProjects(),
       added: await tabFolders(theParts()),
       home: theParts().config.home,
       list: folders && typeof folders.list === 'function' ? dir => folders.list(dir) : null
-    }));
-  }));
-
-  // whether exports may create anything in cryoSPARC. Switching on names the
-  // account the person saw, and MFF must be signed in as it
-  router.post('/rawdata/export/switch', switchGuard, express.json(), handle('export switch', async (req, res) => {
-    const body = req.body || {};
-    if (typeof body.on !== 'boolean') return res.status(400).json({ error: 'Say whether to switch it on or off.' });
-    let account = '';
-    if (body.on) {
-      const lists = await lookUp(readConfig(coreApi), { fresh: true });
-      if (lists.problem) return res.status(409).json({ error: lists.problem });
-      if (typeof body.account !== 'string' || body.account !== lists.me.name) {
-        return res.status(409).json({
-          error: `MFF is signed in to cryoSPARC as "${lists.me.name}". Look at the account again before switching on.`
-        });
-      }
-      account = lists.me.name;
-    }
-    await store().setSwitch({
-      on: body.on, account, userId: req.user.id, userName: req.user.name || req.user.username || '', at: Date.now()
     });
-    console.log(`[cryoem] export: creating in cryoSPARC switched ${body.on ? 'on' : 'off'} by user ${req.user.id}`);
-    return res.json({ writes: await store().readSwitch() });
+    // why nothing can be made for this person, or ''
+    return res.json({ ...answer, submitProblem: notFor(req.user, lists, config) });
   }));
 
-  // starts an export from a check that passed
+  // an export asked for: it is recorded and answered at once, and then checked
+  // and made. Everything but the parent folder is chosen from what the records
+  // offer: no path or pattern is taken as typed
   router.post('/rawdata/datasets/:id/export', guard, express.json(), handle('export start', async (req, res) => {
     const all = theParts();
     const id = toId(req.params.id);
-    const no = (error, extra = {}) => res.status(409).json({ error, ...extra });
+    const no = (error, status = 409, extra = {}) => {
+      console.log(`[cryoem] export refused: user ${req.user.id}, dataset ${id}: ${error}`);
+      return res.status(status).json({ error, ...extra });
+    };
     if (starting.has(id)) return no('An export of this dataset is being started.');
     starting.add(id);
     try {
       const found = await offered(all, id);
-      if (!found) return res.status(404).json({ error: 'That dataset is not listed any more.' });
+      if (!found) return no('That dataset is not listed any more.', 404);
       if (found.blocked) return no(found.blocked);
-      const writes = await store().readSwitch();
-      if (!writes.on) return no('Creating in cryoSPARC is switched off.');
-      // fails here, before anything is made, where its table is not there yet
+      // fails here, before anything is made, where its tables are not there yet
       await store().shares();
+      await store().mails();
       const rows = (await store().ofDataset(id)).map(runs.settle);
       if (rows.some(runs.unfinished)) {
-        return no('An export of this dataset is not finished. Let it go on, or mark it as checked, first.');
+        return no('An export of this dataset is not finished. Continue or close it first.');
       }
       const body = req.body || {};
-      if (rows.length && body.acknowledged !== true) {
-        return no('This dataset has been exported before. Say that you have seen that.', { acknowledge: true });
-      }
       const form = body.form && typeof body.form === 'object' ? body.form : {};
       const newProject = form.mode !== 'existing';
-      const ticket = running.ticket(body.checkId, req.user.id, { datasetId: id, newProject });
-      if (ticket.problem) return no(ticket.problem);
-      const { check, request } = ticket;
-      const candidate = found.movies.candidates.find(c => c.key === request.candidate.key);
-      if (!candidate || candidate.pattern !== request.candidate.pattern ||
-        (await gainProblem(request.gain, found))) {
-        return no('The records have changed since the check. Run the check again.');
+      const candidate = found.movies.candidates.find(c => c.key === body.candidate);
+      if (!candidate) return no('Choose the movies to import. The choices may have changed.');
+      const gain = typeof body.gain === 'string' ? body.gain : '';
+      const badGain = await gainProblem(gain, found);
+      if (badGain) return no(badGain);
+      let parent = '';
+      if (newProject) {
+        if (typeof body.parent !== 'string' || !body.parent) return no('Choose the folder for the new project.', 400);
+        parent = cleanPath(body.parent) || '';
+        if (!parent || Buffer.byteLength(parent) > 2000 || /\p{Cc}/u.test(parent)) {
+          return no('The folder for a new project is not a usable path.', 400);
+        }
+        const agreed = await coreCheck(coreApi, parent);
+        if (agreed.problem) return no(agreed.problem, 400);
       }
       const config = readConfig(coreApi);
       const lists = await lookUp(config, { fresh: true });
       if (lists.problem) return no(lists.problem);
-      if (lists.me.name !== writes.account) {
-        return no(`MFF is signed in to cryoSPARC as "${lists.me.name}", but creating was switched on for ` +
-          `"${writes.account}".`);
-      }
-      const valueOf = key => (check.values.find(v => v.key === key) || {}).value || '';
+      const notTheirs = notFor(req.user, lists, config);
+      if (notTheirs) return no(notTheirs);
+      // the defect files of the same sample
+      const under = d => !candidate.sampleRoot || d.path.startsWith(`${candidate.sampleRoot}/`);
+      const defects = found.references.defects.filter(under).map(d => d.path);
+      const full = rel => path.resolve(found.dataset.path, rel);
+      const rawFolders = await rawFoldersOf(all, found.dataset.path);
       const files = {
-        pattern: path.join(found.dataset.path, request.candidate.pattern),
-        gain: request.gain ? path.resolve(found.dataset.path, request.gain) : '',
-        defect: valueOf('defect_path')
+        pattern: path.join(found.dataset.path, candidate.pattern),
+        gain: gain ? full(gain) : '',
+        defect: defects.length === 1 ? full(defects[0]) : ''
       };
       // asked now, with the person's own sign-in, and only for GPU jobs
       const gpu = (form.motion || {}).on === true ? await readGpuLimit(coreApi, req.headers.authorization) : null;
-      const result = readSettings(form, {
-        gpu,
-        eer: extensionOf(files.pattern) === 'eer',
-        frames: Number(valueOf('frames')) || null,
-        gain: files.gain,
-        defect: files.defect
-      }, {
+      const offer = {
         lanes: lists.lanes, projects: lists.projects, users: lists.users, ownerId: lists.me.id, readOnly: lists.readOnly
-      });
-      if (result.problems) return res.status(400).json({ error: result.problems.join(' '), problems: result.problems });
-      const parent = newProject ? request.parent : '';
-      running.use(body.checkId);
+      };
+      const readWith = (frames, defect) => readSettings(form, {
+        gpu, eer: extensionOf(files.pattern) === 'eer', frames, gain: files.gain, defect
+      }, offer);
+      // what is missing or wrong in the form itself is said at once
+      const asked = readWith(null, files.defect);
+      if (asked.problems) return no(asked.problems.join(' '), 400, { problems: asked.problems });
+
+      const checkRequest = {
+        dataset: { id: found.dataset.id, path: found.dataset.path },
+        candidate,
+        xml: await read().epuXml(found.dataset.id, candidate.sampleRoot),
+        gain,
+        defects,
+        parent,
+        rawFolders,
+        home: all.config.home
+      };
+      const prepare = async () => {
+        const result = await checks.check(config, checkRequest);
+        const checked = { steps: result.steps.map(({ key, status, text }) => ({ key, status, text })) };
+        const problem = checkProblem(result, { newProject });
+        if (problem) return { checked, problem };
+        const valueOf = key => (result.values.find(v => v.key === key) || {}).value || '';
+        const made = { ...files, defect: valueOf('defect_path') };
+        // what only the files could say is looked at too: the frames of a movie
+        const settled = readWith(Number(valueOf('frames')) || null, made.defect);
+        if (settled.problems) return { checked, problem: settled.problems.join(' ') };
+        return {
+          checked,
+          request: {
+            settings: settled.settings, files: made, parent, movies: result.match.count, pattern: candidate.pattern
+          },
+          discRequest: {
+            task: 'exportCheck', dataset: found.dataset.path, pattern: candidate.pattern, xml: null, gain: null,
+            parent: parent || null, rawFolders, home: all.config.home
+          }
+        };
+      };
       const exportId = await runs.start({
         user: req.user,
         config,
         datasetId: id,
         datasetPath: found.dataset.path,
         marker: randomBytes(8).toString('hex'),
-        request: {
-          settings: result.settings, files, parent, movies: check.match.count, pattern: request.candidate.pattern
-        },
-        discRequest: {
-          task: 'exportCheck', dataset: found.dataset.path, pattern: request.candidate.pattern, xml: null, gain: null,
-          parent: parent || null, rawFolders: await rawFoldersOf(all, found.dataset.path), home: all.config.home
-        }
+        request: { settings: asked.settings, files, parent, pattern: candidate.pattern },
+        prepare,
+        account: lists.me.name
       });
       return res.status(202).json({ export: await oneDetail(exportId) });
     } finally {
@@ -559,22 +533,29 @@ function addExportRoutes(router, {
     const all = theParts();
     const row = await unfinishedOne(req, res);
     if (!row) return undefined;
-    const no = error => res.status(409).json({ error });
+    const no = error => {
+      console.log(`[cryoem] export ${row.id}: "Continue" refused for user ${req.user.id}: ${error}`);
+      return res.status(409).json({ error });
+    };
     const wait = runs.waitLeft(row);
     if (wait) {
       return no(`cryoSPARC may still be doing what was last asked. Look in cryoSPARC, and try again in ${wait} seconds.`);
     }
-    if (!(await store().readSwitch()).on) return no('Creating in cryoSPARC is switched off.');
     const importMade = (row.progress.jobs || []).some(j => j.key === 'import' && j.uid);
     if (!importMade) {
       // the movies will be looked at again: the dataset must still be usable
       const found = await offered(all, row.datasetId);
       if (!found || found.blocked) return no(found ? found.blocked : 'That dataset is not listed any more.');
     }
+    const config = readConfig(coreApi);
+    const lists = await lookUp(config, { fresh: true });
+    if (lists.problem) return no(lists.problem);
+    const notTheirs = notFor(req.user, lists, config);
+    if (notTheirs) return no(notTheirs);
     const projectMade = !!row.progress.project;
     await runs.resume({
       user: req.user,
-      config: readConfig(coreApi),
+      config,
       row,
       discRequest: {
         task: 'exportCheck', dataset: row.datasetPath, pattern: row.request.pattern, xml: null, gain: null,
@@ -585,19 +566,22 @@ function addExportRoutes(router, {
     return res.status(202).json({ export: await oneDetail(row.id) });
   }));
 
-  // "Mark as checked": a person has looked in cryoSPARC. What is there stays
+  // "Close export": MFF stops working on it. What is there in cryoSPARC stays
   // there, and another export of the dataset can be made
   router.post('/rawdata/exports/:exportId/close', guard, handle('export close', async (req, res) => {
     const row = await unfinishedOne(req, res);
     if (!row) return undefined;
     await runs.close(row);
-    console.log(`[cryoem] export ${row.id}: marked as checked by user ${req.user.id}`);
+    console.log(`[cryoem] export ${row.id}: closed by user ${req.user.id}`);
     return res.json({ export: await oneDetail(row.id) });
   }));
 
   // "Share now": a person has seen why MFF did not share a new project by itself
   router.post('/rawdata/exports/:exportId/share', guard, handle('export share now', async (req, res) => {
-    const no = error => res.status(409).json({ error });
+    const no = error => {
+      console.log(`[cryoem] export ${req.params.exportId}: "Share now" refused for user ${req.user.id}: ${error}`);
+      return res.status(409).json({ error });
+    };
     const row = await store().get(toId(req.params.exportId));
     if (!row) return res.status(404).json({ error: 'That export is not listed.' });
     const share = runs.sharing.settle(await store().shareOf(row.id));
@@ -611,9 +595,12 @@ function addExportRoutes(router, {
     if (wait) {
       return no(`cryoSPARC may still be doing what was last asked. Look in cryoSPARC, and try again in ${wait} seconds.`);
     }
-    if (!(await store().readSwitch()).on) return no('Creating in cryoSPARC is switched off.');
     const config = readConfig(coreApi);
     if (!config.connection) return no(config.connectionProblem);
+    const lists = await lookUp(config, { fresh: true });
+    if (lists.problem) return no(lists.problem);
+    const notTheirs = notFor(req.user, lists, config);
+    if (notTheirs) return no(notTheirs);
     console.log(`[cryoem] export ${row.id}: "Share now" by user ${req.user.id}`);
     if (!(await runs.shareNow({ user: req.user, config, row: settled, share }))) {
       return no('It is being shared at this moment.');
@@ -621,7 +608,7 @@ function addExportRoutes(router, {
     return res.json({ export: await oneDetail(row.id) });
   }));
 
-  return { checks: running, runs, summaries };
+  return { runs, summaries };
 }
 
-module.exports = { addExportRoutes, blockedExport, stateWords, EXPORT, SWITCH };
+module.exports = { addExportRoutes, blockedExport, stateWords, EXPORT };

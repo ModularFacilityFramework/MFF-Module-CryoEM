@@ -24,7 +24,7 @@ const SECTIONS = [
   { key: 'nature_of_sample', label: 'Nature of sample', rows: 4, fromSample: true },
   { key: 'pixel_size', label: 'Requested pixel size', rows: 1 },
   { key: 'collection_request', label: 'Particles / micrographs (single-particle) or tomograms', rows: 3,
-    hint: 'If doing single-particle analysis provide number of particles per micrograph and requested number of micrographs OR if doing tomography provide requested number of tomograms.' },
+    hint: 'Single-particle: particles per micrograph and number of micrographs. Tomography: number of tomograms.' },
   { key: 'number_of_samples', label: 'Number of samples', rows: 1 },
   { key: 'grid_type', label: 'Grid type', rows: 1 }
 ];
@@ -184,7 +184,6 @@ const emptyStyle = { padding: '20px', color: '#999', fontStyle: 'italic', border
 const labelStyle = { display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px', marginTop: '14px' };
 const inputStyle = { width: '100%', padding: '6px 8px', fontSize: '13px', border: '1px solid #ddd', borderRadius: '4px', boxSizing: 'border-box' };
 const hintTextStyle = { fontSize: '11px', color: '#999', marginTop: '2px' };
-const introStyle = { fontSize: '12px', color: '#555', backgroundColor: '#f8f9fa', border: '1px solid #dee2e6', borderRadius: '4px', padding: '10px 12px', marginBottom: '16px' };
 const savedChipStyle = { display: 'inline-block', padding: '2px 6px', margin: '0 0 0 4px', borderRadius: '3px', fontSize: '11px', color: 'white', backgroundColor: '#28a745' };
 
 function btnStyle(color) {
@@ -557,7 +556,7 @@ function ProposalTab({ coreApi, selection }) {
   }
 
   function remove(p) {
-    if (!window.confirm(`Delete the proposal "${p.title}"? This cannot be undone.`)) return;
+    if (!window.confirm(`Delete the proposal "${p.title}"?`)) return;
     setWarning('');
     api.delete(`/cryoem/proposals/${p.id}`)
       .then(res => { setWarning((res.data && res.data.project_item_warning) || ''); refreshTabs(selection); return fetchProposals(); })
@@ -655,11 +654,10 @@ function ProposalTab({ coreApi, selection }) {
     );
   }
 
-  function sectionHeading(title, hint) {
+  function sectionHeading(title) {
     return (
       <div style={{ marginTop: '18px' }}>
         <div style={{ fontSize: '13px', fontWeight: 'bold' }}>{title}</div>
-        <div style={hintTextStyle}>{hint}</div>
       </div>
     );
   }
@@ -707,12 +705,6 @@ function ProposalTab({ coreApi, selection }) {
   if (editing !== null) {
     const editor = (
       <div style={panelStyle}>
-        <div style={introStyle}>
-          Northern cryo-EM BAG time request. Time at eBIC is to be used for samples that have been optimised on the
-          feeder microscopes in the BAG. Priority goes to those who have reported on previously allocated time, whose
-          samples are demonstrably excellent, and who have not requested time recently. Your answers are saved as a
-          draft you can come back to; "Save and export" produces the filled form as a Word file.
-        </div>
         {formError && <div style={errorStyle}>{formError}</div>}
         <WarningNote text={warning} />
         <ReadOnlyNote record={record} />
@@ -726,7 +718,7 @@ function ProposalTab({ coreApi, selection }) {
         <input style={inputStyle} value={draft.title} onChange={e => setField('title', e.target.value)} />
 
         <div style={{ ...hintTextStyle, marginTop: '14px', marginBottom: 0 }}>
-          Applicant - printed under "Nature of sample". Pick the person from the app, or type a name for someone who is not in it. Job status and group are filled in from the app's record of the person; change them by picking another value or typing one.
+          Applicant
         </div>
         {!UserPicker || !JobPositionPicker || !GroupPicker ? (
           <div style={errorStyle}>The applicant pickers need a newer MFF-core (v0.1.213 or later).</div>
@@ -764,11 +756,11 @@ function ProposalTab({ coreApi, selection }) {
 
         {textSection('nature_of_sample')}
 
-        {sectionHeading('Atlas and screening micrograph', 'The bare minimum to request time is an atlas and a screening micrograph showing particles/cells.')}
+        {sectionHeading('Atlas and screening micrograph')}
         {imageBox('atlas')}
         {imageBox('micrograph')}
 
-        {sectionHeading('Preliminary processed data', 'Ideally 2D classes/tomograms, Rosenthal-Henderson plots or maps - routinely generated during sample optimisation.')}
+        {sectionHeading('Preliminary processed data')}
         {imageBox('class2d')}
 
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end' }}>
@@ -800,7 +792,7 @@ function ProposalTab({ coreApi, selection }) {
 
         <label style={labelStyle}>Particles per micrograph and requested micrographs, or tomograms</label>
         <div style={{ ...hintTextStyle, marginBottom: '4px' }}>
-          If doing single-particle analysis provide number of particles per micrograph and requested number of micrographs OR if doing tomography provide requested number of tomograms.
+          Single-particle: particles per micrograph and number of micrographs. Tomography: number of tomograms.
         </div>
         <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
           {COLLECTION_FIELDS.map(f => (
@@ -876,7 +868,7 @@ function ProposalTab({ coreApi, selection }) {
       </div>
       {visible.length === 0 ? (
         <div style={emptyStyle}>
-          {selection.isTemplate ? 'No proposals from before projects.' : 'No proposals in this project yet.'} A proposal follows the Northern cryo-EM BAG time request form.
+          {selection.isTemplate ? 'No proposals from before projects.' : 'No proposals in this project yet.'}
         </div>
       ) : (
         <div style={wrapperStyle}>

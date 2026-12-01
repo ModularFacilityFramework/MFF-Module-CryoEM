@@ -1,11 +1,12 @@
 // What the export's form is told about MFF's groups: each cryoSPARC project's
 // group, which cryoSPARC users are members of which group, and the folders a new
-// project could go in: the folders added on the cryoSPARC tab and those inside
-// them, as they are now. The folder names the group (../cryosparc/groupLinks.js).
-// Nothing is written anywhere.
+// project could go in. These are, as they are now: the group folders that hold
+// the projects on the cryoSPARC tab, and the folders added there with those
+// inside them. The folder names the group (../cryosparc/groupLinks.js). Nothing
+// is written anywhere.
 const path = require('path');
 const {
-  namingRoots, rootOf, ownName, matchFolder, rowGroups, folderGroup, accountFinder
+  namingRoots, rootOf, ownName, matchFolder, rowGroups, projectGroupFolders, folderGroup, accountFinder
 } = require('../cryosparc/groupLinks');
 
 // how deep below an added folder places are looked for, how many folders are
@@ -101,7 +102,7 @@ async function placesUnder(roots, list, projects, { now = Date.now, log = consol
   return { places: [...places].sort(natural), children, problems };
 }
 
-// The folders that stand for a group each, to be offered first: an added folder
+// The folders that stand for a group each among the added folders: an added folder
 // itself, or, for one that is not any group's own but holds folders that name
 // groups, every folder directly in it
 function groupFolders(roots, { places, children }, { groups, pis }) {
@@ -115,16 +116,31 @@ function groupFolders(roots, { places, children }, { groups, pis }) {
   return [...new Set(out)].filter(dir => places.includes(dir)).sort(natural);
 }
 
+const inside = (dir, other) => dir.startsWith(`${other}/`);
+
+// The group folders offered first: all that hold a project on the cryoSPARC tab,
+// with those of the added folders that are neither above nor below one of them (a
+// group folder added before any project is in it)
+function allGroupFolders(holding, fromAdded) {
+  const more = fromAdded.filter(dir => !holding.some(h => dir === h || inside(dir, h) || inside(h, dir)));
+  return [...holding, ...more].sort(natural);
+}
+
 // The lists of lookup.js with the groups added. No e-mail address stays in.
 //   directory  coreDirectory()
 //   hand       MFF's cryoSPARC folder rows with a group given by hand:
 //              [{ path, groupId }]
 //   added      the folders added on the cryoSPARC tab: [{ path, away }], away
 //              saying why one cannot be looked at now, or ''
+//   onTab      the paths of the projects the cryoSPARC tab shows
 //   list       coreApi.serverFolders.list, or null
-async function withGroups(lists, { directory, hand = [], added = [], home, list = null, log = console }) {
-  const roots = namingRoots(home, added.map(f => f.path));
+//   problems   what could not be read before: [{ path, why }]
+async function withGroups(lists, {
+  directory, hand = [], added = [], onTab = [], home, list = null, problems: before = [], log = console
+}) {
   const { groups, pis, users } = directory;
+  const holding = projectGroupFolders(home, onTab, { groups, pis });
+  const roots = namingRoots(home, [...added.map(f => f.path), ...holding.folders.map(f => f.root)]);
   const known = !directory.problem;
   const nameOf = id => (groups.find(g => Number(g.id) === id) || {}).group_name || '';
   const find = accountFinder(users);
@@ -160,14 +176,24 @@ async function withGroups(lists, { directory, hand = [], added = [], home, list 
 
   const looked = added.filter(f => !f.away).map(f => f.path).sort(natural);
   const found = await placesUnder(looked, list, lists.projects.map(p => p.dir), { log });
+  const dirs = new Set(lists.projects.map(p => p.dir));
+  const held = holding.folders.map(f => f.path).filter(dir => !dirs.has(dir));
+  const places = [...new Set([...found.places, ...held])].sort(natural);
+  const loose = holding.none;
   const problems = [
+    ...before,
+    ...(loose.length ? [{
+      path: '',
+      why: `No group folder could be told for ${loose.length === 1 ? 'one project' : `${loose.length} projects`} on the ` +
+        `cryoSPARC tab, among them ${loose.slice(0, 3).join(', ')}.`
+    }] : []),
     ...added.filter(f => f.away).map(f => ({ path: f.path, why: `Not looked at: ${f.away}.` })),
     ...(list || !looked.length ? [] : [{ path: '', why: 'This MFF-core cannot list folders.' }]),
     ...found.problems
   ];
   // what each folder offered means for the group
   const folderGroups = {};
-  for (const dir of found.places) {
+  for (const dir of places) {
     const link = known ? folderGroup(dir, { roots, groups, pis, rows }) : { groupId: null, several: [], folder: null };
     folderGroups[dir] = {
       groupId: link.groupId,
@@ -183,8 +209,8 @@ async function withGroups(lists, { directory, hand = [], added = [], home, list 
     projects,
     groups: groups.map(g => ({ id: Number(g.id), name: g.group_name })),
     addedFolders: added.map(f => f.path).sort(natural),
-    places: found.places,
-    groupFolders: groupFolders(looked, found, { groups: known ? groups : [], pis }),
+    places,
+    groupFolders: allGroupFolders(held, groupFolders(looked, found, { groups: known ? groups : [], pis })),
     folderGroups,
     folderProblems: problems,
     groupsProblem: directory.problem

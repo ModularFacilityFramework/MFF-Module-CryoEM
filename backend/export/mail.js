@@ -1,0 +1,236 @@
+// The e-mails an export sends to whoever clicked Export, through core's
+// notify(). Every one is written down first (cryoem_cs_export_mails) with what
+// became of it, and logged.
+//
+// The "finished" one goes once, when the last job is finished and, for a new
+// project that was to be shared, the sharing is done. Its row waits as
+// "pending" from the start of the export, so a restart loses nothing.
+//
+// notify() says ok even when the mail server took nothing: only `emailed` tells.
+// An e-mail that did not go is tried again, later and later, from the text that
+// was written down. And notify() can take minutes on a bad mail server, so
+// nothing waits for it. It cuts a message at 4000 characters without saying so.
+const { STEPS, shareDue } = require('./plan');
+const { datesInText } = require('../utils/dates');
+
+const LINK = '/cryoem';
+const FINISHED = 'finished';
+const MINUTE = 60 * 1000;
+// how long after each try that did not go the next one may follow
+const WAITS_MS = [5, 15, 60, 3 * 60, 6 * 60, 12 * 60, 24 * 60].map(m => m * MINUTE);
+const TRIES = WAITS_MS.length + 1;
+const MAX_MESSAGE = 3900;
+const MAX_ERROR = 400;
+const NOT_TAKEN = 'The mail server did not take it, or your MFF account has no e-mail address.';
+
+const ITEMS = {
+  imported_movies: 'movies imported', micrographs: 'micrographs', micrographs_incomplete: 'incomplete',
+  exposures: 'exposures', exposures_incomplete: 'incomplete', exposures_accepted: 'accepted',
+  exposures_rejected: 'rejected'
+};
+const STATUS = { gone: 'not in cryoSPARC any more', waiting: 'waiting for you' };
+
+const labelOf = key => (STEPS.find(s => s.key === key) || {}).label || key;
+const cut = (text, most) => (text.length > most ? `${text.slice(0, most - 1)}…` : text);
+
+// one line for each job: its number, what it is, how it ended and what it made
+function jobLines(jobs) {
+  return jobs.map(job => {
+    if (!job.uid) return `- ${labelOf(job.key)}: not made`;
+    const made = Object.entries(job.items || {}).filter(([key]) => ITEMS[key])
+      .map(([key, n]) => `${n} ${ITEMS[key]}`).join(', ');
+    return [
+      `- ${job.uid} ${labelOf(job.key)}: ${STATUS[job.status] || job.status || 'made'}`,
+      made ? ` (${made})` : '',
+      job.error ? `. ${cut(datesInText(job.error), MAX_ERROR)}` : ''
+    ].join('');
+  });
+}
+
+const projectOf = row => (row.progress || {}).project || null;
+const workspaceOf = row => (row.progress || {}).workspace || null;
+const where = row => [(projectOf(row) || {}).uid, (workspaceOf(row) || {}).uid].filter(Boolean).join(' ');
+
+// the project or workspace, in words
+function placeLines(row) {
+  const project = projectOf(row);
+  if (!project) return [];
+  const settings = (row.request || {}).settings || {};
+  const named = (uid, title) => (title ? `${uid} "${title}"` : uid);
+  const lines = [`${project.made ? 'New project' : 'Project'}: ${named(project.uid, project.title)}`];
+  const workspace = workspaceOf(row);
+  if (workspace) {
+    lines.push(`${project.made ? 'Workspace' : 'New workspace'}: ${named(workspace.uid, settings.workspaceTitle)}`);
+  }
+  return lines;
+}
+
+const sharedLine = share => {
+  if (!share || share.state !== 'shared' || !share.results.length) return [];
+  return [`Shared with: ${share.results.map(r => `${r.login} (${r.level === 'read' ? 'read-only' : 'full access'})`)
+    .join(', ')}`];
+};
+
+function body(row, first, more = []) {
+  const jobs = (row.progress || {}).jobs || [];
+  return cut([
+    cut(first, 1000), '', `Dataset: ${row.datasetPath}`, ...placeLines(row),
+    // the jobs come before what may be long, so that a cut never loses them
+    ...(jobs.length ? ['', 'Jobs:', ...jobLines(jobs)] : []),
+    ...(more.length ? ['', ...more] : [])
+  ].join('\n'), MAX_MESSAGE);
+}
+
+const title = (what, row) => `cryoSPARC export ${what}${where(row) ? `: ${where(row)}` : ''}`;
+
+const mails = {
+  finished(row, share) {
+    const shared = sharedLine(share);
+    return {
+      title: title(shared.length ? 'finished and shared' : 'finished', row),
+      message: body(row, shared.length
+        ? 'Your export to cryoSPARC is finished and the project is shared.'
+        : 'Your export to cryoSPARC is finished.', shared)
+    };
+  },
+  // a job has failed, or one waits for a person
+  jobs(row, total, share) {
+    const at = total.job ? ` at ${labelOf(total.job)}` : '';
+    if (total.state === 'failed') {
+      const unshared = share && share.state !== 'shared'
+        ? ['The project is not shared. "Share now" is in the export\'s history.'] : [];
+      return { title: title('failed', row), message: body(row, `A job of your export to cryoSPARC failed${at}.`, unshared) };
+    }
+    return { title: title('is waiting for you', row), message: body(row, `Your export to cryoSPARC is waiting for you${at}.`) };
+  },
+  // the export itself ended while it was being made
+  ended(row, detail) {
+    return { title: title('failed', row), message: body(row, `Your export to cryoSPARC failed. ${detail}`) };
+  },
+  notShared(row, why, finished) {
+    return {
+      title: title(finished ? 'finished, project not shared' : 'project not shared', row),
+      message: body(row, `${finished ? 'The jobs of your export to cryoSPARC are finished, but' : 'Your export to cryoSPARC:'} ` +
+        `MFF has not shared the project. ${why}`)
+    };
+  }
+};
+
+function createExportMail({ store, notify = null, now = Date.now, log = console, curationAt }) {
+  // "export mark" of those being sent, and what resolves when each is recorded
+  const flying = new Map();
+  const keyOf = (exportId, mark) => `${exportId} ${mark}`;
+
+  async function send(kept, text, tries) {
+    const { exportId, mark, toUser } = kept;
+    let answer;
+    try {
+      answer = await notify(toUser, { ...text, link: LINK });
+    } catch (err) {
+      answer = { ok: false, error: err.message };
+    }
+    const { ok, notified = 0, emailed = 0, error } = answer || {};
+    const sent = !!ok && emailed > 0;
+    const again = !sent && tries < TRIES;
+    let state = 'failed';
+    if (sent) state = 'sent';
+    else if (again) state = 'pending';
+    const why = sent ? '' : String(error || NOT_TAKEN).slice(0, 500);
+    await store().moveMail(exportId, mark, 'sending', { state, notified, emailed, error: why, updatedAt: now() });
+    if (sent) log.log(`[cryoem] export ${exportId}: e-mail "${mark}" sent to user ${toUser}`);
+    else {
+      log.log(`[cryoem] export ${exportId}: e-mail "${mark}" to user ${toUser} not sent ` +
+        `(try ${tries}${again ? ', to be tried again' : ''}): ${why}`);
+    }
+  }
+
+  // sends one whose row says "pending", with `text` or with what was written
+  // down. Resolves once it is on its way, not once it has gone
+  async function deliver(exportId, mark, text = null) {
+    const key = keyOf(exportId, mark);
+    if (flying.has(key)) return;
+    let done;
+    flying.set(key, new Promise(resolve => { done = resolve; }));
+    const end = () => {
+      flying.delete(key);
+      done();
+    };
+    let sending = false;
+    try {
+      const kept = await store().mailOf(exportId, mark);
+      if (!kept || kept.state !== 'pending') return;
+      const wanted = text || { title: kept.title, message: kept.message };
+      const asSent = { title: wanted.title.slice(0, 200), message: wanted.message };
+      const tries = kept.tries + 1;
+      if (!(await store().moveMail(exportId, mark, 'pending',
+        { state: 'sending', ...asSent, tries, updatedAt: now() }))) return;
+      sending = true;
+      send(kept, asSent, tries)
+        .catch(err => log.error(`[cryoem] export ${exportId} e-mail: ${err.message}`))
+        .finally(end);
+    } finally {
+      if (!sending) end();
+    }
+  }
+
+  const expect = (exportId, toUser) => store().addMail({ exportId, mark: FINISHED, toUser, at: now() });
+
+  return {
+    // the finished e-mail is owed from the start of the export
+    expect,
+    // no longer owed: the export made nothing, or was left unfinished
+    forget: exportId => store().dropMail(exportId, FINISHED),
+
+    // one of the others: written down and sent. `mark` says which, so that the
+    // same one is not sent twice
+    async tell(row, mark, text) {
+      if (!notify) return;
+      try {
+        await store().addMail({ exportId: row.id, mark, toUser: row.createdBy, at: now() });
+        await deliver(row.id, mark, text);
+      } catch (err) {
+        log.error(`[cryoem] export ${row.id} e-mail: ${err.message}`);
+      }
+    },
+
+    // the jobs as just read, and the sharing as it is now: if everything is done,
+    // the finished e-mail goes, once
+    async finishIfDue(row) {
+      if (!notify || row.status !== 'created') return;
+      try {
+        if (!shareDue((row.progress || {}).jobs || [], curationAt).due) return;
+        const share = await store().shareOf(row.id);
+        if (share && share.state !== 'shared') return;
+        await expect(row.id, row.createdBy);
+        const kept = await store().mailOf(row.id, FINISHED);
+        // one that was tried already waits for retry()
+        if (kept.state === 'pending' && !kept.tries) await deliver(row.id, FINISHED, mails.finished(row, share));
+      } catch (err) {
+        log.error(`[cryoem] export ${row.id} e-mail: ${err.message}`);
+      }
+    },
+
+    // every so often: those that did not go are tried again when their time has
+    // come. One cut short by a restart is not: it may have gone
+    async retry() {
+      for (const kept of await store().mails()) {
+        if (kept.state === 'sending' && !flying.has(keyOf(kept.exportId, kept.mark))) {
+          const error = 'MFF was restarted while sending it: it is not known whether it went.';
+          if (await store().moveMail(kept.exportId, kept.mark, 'sending', { state: 'failed', error, updatedAt: now() })) {
+            log.log(`[cryoem] export ${kept.exportId}: e-mail "${kept.mark}": ${error}`);
+          }
+        } else if (notify && kept.state === 'pending' && kept.tries &&
+          now() - kept.updatedAt >= WAITS_MS[Math.min(kept.tries, WAITS_MS.length) - 1]) {
+          await deliver(kept.exportId, kept.mark);
+        }
+      }
+    },
+
+    // for the tests: resolves when nothing is on its way
+    async idle() {
+      while (flying.size) await Promise.all([...flying.values()]);
+    }
+  };
+}
+
+module.exports = { createExportMail, mails, jobLines, FINISHED, LINK, TRIES, WAITS_MS, MAX_MESSAGE };

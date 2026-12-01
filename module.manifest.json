@@ -1,7 +1,7 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.70",
+  "version": "0.1.71",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "backendEntry": "backend/index.js",
@@ -59,7 +59,7 @@
     },
     {
       "key": "CRYOSPARC_EXPORT_ACCOUNT",
-      "description": "Export to cryoSPARC: the cryoSPARC user name that exported jobs are to belong to. The check and the export then stop if MFF's sign-in is any other account. Empty: the account confirmed when creating was switched on in the app is the only one accepted."
+      "description": "Export to cryoSPARC: the cryoSPARC user name that exported jobs are to belong to. The check and the export then stop if MFF's sign-in is any other account. Empty: no account is insisted on. An export is only ever gone on with, and its project shared, as the account that started it."
     },
     {
       "key": "CRYOSPARC_ACTIONS",

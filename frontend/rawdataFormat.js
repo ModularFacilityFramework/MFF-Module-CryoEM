@@ -31,12 +31,9 @@ export const noExport = d => NO_EXPORT[d.state] || (d.scanOpen ? NO_EXPORT.scann
 // what a state's label leaves unsaid about a rescan, or ''
 export function scanNote(d) {
   const asked = d.rescanAskedAt ? `Rescan was asked for on ${formatWhen(d.rescanAskedAt)}.` : '';
-  if (d.state === 'rescan_waiting') return `${asked} It shows complete again once this dataset has been scanned again.`;
-  if (d.state === 'not_rescanned') {
-    return `${asked} No scan job of its folder is under way, and this dataset has not been scanned since. ` +
-      'Press Rescan on its folder.';
-  }
-  return d.unfinishedScan ? 'A scan of it did not finish: no scan job of its folder is under way.' : '';
+  if (d.state === 'rescan_waiting') return asked;
+  if (d.state === 'not_rescanned') return `${asked} It has not been scanned since.`;
+  return d.unfinishedScan ? 'A scan of it did not finish.' : '';
 }
 
 export const NO_YEAR = 'none';
@@ -77,7 +74,7 @@ export function addedMessage({ added, scan }, again = true) {
   if (scan.asked) return { text: `Added ${added}. A scan was asked for.` };
   const problem = datesInText(scan.problem);
   const what = scan.mayHaveStarted
-    ? `${problem} The scan may have been asked for all the same: its job then appears in the list.`
+    ? `${problem} The scan may have been asked for all the same.`
     : `No scan was asked for. ${problem}`;
   return { bad: true, text: `Added ${added}. ${what}${again ? ' Press Rescan to ask again.' : ''}` };
 }

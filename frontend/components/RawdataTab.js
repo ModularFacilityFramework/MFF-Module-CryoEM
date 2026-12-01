@@ -24,8 +24,8 @@ const isOpen = v => v === null || (typeof v === 'object' && Number.isInteger(v.d
   (v.dirId === null || Number.isInteger(v.dirId)));
 // the unsent export choices of the datasets last worked on, newest first
 const KEPT_DRAFTS = 10;
-const EMPTY_DRAFT = { candidate: null, gain: null, gainFolder: null, parent: null, checkId: null, form: null };
-const TEXTS = ['candidate', 'gain', 'parent', 'checkId'];
+const EMPTY_DRAFT = { candidate: null, gain: null, gainFolder: null, parent: null, form: null };
+const TEXTS = ['candidate', 'gain', 'parent'];
 // form: what the person changed in the export form. Drafts saved before there was
 // one have no such key
 const isForm = v => v === null || v === undefined || (typeof v === 'object' && !Array.isArray(v) &&
@@ -107,10 +107,6 @@ function RawdataTab({ coreApi, canManage, canExport }) {
             onClick={() => setView(v.key)}>{v.label}</button>
         ))}
       </div>
-      <p style={{ ...styles.hint, marginTop: 0 }}>
-        MFF does not scan raw data. Adding a folder or pressing Rescan asks Nucleo to run CREMP&apos;s scan, which
-        records what is in the folder; this tab shows the scan job and what has been recorded.
-      </p>
       {problem && <div style={styles.error} role="alert">{problem}</div>}
       {data.scans.problem && (
         <div style={styles.warn}>
@@ -118,14 +114,11 @@ function RawdataTab({ coreApi, canManage, canExport }) {
         </div>
       )}
       {data.folders.filter(f => f.away).map(f => (
-        <div key={f.id} style={styles.warn}>{f.path} is not available: {f.away}. Nothing in it is judged.</div>
+        <div key={f.id} style={styles.warn}>{f.path} is not available: {f.away}.</div>
       ))}
       {!(view === 'datasets' && opened) && (
         <FoldersPanel coreApi={coreApi} tab="rawdata" title="Data folders" added={data.folders || NONE} scans={data.scans}
-          canManage={canManage} reload={reload}
-          removeNote={'Its datasets leave the list, and a scan job still under way is cancelled. What has been ' +
-            'recorded and typed about them is kept, and comes back if the folder is added again. Nothing on disc ' +
-            'is changed.'} />
+          canManage={canManage} reload={reload} />
       )}
       {view === 'search' && <RawdataSearch coreApi={coreApi} data={data} onOpen={openDataset} />}
       {exported && (
