@@ -15,7 +15,7 @@ const ACT_TIMEOUT_MS = 30000;
 // One job per folder at a time. The time the folder was added is part of the
 // key: added again, it gets a new job, not the old one, which writes nothing on
 // the new row.
-const keyOf = folder => `cryoem:folder:${folder.id}:${folder.addedAt}`;
+const keyOfFolder = folder => `cryoem:folder:${folder.id}:${folder.addedAt}`;
 
 const TOO_OLD = 'This MFF-core cannot send jobs to Nucleo; it needs version 0.1.242 or later.';
 const WHY = {
@@ -49,7 +49,11 @@ function jobView(job) {
   };
 }
 
-function createScanJobs(coreApi, { lookTimeout = LOOK_TIMEOUT_MS, actTimeout = ACT_TIMEOUT_MS, log = console } = {}) {
+//   task, keyPrefix   another scan task and the start of its keys (the EPU tab's)
+function createScanJobs(coreApi, {
+  lookTimeout = LOOK_TIMEOUT_MS, actTimeout = ACT_TIMEOUT_MS, log = console, task = TASK, keyPrefix = null
+} = {}) {
+  const keyOf = keyPrefix ? folder => `${keyPrefix}:${folder.id}:${folder.addedAt}` : keyOfFolder;
   const available = () => !!coreApi.nucleo && typeof coreApi.nucleo.submit === 'function';
 
   // core's answer, or a failure in the same shape if it throws or takes too long
@@ -72,7 +76,7 @@ function createScanJobs(coreApi, { lookTimeout = LOOK_TIMEOUT_MS, actTimeout = A
   async function submit(folder, user) {
     if (!available()) return { asked: false, mayHaveStarted: false, problem: TOO_OLD };
     const result = await ask(() => coreApi.nucleo.submit({
-      app: APP, task: TASK, params: { folder_id: folder.id }, key: keyOf(folder), title: folder.path, requestedBy: user
+      app: APP, task, params: { folder_id: folder.id }, key: keyOf(folder), title: folder.path, requestedBy: user
     }), actTimeout);
     if (result.ok) return { asked: true, alreadyRunning: !!result.alreadyRunning, job: jobView(result.job) };
     // an answer that was lost: core has a number for it, or never answered
@@ -121,4 +125,4 @@ function createScanJobs(coreApi, { lookTimeout = LOOK_TIMEOUT_MS, actTimeout = A
   return { available, submit, latest, cancel };
 }
 
-module.exports = { createScanJobs, keyOf, jobView, problemOf, APP, TASK, TOO_OLD, MOST_KEYS };
+module.exports = { createScanJobs, keyOf: keyOfFolder, jobView, problemOf, APP, TASK, TOO_OLD, MOST_KEYS };

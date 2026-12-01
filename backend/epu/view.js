@@ -99,13 +99,13 @@ function stateOf(records, dataset) {
   return 'arrived';
 }
 
-//   places     [{ id, path, away }]
-//   listings   Map(place id -> { checked, why, items: [{ name, modifiedAt }], cut, unreadable })
+//   places     [{ id, path, away }]: the folders added to the tab
+//   sessions   [{ folderId, path, name, ... }]: what the scanner found in them
 //   jobs       the rows of cryoem_epu_jobs
 //   core       Map(core job number -> core's job)
 //   events     the rows of cryoem_epu_events
 //   datasets   Map(path hash -> { id }) of Raw data
-function buildView({ places, listings, jobs, core, events, datasets }) {
+function buildView({ places, sessions, jobs, core, events, datasets }) {
   const records = new Map();
   const add = (path, record) => {
     const key = hash(path);
@@ -115,38 +115,33 @@ function buildView({ places, listings, jobs, core, events, datasets }) {
   for (const job of jobs) add(job.sourcePath, jobRecord(job, core.get(job.coreJobId)));
   for (const event of events) if (event.sourcePath) add(event.sourcePath, eventRecord(event));
 
+  const away = new Map(places.map(p => [p.id, p.away || '']));
+  const where = new Map(places.map(p => [p.id, p.path]));
   const seen = new Set();
   const rows = [];
-  const problems = [];
-  for (const place of places) {
-    const listing = listings.get(place.id);
-    if (!listing || !listing.checked) {
-      problems.push({ placeId: place.id, path: place.path, why: (listing && listing.why) || place.away || 'it could not be looked at' });
-      continue;
-    }
-    if (listing.cut) problems.push({ placeId: place.id, path: place.path, why: 'only the first folders are listed' });
-    for (const item of listing.items) {
-      const path = `${place.path}/${item.name}`;
-      const key = hash(path);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const mine = (records.get(key) || []).slice().sort((a, b) => b.at - a.at);
-      // the datasets of Raw data that its copies led to
-      const copied = mine.filter(r => r.kind === 'copy' && r.state === 'succeeded' && r.destPath);
-      const found = copied.map(r => datasets.get(hash(r.destPath))).find(Boolean) || null;
-      const state = stateOf(mine, found);
-      rows.push({
-        key, path, name: item.name, placeId: place.id, place: place.path, modifiedAt: item.modifiedAt,
-        state, label: STATES[state], datasetId: found ? found.id : null,
-        records: mine
-      });
-    }
+  for (const session of sessions) {
+    if (!where.has(session.folderId) || session.goneSince !== null) continue;
+    const key = hash(session.path);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const mine = (records.get(key) || []).slice().sort((a, b) => b.at - a.at);
+    // the datasets of Raw data that its copies led to
+    const copied = mine.filter(r => r.kind === 'copy' && r.state === 'succeeded' && r.destPath);
+    const found = copied.map(r => datasets.get(hash(r.destPath))).find(Boolean) || null;
+    const state = stateOf(mine, found);
+    rows.push({
+      key, path: session.path, name: session.name, folderId: session.folderId, folder: where.get(session.folderId),
+      away: away.get(session.folderId), isEpu: session.isEpu, marks: session.marks, files: session.files, dirs: session.dirs,
+      bytes: session.bytes, movies: session.movies, newestAt: session.newestAt, scanState: session.scanState,
+      scannedAt: session.scannedAt, problems: session.problems,
+      state, label: STATES[state], datasetId: found ? found.id : null, records: mine
+    });
   }
-  // records of folders that are not listed (moved, deleted, in a place not on the list)
+  // records of folders that are not listed (not found, or in a folder not on the list)
   const past = [];
   for (const [key, list] of records) if (!seen.has(key)) past.push(...list);
   past.sort((a, b) => b.at - a.at);
-  return { rows, problems, past };
+  return { rows, past };
 }
 
 module.exports = { buildView, stateOf, jobRecord, eventRecord, STATES, FROM_CORE, UNFINISHED };

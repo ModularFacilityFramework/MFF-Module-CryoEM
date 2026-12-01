@@ -21,6 +21,32 @@ const toJob = r => ({
   requestedAt: Number(r.requested_at)
 });
 
+const json = text => {
+  try {
+    return text ? JSON.parse(text) : null;
+  } catch (e) {
+    return null;
+  }
+};
+
+const toSession = r => ({
+  id: Number(r.id),
+  folderId: Number(r.folder_id),
+  path: r.path,
+  name: r.name,
+  goneSince: time(r.gone_since),
+  scanState: r.scan_state,
+  scannedAt: time(r.scanned_at),
+  files: num(r.files),
+  dirs: num(r.dirs),
+  bytes: num(r.bytes),
+  movies: num(r.movies),
+  newestAt: time(r.newest_at),
+  isEpu: !!r.is_epu,
+  marks: json(r.marks) || {},
+  problems: r.problems ? String(r.problems).slice(0, 2000) : ''
+});
+
 const toEvent = r => ({
   id: Number(r.id),
   oldProject: r.old_project,
@@ -71,6 +97,19 @@ function createEpuStore(pool) {
 
     async jobs() {
       return (await pool.query('SELECT * FROM cryoem_epu_jobs ORDER BY id')).map(toJob);
+    },
+
+    // the sessions the scanner found in these added folders
+    async sessions(folderIds) {
+      if (!folderIds.length) return [];
+      const rows = await pool.query(
+        `SELECT * FROM cryoem_epu_sessions WHERE folder_id IN (${folderIds.map(() => '?').join(',')}) ORDER BY path`, folderIds);
+      return rows.map(toSession);
+    },
+
+    async sessionByHash(pathHash) {
+      const rows = await pool.query('SELECT * FROM cryoem_epu_sessions WHERE path_hash = ? AND gone_since IS NULL', [pathHash]);
+      return rows.length ? toSession(rows[0]) : null;
     },
 
     async events() {

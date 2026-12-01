@@ -1,6 +1,8 @@
-// The EPU tab: where EPU session folders arrive (the places, managed here), what
-// state each is in (arrived, imported, copied, in Raw data), and the buttons that
-// ask CREMP, through Nucleo, to import and copy them as the signed-in user.
+// The EPU tab, like the other two: "Add folder", and a scan (CREMP's, asked for
+// through Nucleo) documents what is in each folder. The app assumes no places and
+// no layout; it shows the sessions the scan found, what state each is in
+// (arrived, imported, copied, in Raw data), and the buttons that ask CREMP,
+// through Nucleo, to import and copy them as the signed-in user.
 // Who may use it is core's page access ("epu" to see, "epu_run" to press the
 // buttons): Dashboard.js shows the tab and the backend checks every call.
 // Past events of the old CREMP are shown for the folders they match; reading
@@ -12,7 +14,7 @@ import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
 import { useEpu } from '../epuFeed';
 import { errorText } from '../cryosparcFeed';
-import { styles, formatWhen } from '../cryosparcFormat';
+import { styles, formatWhen, formatBytes, formatNumber } from '../cryosparcFormat';
 import { FOLDER_STATES, badgeStyle, recordLine, recordDetail, latestOf, copyableImport, runningJob } from '../epuFormat';
 import { datesInText } from '../dates';
 
@@ -25,8 +27,10 @@ const isDrafts = v => Array.isArray(v) && v.every(d => d && typeof d === 'object
 
 const COLUMNS = {
   folder: { value: f => f.name, type: 'text' },
-  place: { value: f => f.place, type: 'text' },
-  arrived: { value: f => f.modifiedAt, type: 'date' },
+  place: { value: f => f.folder, type: 'text' },
+  arrived: { value: f => f.newestAt, type: 'date' },
+  files: { value: f => f.files, type: 'number' },
+  size: { value: f => f.bytes, type: 'number' },
   state: { value: f => f.label, type: 'text' },
   import: { value: f => { const r = latestOf(f, 'import'); return r ? (r.endedAt || r.at) : null; }, type: 'date' },
   copy: { value: f => { const r = latestOf(f, 'copy'); return r ? (r.endedAt || r.at) : null; }, type: 'date' }
@@ -135,7 +139,7 @@ function EpuTab({ coreApi, canRun, onOpenDataset }) {
   const folders = data ? data.folders : NONE;
   const needle = search.trim().toLowerCase();
   const shown = folders.filter(f => (stateFilter === 'all' || f.state === stateFilter) &&
-    (placeFilter === 'all' || f.place === placeFilter) && (!needle || f.name.toLowerCase().includes(needle)));
+    (placeFilter === 'all' || f.folder === placeFilter) && (!needle || f.name.toLowerCase().includes(needle)));
   const table = useTableSort(coreApi, shown, COLUMNS, 'cryoem.epu.folders');
 
   if (!data) {
@@ -182,8 +186,13 @@ function EpuTab({ coreApi, canRun, onOpenDataset }) {
       </div>
       {problem && <div style={styles.error} role="alert">{problem}</div>}
       {data.nucleo.problem && <div style={styles.warn}>{datesInText(data.nucleo.problem)}</div>}
-      {data.problems.map(p => <div key={`${p.placeId}${p.why}`} style={styles.warn}>{p.path}: {datesInText(p.why)}.</div>)}
-      <FoldersPanel coreApi={coreApi} tab="epu" title="Places where EPU sessions arrive" added={data.places}
+      {data.scans.problem && (
+        <div style={styles.warn}>
+          {data.scans.ready ? 'Not every scan job could be looked up.' : 'Scan jobs cannot be used.'} {datesInText(data.scans.problem)}
+        </div>
+      )}
+      {data.places.filter(p => p.away).map(p => <div key={p.id} style={styles.warn}>{p.path} is not available: {p.away}.</div>)}
+      <FoldersPanel coreApi={coreApi} tab="epu" title="Folders" added={data.places} scans={data.scans}
         canManage={canRun} reload={reload} />
       {message && <div style={message.bad ? styles.error : styles.info} role={message.bad ? 'alert' : 'status'}>{message.text}</div>}
       {view === 'folders' && (
@@ -196,10 +205,10 @@ function EpuTab({ coreApi, canRun, onOpenDataset }) {
               {FOLDER_STATES.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
             </select>
             <select style={styles.input} value={placeFilter} onChange={e => setPlaceFilter(e.target.value)} aria-label="Place">
-              <option value="all">Every place</option>
+              <option value="all">Every folder</option>
               {data.places.map(p => <option key={p.id} value={p.path}>{p.path}</option>)}
             </select>
-            <span style={styles.hint}>{shown.length} of {folders.length} folders</span>
+            <span style={styles.hint}>{shown.length} of {folders.length} sessions</span>
           </div>
           {open && source && (
             <EpuCopy key={open.path} coreApi={coreApi} folder={open} source={source} destinations={data.destinations}
@@ -207,14 +216,16 @@ function EpuTab({ coreApi, canRun, onOpenDataset }) {
               onClose={() => setCopying(null)} onAsked={copied} />
           )}
           {folders.length === 0 ? (
-            <p style={styles.hint}>{data.places.length ? 'No session folder was found in the places.' : 'Add a place to see the folders in it.'}</p>
+            <p style={styles.hint}>{data.places.length ? 'The scan has found nothing in the folders yet.' : 'Add a folder: its scan then lists what is in it.'}</p>
           ) : (
             <div style={styles.scroll}>
               <table style={styles.table}>
                 <thead>
                   <tr>
                     <SortTh coreApi={coreApi} table={table} column="folder" style={styles.th}>Folder</SortTh>
-                    <SortTh coreApi={coreApi} table={table} column="arrived" label="modified" style={styles.th}>Modified</SortTh>
+                    <SortTh coreApi={coreApi} table={table} column="arrived" label="newest file" style={styles.th}>Newest file</SortTh>
+                    <SortTh coreApi={coreApi} table={table} column="files" style={styles.th}>Files</SortTh>
+                    <SortTh coreApi={coreApi} table={table} column="size" style={styles.th}>Size</SortTh>
                     <SortTh coreApi={coreApi} table={table} column="state" style={styles.th}>State</SortTh>
                     <SortTh coreApi={coreApi} table={table} column="import" style={styles.th}>Import</SortTh>
                     <SortTh coreApi={coreApi} table={table} column="copy" style={styles.th}>Copy</SortTh>
@@ -227,8 +238,11 @@ function EpuTab({ coreApi, canRun, onOpenDataset }) {
                     const next = copyableImport(f);
                     return (
                       <tr key={f.key}>
-                        <td style={styles.td}>{f.name}<div style={styles.path}>{f.place}</div></td>
-                        <td style={styles.td}>{formatWhen(f.modifiedAt)}</td>
+                        <td style={styles.td}>{f.name}{!f.isEpu && <span style={styles.hint}> (not recognised as an EPU session)</span>}
+                          <div style={styles.path}>{f.path}</div></td>
+                        <td style={styles.td}>{formatWhen(f.newestAt)}</td>
+                        <td style={styles.number}>{formatNumber(f.files)}</td>
+                        <td style={styles.number}>{f.bytes === null ? '' : formatBytes(f.bytes)}</td>
                         <td style={styles.td}><span style={badgeStyle(f.state)}>{f.label}</span></td>
                         <td style={{ ...styles.td, minWidth: '200px' }}><RecordCell record={latestOf(f, 'import')} /></td>
                         <td style={{ ...styles.td, minWidth: '200px' }}><RecordCell record={latestOf(f, 'copy')} /></td>
