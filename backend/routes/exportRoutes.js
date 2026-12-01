@@ -23,7 +23,7 @@ const { createLookup, ownerProblem } = require('../export/lookup');
 const { readGpuLimit } = require('../export/gpuLimit');
 const { prefill } = require('../export/prefill');
 const { suggested, extensionOf } = require('../export/pattern');
-const { readSettings, jobPlan, STEPS, THRESHOLDS } = require('../export/plan');
+const { readSettings, jobPlan, STEPS } = require('../export/plan');
 const { runWorker } = require('../cryosparc/runWorker');
 const { readConfig, NO_SUCH_TABLE } = require('../cryosparc/config');
 const { cleanPath } = require('../cryosparc/paths');
@@ -272,7 +272,6 @@ function addExportRoutes(router, {
       gains: found.references.gains,
       defects: found.references.defects,
       cryosparc: { configured: !!settings.connection, problem: settings.connectionProblem },
-      thresholds: THRESHOLDS,
       // how many GPUs each GPU job will ask for, read again when it starts
       gpu: await readGpuLimit(coreApi, req.headers.authorization),
       shareCurationAt: runs.sharing.curationAt,

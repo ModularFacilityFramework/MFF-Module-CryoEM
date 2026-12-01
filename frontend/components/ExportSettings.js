@@ -163,7 +163,7 @@ function Sharing({ coreApi, lists, form, set, last, group, shareChanged, propose
 //   ownProject  the project that is this dataset's already
 //   gpu       the server's { gpus } or { problem }, or undefined while unread
 function ExportSettings({
-  coreApi, form, set, values, lists, eer, gain, defects, thresholds, folder, last, folded, toggle, group, ownProject,
+  coreApi, form, set, values, lists, eer, gain, defects, folder, last, folded, toggle, group, ownProject,
   shareChanged, proposeAgain, gpu
 }) {
   const read = key => values.find(v => v.key === key);
@@ -176,7 +176,7 @@ function ExportSettings({
   const small = (part, key, label, basis = '120px') => (
     <label style={column(basis)}>
       {label}
-      <input type="text" inputMode="decimal" value={form[part][key]} style={input} maxLength={12}
+      <input type="text" inputMode="decimal" value={form[part][key] || ''} style={input} maxLength={12}
         onChange={e => set(key, e.target.value, part)} />
     </label>
   );
@@ -281,22 +281,11 @@ function ExportSettings({
           {on.ctf && small('ctf', 'amp_contrast', 'Amplitude contrast')}
           {on.ctf && small('ctf', 'trial', 'Only this many (empty: all)', '190px')}
         </div>
-        <div style={{ marginTop: '8px' }} data-job="curate">
-          <Tick label="Curate Exposures" checked={on.curate} disabled={!on.ctf} onChange={v => set('on', v, 'curate')} />
-          {on.curate && (
-            <>
-              <div style={row}>
-                {Object.entries(thresholds).map(([key, label]) => (
-                  <label key={key} style={column('170px')}>
-                    {label}
-                    <input type="text" value={form.curate.thresholds[key] || ''} placeholder="lowest, highest" style={input}
-                      maxLength={40}
-                      onChange={e => set('thresholds', { ...form.curate.thresholds, [key]: e.target.value }, 'curate')} />
-                  </label>
-                ))}
-              </div>
-            </>
-          )}
+        <div style={{ ...row, alignItems: 'flex-end', marginTop: '8px' }} data-job="curate">
+          <div style={column('220px')}>
+            <Tick label="Curate Exposures" checked={on.curate} disabled={!on.ctf} onChange={v => set('on', v, 'curate')} />
+          </div>
+          {on.curate && small('curate', 'ctf_fit_max', 'CTF fit resolution cut-off (Å)', '240px')}
         </div>
         <div style={{ ...row, marginTop: '10px', alignItems: 'center' }}>
           <Tick label="Queue the jobs at once" checked={form.queue} onChange={v => set('queue', v)} />

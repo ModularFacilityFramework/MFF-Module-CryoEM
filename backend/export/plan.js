@@ -11,17 +11,16 @@ const STEPS = [
   { key: 'ctf', type: 'patch_ctf_estimation_multi', label: 'Patch CTF Estimation', input: 'exposures', from: 'micrographs' },
   { key: 'curate', type: 'curate_exposures_v2', label: 'Curate Exposures', input: 'exposures', from: 'exposures' }
 ];
-// Curate Exposures: with any of these it runs without a person
-const THRESHOLDS = {
-  auto_threshold_ctf_fit_to_A: 'CTF fit resolution (Å)',
-  auto_threshold_df_avg: 'Average defocus',
-  auto_threshold_ice_thickness_rel: 'Relative ice thickness',
-  auto_threshold_motion_total_pix: 'Total motion (pixels)'
-};
+// Curate Exposures' one limit, "lowest,highest" in Å: an exposure whose CTF fit
+// resolution is a larger number (worse) than the highest is left out. With it
+// the job runs without a person. cryoSPARC's other limits are left empty, so
+// that nothing else leaves data out
+const CTF_FIT = 'auto_threshold_ctf_fit_to_A';
+const OTHER_LIMITS = ['auto_threshold_df_avg', 'auto_threshold_ice_thickness_rel', 'auto_threshold_motion_total_pix'];
 // WHEN a new project is shared, where Curate Exposures is the last job. This is
 // the one setting for it:
-//   'completed'  once it is completed (with no limits given, after a person has
-//                set them in cryoSPARC and pressed Done)
+//   'completed'  once it is completed (with no cut-off given, after a person has
+//                curated in cryoSPARC and pressed Done)
 //   'waiting'    as soon as it waits for that person (or is completed)
 // Any other last job must be completed.
 const SHARE_CURATION_AT = 'completed';
@@ -37,14 +36,6 @@ function numberIn(value, min, max, { whole = false } = {}) {
   if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(text)) return null;
   const n = Number(text);
   return n >= min && n <= max && (!whole || Number.isInteger(n)) ? n : null;
-}
-
-// "min,max" -> the same, tidied; null if it is not two numbers in order
-function rangeOf(value) {
-  const parts = String(value).split(/\s*[,;]\s*|\s+to\s+/);
-  if (parts.length !== 2) return null;
-  const [low, high] = parts.map(p => numberIn(p, -1e9, 1e9));
-  return low === null || high === null || low > high ? null : `${low},${high}`;
 }
 
 //   body     what the form sent
@@ -116,15 +107,9 @@ function readSettings(body, facts, offered) {
       amp_contrast: need(part('ctf').amp_contrast, 0.01, 1, 'Amplitude contrast'), trial: trial(part('ctf').trial, 'CTF') }
     : { on: false };
   if (processing('curate')) {
-    const thresholds = {};
-    for (const [key, label] of Object.entries(THRESHOLDS)) {
-      const value = (part('curate').thresholds || {})[key];
-      if (value === undefined || value === null || String(value).trim() === '') continue;
-      const range = rangeOf(value);
-      if (range === null) say(`${label}: give the lowest and highest value, as "2, 5".`);
-      else thresholds[key] = range;
-    }
-    settings.curate = { on: true, thresholds };
+    const typed = part('curate').ctf_fit_max;
+    const none = String(typed === undefined || typed === null ? '' : typed).trim() === '';
+    settings.curate = { on: true, ctfFitMax: none ? null : need(typed, 1, 1000, 'CTF fit resolution cut-off') };
   } else settings.curate = { on: false };
 
   settings.queue = flag(form.queue);
@@ -192,8 +177,9 @@ function jobPlan(settings, files) {
       ...trialled({ compute_num_gpus: settings.ctf.gpus, amp_contrast: settings.ctf.amp_contrast }, settings.ctf.trial) });
   }
   if (settings.curate.on) {
-    jobs.push({ ...STEPS[3], params: { ...settings.curate.thresholds },
-      unset: Object.keys(THRESHOLDS).filter(k => !(k in settings.curate.thresholds)) });
+    const cut = settings.curate.ctfFitMax;
+    jobs.push({ ...STEPS[3], params: cut ? { [CTF_FIT]: `0,${cut}` } : {},
+      unset: cut ? OTHER_LIMITS : [CTF_FIT, ...OTHER_LIMITS] });
   }
   return jobs;
 }
@@ -276,6 +262,6 @@ function shareMoment(jobs, curationAt = SHARE_CURATION_AT) {
 const settled = state => ['done', 'gone', 'built'].includes(state);
 
 module.exports = {
-  STEPS, THRESHOLDS, readSettings, jobPlan, differences, markerOf, hasMarker, descriptionOf, jobTitle,
-  stateOf, settled, dayOf, numberIn, rangeOf, shareDue, shareMoment, SHARE_CURATION_AT
+  STEPS, readSettings, jobPlan, differences, markerOf, hasMarker, descriptionOf, jobTitle,
+  stateOf, settled, dayOf, numberIn, shareDue, shareMoment, SHARE_CURATION_AT
 };
