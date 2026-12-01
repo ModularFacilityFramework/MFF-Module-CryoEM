@@ -147,7 +147,7 @@ function createExportChecks({
     const { dataset, candidate, xml, gain, parent, rawFolders, home } = request;
     return run({
       task: 'exportCheck', dataset: dataset.path, pattern: candidate.pattern, xml, gain: gain || null,
-      parent: parent || null, rawFolders, home
+      parent: parent || null, rawFolders, home, sampleRoot: candidate.sampleRoot || ''
     }, { timeoutMs: discTimeoutMs });
   }
 
@@ -199,7 +199,7 @@ function createExportChecks({
     if (check.gain) say('gain reference\'s header', answer.gain);
     const all = [...problems, ...warnings];
     set(check, 'headers', all.length ? 'warn' : 'ok',
-      all.join(' ') || 'From one EPU XML, one movie header and the gain reference\'s header.');
+      all.join(' ') || 'From cremp_acquisition.json, one EPU XML, one movie header and the gain reference\'s header.');
   }
 
   async function browse(check, client, request, answer, matched) {
@@ -267,7 +267,8 @@ function createExportChecks({
     const filled = answer.dataset.ok ? prefill({
       pattern: full(request.candidate.pattern),
       gain: request.gain ? full(request.gain) : '',
-      defects: request.defects.map(full)
+      defects: request.defects.map(full),
+      sample: request.candidate.sample
     }, answer) : { values: [], warnings: [] };
     check.values = filled.values;
     judgeHeaders(check, answer, [...filled.warnings, ...filled.errors]);
