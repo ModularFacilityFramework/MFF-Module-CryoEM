@@ -42,6 +42,18 @@ function checkUrl(value) {
   return { url: url.href.replace(/\/+$/, '') };
 }
 
+// where people open cryoSPARC's web pages, for links in e-mails: plain http is
+// normal there. '' when it is not set or is not a web address
+function webAddress(value) {
+  try {
+    const url = new URL(String(value || '').trim());
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) return '';
+    return url.href.replace(/\/+$/, '');
+  } catch (e) {
+    return '';
+  }
+}
+
 function readConfig(coreApi) {
   let raw = {};
   try {
@@ -79,7 +91,8 @@ function readConfig(coreApi) {
     switchedOn,
     testPath,
     // the cryoSPARC user name that exported jobs are to belong to; '' if not said
-    exportAccount: String(raw.CRYOSPARC_EXPORT_ACCOUNT || '').trim()
+    exportAccount: String(raw.CRYOSPARC_EXPORT_ACCOUNT || '').trim(),
+    webUrl: webAddress(raw.CRYOSPARC_WEB_URL)
   };
 }
 

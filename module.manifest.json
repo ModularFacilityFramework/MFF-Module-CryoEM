@@ -1,7 +1,7 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.76",
+  "version": "0.1.77",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "backendEntry": "backend/index.js",
@@ -48,6 +48,10 @@
     {
       "key": "CRYOSPARC_URL",
       "description": "cryoSPARC page and export: cryoSPARC's API address. Plain http is accepted only to the same machine (http://127.0.0.1:<API port>)."
+    },
+    {
+      "key": "CRYOSPARC_WEB_URL",
+      "description": "cryoSPARC page and export: the address people open cryoSPARC's web pages at (scheme, host and port, no path), for the links in the export e-mails. Without it the e-mails carry no link."
     },
     {
       "key": "CRYOSPARC_EMAIL",

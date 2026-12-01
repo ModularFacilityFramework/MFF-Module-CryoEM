@@ -2,11 +2,14 @@
 // down first (cryoem_cs_export_mails) with what became of it, and logged.
 //
 // The "finished" one goes once, when the last job is finished and, for a new
-// project that was to be shared, the sharing is done: to whoever clicked Export
-// and to everyone the project was shared with, each their own, with every access
+// project that was to be shared, the sharing is done: ONE e-mail, to whoever
+// clicked Export and everyone the project was shared with, with every access
 // that was granted (the owner, the account MFF signs in with, is not listed).
 // Whoever clicked has a row that waits as "pending" from the start of the
-// export, so a restart loses nothing. All other e-mails go to them alone.
+// export, so a restart loses nothing. All other e-mails go to them alone. Every
+// e-mail has the facility's own account (COPY_TO) in Cc, if it is not in To, and
+// everybody sees every address: core's notify() does that with `cc`.
+// Who an e-mail is for is written down with it (cryoem_cs_export_mail_people).
 //
 // notify() says ok even when the mail server took nothing: only `emailed` tells.
 // An e-mail that did not go is tried again, later and later, from the text that
@@ -17,6 +20,8 @@ const { datesInText } = require('../utils/dates');
 const { accountFinder } = require('../cryosparc/groupLinks');
 
 const FINISHED = 'finished';
+// the MFF account that is on every export e-mail, in Cc (the user's order)
+const COPY_TO = 'someuser';
 const MINUTE = 60 * 1000;
 // how long after each try that did not go the next one may follow
 const WAITS_MS = [5, 15, 60, 3 * 60, 6 * 60, 12 * 60, 24 * 60].map(m => m * MINUTE);
@@ -28,6 +33,18 @@ const NO_ACCOUNT = 'No MFF account matches this cryoSPARC user.';
 // the row of someone who was given access: "access <cryoSPARC user name>"
 const ACCESS = 'access ';
 const accessMark = login => `${ACCESS}${login}`.slice(0, 60);
+
+// the address cryoSPARC's web pages are at ('' when it is not known): the e-mail
+// links to the project or workspace there
+let webBase = () => '';
+const webLink = row => {
+  const base = webBase();
+  const project = (row.progress || {}).project;
+  if (!base || !project) return '';
+  const workspace = (row.progress || {}).workspace;
+  // cryoSPARC's own links: a project lists its workspaces, a workspace its jobs
+  return !project.made && workspace ? `${base}/browse/${project.uid}-${workspace.uid}-J*` : `${base}/browse/${project.uid}-W*`;
+};
 
 const ITEMS = {
   imported_movies: 'movies imported', micrographs: 'micrographs', micrographs_incomplete: 'incomplete',
@@ -88,8 +105,10 @@ function accessLines(row, share) {
 
 function body(row, first, more = []) {
   const jobs = (row.progress || {}).jobs || [];
+  const link = webLink(row);
   return cut([
-    cut(first, 1000), '', `Dataset: ${row.datasetPath}`, ...placeLines(row),
+    cut(first, 1000), '', `Exported by: ${row.createdByName || 'an MFF user'}`, `Dataset: ${row.datasetPath}`, ...placeLines(row),
+    ...(link ? [`Open in cryoSPARC: ${link}`] : []),
     // the jobs come before what may be long, so that a cut never loses them
     ...(jobs.length ? ['', 'Jobs:', ...jobLines(jobs)] : []),
     ...(more.length ? ['', ...more] : [])
@@ -99,16 +118,12 @@ function body(row, first, more = []) {
 const title = (what, row) => `cryoSPARC export ${what}${where(row) ? `: ${where(row)}` : ''}`;
 
 const mails = {
-  // `other`: for somebody who was given access, not for whoever clicked Export
-  finished(row, share, other = false) {
+  // for whoever clicked Export and everyone who was given access
+  finished(row, share) {
     const access = accessLines(row, share);
     const shared = access.length > 0;
-    let first = shared ? 'Your export to cryoSPARC is finished and the project is shared.'
-      : 'Your export to cryoSPARC is finished.';
-    if (other) {
-      first = `An export to cryoSPARC by ${row.createdByName || 'an MFF user'} is finished, and you have been ` +
-        'given access to its project.';
-    }
+    const first = shared ? 'The export to cryoSPARC is finished and the project is shared.'
+      : 'The export to cryoSPARC is finished.';
     const project = projectOf(row);
     const none = project && project.made && !shared ? ['Access granted: none.'] : [];
     return {
@@ -142,16 +157,24 @@ const mails = {
   }
 };
 
-function createExportMail({ store, notify = null, listUsers = null, now = Date.now, log = console, curationAt }) {
+//   notifyCc   whether core's notify() takes `cc`; without it each person is sent their own
+//   webBase    () => the address cryoSPARC's web pages are at, or ''
+function createExportMail({
+  store, notify = null, listUsers = null, now = Date.now, log = console, curationAt, notifyCc = false,
+  copyTo = COPY_TO, webBase: base = null
+}) {
+  if (base) webBase = base;
   // "export mark" of those being sent, and what resolves when each is recorded
   const flying = new Map();
   const keyOf = (exportId, mark) => `${exportId} ${mark}`;
 
   async function send(kept, text, tries) {
     const { exportId, mark, toUser } = kept;
+    const people = await store().mailPeople(exportId, mark);
+    const to = people.to.length ? people.to : [toUser];
     let answer;
     try {
-      answer = await notify(toUser, text);
+      answer = notifyCc ? await notify(to, { ...text, cc: people.cc }) : await notify([...to, ...people.cc], text);
     } catch (err) {
       answer = { ok: false, error: err.message };
     }
@@ -163,9 +186,10 @@ function createExportMail({ store, notify = null, listUsers = null, now = Date.n
     else if (again) state = 'pending';
     const why = sent ? '' : String(error || NOT_TAKEN).slice(0, 500);
     await store().moveMail(exportId, mark, 'sending', { state, notified, emailed, error: why, updatedAt: now() });
-    if (sent) log.log(`[cryoem] export ${exportId}: e-mail "${mark}" sent to user ${toUser}`);
+    const who = `user ${to.join(', ')}${people.cc.length ? `, copy to user ${people.cc.join(', ')}` : ''}`;
+    if (sent) log.log(`[cryoem] export ${exportId}: e-mail "${mark}" sent to ${who}`);
     else {
-      log.log(`[cryoem] export ${exportId}: e-mail "${mark}" to user ${toUser} not sent ` +
+      log.log(`[cryoem] export ${exportId}: e-mail "${mark}" to ${who} not sent ` +
         `(try ${tries}${again ? ', to be tried again' : ''}): ${why}`);
     }
   }
@@ -201,25 +225,49 @@ function createExportMail({ store, notify = null, listUsers = null, now = Date.n
 
   const expect = (exportId, toUser) => store().addMail({ exportId, mark: FINISHED, toUser, at: now() });
 
-  // the finished e-mail to everyone who was given access, besides whoever
-  // clicked. Their MFF account was found when the project was shared; failing
-  // that, it is looked for by user name
-  async function tellPeople(row, share) {
+  // the MFF account that is copied on every e-mail, or 0
+  async function copyUser() {
+    if (!listUsers || !copyTo) return 0;
+    try {
+      const found = (await listUsers()).find(u => String(u.username || '').toLowerCase() === copyTo);
+      return found ? Number(found.id) : 0;
+    } catch (err) {
+      return 0;
+    }
+  }
+
+  // who an e-mail is for: whoever clicked, `others`, and the copy
+  async function writePeople(exportId, mark, clicked, others = []) {
+    const to = [...new Set([Number(clicked), ...others.map(Number)])].filter(Boolean);
+    const copy = await copyUser();
+    const cc = copy && !to.includes(copy) ? [copy] : [];
+    await store().setMailPeople(exportId, mark, { to, cc });
+  }
+
+  // the MFF accounts of those who were given access, besides whoever clicked.
+  // Their account was found when the project was shared; failing that, it is
+  // looked for by user name. One without an account is recorded as not mailed
+  async function accessUsers(row, share) {
     const people = given(row, share);
-    if (!people.length) return;
+    if (!people.length) return [];
     const find = people.every(p => p.mffUser) ? null : accountFinder(listUsers ? await listUsers() : []);
-    const text = mails.finished(row, share, true);
+    const text = mails.finished(row, share);
+    const ids = [];
     for (const person of people) {
       const found = person.mffUser ? null : find({ login: person.login });
       const toUser = Number(person.mffUser || (found && found.user.id) || 0);
       if (toUser === Number(row.createdBy)) continue;
+      if (toUser) {
+        ids.push(toUser);
+        continue;
+      }
       const mark = accessMark(person.login);
-      await store().addMail({ exportId: row.id, mark, toUser, at: now() });
-      if (toUser) await deliver(row.id, mark, text);
-      else if (await store().moveMail(row.id, mark, 'pending', {
+      await store().addMail({ exportId: row.id, mark, toUser: 0, at: now() });
+      if (await store().moveMail(row.id, mark, 'pending', {
         state: 'failed', title: text.title.slice(0, 200), message: text.message, error: NO_ACCOUNT, updatedAt: now()
       })) log.log(`[cryoem] export ${row.id}: e-mail "${mark}" not sent: ${NO_ACCOUNT}`);
     }
+    return ids;
   }
 
   return {
@@ -234,6 +282,7 @@ function createExportMail({ store, notify = null, listUsers = null, now = Date.n
       if (!notify) return;
       try {
         await store().addMail({ exportId: row.id, mark, toUser: row.createdBy, at: now() });
+        await writePeople(row.id, mark, row.createdBy);
         await deliver(row.id, mark, text);
       } catch (err) {
         log.error(`[cryoem] export ${row.id} e-mail: ${err.message}`);
@@ -252,9 +301,9 @@ function createExportMail({ store, notify = null, listUsers = null, now = Date.n
         const kept = await store().mailOf(row.id, FINISHED);
         // one that was tried already waits for retry()
         if (kept.state !== 'pending' || kept.tries) return;
-        // the others first: while this one is untouched, all of it is looked at
-        // again after a restart
-        await tellPeople(row, share);
+        // who it is for is written down first: while this one is untouched, all
+        // of it is looked at again after a restart
+        await writePeople(row.id, FINISHED, row.createdBy, await accessUsers(row, share));
         await deliver(row.id, FINISHED, mails.finished(row, share));
       } catch (err) {
         log.error(`[cryoem] export ${row.id} e-mail: ${err.message}`);

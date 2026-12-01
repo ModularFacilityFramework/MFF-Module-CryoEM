@@ -9,7 +9,13 @@ const STEPS = [
   { key: 'import', type: 'import_movies', label: 'Import Movies', input: null, from: null },
   { key: 'motion', type: 'patch_motion_correction_multi', label: 'Patch Motion Correction', input: 'movies', from: 'imported_movies' },
   { key: 'ctf', type: 'patch_ctf_estimation_multi', label: 'Patch CTF Estimation', input: 'exposures', from: 'micrographs' },
-  { key: 'curate', type: 'curate_exposures_v2', label: 'Curate Exposures', input: 'exposures', from: 'exposures' }
+  { key: 'curate', type: 'curate_exposures_v2', label: 'Curate Exposures', input: 'exposures', from: 'exposures' },
+  // after curation, both with cryoSPARC's own settings and with nobody to
+  // answer: the Denoiser trains its own model, the Junk Detector has bundled
+  // weights. The Denoiser takes the accepted exposures; the Junk Detector takes
+  // the Denoiser's exposures, or the accepted ones where there is no Denoiser
+  { key: 'denoise', type: 'denoise_train', label: 'Micrograph Denoiser', input: 'exposures', from: 'exposures_accepted' },
+  { key: 'junk', type: 'junk_detector_v1', label: 'Micrograph Junk Detector', input: 'exposures', from: 'exposures_accepted' }
 ];
 // Curate Exposures' one limit, "lowest,highest" in Å: an exposure whose CTF fit
 // resolution is a larger number (worse) than the highest is left out. With it
@@ -111,6 +117,9 @@ function readSettings(body, facts, offered) {
     const none = String(typed === undefined || typed === null ? '' : typed).trim() === '';
     settings.curate = { on: true, ctfFitMax: none ? null : need(typed, 1, 1000, 'CTF fit resolution cut-off') };
   } else settings.curate = { on: false };
+  // they follow curation, each on its own
+  settings.denoise = { on: settings.curate.on && flag(part('denoise').on) };
+  settings.junk = { on: settings.curate.on && flag(part('junk').on) };
 
   settings.queue = flag(form.queue);
   settings.lane = offered.lanes.includes(form.lane) ? form.lane : say('Choose the cluster lane.');
@@ -180,6 +189,11 @@ function jobPlan(settings, files) {
     const cut = settings.curate.ctfFitMax;
     jobs.push({ ...STEPS[3], params: cut ? { [CTF_FIT]: `0,${cut}` } : {},
       unset: cut ? OTHER_LIMITS : [CTF_FIT, ...OTHER_LIMITS] });
+  }
+  const step = key => STEPS.find(s => s.key === key);
+  if (settings.denoise.on) jobs.push({ ...step('denoise'), params: {}, unset: [] });
+  if (settings.junk.on) {
+    jobs.push({ ...step('junk'), from: settings.denoise.on ? 'exposures' : 'exposures_accepted', params: {}, unset: [] });
   }
   return jobs;
 }
