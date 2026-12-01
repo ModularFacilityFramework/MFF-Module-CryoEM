@@ -36,7 +36,7 @@ export function defaultsOf({ names, values, lanes, projectId = '', share = [] })
     },
     motion: { on: true, trial: '' },
     ctf: { on: true, amp_contrast: '0.1', trial: '' },
-    curate: { on: true, thresholds: {} },
+    curate: { on: true, ctf_fit_max: '' },
     queue: true,
     lane: (lanes && lanes[0]) || '',
     share

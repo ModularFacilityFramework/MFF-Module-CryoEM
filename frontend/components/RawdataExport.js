@@ -519,7 +519,7 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
             {readProblem && <div style={styles.warn}>The values could not be read: {datesInText(readProblem)}</div>}
             {mine && mine.problems.map(text => <div key={text} style={styles.warn}>{datesInText(text)}</div>)}
             <ExportSettings coreApi={coreApi} form={form} set={set} values={values} lists={lists} eer={eer}
-              gain={gainPath} defects={options.defects.length} thresholds={options.thresholds}
+              gain={gainPath} defects={options.defects.length}
               folder={folder} last={last} folded={folded} toggle={toggle} group={group} ownProject={ownProject}
               shareChanged={!!draft.form && Array.isArray(draft.form.share) && (draft.form.shareFor || 0) === (groupId || 0)}
               proposeAgain={proposeAgain} gpu={(options || {}).gpu} />
