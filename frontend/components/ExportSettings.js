@@ -232,6 +232,7 @@ function Sharing({ coreApi, lists, form, set, last, group, proposal, shareChange
 //   set       set(key, value) or set(key, value, part)
 //   values    what was read from the files
 //   lists     cryoSPARC's, or null while unread
+//   gain      the gain file, '' for none, null while not chosen
 //   confirmed / confirm   the ticks, which are never saved
 //   folder    the control that chooses a new project's parent folder
 //   group     the MFF group the work goes to, or null; proposal: who is proposed
@@ -353,7 +354,9 @@ function ExportSettings({
         {!defect && defects > 1 && (
           <p style={styles.hint}>Several defect files are recorded, so none is used.</p>
         )}
-        <div style={{ marginTop: '8px' }}>{sure('gain', confirmGain(gain))}</div>
+        {gain === null
+          ? <p style={styles.hint}>Choose the gain reference, or None, above.</p>
+          : <div style={{ marginTop: '8px' }}>{sure('gain', confirmGain(gain))}</div>}
         <p style={{ ...styles.hint, marginBottom: 0 }}>
           Import Movies looks for the files once and makes links to them: export only a finished transfer, and moving the
           raw data later breaks the project.

@@ -553,7 +553,8 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   }), draft.form, lists, groupId);
   const signatures = tickedFor(form, { candidate: candidateKey, gain });
   const confirmed = Object.keys(signatures).filter(key => ticks[key] === signatures[key]);
-  const gainPath = gain === NOT_CHOSEN ? NO_GAIN : gain;
+  // null: not chosen, which is not the same as no gain
+  const gainPath = gain === NOT_CHOSEN ? null : gain;
 
   const newProject = form.mode === 'new';
   const checkedParent = newProject ? parent : '';
@@ -575,11 +576,12 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   }
   if (unfinished) reasons.push('An export of this dataset is not finished: see "Exports of this dataset".');
   if (!lists) reasons.push('cryoSPARC has not been read.');
+  if (!chosen) reasons.push('Choose the movies to import.');
   if (gain === NOT_CHOSEN) reasons.push('Choose the gain reference, or None.');
   const notChecked = checkProblem(check, { stale, newProject, now: Date.now() });
   if (notChecked) reasons.push(notChecked);
   reasons.push(...missingIn(form, {
-    eer, gain: gainPath, confirmed, parent, readOnly: lists ? lists.readOnly : true
+    eer, gain: gainPath, confirmed, parent, readOnly: lists ? lists.readOnly : true, movies: !!chosen
   }));
   const needsSeen = exportsList.length > 0;
   const canExport = !!chosen && !reasons.length && (!needsSeen || seen);
@@ -731,7 +733,8 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
               {candidates.length > 0
                 ? <Patterns coreApi={coreApi} candidates={candidates} chosen={chosen}
                   choose={key => {
-                    changes.current = withoutAcquisition(changes.current);
+                    // a first choice keeps what was typed: nothing was read from other movies
+                    if (chosen || draft.candidate) changes.current = withoutAcquisition(changes.current);
                     patch({ candidate: key, gain: null, form: changes.current });
                   }} />
                 : <div style={styles.hint}>No movie file that cryoSPARC can import is recorded in this dataset.</div>}
@@ -782,17 +785,21 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
               </div>
               {outside && outside.problem && <div style={{ ...styles.warn, marginTop: '8px' }}>{datesInText(outside.problem)}</div>}
             </Section>
+            {!chosen && candidates.length > 0 && (
+              <div style={styles.info} data-no-movies>
+                No movies are chosen yet. Choose them under &quot;Movies to import&quot;: the pixel size, total dose,
+                voltage and Cs are then read from their files and filled in below.
+              </div>
+            )}
             {chosen && !mine && !readProblem && <div style={styles.hint}>Reading the values from the files…</div>}
             {readProblem && <div style={styles.warn}>The values could not be read: {datesInText(readProblem)}</div>}
             {mine && mine.warnings.map(text => <div key={text} style={styles.warn}>{datesInText(text)}</div>)}
-            {chosen && (
-              <ExportSettings coreApi={coreApi} form={form} set={set} values={values} lists={lists} eer={eer}
-                gain={gainPath} defects={options.defects.length} thresholds={options.thresholds}
-                confirmed={confirmed} confirm={confirm} folder={folder} last={last} folded={folded} toggle={toggle}
-                group={group} proposal={proposal} ownProject={ownProject}
-                shareChanged={!!draft.form && Array.isArray(draft.form.share) && (draft.form.shareFor || 0) === (groupId || 0)}
-                proposeAgain={proposeAgain} />
-            )}
+            <ExportSettings coreApi={coreApi} form={form} set={set} values={values} lists={lists} eer={eer}
+              gain={gainPath} defects={options.defects.length} thresholds={options.thresholds}
+              confirmed={confirmed} confirm={confirm} folder={folder} last={last} folded={folded} toggle={toggle}
+              group={group} proposal={proposal} ownProject={ownProject}
+              shareChanged={!!draft.form && Array.isArray(draft.form.share) && (draft.form.shareFor || 0) === (groupId || 0)}
+              proposeAgain={proposeAgain} />
             <div style={{ ...row, alignItems: 'center', marginBottom: '10px' }}>
               <button type="button" style={button(starting || running || !chosen || gain === NOT_CHOSEN)} onClick={run}
                 disabled={starting || running || !chosen || gain === NOT_CHOSEN}>
@@ -820,7 +827,7 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
         )}
         {notice && <div style={styles.warn} role="alert">{notice}</div>}
         {check && <Result coreApi={coreApi} check={check} stale={stale} folded={folded} toggle={toggle} />}
-        {usable && chosen && (
+        {usable && (
           <div style={{ ...styles.section, marginBottom: 0 }} data-section="start">
             {needsSeen && !unfinished && (
               <label style={{ ...tick, marginBottom: '8px' }}>
