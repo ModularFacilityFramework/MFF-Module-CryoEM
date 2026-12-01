@@ -149,4 +149,31 @@ function readMrc(read) {
   return { width, height, sections, pixelSizeA: pixelSize };
 }
 
-module.exports = { readEpuXml, readEerXml, readTiff, readMrc };
+// CREMP's record of the collections it copied into a folder. Of each only the
+// sample slot and the four values Import Movies needs are returned: the session
+// and collection names can hold a person's name. A value that is not a usable
+// number is null, as CREMP writes one it does not know
+function readAcquisition(json) {
+  let data;
+  try {
+    data = JSON.parse(json);
+  } catch (err) {
+    throw new Error('it is not JSON');
+  }
+  if (!data || data.format !== 'cremp_acquisition' || data.format_version !== 1 || !Array.isArray(data.collections)
+    || data.collections.some(c => !c || typeof c !== 'object')) {
+    throw new Error('it is not in a format MFF knows');
+  }
+  if (data.collections.length > MAX_ENTRIES) throw new Error('it lists too many collections');
+  const above = value => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
+  return data.collections.map(c => ({
+    slot: typeof c.sample_slot === 'string' && c.sample_slot ? c.sample_slot : null,
+    pixel_size_angstrom: above(c.pixel_size_angstrom),
+    total_dose_e_per_angstrom2: above(c.total_dose_e_per_angstrom2),
+    voltage_kv: above(c.voltage_kv),
+    // 0 is a real aberration: CREMP writes null for one it does not know
+    spherical_aberration_mm: c.spherical_aberration_mm === 0 ? 0 : above(c.spherical_aberration_mm)
+  }));
+}
+
+module.exports = { readEpuXml, readAcquisition, readEerXml, readTiff, readMrc };

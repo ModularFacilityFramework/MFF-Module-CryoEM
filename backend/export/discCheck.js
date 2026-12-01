@@ -1,8 +1,9 @@
 // The disc part of the export's check, run in the disc worker
-// (../cryosparc/worker.js): what the movie pattern matches, the headers of
-// exactly three files (one EPU XML, one movie, the gain), and the folder a new
-// project would go in. It only ever reads. `quick` stops at the first movie: it
-// is how the form is filled in before the whole check.
+// (../cryosparc/worker.js): what the movie pattern matches, the sample's
+// cremp_acquisition.json, the headers of three files (one EPU XML, one movie,
+// the gain), and the folder a new project would go in. It only ever reads.
+// `quick` stops at the first movie: it is how the form is filled in before the
+// whole check.
 //
 // A link is followed only while it stays inside the dataset: the first step out
 // of it or into a folder named "excluded" (movies set aside) is refused without
@@ -11,13 +12,17 @@ const fs = require('fs');
 const path = require('path').posix;
 const { cleanPath, isWithin, isStrictlyWithin } = require('../cryosparc/paths');
 const { makeResolver } = require('../cryosparc/resolve');
-const { readEpuXml, readEerXml, readTiff, readMrc } = require('./readers');
+const { readEpuXml, readAcquisition, readEerXml, readTiff, readMrc } = require('./readers');
 const { isLeftOut, patternProblem, segmentRegex, extensionOf } = require('./pattern');
 const { looksLikeGain, outsideGainProblem } = require('./gainFiles');
 
 const MAX_HOPS = 40;
 const MAX_MATCHES = 200000;
 const MAX_XML = 4 * 1024 * 1024;
+// about 1.3 kB a collection
+const MAX_ACQUISITION = 1024 * 1024;
+// where CREMP's copy writes it, under the sample's folder
+const ACQUISITION = ['collect', 'reports', 'cremp_acquisition.json'];
 const MAX_READ = 2 * 1024 * 1024;
 const EXAMPLES = 5;
 const MAX_GAINS = 200;
@@ -244,6 +249,21 @@ function xmlValues(dataset, rel, resolve) {
   }
 }
 
+// CREMP's record in the sample's own folder: { rel, path } and then why (it was
+// not opened), problem (it could not be read) or records
+function acquisitionValues(dataset, sampleRoot, resolve) {
+  const rel = [sampleRoot, ...ACQUISITION].filter(Boolean).join('/');
+  const shown = { rel, path: path.join(dataset, rel) };
+  const at = datasetFile(dataset, rel, resolve);
+  if (at.why) return { ...shown, why: at.why };
+  if (at.size > MAX_ACQUISITION) return { ...shown, problem: 'it is too large' };
+  try {
+    return { ...shown, records: withFile(at.real, (read, size) => readAcquisition(size ? read(0, size).toString('utf8') : '')) };
+  } catch (err) {
+    return { ...shown, problem: errorText(err) };
+  }
+}
+
 // the header of a movie or a gain reference; `movie` also counts the frames
 function headerOf(shown, real, movie) {
   const ext = extensionOf(shown);
@@ -304,8 +324,10 @@ function parentFolder({ parent, home, rawFolders, projectMarks }) {
 //   xml, gain   paths from the dataset folder, or null; gain may be a full path
 //               to a file outside it
 //   parent      a folder, or null
-function exportCheck({ dataset, pattern, xml, gain, parent, home, rawFolders, quick }, { projectMarks }) {
-  const result = { dataset: { ok: false }, match: null, movie: null, xml: null, gain: null, parent: null };
+//   sampleRoot  the movies' sample folder from the dataset folder ('' is the
+//               dataset itself), to read its values; null: not asked
+function exportCheck({ dataset, pattern, xml, gain, parent, home, rawFolders, quick, sampleRoot = null }, { projectMarks }) {
+  const result = { dataset: { ok: false }, match: null, movie: null, acquisition: null, xml: null, gain: null, parent: null };
   if (parent) result.parent = parentFolder({ parent, home, rawFolders, projectMarks });
   if (!isStrictlyWithin(dataset, home)) {
     result.dataset.why = `it is not a folder inside ${home}`;
@@ -335,6 +357,7 @@ function exportCheck({ dataset, pattern, xml, gain, parent, home, rawFolders, qu
     capped
   };
   if (files.length) result.movie = headerOf(files[0].shown, files[0].real, true);
+  if (sampleRoot !== null) result.acquisition = acquisitionValues(dataset, sampleRoot, resolve);
   if (xml) result.xml = xmlValues(dataset, xml, resolve);
   if (gain) {
     const outside = path.isAbsolute(gain);

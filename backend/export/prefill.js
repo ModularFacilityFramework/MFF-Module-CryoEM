@@ -3,8 +3,14 @@
 const path = require('path').posix;
 const { extensionOf } = require('./pattern');
 
-// spherical aberration in mm by voltage in kV, as past imports here used
-const CS_BY_KV = { 100: 1.9, 200: 2.7, 300: 2.7 };
+// the four values that come only from CREMP's cremp_acquisition.json:
+// [Import Movies key, CREMP's field, label, unit, decimals]
+const FROM_CREMP = [
+  ['accel_kv', 'voltage_kv', 'Voltage', 'kV', 1],
+  ['psize_A', 'pixel_size_angstrom', 'Pixel size', 'Å', 4],
+  ['total_dose_e_per_A2', 'total_dose_e_per_angstrom2', 'Total dose', 'e⁻/Å²', 2],
+  ['cs_mm', 'spherical_aberration_mm', 'Spherical aberration (Cs)', 'mm', 3]
+];
 const EER_FRACTIONS = 40;
 // cryoSPARC's own default is 2; past imports here used 1
 const EER_UPSAMPLING = 1;
@@ -13,14 +19,51 @@ const rounded = (value, digits) => String(Number(value.toFixed(digits)));
 
 const value = (key, label, text, unit = '') => ({ key, label, value: text, unit });
 
-//   chosen   { pattern (full path), gain (full path or ''), defects: [full paths] }
+// one of the four is filled in only where every collection of the sample has it
+// and they agree: nothing says which collection a movie is of, so none is taken
+// for the others and nothing is worked out another way
+//   found    the disc check's `acquisition`
+//   sample   the name of the movies' sample folder, or ''
+//   -> { texts: { key: value or '' }, problems }
+function fromCremp(found, sample) {
+  const texts = Object.fromEntries(FROM_CREMP.map(([key]) => [key, '']));
+  const none = problem => ({ texts, problems: [problem] });
+  if (!found || found.why === 'missing') {
+    return none(`No ${found ? found.rel : 'cremp_acquisition.json'} was found.`);
+  }
+  if (found.why) return none(`${found.rel} was not opened.`);
+  if (found.problem) return none(`${found.rel} could not be read: ${found.problem}.`);
+  // its records for this sample slot, else those of a copy without slots
+  const slotted = sample ? found.records.filter(r => r.slot === sample) : [];
+  const records = slotted.length ? slotted : found.records.filter(r => r.slot === null);
+  if (!records.length) return none(`${found.rel} has no record for these movies' sample.`);
+  const missing = [];
+  const problems = [];
+  for (const [key, field, label, unit, digits] of FROM_CREMP) {
+    const named = label.toLowerCase().replace('(cs)', '(Cs)');
+    const all = records.map(r => (r[field] === null ? null : rounded(r[field], digits)));
+    const different = [...new Set(all.filter(v => v !== null))];
+    if (different.length > 1) {
+      problems.push(`${found.rel} has more than one ${named} for these movies' sample: ` +
+        `${different.join(', ')} ${unit}.`);
+    } else if (all.includes(null)) {
+      missing.push(named);
+    } else {
+      texts[key] = different[0];
+    }
+  }
+  if (missing.length) problems.unshift(`${found.rel} has no value for: ${missing.join(', ')}.`);
+  return { texts, problems };
+}
+
+//   chosen   { pattern (full path), gain (full path or ''), defects: [full paths],
+//              sample (the name of the movies' sample folder, or '') }
 //   disc     the disc check's answer
 function prefill(chosen, disc) {
   const movie = disc.movie && !disc.movie.problem ? disc.movie : null;
   const xml = (disc.xml && disc.xml.values) || {};
   const gain = disc.gain && !disc.gain.problem && !disc.gain.why ? disc.gain : null;
   const eer = extensionOf(chosen.pattern) === 'eer';
-  const eerHeader = (movie && movie.eer) || {};
   const values = [];
   // `warnings` are only recorded with an export; `errors` the person is shown
   const warnings = [];
@@ -40,22 +83,9 @@ function prefill(chosen, disc) {
   }
   if (chosen.defects.length === 1) values.push(value('defect_path', 'Defect file', chosen.defects[0]));
 
-  const kv = xml.voltageV ? Number(rounded(xml.voltageV / 1000, 1)) : null;
-  values.push(value('accel_kv', 'Voltage', kv ? String(kv) : '', 'kV'));
-
-  let pixel = '';
-  if (xml.pixelSizeM && xml.readoutWidth && movie) {
-    pixel = rounded(xml.pixelSizeM * 1e10 * xml.readoutWidth / movie.width, 4);
-  } else if (eerHeader.pixelSizeM) {
-    pixel = rounded(eerHeader.pixelSizeM * 1e10, 4);
-  }
-  values.push(value('psize_A', 'Pixel size', pixel, 'Å'));
-
-  values.push(value('total_dose_e_per_A2', 'Total dose', xml.doseOnSample ? rounded(xml.doseOnSample / 1e20, 2) : '',
-    'e⁻/Å²'));
-
-  const cs = kv ? CS_BY_KV[Math.round(kv)] : undefined;
-  values.push(value('cs_mm', 'Spherical aberration (Cs)', cs ? String(cs) : '', 'mm'));
+  const cremp = fromCremp(disc.acquisition, chosen.sample || '');
+  for (const [key, , label, unit] of FROM_CREMP) values.push(value(key, label, cremp.texts[key], unit));
+  errors.push(...cremp.problems);
 
   const frames = movie ? movie.frames : null;
   if (eer) {
@@ -74,4 +104,4 @@ function prefill(chosen, disc) {
   return { values, warnings, errors };
 }
 
-module.exports = { prefill, CS_BY_KV, EER_FRACTIONS, EER_UPSAMPLING };
+module.exports = { prefill, EER_FRACTIONS, EER_UPSAMPLING };

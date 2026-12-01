@@ -13,6 +13,7 @@ const KINDS = [
   { code: 8, key: 'text', label: 'Log or text' },
   { code: 9, key: 'archive', label: 'Archive' },
   { code: 10, key: 'link', label: 'Link' },
+  { code: 11, key: 'acquisition', label: 'Acquisition values' },
   { code: 0, key: 'other', label: 'Other' }
 ];
 

@@ -291,7 +291,8 @@ function addExportRoutes(router, {
   }));
 
   // what the form is filled in with before the whole check: the first movie the
-  // pattern finds, one EPU XML and the gain's header. cryoSPARC is not asked
+  // pattern finds, the sample's cremp_acquisition.json, one EPU XML and the
+  // gain's header. cryoSPARC is not asked
   router.post('/rawdata/datasets/:id/export/values', guard, express.json(), handle('export values', async (req, res) => {
     const all = theParts();
     const found = await offered(all, toId(req.params.id));
@@ -309,7 +310,7 @@ function addExportRoutes(router, {
       answer = await disc({
         task: 'exportCheck', quick: true, dataset: found.dataset.path, pattern: candidate.pattern,
         xml: await read().epuXml(found.dataset.id, candidate.sampleRoot), gain: gain || null, parent: null,
-        rawFolders: [], home: all.config.home
+        rawFolders: [], home: all.config.home, sampleRoot: candidate.sampleRoot || ''
       }, { timeoutMs: VALUES_TIMEOUT_MS });
     } catch (err) {
       return res.status(503).json({ error: `The files could not be looked at: ${err.message}.` });
@@ -319,7 +320,8 @@ function addExportRoutes(router, {
     const filled = prefill({
       pattern: full(candidate.pattern),
       gain: gain ? full(gain) : '',
-      defects: found.references.defects.filter(under).map(d => full(d.path))
+      defects: found.references.defects.filter(under).map(d => full(d.path)),
+      sample: candidate.sample
     }, answer);
     return res.json({
       candidate: candidate.key, gain, values: filled.values, problems: filled.errors,
