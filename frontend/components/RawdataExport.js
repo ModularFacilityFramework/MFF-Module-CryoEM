@@ -505,7 +505,7 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
                     <span style={styles.hint}>
                       Also looking in <span style={styles.path}>{gainFolder}</span>
                       {waiting ? '…' : `: ${formatNumber(outsideGains.length)} gain file(s)`}
-                      {outside && outside.links ? `, and ${formatNumber(outside.links)} link(s), which are not offered` : ''}
+                      {outside && outside.links ? `, ${formatNumber(outside.links)} link(s) left out` : ''}
                     </span>
                     <button type="button" style={styles.smallButton} onClick={() => patch({ gainFolder: null, gain: null })}>
                       Forget this folder
@@ -527,7 +527,7 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
               {draft.form && (
                 <button type="button" style={styles.smallButton}
                   onClick={() => { changes.current = null; patch({ form: null }); }}>
-                  Back to the suggested values
+                  Reset
                 </button>
               )}
               <button type="button" style={styles.smallButton} disabled={!configured}

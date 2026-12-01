@@ -18,6 +18,7 @@ const { createExportRecords } = require('../export/records');
 const { createExportChecks, checkProblem } = require('../export/checks');
 const { createExportStore } = require('../export/store');
 const { createExportRuns, stepLabel } = require('../export/runs');
+const { ACCESS } = require('../export/mail');
 const { createLookup, ownerProblem } = require('../export/lookup');
 const { readGpuLimit } = require('../export/gpuLimit');
 const { prefill } = require('../export/prefill');
@@ -104,8 +105,9 @@ function addExportRoutes(router, {
   const disc = exporting.run || runWorker;
   const lookUp = exporting.lookUp || createLookup({ clientFor: exporting.clientFor });
   const notify = coreApi.notify ? (to, message) => coreApi.notify(to, message) : null;
+  const listUsers = coreApi.listUsers ? () => coreApi.listUsers() : null;
   const runs = exporting.runs || createExportRuns({
-    store, notify, run: disc, ...(exporting.clientFor ? { clientFor: exporting.clientFor } : {}),
+    store, notify, listUsers, run: disc, ...(exporting.clientFor ? { clientFor: exporting.clientFor } : {}),
     ...(exporting.runOptions || {})
   });
   if (exporting.timer !== false) {
@@ -164,7 +166,7 @@ function addExportRoutes(router, {
       why: at.why,
       detail: at.detail,
       people: runs.sharing.peopleOf(row).map(s => ({ login: s.login, level: s.level })),
-      results: at.results,
+      results: at.results.map(r => ({ login: r.login, name: r.name, level: r.level, result: r.result })),
       // when MFF shares by itself, in words
       moment: runs.sharing.moment(jobPlan(settings, row.request.files || {})),
       sharedAt: at.sharedAt,
@@ -175,11 +177,9 @@ function addExportRoutes(router, {
   }
 
   // an export as a person with the export permission sees it
-  // why an e-mail of this export did not go, or ''
-  const mailProblem = (mails, id) => {
-    const failed = mails.filter(m => m.exportId === id && m.state === 'failed').pop();
-    return failed ? failed.error : '';
-  };
+  // why e-mails of this export did not go, or ''
+  const mailProblem = (mails, id) => mails.filter(m => m.exportId === id && m.state === 'failed')
+    .map(m => (m.mark.startsWith(ACCESS) ? `To ${m.mark.slice(ACCESS.length)}: ${m.error}` : m.error)).join(' ');
 
   function detail(row, shares, mails) {
     const settled = runs.settle(row);

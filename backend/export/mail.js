@@ -1,10 +1,12 @@
-// The e-mails an export sends to whoever clicked Export, through core's
-// notify(). Every one is written down first (cryoem_cs_export_mails) with what
-// became of it, and logged.
+// The e-mails an export sends, through core's notify(). Every one is written
+// down first (cryoem_cs_export_mails) with what became of it, and logged.
 //
 // The "finished" one goes once, when the last job is finished and, for a new
-// project that was to be shared, the sharing is done. Its row waits as
-// "pending" from the start of the export, so a restart loses nothing.
+// project that was to be shared, the sharing is done: to whoever clicked Export
+// and to everyone the project was shared with, each their own, with every access
+// that was granted (the owner, the account MFF signs in with, is not listed).
+// Whoever clicked has a row that waits as "pending" from the start of the
+// export, so a restart loses nothing. All other e-mails go to them alone.
 //
 // notify() says ok even when the mail server took nothing: only `emailed` tells.
 // An e-mail that did not go is tried again, later and later, from the text that
@@ -12,6 +14,7 @@
 // nothing waits for it. It cuts a message at 4000 characters without saying so.
 const { STEPS, shareDue } = require('./plan');
 const { datesInText } = require('../utils/dates');
+const { accountFinder } = require('../cryosparc/groupLinks');
 
 const LINK = '/cryoem';
 const FINISHED = 'finished';
@@ -21,7 +24,11 @@ const WAITS_MS = [5, 15, 60, 3 * 60, 6 * 60, 12 * 60, 24 * 60].map(m => m * MINU
 const TRIES = WAITS_MS.length + 1;
 const MAX_MESSAGE = 3900;
 const MAX_ERROR = 400;
-const NOT_TAKEN = 'The mail server did not take it, or your MFF account has no e-mail address.';
+const NOT_TAKEN = 'The mail server did not take it, or the MFF account cannot be e-mailed.';
+const NO_ACCOUNT = 'No MFF account matches this cryoSPARC user.';
+// the row of someone who was given access: "access <cryoSPARC user name>"
+const ACCESS = 'access ';
+const accessMark = login => `${ACCESS}${login}`.slice(0, 60);
 
 const ITEMS = {
   imported_movies: 'movies imported', micrographs: 'micrographs', micrographs_incomplete: 'incomplete',
@@ -65,11 +72,20 @@ function placeLines(row) {
   return lines;
 }
 
-const sharedLine = share => {
-  if (!share || share.state !== 'shared' || !share.results.length) return [];
-  return [`Shared with: ${share.results.map(r => `${r.login} (${r.level === 'read' ? 'read-only' : 'full access'})`)
-    .join(', ')}`];
-};
+// those the export gave access to: never the owner, the account MFF signs in with
+const given = (row, share) => ((share && share.results) || [])
+  .filter(r => r.result !== 'owns it' && r.login !== (row.progress || {}).account);
+
+// every access that was granted, as it now is
+function accessLines(row, share) {
+  const list = given(row, share);
+  if (!list.length) return [];
+  return ['Access granted:', ...list.map(r => {
+    // somebody who had more than was asked keeps it
+    const full = r.level === 'full' || /^had full access already/.test(r.result);
+    return `- ${r.name && r.name !== r.login ? `${r.name} (${r.login})` : r.login}: ${full ? 'full access' : 'read-only'}`;
+  })];
+}
 
 function body(row, first, more = []) {
   const jobs = (row.progress || {}).jobs || [];
@@ -84,13 +100,21 @@ function body(row, first, more = []) {
 const title = (what, row) => `cryoSPARC export ${what}${where(row) ? `: ${where(row)}` : ''}`;
 
 const mails = {
-  finished(row, share) {
-    const shared = sharedLine(share);
+  // `other`: for somebody who was given access, not for whoever clicked Export
+  finished(row, share, other = false) {
+    const access = accessLines(row, share);
+    const shared = access.length > 0;
+    let first = shared ? 'Your export to cryoSPARC is finished and the project is shared.'
+      : 'Your export to cryoSPARC is finished.';
+    if (other) {
+      first = `An export to cryoSPARC by ${row.createdByName || 'an MFF user'} is finished, and you have been ` +
+        'given access to its project.';
+    }
+    const project = projectOf(row);
+    const none = project && project.made && !shared ? ['Access granted: none.'] : [];
     return {
-      title: title(shared.length ? 'finished and shared' : 'finished', row),
-      message: body(row, shared.length
-        ? 'Your export to cryoSPARC is finished and the project is shared.'
-        : 'Your export to cryoSPARC is finished.', shared)
+      title: title(shared ? 'finished and shared' : 'finished', row),
+      message: body(row, first, shared ? access : none)
     };
   },
   // a job has failed, or one waits for a person
@@ -99,7 +123,10 @@ const mails = {
     if (total.state === 'failed') {
       const unshared = share && share.state !== 'shared'
         ? ['The project is not shared. "Share now" is in the export\'s history.'] : [];
-      return { title: title('failed', row), message: body(row, `A job of your export to cryoSPARC failed${at}.`, unshared) };
+      return {
+        title: title('failed', row),
+        message: body(row, `A job of your export to cryoSPARC failed${at}.`, [...unshared, ...accessLines(row, share)])
+      };
     }
     return { title: title('is waiting for you', row), message: body(row, `Your export to cryoSPARC is waiting for you${at}.`) };
   },
@@ -107,16 +134,16 @@ const mails = {
   ended(row, detail) {
     return { title: title('failed', row), message: body(row, `Your export to cryoSPARC failed. ${detail}`) };
   },
-  notShared(row, why, finished) {
+  notShared(row, why, finished, share) {
     return {
       title: title(finished ? 'finished, project not shared' : 'project not shared', row),
       message: body(row, `${finished ? 'The jobs of your export to cryoSPARC are finished, but' : 'Your export to cryoSPARC:'} ` +
-        `MFF has not shared the project. ${why}`)
+        `MFF has not shared the project. ${why}`, accessLines(row, share))
     };
   }
 };
 
-function createExportMail({ store, notify = null, now = Date.now, log = console, curationAt }) {
+function createExportMail({ store, notify = null, listUsers = null, now = Date.now, log = console, curationAt }) {
   // "export mark" of those being sent, and what resolves when each is recorded
   const flying = new Map();
   const keyOf = (exportId, mark) => `${exportId} ${mark}`;
@@ -175,6 +202,27 @@ function createExportMail({ store, notify = null, now = Date.now, log = console,
 
   const expect = (exportId, toUser) => store().addMail({ exportId, mark: FINISHED, toUser, at: now() });
 
+  // the finished e-mail to everyone who was given access, besides whoever
+  // clicked. Their MFF account was found when the project was shared; failing
+  // that, it is looked for by user name
+  async function tellPeople(row, share) {
+    const people = given(row, share);
+    if (!people.length) return;
+    const find = people.every(p => p.mffUser) ? null : accountFinder(listUsers ? await listUsers() : []);
+    const text = mails.finished(row, share, true);
+    for (const person of people) {
+      const found = person.mffUser ? null : find({ login: person.login });
+      const toUser = Number(person.mffUser || (found && found.user.id) || 0);
+      if (toUser === Number(row.createdBy)) continue;
+      const mark = accessMark(person.login);
+      await store().addMail({ exportId: row.id, mark, toUser, at: now() });
+      if (toUser) await deliver(row.id, mark, text);
+      else if (await store().moveMail(row.id, mark, 'pending', {
+        state: 'failed', title: text.title.slice(0, 200), message: text.message, error: NO_ACCOUNT, updatedAt: now()
+      })) log.log(`[cryoem] export ${row.id}: e-mail "${mark}" not sent: ${NO_ACCOUNT}`);
+    }
+  }
+
   return {
     // the finished e-mail is owed from the start of the export
     expect,
@@ -204,7 +252,11 @@ function createExportMail({ store, notify = null, now = Date.now, log = console,
         await expect(row.id, row.createdBy);
         const kept = await store().mailOf(row.id, FINISHED);
         // one that was tried already waits for retry()
-        if (kept.state === 'pending' && !kept.tries) await deliver(row.id, FINISHED, mails.finished(row, share));
+        if (kept.state !== 'pending' || kept.tries) return;
+        // the others first: while this one is untouched, all of it is looked at
+        // again after a restart
+        await tellPeople(row, share);
+        await deliver(row.id, FINISHED, mails.finished(row, share));
       } catch (err) {
         log.error(`[cryoem] export ${row.id} e-mail: ${err.message}`);
       }
@@ -233,4 +285,4 @@ function createExportMail({ store, notify = null, now = Date.now, log = console,
   };
 }
 
-module.exports = { createExportMail, mails, jobLines, FINISHED, LINK, TRIES, WAITS_MS, MAX_MESSAGE };
+module.exports = { createExportMail, mails, jobLines, FINISHED, ACCESS, LINK, TRIES, WAITS_MS, MAX_MESSAGE };
