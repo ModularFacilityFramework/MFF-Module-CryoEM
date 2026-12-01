@@ -80,6 +80,7 @@ function groupSource(row, groups) {
   if (link.how === 'name') return `from its folder ${folder}/`;
   if (link.how === 'pi') return `from its folder ${folder}/ (a PI's name)`;
   if (link.how === 'neighbours') return `given by hand to the other projects in ${folder}/`;
+  if (link.how === 'above') return `from the folder ${folder}/ above it`;
   if (folder === null || folder === undefined) return link.how === 'hand' ? 'given by hand' : '';
   const why = (link.several || []).length
     ? `the folder ${folder}/ could be ${link.several.map(id => groupName(groups, id)).join(' or ')}`

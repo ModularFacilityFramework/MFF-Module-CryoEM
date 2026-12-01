@@ -76,13 +76,17 @@ export function formOf(defaults, changes, offered, group = null) {
 const lastPart = value => String(value || '').split('/').filter(Boolean).pop() || '';
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 
-// the group a folder for a new project belongs to, by the folder directly under
-// the cryoSPARC folder that it is in (or is): { groupId, how, several, name }
+// the group a folder for a new project belongs to, as the server worked it out
+// for it, or for the nearest folder above it that is offered:
+// { groupId, how, several, name }, or null for a folder under none of them
 export function folderMeaning(lists, folder) {
-  if (!lists || !lists.root || !folder || !folder.startsWith(`${lists.root}/`)) return null;
-  const name = folder.slice(lists.root.length + 1).split('/')[0];
-  const known = (lists.folderGroups || {})[name];
-  return known ? { ...known, name } : null;
+  const known = (lists && lists.folderGroups) || {};
+  let at = folder || '';
+  while (at.length > 1) {
+    if (Object.prototype.hasOwnProperty.call(known, at)) return known[at];
+    at = at.slice(0, at.lastIndexOf('/'));
+  }
+  return null;
 }
 
 // the group an export goes to: the chosen project's, or the new project's folder's

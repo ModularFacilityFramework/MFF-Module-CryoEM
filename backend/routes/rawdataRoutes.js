@@ -361,7 +361,7 @@ module.exports = function buildRouter(coreApi, {
   }));
 
   const exportParts = addExportRoutes(router, {
-    coreApi, need, handle, theParts, oneDataset, showing, toId, checks, exporting,
+    coreApi, need, handle, theParts, oneDataset, showing, toId, checks, exporting, mountsReader,
     guards: { view: [VIEW, MANAGE], directUserOnly, asSelf, tab: TAB }
   });
   router.exportChecks = exportParts.checks;

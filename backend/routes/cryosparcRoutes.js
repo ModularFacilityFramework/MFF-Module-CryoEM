@@ -14,7 +14,7 @@ const { createService } = require('../cryosparc/service');
 const { createActions } = require('../cryosparc/actions');
 const { coreCheck } = require('../folders/browser');
 const { createFolderStore } = require('../folders/store');
-const { groupsRoot, rowGroups, checkSharing, accountFinder } = require('../cryosparc/groupLinks');
+const { groupsRoot, namingRoots, rowGroups, checkSharing, accountFinder } = require('../cryosparc/groupLinks');
 const { coreDirectory } = require('../cryosparc/coreDirectory');
 const { checkNewFolder, HOME } = require('../folders/folders');
 
@@ -89,15 +89,17 @@ module.exports = function buildRouter(coreApi, {
     return named(await coreApi.listGroups());
   }
 
-  const linksOf = (rows, directory) =>
-    rowGroups(rows, { root: groupsRoot(home), groups: directory.groups, pis: directory.pis });
+  // state: the service's view, with the folders added on this tab
+  const linksOf = (state, directory) => rowGroups(state.rows, {
+    roots: namingRoots(home, (state.addedFolders || []).map(f => f.path)), groups: directory.groups, pis: directory.pis
+  });
 
   // The rows with the group the folder gives them, and what is to be said of the
   // people each is shared with. No e-mail address leaves here
-  function withGroups(rows, directory) {
-    const links = linksOf(rows, directory);
+  function withGroups(state, directory) {
+    const links = linksOf(state, directory);
     const find = accountFinder(directory.users);
-    return rows.map(row => {
+    return state.rows.map(row => {
       const { shared, ...rest } = row;
       const link = links.get(row.id);
       return {
@@ -124,7 +126,7 @@ module.exports = function buildRouter(coreApi, {
     const state = await s.view();
     const unresolved = await store.unresolvedActions();
     const directory = await coreDirectory(coreApi);
-    const rows = withGroups(state.rows, directory).map(row => ({
+    const rows = withGroups(state, directory).map(row => ({
       ...row,
       buttons: actions.buttons(row, { version: state.version, unresolved, recordsError: state.recordsError })
     }));
@@ -182,7 +184,7 @@ module.exports = function buildRouter(coreApi, {
       return res.status(409).json({ error: 'The list has changed. Check it and try again.' });
     }
     if (groupId !== null) {
-      const links = linksOf(state.rows, await coreDirectory(coreApi));
+      const links = linksOf(state, await coreDirectory(coreApi));
       const fixed = ids.filter(id => ['name', 'pi'].includes(links.get(id).how)).length;
       if (fixed) {
         return res.status(409).json({
@@ -222,7 +224,7 @@ module.exports = function buildRouter(coreApi, {
       const result = id ? await actions.prepare(req.user, id, kind) : { problems: ['Unknown folder.'] };
       if (result.figures) {
         // the group as the page shows it
-        const link = linksOf((await s.view()).rows, await coreDirectory(coreApi)).get(id);
+        const link = linksOf(await s.view(), await coreDirectory(coreApi)).get(id);
         if (link) result.figures.groupId = link.groupId;
       }
       return result.problems ? refusal(res, result) : res.json(result);

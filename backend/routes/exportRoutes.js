@@ -32,6 +32,7 @@ const { outsideGainProblem } = require('../export/gainFiles');
 const { withGroups } = require('../export/links');
 const { coreDirectory } = require('../cryosparc/coreDirectory');
 const { createStore: createCsStore } = require('../cryosparc/store');
+const { awayReason } = require('../folders/folders');
 
 const EXPORT = 'cryosparc_export';
 const SWITCH = 'cryosparc_manage';
@@ -83,7 +84,7 @@ const uidsOf = row => ({
 });
 
 function addExportRoutes(router, {
-  coreApi, need, guards, handle, theParts, oneDataset, showing, toId, checks, exporting = {}
+  coreApi, need, guards, handle, theParts, oneDataset, showing, toId, checks, mountsReader, exporting = {}
 }) {
   const guard = [coreApi.authenticateToken, need(guards.view), need(EXPORT), guards.directUserOnly, guards.asSelf];
   const switchGuard = [...guard, need(SWITCH)];
@@ -410,8 +411,19 @@ function addExportRoutes(router, {
     }
   }
 
-  // cryoSPARC's projects, people and lanes, for the form, with MFF's groups.
-  // Reads only
+  // the folders added on the cryoSPARC tab, as they are now
+  async function tabFolders({ config, folders }) {
+    try {
+      const mounts = mountsReader();
+      return (await folders.list('cryosparc')).map(f => ({ path: f.path, away: awayReason(f, mounts, config) }));
+    } catch (err) {
+      if (err.errno !== NO_SUCH_TABLE) throw err;
+      return [];
+    }
+  }
+
+  // cryoSPARC's projects, people and lanes, for the form, with MFF's groups and
+  // the folders a new project could go in. Reads only
   router.get('/rawdata/export/cryosparc', guard, handle('export cryoSPARC lists', async (req, res) => {
     const lists = await lookUp(readConfig(coreApi), { fresh: req.query.fresh === '1' });
     if (lists.problem) return res.json(lists);
@@ -419,6 +431,7 @@ function addExportRoutes(router, {
     return res.json(await withGroups(lists, {
       directory: await coreDirectory(coreApi),
       hand: await handGroups(),
+      added: await tabFolders(theParts()),
       home: theParts().config.home,
       list: folders && typeof folders.list === 'function' ? dir => folders.list(dir) : null
     }));
