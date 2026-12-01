@@ -184,7 +184,7 @@ module.exports = function buildRouter(coreApi, {
   const askForScan = ({ store }, folder, user, { needsMarks = true } = {}) => inTurn(folder.id, async () => {
     let putBack = async () => {};
     try {
-      putBack = await store.markRescan(folder.id, Date.now());
+      putBack = await store.markRescan(folder, Date.now());
     } catch (err) {
       if (needsMarks || err.errno !== NO_SUCH_TABLE) throw err;
     }
