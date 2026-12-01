@@ -21,6 +21,11 @@ const JOB_COLUMNS = {
   status: { value: j => j.status || '', type: 'text' },
   says: { value: j => j.says, type: 'text' }
 };
+const SHARE_COLUMNS = {
+  person: { value: p => p.login, type: 'text' },
+  access: { value: p => p.access, type: 'text' },
+  result: { value: p => p.result, type: 'text' }
+};
 const ITEMS = {
   imported_movies: 'movies imported', micrographs: 'micrographs', micrographs_incomplete: 'incomplete',
   exposures: 'exposures', exposures_incomplete: 'incomplete', exposures_accepted: 'accepted',
@@ -60,6 +65,70 @@ function Jobs({ coreApi, jobs }) {
   );
 }
 
+// the sharing of an export's new project: what waits, what was done, and where a
+// person has to decide, "Share now"
+function Sharing({ coreApi, item, writesOn, working, shareNow }) {
+  const { sharing } = item;
+  const rows = sharing.people.map(p => {
+    const done = sharing.results.find(r => r.login === p.login);
+    return { login: p.login, access: p.level === 'full' ? 'Full access' : 'Read-only', result: done ? done.result : 'not yet' };
+  });
+  const table = useTableSort(coreApi, rows, SHARE_COLUMNS, 'cryoem.rawdata.export.shares');
+  const made = !!item.projectUid;
+  const off = working || !writesOn || sharing.waitSeconds > 0;
+  return (
+    <div data-sharing={sharing.state} style={{ margin: '8px 0' }}>
+      {sharing.state === 'pending' && (
+        <div style={styles.info} role="status">
+          The project is not shared yet. MFF shares it {sharing.moment}, and asks cryoSPARC every minute.
+          {item.status !== 'created' ? ' The export has to be finished first.' : ''}
+          {sharing.detail ? ` ${datesInText(sharing.detail)}` : ''}
+        </div>
+      )}
+      {sharing.state === 'sharing' && <div style={styles.info} role="status">The project is being shared.</div>}
+      {sharing.state === 'shared' && (
+        <p style={styles.hint}>
+          Shared {formatWhen(sharing.sharedAt)}{' '}
+          {sharing.sharedByName ? `by ${sharing.sharedByName}, with "Share now".` : 'by MFF, when the jobs had finished.'}
+        </p>
+      )}
+      {sharing.state === 'held' && <div style={styles.error} role="alert">Not shared. {datesInText(sharing.detail)}</div>}
+      <div style={styles.scroll}>
+        <table style={{ ...styles.table, minWidth: '320px' }}>
+          <thead>
+            <tr>
+              <Head coreApi={coreApi} table={table}
+                heads={[['person', 'Share with'], ['access', 'Access'], ['result', 'Done']]} />
+            </tr>
+          </thead>
+          <tbody>
+            {table.rows.map(p => (
+              <tr key={p.login} data-share-row={p.login}>
+                <td style={styles.td}>{p.login}</td>
+                <td style={styles.td}>{p.access}</td>
+                <td style={styles.td}>{p.result}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {sharing.canShareNow && made && (
+        <>
+          <button type="button" style={{ ...button(off), marginTop: '6px' }} disabled={off} onClick={shareNow}>
+            Share now
+          </button>
+          <p style={styles.hint}>
+            Share now gives the access above, whatever the jobs are doing. It only adds access.
+            {!writesOn ? ' Creating in cryoSPARC is switched off.' : ''}
+            {sharing.waitSeconds > 0
+              ? ` cryoSPARC may still be doing what was last asked: wait about ${Math.ceil(sharing.waitSeconds / 60)} min.` : ''}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
 function One({ coreApi, item, writesOn, onChanged }) {
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState('');
@@ -68,7 +137,7 @@ function One({ coreApi, item, writesOn, onChanged }) {
   const post = what => {
     setWorking(true);
     setProblem('');
-    coreApi.api.post(`/cryoem/rawdata/exports/${item.id}/${what}`, {}, { timeout: 60000 })
+    coreApi.api.post(`/cryoem/rawdata/exports/${item.id}/${what}`, {}, { timeout: 3 * 60 * 1000 })
       .then(() => { setAsking(false); onChanged(); })
       .catch(err => setProblem(errorText(err)))
       .finally(() => setWorking(false));
@@ -92,6 +161,9 @@ function One({ coreApi, item, writesOn, onChanged }) {
         {item.shared.length > 0 && ` Sharing: ${item.shared.map(s =>
           `${s.login} ${s.level === 'full' ? 'full access' : 'read-only'} (${s.result})`).join(', ')}.`}
       </p>
+      {item.sharing && (
+        <Sharing coreApi={coreApi} item={item} writesOn={writesOn} working={working} shareNow={() => post('share')} />
+      )}
       {stopped && (
         <>
           <div style={row}>
@@ -130,9 +202,11 @@ function One({ coreApi, item, writesOn, onChanged }) {
 //   open, setOpen   the export chosen to be open; 0 for none, null for no choice
 function ExportHistory({ coreApi, exports: list, writesOn, onChanged, open, setOpen }) {
   const table = useTableSort(coreApi, list, COLUMNS, 'cryoem.rawdata.export.history');
-  // the one chosen; with no choice, or one that is gone, an unfinished one
+  // the one chosen; with no choice, or one that is gone, an unfinished one, else
+  // one whose project MFF did not share
   const shown = open === 0 || list.some(e => e.id === open) ? open
-    : (list.find(e => ['creating', 'stopped', 'unknown'].includes(e.status)) || {}).id;
+    : (list.find(e => ['creating', 'stopped', 'unknown'].includes(e.status)) ||
+      list.find(e => e.sharing && e.sharing.state === 'held') || {}).id;
   return (
     <div style={styles.scroll}>
       <table style={{ ...styles.table, minWidth: '520px' }}>
@@ -154,7 +228,12 @@ function ExportHistory({ coreApi, exports: list, writesOn, onChanged, open, setO
                   </button>
                 </td>
                 <td style={styles.td}>{item.createdByName}</td>
-                <td style={styles.td}><Badge state={item.state} /></td>
+                <td style={styles.td}>
+                  <Badge state={item.state} />
+                  {item.sharing && item.sharing.state === 'held' && (
+                    <div style={{ color: '#721c24', marginTop: '2px' }} data-not-shared>Not shared</div>
+                  )}
+                </td>
                 <td style={styles.td}>{item.projectUid}</td>
                 <td style={styles.td}>{item.workspaceUid}</td>
               </tr>

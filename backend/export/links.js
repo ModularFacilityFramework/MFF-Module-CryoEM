@@ -3,9 +3,7 @@
 // project could go in. The folder under the cryoSPARC folder names the group
 // (../cryosparc/groupLinks.js). Nothing is written anywhere.
 const path = require('path');
-const {
-  groupsRoot, groupFolderOf, rowGroups, folderGroup, accountFinder, checkSharing
-} = require('../cryosparc/groupLinks');
+const { groupsRoot, groupFolderOf, rowGroups, folderGroup, accountFinder } = require('../cryosparc/groupLinks');
 
 // how deep below the cryoSPARC folder places are looked for, and how many
 // folders are listed at most
@@ -100,26 +98,9 @@ async function withGroups(lists, { directory, hand = [], home, list = null }) {
   }
   const links = known ? rowGroups(rows, { root, groups, pis }) : new Map();
 
-  const byLogin = new Map(lists.users.map(u => [u.login, u]));
   const projects = lists.projects.map(p => {
     const link = links.get(p.id) || { groupId: null, folder: groupFolderOf(root, p.dir) };
-    const shared = [
-      ...p.fullAccess.map(login => ({ login, level: 'full' })),
-      ...p.readOnly.map(login => ({ login, level: 'read' }))
-    ].map(s => ({
-      ...s,
-      name: (byLogin.get(s.login) || {}).name || '',
-      emails: (byLogin.get(s.login) || {}).emails || [],
-      unknown: !byLogin.has(s.login)
-    }));
-    const checked = known && link.groupId !== null ? checkSharing(shared, link.groupId, directory, find) : [];
-    return {
-      ...p,
-      folder: link.folder,
-      groupId: link.groupId,
-      groupName: link.groupId === null ? '' : nameOf(link.groupId),
-      outside: checked.filter(c => c.result !== 'member').map(c => c.login)
-    };
+    return { ...p, folder: link.folder, groupId: link.groupId, groupName: link.groupId === null ? '' : nameOf(link.groupId) };
   });
 
   const places = await placesUnder(root, list, lists.projects.map(p => p.dir));

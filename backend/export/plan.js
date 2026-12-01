@@ -17,6 +17,13 @@ const THRESHOLDS = {
   auto_threshold_ice_thickness_rel: 'Relative ice thickness',
   auto_threshold_motion_total_pix: 'Total motion (pixels)'
 };
+// WHEN a new project is shared, where Curate Exposures is the last job. This is
+// the one setting for it:
+//   'completed'  once it is completed (with no limits given, after a person has
+//                set them in cryoSPARC and pressed Done)
+//   'waiting'    as soon as it waits for that person (or is completed)
+// Any other last job must be completed.
+const SHARE_CURATION_AT = 'completed';
 const MAX_GPUS = 4;
 const MAX_SHARES = 30;
 const LEVELS = ['read', 'full'];
@@ -118,7 +125,12 @@ function readSettings(body, facts, offered) {
   settings.queue = flag(form.queue);
   settings.lane = offered.lanes.includes(form.lane) ? form.lane : say('Choose the cluster lane.');
 
-  const shares = Array.isArray(form.share) ? form.share : [];
+  let shares = Array.isArray(form.share) ? form.share : [];
+  // a project that is there already is set up and shared: an export leaves that alone
+  if (settings.mode === 'existing' && shares.length) {
+    say('Sharing is set up only for a new project. Load the page again.');
+    shares = [];
+  }
   if (shares.length > MAX_SHARES) say(`Share with at most ${MAX_SHARES} people.`);
   const seen = new Set();
   settings.share = [];
@@ -242,10 +254,31 @@ function stateOf(jobs) {
   return answer('built', first(['building']));
 }
 
+// What the jobs say about sharing a new project: { due } once it is time, or
+// { failed: job } when a job's end means MFF is not to share by itself.
+//   jobs  [{ key, uid, status }], every job that was asked for, in order
+function shareDue(jobs, curationAt = SHARE_CURATION_AT) {
+  const failed = jobs.find(j => ['failed', 'killed', 'gone'].includes(j.status));
+  if (failed) return { due: false, failed };
+  if (!jobs.length || jobs.some(j => !j.uid)) return { due: false };
+  const last = jobs[jobs.length - 1];
+  const reached = last.status === 'completed' ||
+    (curationAt === 'waiting' && last.key === 'curate' && last.status === 'waiting');
+  return { due: reached && jobs.slice(0, -1).every(j => j.status === 'completed') };
+}
+
+// that moment in words
+function shareMoment(jobs, curationAt = SHARE_CURATION_AT) {
+  const last = jobs.length ? STEPS.find(s => s.key === jobs[jobs.length - 1].key) : null;
+  if (!last) return 'when the last job is completed';
+  return last.key === 'curate' && curationAt === 'waiting' ? `when ${last.label} waits for a person`
+    : `when ${last.label} is completed`;
+}
+
 // nothing further is expected to change by itself
 const settled = state => ['done', 'gone', 'built'].includes(state);
 
 module.exports = {
   STEPS, THRESHOLDS, MAX_GPUS, readSettings, jobPlan, differences, markerOf, hasMarker, descriptionOf, jobTitle,
-  stateOf, settled, dayOf, numberIn, rangeOf
+  stateOf, settled, dayOf, numberIn, rangeOf, shareDue, shareMoment, SHARE_CURATION_AT
 };

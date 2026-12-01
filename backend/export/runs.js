@@ -1,6 +1,6 @@
 // An export: makes the project or workspace, the jobs and their connections in
-// cryoSPARC, shares the project and queues the jobs, in that order; then follows
-// what the jobs do.
+// cryoSPARC and queues the jobs, in that order; then follows what the jobs do. A
+// new project is shared only once the last job is finished (sharing.js).
 //
 // cryoSPARC has no call that is safe to send twice, and a repeated project title
 // silently makes a second folder. So: each number is saved as soon as it comes
@@ -11,8 +11,10 @@
 const { CryosparcError } = require('../cryosparc/client');
 const { runWorker } = require('../cryosparc/runWorker');
 const { createWriter } = require('./client');
+const { NO_SUCH_TABLE } = require('../cryosparc/config');
 const { TESTED_VERSIONS } = require('./checks');
 const { STEPS, jobPlan, differences, hasMarker, descriptionOf, jobTitle, stateOf } = require('./plan');
+const { createSharing } = require('./sharing');
 const { datesInText } = require('../utils/dates');
 
 const DISC_TIMEOUT_MS = 5 * 60 * 1000;
@@ -21,6 +23,8 @@ const UNKNOWN_WAIT_MS = 5 * 60 * 1000;
 // how often jobs are asked about while somebody looks, and while nobody does
 const WATCHED_EVERY_MS = 30 * 1000;
 const TIMER_MS = 5 * 60 * 1000;
+// while a project waits to be shared, its jobs are asked about this often
+const SHARE_EVERY_MS = 60 * 1000;
 const UNFINISHED = ['creating', 'stopped', 'unknown'];
 const TOLD = { failed: 'failed', waiting: 'is waiting for you', done: 'is done' };
 
@@ -35,8 +39,11 @@ class Stop extends Error {}
 
 function createExportRuns({
   store, clientFor = createWriter, run = runWorker, notify = null, now = Date.now, log = console,
-  unknownWaitMs = UNKNOWN_WAIT_MS, discTimeoutMs = DISC_TIMEOUT_MS
+  unknownWaitMs = UNKNOWN_WAIT_MS, discTimeoutMs = DISC_TIMEOUT_MS, curationAt, shareEveryMs = SHARE_EVERY_MS
 }) {
+  const sharing = createSharing({
+    store, notify, now, log, unknownWaitMs, ...(curationAt ? { curationAt } : {})
+  });
   const active = new Map();
   let follower = null;
   let following = null;
@@ -212,42 +219,6 @@ function createExportRuns({
     }
   }
 
-  const accessOf = (project, userId) => {
-    if (project.ownerId === userId) return 'owner';
-    if (project.fullAccess.includes(userId)) return 'full';
-    return project.readOnly.includes(userId) ? 'read' : '';
-  };
-
-  // only ever adds. A person who has more than was asked keeps it, and is named
-  async function share(ctx) {
-    const { client, settings, progress } = ctx;
-    const P = progress.project.uid;
-    if (!settings.share.length) return;
-    await ctx.at('share');
-    progress.share = [];
-    for (const wanted of settings.share) {
-      const project = await client.project(P);
-      if (!project) throw new Stop(`cryoSPARC no longer has the project ${P}.`);
-      const has = accessOf(project, wanted.userId);
-      let result = 'added';
-      if (has === 'owner') result = 'owns it';
-      else if (has === wanted.level) result = 'had it already';
-      else if (has === 'full') result = 'had full access already, which was left as it is';
-      else {
-        await ctx.write(() => (wanted.level === 'full'
-          ? client.addFullAccess(P, wanted.userId) : client.addReadOnly(P, wanted.userId)));
-        const after = await client.project(P);
-        const now2 = after ? accessOf(after, wanted.userId) : '';
-        if (now2 !== wanted.level) {
-          throw new Stop(`After sharing, cryoSPARC lists ${wanted.login} with ${now2 ? `${now2} access` : 'no access'}, ` +
-            `not ${wanted.level === 'read' ? 'read-only' : 'full'}. Look at the project's sharing in cryoSPARC.`);
-        }
-      }
-      progress.share.push({ login: wanted.login, name: wanted.name, level: wanted.level, result });
-      await ctx.keep();
-    }
-  }
-
   async function queue(ctx) {
     const { client, settings, progress, planned } = ctx;
     const P = progress.project.uid;
@@ -307,7 +278,6 @@ function createExportRuns({
       await theWorkspace(ctx);
       await makeJobs(ctx);
       await connectAndVerify(ctx);
-      await share(ctx);
       await queue(ctx);
       const jobs = await jobsAsMade(ctx);
       const total = stateOf(jobs);
@@ -361,10 +331,11 @@ function createExportRuns({
   const waitLeft = row => (row.status === 'unknown'
     ? Math.max(0, Math.ceil((row.updatedAt + unknownWaitMs - now()) / 1000)) : 0);
 
-  async function followOne(client, row) {
-    const progress = row.progress;
+  // the jobs of an export, as cryoSPARC has them now: written into `progress`.
+  // false when there is nothing to ask about
+  async function askJobs(client, progress) {
     const known = (progress.jobs || []).filter(j => j.uid);
-    if (!progress.project || !known.length) return;
+    if (!progress.project || !known.length) return false;
     const project = await client.project(progress.project.uid);
     let found = [];
     if (project && project.id === progress.project.id) {
@@ -376,6 +347,13 @@ function createExportRuns({
         status: at.status, queueStatus: at.queueStatus, queueMessage: at.queueMessage, error: at.error, items: at.items
       } : { status: 'gone', queueStatus: '', queueMessage: '', error: '' });
     }
+    return true;
+  }
+
+  async function followOne(client, row, share) {
+    const progress = row.progress;
+    if (!(await askJobs(client, progress))) return;
+    const known = progress.jobs.filter(j => j.uid);
     const total = stateOf(known);
     const changes = { progress, state: total.state, stateJob: total.job, stateAt: now() };
     // told once for each of these
@@ -387,7 +365,9 @@ function createExportRuns({
         const job = total.job ? ` at ${stepLabel(total.job)}` : '';
         await notify(row.createdBy, {
           title: `Export to cryoSPARC ${TOLD[total.state]}`,
-          message: `Your export of ${row.datasetPath} to cryoSPARC (${where}) ${TOLD[total.state]}${job}.`,
+          message: `Your export of ${row.datasetPath} to cryoSPARC (${where}) ${TOLD[total.state]}${job}.` +
+            (total.state === 'failed' && share && share.state === 'pending'
+              ? ' MFF has not shared the project. "Share now" is in the export\'s history.' : ''),
           link: '/cryoem'
         });
       }
@@ -395,16 +375,26 @@ function createExportRuns({
     await store().save(row.id, changes);
   }
 
-  // asks cryoSPARC what the jobs of finished exports are doing. Reads only.
-  //   watched  somebody is looking: curation and unqueued jobs are asked about too
-  async function follow(config, { watched = true } = {}) {
+  // whether an export's sharing is still MFF's to do. One cut short by a restart
+  // counts: it is then handed to a person
+  const waitsToShare = (row, share) => !!share && ['pending', 'sharing'].includes(share.state) &&
+    settle(row).status !== 'creating' && !sharing.isActive(row.id);
+
+  // asks cryoSPARC what the jobs of finished exports are doing, and shares each
+  // project whose time has come. Nothing else is written.
+  //   watched     somebody is looking: curation and unqueued jobs are asked about too
+  //   sharesOnly  only the exports whose project waits to be shared
+  async function follow(config, { watched = true, sharesOnly = false } = {}) {
     if (following) return following;
     following = (async () => {
-      const rows = (await store().all()).filter(r => r.status === 'created' && !['done', 'gone'].includes(r.state) &&
-        (watched || ['queued', 'running', ''].includes(r.state)));
-      followedAt = now();
+      const shares = await store().shares();
+      if (sharesOnly && ![...shares.values()].some(s => ['pending', 'sharing'].includes(s.state))) return;
+      const rows = (await store().all()).filter(r => waitsToShare(r, shares.get(r.id)) || (!sharesOnly &&
+        r.status === 'created' && !['done', 'gone'].includes(r.state) &&
+        (watched || ['queued', 'running', ''].includes(r.state))));
+      if (!sharesOnly) followedAt = now();
       if (!rows.length) {
-        followProblem = '';
+        if (!sharesOnly) followProblem = '';
         return;
       }
       if (!config.connection) {
@@ -417,7 +407,16 @@ function createExportRuns({
         if (!TESTED_VERSIONS.includes(await follower.client.version())) {
           throw new CryosparcError('cryoSPARC\'s version is not one the export was worked out on.');
         }
-        for (const row of rows) await followOne(follower.client, row);
+        for (const row of rows) {
+          const share = shares.get(row.id);
+          // only a finished export's row is written: one that stopped may be
+          // gone on with at any moment
+          if (row.status === 'created') await followOne(follower.client, row, share);
+          else await askJobs(follower.client, row.progress);
+          if (waitsToShare(row, share)) {
+            await sharing.consider({ client: follower.client, config, row: settle(row), share });
+          }
+        }
         followProblem = '';
       } catch (err) {
         followProblem = err instanceof CryosparcError ? err.message : 'The jobs could not be asked about.';
@@ -435,6 +434,8 @@ function createExportRuns({
         marker, datasetId, datasetPath, userId: user.id, userName: user.name || user.username || '', at, request,
         progress: { jobs: [] }
       });
+      // what is to be shared is written down before anything is made
+      if (request.settings.mode === 'new' && request.settings.share.length) await store().createShare(id, at);
       log.log(`[cryoem] export ${id}: started by user ${user.id}, dataset ${datasetId}`);
       begin(await store().get(id), config, discRequest);
       return id;
@@ -447,7 +448,17 @@ function createExportRuns({
       begin(await store().get(row.id), config, discRequest);
     },
 
-    close: row => store().save(row.id, { status: 'closed', updatedAt: now() }),
+    // one left unfinished is not shared by MFF; "Share now" still can
+    async close(row) {
+      await store().save(row.id, { status: 'closed', updatedAt: now() });
+      await sharing.hold(row.id, 'closed', 'The export was left unfinished, so MFF has not shared the project.');
+    },
+
+    sharing,
+    // "Share now": a person has decided
+    async shareNow({ user, config, row, share }) {
+      return sharing.attempt({ client: clientFor(config.connection), config, row, share, by: user });
+    },
 
     isActive: id => active.has(id),
     settle,
@@ -462,11 +473,18 @@ function createExportRuns({
       follow(config, { watched: true }).catch(err => log.error(`[cryoem] export follow: ${err.message}`));
     },
     followProblem: () => followProblem,
-    // while nobody looks: only exports whose jobs are queued or running
+    // while nobody looks: every minute the exports whose project waits to be
+    // shared, and every five minutes those whose jobs are queued or running too
     startTimer(config) {
+      let waited = 0;
       const timer = setInterval(() => {
-        follow(config(), { watched: false }).catch(err => log.error(`[cryoem] export follow: ${err.message}`));
-      }, TIMER_MS);
+        waited += shareEveryMs;
+        const all = waited >= TIMER_MS;
+        if (all) waited = 0;
+        follow(config(), { watched: false, sharesOnly: !all }).catch(err => {
+          if (err.errno !== NO_SUCH_TABLE) log.error(`[cryoem] export follow: ${err.message}`);
+        });
+      }, shareEveryMs);
       if (timer.unref) timer.unref();
       return timer;
     },
@@ -476,4 +494,4 @@ function createExportRuns({
   };
 }
 
-module.exports = { createExportRuns, stepLabel, UNKNOWN_WAIT_MS, UNFINISHED, Stop };
+module.exports = { createExportRuns, stepLabel, UNKNOWN_WAIT_MS, UNFINISHED, SHARE_EVERY_MS, Stop };

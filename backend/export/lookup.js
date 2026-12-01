@@ -28,15 +28,12 @@ function createLookup({ clientFor = createWriter, now = Date.now } = {}) {
     }
     const lanes = [...new Set((await client.targets()).filter(t => t.cluster && t.asCreator).map(t => t.lane))];
     const users = await client.users();
-    const loginOf = id => (users.find(u => u.id === id) || { login: 'someone else' }).login;
     // an export goes only into a project that this account owns
     const projects = (await client.projectsOf(me.id)).filter(p => p.ownerId === me.id && !p.unusable).map(p => ({
       id: p.id,
       uid: p.uid,
       title: p.title,
-      dir: p.dir,
-      fullAccess: p.fullAccess.filter(id => id !== me.id).map(loginOf),
-      readOnly: p.readOnly.map(loginOf)
+      dir: p.dir
     }));
     return {
       problem: '',

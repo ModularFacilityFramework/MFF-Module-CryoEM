@@ -383,6 +383,26 @@ CREATE TABLE IF NOT EXISTS cryoem_cs_exports (
   KEY idx_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Sharing a new project waits until its export's last job is finished
+-- (backend/export/sharing.js): one row for each export that asked for any. Who
+-- is to have what is in that export's request.
+-- state: pending, sharing (calls are under way), shared, held (a person decides).
+-- why, of a held one: failed, gone, refused, unknown, closed.
+CREATE TABLE IF NOT EXISTS cryoem_cs_export_shares (
+  export_id BIGINT NOT NULL PRIMARY KEY,
+  state VARCHAR(8) NOT NULL DEFAULT 'pending',
+  why VARCHAR(12) NOT NULL DEFAULT '',
+  detail TEXT NULL,
+  -- JSON: what became of each person
+  results TEXT NULL,
+  -- who pressed "Share now"; NULL: MFF shared by itself
+  shared_by BIGINT NULL,
+  shared_by_name VARCHAR(200) NOT NULL DEFAULT '',
+  shared_at BIGINT NULL,
+  updated_at BIGINT NOT NULL,
+  KEY idx_state (state)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Whether exports may create anything in cryoSPARC at all: one row, switched on
 -- and off in the app. No row, or writes_on = 0: off. account is the cryoSPARC
 -- user name confirmed when it was switched on; exports are made only while MFF
