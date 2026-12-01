@@ -1,7 +1,7 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.77",
+  "version": "0.1.78",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "backendEntry": "backend/index.js",
@@ -51,7 +51,7 @@
     },
     {
       "key": "CRYOSPARC_WEB_URL",
-      "description": "cryoSPARC page and export: the address people open cryoSPARC's web pages at (scheme, host and port, no path), for the links in the export e-mails. Without it the e-mails carry no link."
+      "description": "Export to cryoSPARC, optional: the address people open cryoSPARC's web pages at (scheme, host and port, no path), for the link in the export e-mails. Normally leave it empty: MFF works it out from CRYOSPARC_URL (the same machine, cryoSPARC's base port, http)."
     },
     {
       "key": "CRYOSPARC_EMAIL",
