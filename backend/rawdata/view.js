@@ -53,7 +53,6 @@ function datasetView(dataset, { blockedWhy, awayWhy, now, mark = null, underWay 
     scanOpen: dataset.runOpen && !unfinished,
     scanState: dataset.scanState,
     scannedAt: dataset.scannedAt,
-    scannedMode: dataset.scannedMode,
     scanSeconds: dataset.scanSeconds,
     goneSince: dataset.goneSince,
     files: dataset.files,

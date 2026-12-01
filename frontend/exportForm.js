@@ -196,13 +196,10 @@ export function tickedFor(form, { candidate, gain }) {
   };
 }
 
-// the suggested titles. `day` is the dataset's date, already day month year
-export function namesOf({ dataset, sample, day }) {
-  return {
-    // the raw data folder's own name
-    project: dataset,
-    workspace: [sample || dataset, day].filter(Boolean).join(' ')
-  };
+// the suggested titles: both are the raw data folder's own name, as it is.
+// Nothing is added to it, no date: the name mostly holds one already
+export function namesOf({ dataset }) {
+  return { project: dataset, workspace: dataset };
 }
 
 // the changes with one more, in the form itself or in one of its parts

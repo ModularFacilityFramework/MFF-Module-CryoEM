@@ -42,7 +42,6 @@ const toDataset = r => ({
   scanState: r.scan_state,
   scannedAt: num(r.scanned_at),
   scanSeconds: num(r.scan_seconds),
-  scannedMode: r.scanned_mode,
   files: num(r.files),
   links: num(r.links),
   bytes: num(r.bytes),
