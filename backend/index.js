@@ -12,6 +12,7 @@ const buildTemControlRouter = require('./routes/temcontrolRoutes');
 const buildCryosparcRouter = require('./routes/cryosparcRoutes');
 const buildRawdataRouter = require('./routes/rawdataRoutes');
 const buildFolderRouter = require('./routes/folderRoutes');
+const buildEpuRouter = require('./routes/epuRoutes');
 
 module.exports = function register(coreApi) {
   const moduleApi = { ...coreApi, pool: createPool(coreApi) };
@@ -24,6 +25,7 @@ module.exports = function register(coreApi) {
   router.use(buildCryosparcRouter(moduleApi));
   router.use(buildRawdataRouter(moduleApi));
   router.use(buildFolderRouter(moduleApi));
+  router.use(buildEpuRouter(moduleApi));
   return {
     router,
     moduleId: manifest.id,

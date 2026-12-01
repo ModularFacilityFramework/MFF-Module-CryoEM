@@ -23,6 +23,7 @@ import PageAccessTab from './PageAccessTab';
 import TemControlTab from './TemControlTab';
 import CryosparcTab from './CryosparcTab';
 import RawdataTab from './RawdataTab';
+import EpuTab from './EpuTab';
 import { usePageState } from '../usePageState';
 import { NO_PROJECT_TABS, pageScope } from '../projects';
 
@@ -43,7 +44,11 @@ const TEMCONTROL_TAB = { key: 'temcontrol', label: 'TemControl', component: TemC
 const CRYOSPARC_TAB = { key: 'cryosparc', label: 'cryoSPARC', component: CryosparcTab };
 // Raw data lists the facility's discs: core's page access decides here too.
 const RAWDATA_TAB = { key: 'rawdata', label: 'Raw data', component: RawdataTab };
-const GUARDED = [TEMCONTROL_TAB.key, CRYOSPARC_TAB.key, RAWDATA_TAB.key];
+// EPU import comes before Raw data: where an EPU session arrives and is copied from
+const EPU_TAB = { key: 'epu', label: 'EPU import', component: EpuTab };
+const GUARDED = [TEMCONTROL_TAB.key, CRYOSPARC_TAB.key, RAWDATA_TAB.key, EPU_TAB.key];
+const isRawOpen = v => v === null || (typeof v === 'object' && Number.isInteger(v.datasetId) &&
+  (v.dirId === null || Number.isInteger(v.dirId)));
 
 const tabBarStyle = {
   display: 'flex',
@@ -87,6 +92,10 @@ function Dashboard({ coreApi }) {
     coreApi, 'dashboard.activeTab', null, v => v === null || typeof v === 'string'
   );
 
+  // what Raw data had open: "Open in Raw data" on the EPU tab sets it, then shows that tab
+  const [, setRawOpen] = usePageState(coreApi, 'rawdata.open', null, isRawOpen);
+  const [, setRawView] = usePageState(coreApi, 'rawdata.view', 'datasets', ['datasets', 'search']);
+
   // The last loaded project selection: kept while core reloads the tabs, so the
   // page below is not thrown away (a failed load shows nothing of a project).
   const lastSelection = useRef(null);
@@ -98,6 +107,8 @@ function Dashboard({ coreApi }) {
   const canTemControl = pages.includes(TEMCONTROL_TAB.key);
   const canManageCryosparc = pages.includes('cryosparc_manage');
   const canCryosparc = canManageCryosparc || pages.includes(CRYOSPARC_TAB.key);
+  const canRunEpu = pages.includes('epu_run');
+  const canEpu = canRunEpu || pages.includes(EPU_TAB.key);
   const canManageRawdata = pages.includes('rawdata_manage');
   const canRawdata = canManageRawdata || pages.includes(RAWDATA_TAB.key);
   const canExport = pages.includes('cryosparc_export');
@@ -116,6 +127,7 @@ function Dashboard({ coreApi }) {
     tab => canManageUsers || (access[tab.key] || []).some(role => userRoles.includes(role))
   );
   if (canTemControl) visibleTabs.push(TEMCONTROL_TAB);
+  if (canEpu) visibleTabs.push(EPU_TAB);
   if (canRawdata) visibleTabs.push(RAWDATA_TAB);
   if (canCryosparc) visibleTabs.push(CRYOSPARC_TAB);
   if (canManageUsers) visibleTabs.push({ key: 'page-access', label: 'Page Access', component: PageAccessTab });
@@ -144,7 +156,14 @@ function Dashboard({ coreApi }) {
           {currentTab.key === CRYOSPARC_TAB.key && <CryosparcTab coreApi={coreApi} canManage={canManageCryosparc} />}
           {currentTab.key === RAWDATA_TAB.key &&
             <RawdataTab coreApi={coreApi} canManage={canManageRawdata} canExport={canExport} />}
-          {!currentTab.byProject && currentTab.key !== CRYOSPARC_TAB.key && currentTab.key !== RAWDATA_TAB.key &&
+          {currentTab.key === EPU_TAB.key && (
+            <EpuTab coreApi={coreApi} canRun={canRunEpu} onOpenDataset={canRawdata ? id => {
+              setRawOpen({ datasetId: id, dirId: null });
+              setRawView('datasets');
+              setActiveTab(RAWDATA_TAB.key);
+            } : null} />
+          )}
+          {!currentTab.byProject && currentTab.key !== CRYOSPARC_TAB.key && currentTab.key !== RAWDATA_TAB.key && currentTab.key !== EPU_TAB.key &&
             <ActiveComponent coreApi={coreApi} />}
           {currentTab.byProject && shown && (
             // keyed by project: each project tab has its own open record and draft
