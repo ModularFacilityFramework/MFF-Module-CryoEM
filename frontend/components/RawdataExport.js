@@ -89,8 +89,9 @@ const box = {
 // when to ask about the exports again: soon while one is under way, and as soon
 // as one that waits may go on
 function againIn(exports) {
-  if (exports.some(e => e.state.tone === 'busy')) return EXPORT_BUSY_MS;
-  const waits = exports.filter(e => e.waitSeconds > 0).map(e => (e.waitSeconds + 1) * 1000);
+  if (exports.some(e => e.state.tone === 'busy' || (e.sharing && e.sharing.state === 'sharing'))) return EXPORT_BUSY_MS;
+  const waits = exports.flatMap(e => [e.waitSeconds, e.sharing ? e.sharing.waitSeconds : 0])
+    .filter(seconds => seconds > 0).map(seconds => (seconds + 1) * 1000);
   return Math.min(EXPORT_QUIET_MS, ...waits);
 }
 
@@ -309,7 +310,8 @@ function Switch({ writes, canSwitch, lists, busy, onSwitch }) {
       {canSwitch && !lists && ' cryoSPARC has to be read first.'}
       {asking && lists && (
         <div style={{ marginTop: '8px' }}>
-          Exports will then create projects, workspaces and jobs in cryoSPARC, queue and share them, signed in as{' '}
+          Exports will then create projects, workspaces and jobs in cryoSPARC, queue them, and share new projects once
+          their jobs have finished, signed in as{' '}
           <strong>{lists.me.name}</strong>, which will own every new project. It stays on, for everybody who may export,
           until it is switched off. Creating has been tested against a stand-in only, never on the real cryoSPARC: make
           the first export a small one (few movies, or a number of movies to try) and look at the result there. MFF
@@ -546,8 +548,7 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   const target = { mode, projectId: listed ? listed.id : (ownProject ? ownProject.id : '') };
   const groupId = targetGroup(lists, target, parent);
   const group = (lists && (lists.groups || []).find(g => g.id === groupId)) || null;
-  const proposal = proposedShare(lists, groupId,
-    mode === 'existing' ? lists && lists.projects.find(p => p.id === target.projectId) : null);
+  const proposal = proposedShare(lists, groupId);
   const form = formOf(defaultsOf({
     names, values, lanes: lists ? lists.lanes : [], projectId: ownProject ? ownProject.id : '', share: proposal
   }), draft.form, lists, groupId);
@@ -634,10 +635,12 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
     setExporting(true);
     setRefused('');
     api.post(`/cryoem/rawdata/datasets/${dataset.id}/export`,
-      { checkId: check.id, form: { ...form, confirmed }, acknowledged: seen }, { timeout: 3 * 60 * 1000 })
+      // sharing is chosen for a new project only: with an existing one none is sent
+      { checkId: check.id, form: { ...form, share: newProject ? form.share : [], confirmed }, acknowledged: seen },
+      { timeout: 3 * 60 * 1000 })
       .then(res => {
         setOpenExport(res.data.export.id);
-        if (form.share.length) setLast(form.share);
+        if (newProject && form.share.length) setLast(form.share);
         // the export keeps what was asked for: the form starts afresh
         save.current({ checkId: null, form: null });
         setCheck(null);
@@ -799,7 +802,7 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
               confirmed={confirmed} confirm={confirm} folder={folder} last={last} folded={folded} toggle={toggle}
               group={group} proposal={proposal} ownProject={ownProject}
               shareChanged={!!draft.form && Array.isArray(draft.form.share) && (draft.form.shareFor || 0) === (groupId || 0)}
-              proposeAgain={proposeAgain} />
+              proposeAgain={proposeAgain} curationAt={(options || {}).shareCurationAt} />
             <div style={{ ...row, alignItems: 'center', marginBottom: '10px' }}>
               <button type="button" style={button(starting || running || !chosen || gain === NOT_CHOSEN)} onClick={run}
                 disabled={starting || running || !chosen || gain === NOT_CHOSEN}>
@@ -850,7 +853,8 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
                 <ul style={{ margin: '6px 0', overflowWrap: 'anywhere' }}>
                   {summaryOf(form, {
                     project: lists.projects.find(p => p.id === form.projectId), parent,
-                    gain: check.input.gain, pattern: chosen.pattern, account: lists.me.name, users: lists.users, group
+                    gain: check.input.gain, pattern: chosen.pattern, account: lists.me.name, users: lists.users, group,
+                    curationAt: options.shareCurationAt
                   }).map(line => <li key={line}>{line}</li>)}
                 </ul>
                 <div style={row}>

@@ -5,7 +5,7 @@
 import React from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort } from '../tableSort';
-import { CONFIRM, confirmGain, jobsOn } from '../exportForm';
+import { CONFIRM, confirmGain, jobsOn, shareMoment } from '../exportForm';
 import { Section, Head, row, column, tick, input, styles, datesInText } from './ExportParts';
 
 const PROJECT_COLUMNS = {
@@ -109,21 +109,18 @@ function Projects({ coreApi, projects, chosen, choose }) {
 }
 
 // what was proposed for sharing, and why
-function proposalText({ lists, form, group, proposal }) {
-  const where = form.mode === 'existing' ? 'this project' : 'this folder';
+function proposalText({ lists, group, proposal }) {
   if (lists.groupsProblem) return `MFF's groups could not be read, so nobody is proposed: ${lists.groupsProblem}`;
-  if (form.mode === 'existing' && !form.projectId) return 'Choose the project to see who is proposed.';
-  if (!group) return `No MFF group is known for ${where}, so nobody is proposed.`;
+  if (!group) return 'No MFF group is known for this folder, so nobody is proposed.';
   if (!lists.readOnly) return `Nobody is proposed: this cryoSPARC cannot share read-only, and full access is never proposed.`;
-  if (!proposal.length) {
-    return `Nobody is proposed: no cryoSPARC user who is a member of ${group.name} in MFF is without access.`;
-  }
+  if (!proposal.length) return `Nobody is proposed: no cryoSPARC user is a member of ${group.name} in MFF.`;
   const members = proposal.length === 1 ? 'the 1 cryoSPARC user' : `the ${proposal.length} cryoSPARC users`;
   return `Proposed, read-only: ${members} who ${proposal.length === 1 ? 'is a member' : 'are members'} of ` +
-    `${group.name} in MFF${form.mode === 'existing' ? ' and without access to this project' : ''}.`;
+    `${group.name} in MFF.`;
 }
 
-function Sharing({ coreApi, lists, form, set, last, group, proposal, shareChanged, proposeAgain }) {
+// only for a new project: one that is there already is set up and shared
+function Sharing({ coreApi, lists, form, set, last, group, proposal, shareChanged, proposeAgain, moment }) {
   const [search, setSearch] = usePageState(coreApi, 'rawdata.export.userSearch', '', isText);
   const [onlyChosen, setOnlyChosen] = usePageState(coreApi, 'rawdata.export.onlyChosen', false, [true, false]);
   const levelOf = id => (form.share.find(s => s.userId === id) || {}).level || '';
@@ -135,7 +132,6 @@ function Sharing({ coreApi, lists, form, set, last, group, proposal, shareChange
   const choose = (userId, level) => set('share', [
     ...form.share.filter(s => s.userId !== userId), ...(level ? [{ userId, level }] : [])
   ]);
-  const project = form.mode === 'existing' && lists.projects.find(p => p.id === form.projectId);
   // "same as last time", for those still there
   const before = last.filter(s => lists.users.some(u => u.id === s.userId));
   const full = form.share.some(s => s.level === 'full');
@@ -149,19 +145,12 @@ function Sharing({ coreApi, lists, form, set, last, group, proposal, shareChange
         Owner: <strong>{lists.me.name}</strong>, the account MFF signs in with. Sharing is of the whole project, not of
         one workspace. An export only adds access: it never lowers or removes it.
       </p>
-      {project && (
-        <p style={styles.hint}>
-          {project.uid} is shared already with: full access {project.fullAccess.join(', ') || 'nobody'}; read-only{' '}
-          {project.readOnly.join(', ') || 'nobody'}.
-        </p>
-      )}
-      {project && group && (project.outside || []).length > 0 && (
-        <div style={styles.warn} data-outside>
-          Shared already with people who are not members of {group.name} in MFF: {project.outside.join(', ')}. An export
-          changes nothing about them.
-        </div>
-      )}
-      <p style={styles.hint} data-proposal>{proposalText({ lists, form, group, proposal })}</p>
+      <p style={styles.hint} data-share-moment>
+        The project is not shared when it is made. MFF asks cryoSPARC about the jobs every minute and shares it{' '}
+        {moment}{form.queue ? '' : ' (they are not queued, so that is after somebody has queued them in cryoSPARC)'}. If a
+        job fails or is killed, MFF does not share it: the export then offers &quot;Share now&quot;.
+      </p>
+      <p style={styles.hint} data-proposal>{proposalText({ lists, group, proposal })}</p>
       {outsiders.length > 0 && (
         <div style={styles.warn} data-chosen-outside>
           Chosen here, but not a member of {group.name} in MFF: {outsiders.join(', ')}.
@@ -237,9 +226,10 @@ function Sharing({ coreApi, lists, form, set, last, group, proposal, shareChange
 //   folder    the control that chooses a new project's parent folder
 //   group     the MFF group the work goes to, or null; proposal: who is proposed
 //             for sharing; ownProject: the project that is this dataset's already
+//   curationAt  when a new project is shared where Curate Exposures is last
 function ExportSettings({
   coreApi, form, set, values, lists, eer, gain, defects, thresholds, confirmed, confirm, folder, last, folded, toggle,
-  group, proposal, ownProject, shareChanged, proposeAgain
+  group, proposal, ownProject, shareChanged, proposeAgain, curationAt
 }) {
   const read = key => values.find(v => v.key === key);
   const field = (key, label, unit, basis) => (
@@ -414,11 +404,14 @@ function ExportSettings({
         </div>
       </Section>
 
-      <Section name="sharing" title="Sharing" folded={folded} toggle={toggle}>
-        {lists ? <Sharing coreApi={coreApi} lists={lists} form={form} set={set} last={last} group={group}
-          proposal={proposal} shareChanged={shareChanged} proposeAgain={proposeAgain} />
-          : <div style={styles.hint}>cryoSPARC&apos;s users are not read yet.</div>}
-      </Section>
+      {form.mode === 'new' && (
+        <Section name="sharing" title="Sharing" folded={folded} toggle={toggle}>
+          {lists ? <Sharing coreApi={coreApi} lists={lists} form={form} set={set} last={last} group={group}
+            proposal={proposal} shareChanged={shareChanged} proposeAgain={proposeAgain}
+            moment={shareMoment(form, curationAt)} />
+            : <div style={styles.hint}>cryoSPARC&apos;s users are not read yet.</div>}
+        </Section>
+      )}
     </>
   );
 }

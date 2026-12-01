@@ -1,7 +1,8 @@
 // "Export to cryoSPARC" on the Raw data tab: the form's choices, the check that
 // changes nothing (../export/checks.js), and the export itself (../export/runs.js),
-// which creates the project or workspace and the jobs in cryoSPARC, shares and
-// queues them, signed in with the account in the server settings. It creates
+// which creates the project or workspace and the jobs in cryoSPARC and queues
+// them, signed in with the account in the server settings; a new project is
+// shared once its last job is finished (../export/sharing.js). It creates
 // nothing unless somebody has switched that on in the app, and it is off until
 // then.
 //
@@ -21,7 +22,7 @@ const { createExportRuns, stepLabel } = require('../export/runs');
 const { createLookup } = require('../export/lookup');
 const { prefill } = require('../export/prefill');
 const { suggested, extensionOf } = require('../export/pattern');
-const { readSettings, STEPS, THRESHOLDS } = require('../export/plan');
+const { readSettings, jobPlan, STEPS, THRESHOLDS } = require('../export/plan');
 const { runWorker } = require('../cryosparc/runWorker');
 const { readConfig, NO_SUCH_TABLE } = require('../cryosparc/config');
 const { cleanPath } = require('../cryosparc/paths');
@@ -146,8 +147,29 @@ function addExportRoutes(router, {
   const rawFoldersOf = async (all, datasetPath) =>
     [...new Set([...(await all.folders.list(guards.tab)).map(f => f.path), path.normalize(datasetPath)])];
 
+  // the sharing of an export's new project, or null where none was asked for
+  function shareDetail(row, share) {
+    if (!share) return null;
+    const at = runs.sharing.settle(share);
+    const settings = row.request.settings || {};
+    const project = (row.progress || {}).project;
+    return {
+      state: at.state,
+      why: at.why,
+      detail: at.detail,
+      people: runs.sharing.peopleOf(row).map(s => ({ login: s.login, level: s.level })),
+      results: at.results,
+      // when MFF shares by itself, in words
+      moment: runs.sharing.moment(jobPlan(settings, row.request.files || {})),
+      sharedAt: at.sharedAt,
+      sharedByName: at.sharedByName,
+      waitSeconds: runs.sharing.waitLeft(at),
+      canShareNow: at.state === 'held' && !!project && row.status !== 'creating'
+    };
+  }
+
   // an export as a person with the export permission sees it
-  function detail(row) {
+  function detail(row, shares) {
     const settled = runs.settle(row);
     const { settings = {}, files = {} } = settled.request;
     const progress = settled.progress || {};
@@ -171,9 +193,19 @@ function addExportRoutes(router, {
       settings,
       files,
       jobs: (progress.jobs || []).map(j => ({ ...j, label: JOB_LABELS[j.key] || j.key })),
-      shared: progress.share || []
+      // as exports made before 0.1.65 shared, while they were being made
+      shared: progress.share || [],
+      sharing: shareDetail(settled, shares.get(settled.id))
     };
   }
+
+  // exports as the pop-up shows them, each with its sharing
+  async function detailed(rows) {
+    const shares = rows.length ? await store().shares() : new Map();
+    return rows.map(row => detail(row, shares));
+  }
+
+  const oneDetail = async id => (await detailed([await store().get(id)]))[0];
 
   // for the Raw data list: the latest export of each dataset. No names, settings
   // or people: those need the export permission
@@ -187,14 +219,22 @@ function addExportRoutes(router, {
     }
     if (rows.length) runs.watch(readConfig(coreApi));
     const byDataset = {};
+    let shares = new Map();
+    try {
+      shares = await store().shares();
+    } catch (err) {
+      if (err.errno !== NO_SUCH_TABLE) console.error(`[cryoem] export summaries: ${err.message}`);
+    }
     // newest first
     for (const row of rows) {
       const known = byDataset[row.datasetId];
       if (known) known.earlier += 1;
       else {
         const settled = runs.settle(row);
+        const share = runs.sharing.settle(shares.get(row.id));
         byDataset[row.datasetId] = {
-          id: row.id, createdAt: row.createdAt, state: stateWords(settled), ...uidsOf(settled), earlier: 0
+          id: row.id, createdAt: row.createdAt, state: stateWords(settled), ...uidsOf(settled), earlier: 0,
+          notShared: !!share && share.state === 'held'
         };
       }
     }
@@ -222,7 +262,8 @@ function addExportRoutes(router, {
       writes: await store().readSwitch(),
       canSwitch: !!coreApi.hasPage && !!(await coreApi.hasPage(req.user, SWITCH)),
       thresholds: THRESHOLDS,
-      exports: rows.map(detail),
+      shareCurationAt: runs.sharing.curationAt,
+      exports: await detailed(rows),
       followProblem: runs.followProblem()
     });
   }));
@@ -233,7 +274,7 @@ function addExportRoutes(router, {
     const rows = await store().ofDataset(toId(req.params.id));
     if (rows.length) runs.watch(readConfig(coreApi));
     return res.json({
-      exports: rows.map(detail), writes: await store().readSwitch(), followProblem: runs.followProblem()
+      exports: await detailed(rows), writes: await store().readSwitch(), followProblem: runs.followProblem()
     });
   }));
 
@@ -414,6 +455,8 @@ function addExportRoutes(router, {
       if (found.blocked) return no(found.blocked);
       const writes = await store().readSwitch();
       if (!writes.on) return no('Creating in cryoSPARC is switched off.');
+      // fails here, before anything is made, where its table is not there yet
+      await store().shares();
       const rows = (await store().ofDataset(id)).map(runs.settle);
       if (rows.some(runs.unfinished)) {
         return no('An export of this dataset is not finished. Let it go on, or mark it as checked, first.');
@@ -470,7 +513,7 @@ function addExportRoutes(router, {
           parent: parent || null, rawFolders: await rawFoldersOf(all, found.dataset.path), home: all.config.home
         }
       });
-      return res.status(202).json({ export: detail(await store().get(exportId)) });
+      return res.status(202).json({ export: await oneDetail(exportId) });
     } finally {
       starting.delete(id);
     }
@@ -518,7 +561,7 @@ function addExportRoutes(router, {
         rawFolders: await rawFoldersOf(all, row.datasetPath), home: all.config.home
       }
     });
-    return res.status(202).json({ export: detail(await store().get(row.id)) });
+    return res.status(202).json({ export: await oneDetail(row.id) });
   }));
 
   // "Mark as checked": a person has looked in cryoSPARC. What is there stays
@@ -528,7 +571,33 @@ function addExportRoutes(router, {
     if (!row) return undefined;
     await runs.close(row);
     console.log(`[cryoem] export ${row.id}: marked as checked by user ${req.user.id}`);
-    return res.json({ export: detail(await store().get(row.id)) });
+    return res.json({ export: await oneDetail(row.id) });
+  }));
+
+  // "Share now": a person has seen why MFF did not share a new project by itself
+  router.post('/rawdata/exports/:exportId/share', guard, handle('export share now', async (req, res) => {
+    const no = error => res.status(409).json({ error });
+    const row = await store().get(toId(req.params.exportId));
+    if (!row) return res.status(404).json({ error: 'That export is not listed.' });
+    const share = runs.sharing.settle(await store().shareOf(row.id));
+    if (!share) return no('That export asked for no sharing.');
+    if (share.state === 'shared') return no('It has been shared already.');
+    if (share.state !== 'held') return no('MFF shares it by itself once the jobs are finished.');
+    const settled = runs.settle(row);
+    if (runs.isActive(row.id) || settled.status === 'creating') return no('The export is still being made.');
+    if (!(settled.progress || {}).project) return no('This export made no project, so there is nothing to share.');
+    const wait = runs.sharing.waitLeft(share);
+    if (wait) {
+      return no(`cryoSPARC may still be doing what was last asked. Look in cryoSPARC, and try again in ${wait} seconds.`);
+    }
+    if (!(await store().readSwitch()).on) return no('Creating in cryoSPARC is switched off.');
+    const config = readConfig(coreApi);
+    if (!config.connection) return no(config.connectionProblem);
+    console.log(`[cryoem] export ${row.id}: "Share now" by user ${req.user.id}`);
+    if (!(await runs.shareNow({ user: req.user, config, row: settled, share }))) {
+      return no('It is being shared at this moment.');
+    }
+    return res.json({ export: await oneDetail(row.id) });
   }));
 
   return { checks: running, runs, summaries };

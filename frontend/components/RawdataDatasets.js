@@ -189,6 +189,7 @@ function LatestExport({ latest }) {
   return (
     <div style={{ fontSize: '11px', maxWidth: '120px' }}>
       <Badge state={latest.state} />
+      {latest.notShared && <div style={{ color: '#721c24' }} data-not-shared>Project not shared</div>}
       <div style={styles.hint}>
         {[where, formatDate(latest.createdAt)].filter(Boolean).join(', ')}
         {latest.earlier ? ` (and ${latest.earlier} earlier)` : ''}

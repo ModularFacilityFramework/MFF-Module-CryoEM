@@ -96,14 +96,20 @@ export function targetGroup(lists, { mode, projectId }, parent) {
   return (meaning && meaning.groupId) || null;
 }
 
-// who is proposed for sharing: the cryoSPARC users who are members of the group
-// in MFF and have no access yet, read-only. None where cryoSPARC cannot share
+// who is proposed for sharing a new project: the cryoSPARC users who are
+// members of its group in MFF, read-only. None where cryoSPARC cannot share
 // read-only: full access is never proposed
-export function proposedShare(lists, group, project = null) {
+export function proposedShare(lists, group) {
   if (!lists || !group || !lists.readOnly) return [];
-  const have = project ? [...project.fullAccess, ...project.readOnly] : [];
-  return lists.users.filter(u => (u.groups || []).includes(group) && !have.includes(u.login))
-    .map(u => ({ userId: u.id, level: 'read' }));
+  return lists.users.filter(u => (u.groups || []).includes(group)).map(u => ({ userId: u.id, level: 'read' }));
+}
+
+// when MFF shares a new project: once the last of the jobs chosen is finished
+//   curationAt  the server's setting for Curate Exposures: 'completed' or 'waiting'
+export function shareMoment(form, curationAt) {
+  const on = jobsOn(form);
+  if (on.curate) return curationAt === 'waiting' ? 'when Curate Exposures waits for a person' : 'when Curate Exposures is completed';
+  return `when ${(on.ctf && 'Patch CTF Estimation') || (on.motion && 'Patch Motion Correction') || 'Import Movies'} is completed`;
 }
 
 // the project that is this dataset's already: one an earlier export of it used,
@@ -234,7 +240,7 @@ export function missingIn(form, { eer, gain, confirmed, parent, readOnly = true,
   const missing = [];
   if (form.mode === 'new' && blank(form.projectTitle)) missing.push('Give the new project a title.');
   if (form.mode === 'new' && blank(parent)) missing.push('Choose the folder for the new project.');
-  if (!readOnly && form.share.some(s => s.level === 'read')) {
+  if (form.mode === 'new' && !readOnly && form.share.some(s => s.level === 'read')) {
     missing.push('This cryoSPARC cannot share read-only at the moment: change or remove read-only sharing.');
   }
   if (form.mode === 'existing' && !form.projectId) missing.push('Choose the project.');
@@ -271,16 +277,18 @@ export function checkProblem(check, { stale, newProject, now }) {
 
 // what an export will make, in lines, for the last question before it starts
 //   group    { id, name } of the group the work goes to, or null
-export function summaryOf(form, { project, parent, gain, pattern, account, users, group = null }) {
+export function summaryOf(form, { project, parent, gain, pattern, account, users, group = null, curationAt }) {
   const on = jobsOn(form);
   const jobs = ['Import Movies', on.motion && 'Patch Motion Correction', on.ctf && 'Patch CTF Estimation',
     on.curate && 'Curate Exposures'].filter(Boolean);
-  const people = form.share.map(s => {
+  // only a new project is shared: one that is there already is left as it is
+  const share = form.mode === 'new' ? form.share : [];
+  const people = share.map(s => {
     const user = users.find(u => u.id === s.userId);
     return `${user ? user.login : '?'} (${s.level === 'full' ? 'full access' : 'read-only'})`;
   });
   const imported = form.import;
-  const outside = group ? form.share.map(s => users.find(u => u.id === s.userId))
+  const outside = group ? share.map(s => users.find(u => u.id === s.userId))
     .filter(u => u && !(u.groups || []).includes(group.id)).map(u => u.login) : [];
   return [
     form.mode === 'new' ? `A new project "${form.projectTitle}" in ${parent}`
@@ -293,7 +301,10 @@ export function summaryOf(form, { project, parent, gain, pattern, account, users
       `${imported.total_dose_e_per_A2} e⁻/Å²`,
     form.queue ? `Queued at once on the lane ${form.lane}` : 'Built, not queued',
     `Owner: ${form.mode === 'new' ? account : `${account} (it owns the project already)`}`,
-    people.length ? `Shared with ${people.join(', ')}` : 'Shared with nobody else',
+    ...(form.mode === 'new' ? [
+      people.length ? `Shared with ${people.join(', ')}, not now but ${shareMoment(form, curationAt)}. If a job fails or ` +
+        'is killed, MFF does not share it' : 'Shared with nobody else'
+    ] : ['Sharing: nothing changes. The project keeps the sharing it has']),
     ...(outside.length ? [`Not in the group ${group.name} in MFF: ${outside.join(', ')}`] : [])
   ];
 }
