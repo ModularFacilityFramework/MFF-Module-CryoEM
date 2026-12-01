@@ -16,7 +16,6 @@ const { STEPS, shareDue } = require('./plan');
 const { datesInText } = require('../utils/dates');
 const { accountFinder } = require('../cryosparc/groupLinks');
 
-const LINK = '/cryoem';
 const FINISHED = 'finished';
 const MINUTE = 60 * 1000;
 // how long after each try that did not go the next one may follow
@@ -152,7 +151,7 @@ function createExportMail({ store, notify = null, listUsers = null, now = Date.n
     const { exportId, mark, toUser } = kept;
     let answer;
     try {
-      answer = await notify(toUser, { ...text, link: LINK });
+      answer = await notify(toUser, text);
     } catch (err) {
       answer = { ok: false, error: err.message };
     }
@@ -285,4 +284,4 @@ function createExportMail({ store, notify = null, listUsers = null, now = Date.n
   };
 }
 
-module.exports = { createExportMail, mails, jobLines, FINISHED, ACCESS, LINK, TRIES, WAITS_MS, MAX_MESSAGE };
+module.exports = { createExportMail, mails, jobLines, FINISHED, ACCESS, TRIES, WAITS_MS, MAX_MESSAGE };
