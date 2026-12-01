@@ -121,8 +121,12 @@ module.exports = function buildRouter(coreApi, {
     for (const job of open) {
       const found = asked.jobs.get(job.coreJobId);
       if (found && found.finished && !found.stale) {
-        job.settled = jobs.keep(found);
-        await all.store.settleJob(job.id, job.settled);
+        // what it reported is kept with it; while that cannot be read the job is asked about again
+        const reported = await jobs.results(job.coreJobId);
+        if (reported.ok || reported.final) {
+          job.settled = { ...jobs.keep(found), results: reported.ok ? reported.results : null };
+          await all.store.settleJob(job.id, job.settled);
+        }
       }
     }
     const events = await all.store.events();
