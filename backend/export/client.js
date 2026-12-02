@@ -245,6 +245,9 @@ function projectOf(record) {
     ownerId: String(record.owner_user_id || ''),
     fullAccess: listOf(record.users_with_access),
     readOnly: listOf(record.site_read_only_users),
+    // 'deleted' or 'detached' when cryoSPARC says so, else ''
+    removed: record.deleted === true || record.deleting === true ? 'deleted'
+      : (record.detached === true || record.detaching === true ? 'detached' : ''),
     // why nothing can be added to it now: '' if it can
     unusable: busy.length ? `it is ${busy[0].replace('is_cleanup_in_progress', 'being cleared').replace(/_/g, ' ')}` : ''
   };
@@ -341,6 +344,9 @@ function createWriter(connection, { fetchImpl, waitMs, browseWaitMs = BROWSE_WAI
     // attached projects of one owner
     projectsOf: ownerId => pages('projects', [['owner_user_id', ownerId], ['archived', false], ['detached', false]],
       projectOf, 'list of projects'),
+    // every project cryoSPARC lists, whatever its state: one call, to see which of an
+    // export's projects are still there
+    allProjects: () => pages('projects', [], projectOf, 'list of projects'),
     // null only when cryoSPARC says there is none
     project: uid => orNull(async () => projectOf(await read('project', { parts: { project: uid } }))),
     workspaces: uid => pages('workspaces', [['project_uid', uid]], workspaceOf, 'list of workspaces'),

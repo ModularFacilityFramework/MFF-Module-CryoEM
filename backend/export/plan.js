@@ -240,12 +240,14 @@ const jobTitle = (settings, step) => `${step.label}: ${settings.workspaceTitle}`
 
 // What the jobs of an export add up to.
 //   jobs  [{ key, status }] in order; status is cryoSPARC's, or 'gone'
-// state: built, queued, running, waiting (for a person), done, failed, gone
+// state: built, queued, running, waiting (for a person), done, failed, gone (all
+// of them), partial (some are gone, the others are live)
 function stateOf(jobs) {
   if (!jobs.length) return { state: '', job: '' };
   const first = statuses => jobs.find(j => statuses.includes(j.status));
   const answer = (state, job) => ({ state, job: job ? job.key : '' });
-  if (first(['gone'])) return answer('gone', first(['gone']));
+  if (jobs.every(j => j.status === 'gone')) return answer('gone', jobs[0]);
+  if (first(['gone'])) return answer('partial', first(['gone']));
   if (first(['failed', 'killed'])) return answer('failed', first(['failed', 'killed']));
   if (jobs.every(j => j.status === 'completed')) return answer('done');
   if (first(['waiting'])) return answer('waiting', first(['waiting']));

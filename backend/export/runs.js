@@ -26,6 +26,8 @@ const DISC_TIMEOUT_MS = 5 * 60 * 1000;
 const UNKNOWN_WAIT_MS = 5 * 60 * 1000;
 // how often jobs are asked about while somebody looks, and while nobody does
 const WATCHED_EVERY_MS = 30 * 1000;
+// how often the exports' projects are looked for in cryoSPARC while somebody looks
+const VERIFY_EVERY_MS = 30 * 1000;
 const TIMER_MS = 5 * 60 * 1000;
 // while a project waits to be shared, its jobs are asked about this often
 const SHARE_EVERY_MS = 60 * 1000;
@@ -398,7 +400,10 @@ function createExportRuns({
     const project = await client.project(progress.project.uid);
     let found = [];
     if (project && project.id === progress.project.id) {
-      found = await client.jobsNamed(progress.project.uid, known.map(j => j.uid));
+      if (project.removed) progress.projectGone = project.removed;
+      else found = await client.jobsNamed(progress.project.uid, known.map(j => j.uid));
+    } else {
+      progress.projectGone = 'deleted';
     }
     for (const job of known) {
       const at = found.find(f => f.uid === job.uid);
@@ -409,11 +414,32 @@ function createExportRuns({
     return true;
   }
 
+  // An export's project is deleted or detached in cryoSPARC: the export is shown
+  // as gone, plainly. Nothing that was still to come is done: its sharing is
+  // dropped and the e-mails not yet sent are forgotten. It blocks nothing.
+  async function settleGone(row, progress) {
+    for (const job of progress.jobs || []) {
+      if (job.uid) Object.assign(job, { status: 'gone', queueStatus: '', queueMessage: '', error: '' });
+    }
+    progress.checkedAt = now();
+    await store().save(row.id, { progress, state: 'gone', stateJob: '', stateAt: now() });
+    await store().dropShare(row.id);
+    for (const kept of await store().mails()) {
+      if (kept.exportId === row.id && ['pending', 'failed'].includes(kept.state)) await store().dropMail(row.id, kept.mark);
+    }
+    log.log(`[cryoem] export ${row.id}: its project ${((progress.project || {}).uid) || ''} is ${progress.projectGone} in cryoSPARC`);
+  }
+
   async function followOne(client, row, share) {
     const progress = row.progress;
     if (!(await askJobs(client, progress))) return;
+    if (progress.projectGone) {
+      await settleGone(row, progress);
+      return;
+    }
     const known = progress.jobs.filter(j => j.uid);
     const total = stateOf(known);
+    progress.checkedAt = now();
     const changes = { progress, state: total.state, stateJob: total.job, stateAt: now() };
     // told once for each of these
     const mark = `${total.state}:${total.job}`;
@@ -422,6 +448,56 @@ function createExportRuns({
       await mail.tell(row, `jobs ${mark}`, mails.jobs(row, total, share));
     }
     await store().save(row.id, changes);
+  }
+
+  const followerFor = config => {
+    const key = JSON.stringify(config.connection);
+    if (!follower || follower.key !== key) follower = { key, client: clientFor(config.connection) };
+    return follower.client;
+  };
+
+  // Whether the projects of the exports are still in cryoSPARC: one call lists them
+  // all. A project that is deleted, or detached, is shown as gone (settleGone).
+  // Not more often than every VERIFY_EVERY_MS, and never in the way of a page
+  let verifying = null;
+  let verifiedAt = 0;
+  function verify(config, { force = false } = {}) {
+    if (verifying || (!force && now() - verifiedAt < VERIFY_EVERY_MS)) return verifying || Promise.resolve();
+    verifying = (async () => {
+      const rows = (await store().all()).filter(r => r.status === 'created' && r.progress && r.progress.project &&
+        r.progress.project.uid && !r.progress.projectGone);
+      verifiedAt = now();
+      if (!rows.length || !config.connection) return;
+      const listed = await followerFor(config).allProjects();
+      const byUid = new Map(listed.map(p => [p.uid, p]));
+      for (const row of rows) {
+        const project = byUid.get(row.progress.project.uid);
+        const why = project && project.id === row.progress.project.id ? project.removed : 'deleted';
+        if (!why) continue;
+        row.progress.projectGone = why;
+        await settleGone(row, row.progress);
+      }
+    })().catch(err => {
+      if (err.errno !== NO_SUCH_TABLE && !(err instanceof CryosparcError)) log.error(`[cryoem] export check: ${err.stack || err.message}`);
+    }).finally(() => { verifying = null; });
+    return verifying;
+  }
+
+  // What is in cryoSPARC now, for the exports of one dataset about to be shown:
+  // the project and each job are asked about afresh, whatever the state was. A
+  // project that is gone stays gone. Never throws; cryoSPARC not answering leaves
+  // the records as they were.
+  async function refresh(config, datasetId) {
+    try {
+      const rows = (await store().ofDataset(datasetId)).filter(r => r.status === 'created' && r.progress &&
+        r.progress.project && r.progress.project.uid && !r.progress.projectGone);
+      if (!rows.length || !config.connection) return;
+      const client = followerFor(config);
+      const shares = await store().shares();
+      for (const row of rows) await followOne(client, row, shares.get(row.id));
+    } catch (err) {
+      if (err.errno !== NO_SUCH_TABLE && !(err instanceof CryosparcError)) log.error(`[cryoem] export refresh: ${err.stack || err.message}`);
+    }
   }
 
   // whether an export's sharing is still MFF's to do. One cut short by a restart
@@ -459,8 +535,7 @@ function createExportRuns({
         followProblem = config.connectionProblem;
         return;
       }
-      const key = JSON.stringify(config.connection);
-      if (!follower || follower.key !== key) follower = { key, client: clientFor(config.connection) };
+      followerFor(config);
       try {
         if (!TESTED_VERSIONS.includes(await follower.client.version())) {
           throw new CryosparcError('cryoSPARC\'s version is not one the export was worked out on.');
@@ -471,7 +546,7 @@ function createExportRuns({
           // gone on with at any moment
           if (row.status === 'created') await followOne(follower.client, row, share);
           else await askJobs(follower.client, row.progress);
-          if (waitsToShare(row, share)) {
+          if (waitsToShare(row, share) && !(row.progress || {}).projectGone) {
             await sharing.consider({ client: follower.client, config, row: settle(row), share });
           }
           // after the sharing, so that it can say the project is shared
@@ -532,9 +607,12 @@ function createExportRuns({
     unfinished: row => UNFINISHED.includes(row.status),
 
     follow,
+    verify,
+    refresh,
     // while somebody looks: not more often than every half minute, and without
     // making them wait
     watch(config) {
+      verify(config);
       if (now() - followedAt < WATCHED_EVERY_MS) return;
       follow(config, { watched: true }).catch(err => log.error(`[cryoem] export follow: ${err.message}`));
     },
