@@ -26,7 +26,6 @@ const EXPORT_QUIET_MS = 30000;
 // where "no gain" and "not chosen yet" differ: '' is no gain, null not chosen
 const NO_GAIN = '';
 const NOT_CHOSEN = '?';
-const UNFINISHED = ['creating', 'stopped', 'unknown'];
 
 const PATTERN_COLUMNS = {
   pattern: { value: c => c.pattern, type: 'text' },
@@ -337,13 +336,9 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
 
   const current = latest || options || { exports: [] };
   const exportsList = current.exports || [];
-  const unfinished = exportsList.some(e => UNFINISHED.includes(e.status));
 
   // why "Export to cryoSPARC" is off
   const reasons = [];
-  if (unfinished) {
-    reasons.push('An export of this dataset is not finished: see "Exports of this dataset".');
-  }
   if (!lists) reasons.push('cryoSPARC has not been read.');
   else if (lists.submitProblem) reasons.push(lists.submitProblem);
   if (!chosen) reasons.push('Choose the movies to import.');
@@ -351,7 +346,7 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   reasons.push(...missingIn(form, {
     eer, parent, readOnly: lists ? lists.readOnly : true, movies: !!chosen, gpu: (options || {}).gpu
   }));
-  const canExport = !!chosen && !unfinished && !reasons.length;
+  const canExport = !!chosen && !reasons.length;
 
   // the newest changes, also when two come before the next render
   const changes = useRef(draft.form);

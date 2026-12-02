@@ -59,7 +59,14 @@ function blockedExport(shown) {
 // why nothing can be made in cryoSPARC for this person, or ''
 const notFor = (user, lists, config) => ownerProblem(user, lists, (config.connection || {}).email);
 
+// the pop-up waits at most this long for cryoSPARC's answer about its exports
+const REFRESH_WAIT_MS = 6000;
+
 const JOB_LABELS = Object.fromEntries(STEPS.map(s => [s.key, s.label]));
+
+// the jobs of an export that cryoSPARC no longer has, by name
+const deletedJobs = row => ((row.progress || {}).jobs || []).filter(j => j.uid && j.status === 'gone')
+  .map(j => `${JOB_LABELS[j.key] || j.key} (${j.uid})`).join(', ');
 
 // what an export is doing, in a few words, with how it should look
 function stateWords(row) {
@@ -75,9 +82,10 @@ function stateWords(row) {
     queued: [`Queued: ${job}`, 'busy'],
     running: [`Running: ${job}`, 'busy'],
     waiting: [`Waiting for you: ${job}`, 'warn'],
+    partial: [`Some jobs deleted in cryoSPARC: ${deletedJobs(row)}`, 'warn'],
     done: ['Done', 'good'],
     failed: [`Failed: ${job}`, 'bad'],
-    gone: ['No longer in cryoSPARC', 'plain']
+    gone: [(row.progress || {}).projectGone ? `Deleted in cryoSPARC${(row.progress.projectGone === 'detached') ? ' (the project was detached)' : ''}` : 'Deleted in cryoSPARC', 'plain']
   }[row.state] || ['Made in cryoSPARC', 'plain'];
   return { key: row.state || 'created', label: words[0], tone: words[1] };
 }
@@ -173,7 +181,7 @@ function addExportRoutes(router, {
       sharedAt: at.sharedAt,
       sharedByName: at.sharedByName,
       waitSeconds: runs.sharing.waitLeft(at),
-      canShareNow: at.state === 'held' && !!project && row.status !== 'creating'
+      canShareNow: at.state === 'held' && !!project && row.status !== 'creating' && !(row.progress || {}).projectGone
     };
   }
 
@@ -204,6 +212,9 @@ function addExportRoutes(router, {
       parent: settled.request.parent || '',
       settings,
       files,
+      projectGone: progress.projectGone || '',
+      // when MFF last asked cryoSPARC about the project and its jobs
+      checkedAt: progress.checkedAt || 0,
       jobs: (progress.jobs || []).map(j => ({ ...j, label: JOB_LABELS[j.key] || j.key })),
       // as exports made before 0.1.65 shared, while they were being made
       shared: progress.share || [],
@@ -261,6 +272,8 @@ function addExportRoutes(router, {
     if (!found) return res.status(404).json({ error: 'That dataset is not listed any more.' });
     const settings = readConfig(coreApi);
     const { candidates, unusable, capped } = found.movies;
+    // what is in cryoSPARC now, asked for the exports shown (cryoSPARC not answering in time leaves them as they were)
+    await Promise.race([runs.refresh(settings, found.dataset.id), new Promise(done => setTimeout(done, REFRESH_WAIT_MS).unref())]);
     const rows = await store().ofDataset(found.dataset.id);
     if (rows.length) runs.watch(settings);
     return res.json({
@@ -420,10 +433,6 @@ function addExportRoutes(router, {
       // fails here, before anything is made, where its tables are not there yet
       await store().shares();
       await store().mails();
-      const rows = (await store().ofDataset(id)).map(runs.settle);
-      if (rows.some(runs.unfinished)) {
-        return no('An export of this dataset is not finished. Continue or close it first.');
-      }
       const body = req.body || {};
       const form = body.form && typeof body.form === 'object' ? body.form : {};
       const newProject = form.mode !== 'existing';
@@ -587,6 +596,7 @@ function addExportRoutes(router, {
     const row = await store().get(toId(req.params.exportId));
     if (!row) return res.status(404).json({ error: 'That export is not listed.' });
     const share = runs.sharing.settle(await store().shareOf(row.id));
+    if ((row.progress || {}).projectGone) return no('The project is not in cryoSPARC any more.');
     if (!share) return no('That export asked for no sharing.');
     if (share.state === 'shared') return no('It has been shared already.');
     if (share.state !== 'held') return no('MFF shares it by itself once the jobs are finished.');

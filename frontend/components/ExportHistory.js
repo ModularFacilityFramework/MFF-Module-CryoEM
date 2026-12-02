@@ -55,7 +55,7 @@ function Jobs({ coreApi, jobs }) {
             <tr key={j.key} data-job-row={j.key}>
               <td style={styles.td}>{j.label}</td>
               <td style={styles.td}>{j.uid || 'not made'}</td>
-              <td style={styles.td}>{j.status || ''}</td>
+              <td style={styles.td}>{j.status === 'gone' ? 'Deleted in cryoSPARC' : (j.status || '')}</td>
               <td style={{ ...styles.td, minWidth: '180px', overflowWrap: 'anywhere' }}>{datesInText(j.says)}</td>
             </tr>
           ))}
@@ -145,8 +145,13 @@ function One({ coreApi, item, onChanged }) {
       <p style={{ ...styles.hint, marginTop: 0 }}>
         {item.projectTitle && <>Project &quot;{item.projectTitle}&quot;. </>}
         {item.projectDir && <>Folder <span style={styles.path}>{item.projectDir}</span>. </>}
-        {item.stateAt ? `Jobs last asked about ${formatWhen(item.stateAt)}.` : ''}
+        {item.checkedAt ? `Checked in cryoSPARC ${formatWhen(item.checkedAt)}.` : ''}
       </p>
+      {item.projectGone && (
+        <div style={styles.warn} role="status" data-project-gone={item.projectGone}>
+          The project was {item.projectGone} in cryoSPARC. Its sharing and e-mails still to come were cancelled.
+        </div>
+      )}
       {item.jobs.length > 0 && <Jobs coreApi={coreApi} jobs={item.jobs} />}
       {item.sharing && (
         <Sharing coreApi={coreApi} item={item} working={working} shareNow={() => post('share')} />
