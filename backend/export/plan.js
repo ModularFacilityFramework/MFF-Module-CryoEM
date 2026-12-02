@@ -191,9 +191,12 @@ function jobPlan(settings, files) {
       unset: cut ? OTHER_LIMITS : [CTF_FIT, ...OTHER_LIMITS] });
   }
   const step = key => STEPS.find(s => s.key === key);
-  if (settings.denoise.on) jobs.push({ ...step('denoise'), params: {}, unset: [] });
-  if (settings.junk.on) {
-    jobs.push({ ...step('junk'), from: settings.denoise.on ? 'exposures' : 'exposures_accepted', params: {}, unset: [] });
+  // exports made before the Denoiser and Junk Detector (0.1.77) hold neither
+  const denoise = !!(settings.denoise && settings.denoise.on);
+  const junk = !!(settings.junk && settings.junk.on);
+  if (denoise) jobs.push({ ...step('denoise'), params: {}, unset: [] });
+  if (junk) {
+    jobs.push({ ...step('junk'), from: denoise ? 'exposures' : 'exposures_accepted', params: {}, unset: [] });
   }
   return jobs;
 }
