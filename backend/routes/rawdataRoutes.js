@@ -91,7 +91,7 @@ function editOf(dataset, typed, today) {
 
 module.exports = function buildRouter(coreApi, {
   folderOptions = {}, mountsReader = readMounts, wholeLimit = WHOLE_LIMIT, pageSize = PAGE, home = HOME,
-  jobs = createScanJobs(coreApi), checks, exporting
+  jobs = createScanJobs(coreApi), checks, exporting, tab = null
 } = {}) {
   const router = express.Router();
   const need = pages => (coreApi.requirePage
@@ -361,7 +361,7 @@ module.exports = function buildRouter(coreApi, {
   }));
 
   const exportParts = addExportRoutes(router, {
-    coreApi, need, handle, theParts, oneDataset, showing, listed, toId, checks, exporting, mountsReader,
+    coreApi, need, handle, theParts, oneDataset, showing, listed, toId, checks, exporting, mountsReader, tab,
     guards: { view: [VIEW, MANAGE], directUserOnly, asSelf, tab: TAB }
   });
   router.exportRuns = exportParts.runs;

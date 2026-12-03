@@ -51,8 +51,16 @@ class Stop extends Error {}
 function createExportRuns({
   store, clientFor = createWriter, run = runWorker, notify = null, listUsers = null, now = Date.now, log = console,
   unknownWaitMs = UNKNOWN_WAIT_MS, discTimeoutMs = DISC_TIMEOUT_MS, curationAt, shareEveryMs = SHARE_EVERY_MS,
-  notifyCc = false, notifyExtra = false, webBase = null
+  notifyCc = false, notifyExtra = false, webBase = null,
+  // the cryoSPARC tab's list: `tabChanged` when an export has made a project or a
+  // workspace, `tabTick` on the timer's long turn
+  tabChanged = null, tabTick = null, timerMs = TIMER_MS
 }) {
+  // never in the export's way, and never an error to it
+  const tellTab = (call, what) => {
+    if (!call) return;
+    Promise.resolve().then(() => call()).catch(err => log.error(`[cryoem] export: the cryoSPARC tab's list was not read after ${what}: ${err.message}`));
+  };
   const mail = createExportMail({ store, notify, listUsers, now, log, notifyCc, notifyExtra, webBase, ...(curationAt ? { curationAt } : {}) });
   const sharing = createSharing({
     store, mail, listUsers, now, log, unknownWaitMs, ...(curationAt ? { curationAt } : {})
@@ -136,6 +144,8 @@ function createExportRuns({
         title: settings.projectTitle,
         description: ctx.describe('project')
       }));
+      // the cryoSPARC tab shows it at once
+      tellTab(tabChanged, `making ${project.uid}`);
     }
     // its number is kept before anything else is looked at: going on must find
     // this project again and never make a second one
@@ -167,6 +177,7 @@ function createExportRuns({
       { title: settings.workspaceTitle, description: ctx.describe('workspace') }));
     progress.workspace = { uid: workspace.uid };
     await ctx.keep();
+    tellTab(tabChanged, `making ${workspace.uid} in ${progress.project.uid}`);
   }
 
   const record = (progress, key) => progress.jobs.find(j => j.key === key);
@@ -654,8 +665,11 @@ function createExportRuns({
       let waited = 0;
       const timer = setInterval(() => {
         waited += shareEveryMs;
-        const all = waited >= TIMER_MS;
-        if (all) waited = 0;
+        const all = waited >= timerMs;
+        if (all) {
+          waited = 0;
+          tellTab(tabTick, 'five minutes');
+        }
         follow(config(), { watched: false, sharesOnly: !all }).catch(err => {
           if (err.errno !== NO_SUCH_TABLE) log.error(`[cryoem] export follow: ${err.message}`);
         });

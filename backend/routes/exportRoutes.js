@@ -99,7 +99,7 @@ const uidsOf = row => ({
 
 function addExportRoutes(router, {
   coreApi, need, guards, handle, theParts, oneDataset, showing, toId, checks: givenChecks, mountsReader, exporting = {},
-  listed
+  listed, tab = null
 }) {
   const guard = [coreApi.authenticateToken, need(guards.view), need(EXPORT), guards.directUserOnly, guards.asSelf];
   let records = null;
@@ -120,6 +120,7 @@ function addExportRoutes(router, {
   const runs = exporting.runs || createExportRuns({
     store, notify, listUsers, run: disc, notifyCc: coreApi.notifyCc === true, notifyExtra: () => coreApi.notifyExtraTo === true,
     webBase: () => readConfig(coreApi).webUrl, ...(exporting.clientFor ? { clientFor: exporting.clientFor } : {}),
+    ...(tab ? { tabChanged: tab.changed, tabTick: tab.tick } : {}),
     ...(exporting.runOptions || {})
   });
   if (exporting.timer !== false) {
@@ -427,6 +428,8 @@ function addExportRoutes(router, {
     const config = readConfig(coreApi);
     let watch = [];
     if (fresh) {
+      // the cryoSPARC tab's list is read again too (not more than once a minute)
+      if (tab) Promise.resolve().then(() => tab.tick()).catch(err => console.warn(`[cryoem] export: the cryoSPARC tab's list was not read: ${err.message}`));
       try {
         watch = (await store().all()).map(r => ((r.progress || {}).project || {}).uid).filter(Boolean);
       } catch (err) {
