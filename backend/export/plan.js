@@ -22,11 +22,13 @@ const STEPS = [
 // the job runs without a person. cryoSPARC's other limits are left empty, so
 // that nothing else leaves data out
 const CTF_FIT = 'auto_threshold_ctf_fit_to_A';
+// The cut-off is ALWAYS sent (the user's rule: Curate Exposures runs by itself, a
+// person is never waited for). Left empty, this is used
+const DEFAULT_CTF_FIT_MAX = 7;
 const OTHER_LIMITS = ['auto_threshold_df_avg', 'auto_threshold_ice_thickness_rel', 'auto_threshold_motion_total_pix'];
 // WHEN a new project is shared, where Curate Exposures is the last job. This is
 // the one setting for it:
-//   'completed'  once it is completed (with no cut-off given, after a person has
-//                curated in cryoSPARC and pressed Done)
+//   'completed'  once it is completed (it always runs by itself: there is always a cut-off)
 //   'waiting'    as soon as it waits for that person (or is completed)
 // Any other last job must be completed.
 const SHARE_CURATION_AT = 'completed';
@@ -115,7 +117,7 @@ function readSettings(body, facts, offered) {
   if (processing('curate')) {
     const typed = part('curate').ctf_fit_max;
     const none = String(typed === undefined || typed === null ? '' : typed).trim() === '';
-    settings.curate = { on: true, ctfFitMax: none ? null : need(typed, 1, 1000, 'CTF fit resolution cut-off') };
+    settings.curate = { on: true, ctfFitMax: none ? DEFAULT_CTF_FIT_MAX : need(typed, 1, 1000, 'CTF fit resolution cut-off') };
   } else settings.curate = { on: false };
   // they follow curation, each on its own
   settings.denoise = { on: settings.curate.on && flag(part('denoise').on) };
@@ -186,9 +188,9 @@ function jobPlan(settings, files) {
       ...trialled({ compute_num_gpus: settings.ctf.gpus, amp_contrast: settings.ctf.amp_contrast }, settings.ctf.trial) });
   }
   if (settings.curate.on) {
-    const cut = settings.curate.ctfFitMax;
-    jobs.push({ ...STEPS[3], params: cut ? { [CTF_FIT]: `0,${cut}` } : {},
-      unset: cut ? OTHER_LIMITS : [CTF_FIT, ...OTHER_LIMITS] });
+    // an export recorded before the cut-off was always there has none: it gets the default too
+    const cut = settings.curate.ctfFitMax || DEFAULT_CTF_FIT_MAX;
+    jobs.push({ ...STEPS[3], params: { [CTF_FIT]: `0,${cut}` }, unset: OTHER_LIMITS });
   }
   const step = key => STEPS.find(s => s.key === key);
   // exports made before the Denoiser and Junk Detector (0.1.77) hold neither

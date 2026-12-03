@@ -131,18 +131,16 @@ const mails = {
       message: body(row, first, shared ? access : none)
     };
   },
-  // a job has failed, or one waits for a person
+  // a job has failed: the chain cannot go on. (Nothing is sent while jobs are going
+  // or waiting: the one e-mail is the "finished" one)
   jobs(row, total, share) {
     const at = total.job ? ` at ${labelOf(total.job)}` : '';
-    if (total.state === 'failed') {
-      const unshared = share && share.state !== 'shared'
-        ? ['The project is not shared. "Share now" is in the export\'s history.'] : [];
-      return {
-        title: title('failed', row),
-        message: body(row, `A job of your export to cryoSPARC failed${at}.`, [...unshared, ...accessLines(row, share)])
-      };
-    }
-    return { title: title('is waiting for you', row), message: body(row, `Your export to cryoSPARC is waiting for you${at}.`) };
+    const unshared = share && share.state !== 'shared'
+      ? ['The project is not shared. "Share now" is in the export\'s history.'] : [];
+    return {
+      title: title('failed', row),
+      message: body(row, `A job of your export to cryoSPARC failed${at}.`, [...unshared, ...accessLines(row, share)])
+    };
   },
   // the export itself ended while it was being made
   ended(row, detail) {

@@ -250,7 +250,7 @@ function addAiRoutes(router, {
         label: j.label,
         values: Object.fromEntries((KEY_VALUES[j.key] || []).filter(k => j.params[k] !== undefined).map(k => [k, j.params[k]])),
         ...(j.key === 'motion' || j.key === 'ctf' ? { trial: (settings[j.key] || {}).trial || null } : {}),
-        ...(j.key === 'curate' ? { personCurates: !settings.curate.ctfFitMax } : {})
+        ...(j.key === 'curate' ? { personCurates: false } : {})
       })),
       sharing: settings.share.map(s => ({ login: s.login, name: s.name, level: s.level }))
     };
