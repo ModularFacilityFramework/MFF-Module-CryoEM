@@ -118,7 +118,7 @@ function addExportRoutes(router, {
   const notify = coreApi.notify ? (to, message) => coreApi.notify(to, message) : null;
   const listUsers = coreApi.listUsers ? () => coreApi.listUsers() : null;
   const runs = exporting.runs || createExportRuns({
-    store, notify, listUsers, run: disc, notifyCc: coreApi.notifyCc === true,
+    store, notify, listUsers, run: disc, notifyCc: coreApi.notifyCc === true, notifyExtra: () => coreApi.notifyExtraTo === true,
     webBase: () => readConfig(coreApi).webUrl, ...(exporting.clientFor ? { clientFor: exporting.clientFor } : {}),
     ...(exporting.runOptions || {})
   });

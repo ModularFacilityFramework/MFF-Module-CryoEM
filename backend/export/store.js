@@ -81,6 +81,16 @@ const SAVED = {
 };
 
 function createExportStore(pool) {
+  // the table of extra addresses may not be there yet (Apply Schema): then there are none
+  const extraTable = async () => {
+    try {
+      await pool.query('SELECT 1 FROM cryoem_cs_export_mail_extra LIMIT 1');
+      return true;
+    } catch (err) {
+      if (err.errno === 1146) return false;
+      throw err;
+    }
+  };
   const many = async (where, values = []) =>
     (await pool.query(`SELECT * FROM cryoem_cs_exports ${where} ORDER BY id DESC`, values)).map(toExport);
 
@@ -128,6 +138,7 @@ function createExportStore(pool) {
 
     async dropMail(exportId, mark) {
       await pool.query('DELETE FROM cryoem_cs_export_mail_people WHERE export_id = ? AND mark = ?', [exportId, mark]);
+      if (await extraTable()) await pool.query('DELETE FROM cryoem_cs_export_mail_extra WHERE export_id = ? AND mark = ?', [exportId, mark]);
       await pool.query('DELETE FROM cryoem_cs_export_mails WHERE export_id = ? AND mark = ?', [exportId, mark]);
     },
 
@@ -144,8 +155,18 @@ function createExportStore(pool) {
     },
 
     // who an e-mail is for: { to: [user ids], cc: [user ids] }
-    async setMailPeople(exportId, mark, { to, cc }) {
+    async setMailPeople(exportId, mark, { to, cc, extra = [] }) {
       await pool.query('DELETE FROM cryoem_cs_export_mail_people WHERE export_id = ? AND mark = ?', [exportId, mark]);
+      if (extra.length && !(await extraTable())) {
+        throw new Error('The table of extra e-mail addresses is not there: apply the schema of the CryoEM module.');
+      }
+      if (extra.length || await extraTable()) {
+        await pool.query('DELETE FROM cryoem_cs_export_mail_extra WHERE export_id = ? AND mark = ?', [exportId, mark]);
+        if (extra.length) {
+          await pool.batch('INSERT INTO cryoem_cs_export_mail_extra (export_id, mark, email) VALUES (?, ?, ?)',
+            extra.map(email => [exportId, mark, email]));
+        }
+      }
       const rows = [...to.map(id => [exportId, mark, id, 0]), ...cc.map(id => [exportId, mark, id, 1])];
       if (rows.length) {
         await pool.batch('INSERT INTO cryoem_cs_export_mail_people (export_id, mark, user_id, is_cc) VALUES (?, ?, ?, ?)', rows);
@@ -156,7 +177,13 @@ function createExportStore(pool) {
       const rows = await pool.query(
         'SELECT user_id, is_cc FROM cryoem_cs_export_mail_people WHERE export_id = ? AND mark = ? ORDER BY is_cc, user_id',
         [exportId, mark]);
-      return { to: rows.filter(r => !r.is_cc).map(r => Number(r.user_id)), cc: rows.filter(r => r.is_cc).map(r => Number(r.user_id)) };
+      const extra = (await extraTable())
+        ? (await pool.query('SELECT email FROM cryoem_cs_export_mail_extra WHERE export_id = ? AND mark = ? ORDER BY email',
+          [exportId, mark])).map(r => r.email)
+        : [];
+      return {
+        to: rows.filter(r => !r.is_cc).map(r => Number(r.user_id)), cc: rows.filter(r => r.is_cc).map(r => Number(r.user_id)), extra
+      };
     },
 
     // as moveShare: only while the row is still in the state `from`
