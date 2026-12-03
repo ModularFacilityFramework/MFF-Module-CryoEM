@@ -126,6 +126,11 @@ const GAIN_KINDS = [
 ];
 const under = (file, root) => !root || file.startsWith(`${root}/`);
 
+// CREMP's estimate (RELION), kept in collect/gain/estimated/: a gain worked out
+// from the images, not one the microscope supplied
+export const ESTIMATED_LABEL = 'estimated (RELION)';
+export const isEstimatedGain = g => /(^|\/)gain\/estimated\//i.test(typeof g === 'string' ? g : g.path || '');
+
 // The gain to choose beforehand, so that the box is filled in whenever the
 // records hold any gain file; null when they hold none.
 //   candidate  the movies chosen        candidates  all the movie patterns
@@ -140,6 +145,8 @@ export function pickGain(gains, { candidate, candidates = [], eer = false } = {}
   };
   const kind = g => GAIN_KINDS.findIndex(fits => fits(g, eer));
   const questions = [
+    // an estimated gain only when no supplied gain exists
+    g => (isEstimatedGain(g) ? 1 : 0),
     place,
     g => (/(^|\/)secondary$/i.test(g.folder) ? 1 : 0),
     kind,
