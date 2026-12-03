@@ -424,7 +424,8 @@ function TemControlTab({ coreApi }) {
   const feed = useStream(coreApi.api);
   const controls = useControl(coreApi.api, state, refresh);
   return (
-    <div>
+    // fills the viewer page: full height, scrolls inside, no padding of its own
+    <div style={{ height: '100%', overflowY: 'auto', boxSizing: 'border-box' }}>
       <ConnectionStatus state={state} />
       <ControlPanel state={state} controls={controls} />
       <CommandForm coreApi={coreApi} state={state} onSent={refresh} />

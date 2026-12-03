@@ -17,6 +17,8 @@
 // this code: MODULE_CRYOEM_DASHBOARD_POSITION=<number> in
 // App_backend/.env wins over whatever's hardcoded here.
 import Dashboard from './components/Dashboard';
+import { usesViewerPage } from './viewerPage';
+import TemControlTab from './components/TemControlTab';
 import manifest from '../module.manifest.json';
 import { setSharedDates } from './dates';
 
@@ -32,4 +34,19 @@ export function register(coreApi) {
     // the page can go into Focus mode (older cores ignore these fields)
     focus: true
   });
+  // TemControl shows like a viewer (Moorhen): its own page, full height, no padding,
+  // Focus mode on (user's rule, 03/12/2026). Dashboard leaves its tab out when this
+  // happens (same test); an older core keeps it as a Dashboard tab.
+  if (usesViewerPage(coreApi)) {
+    coreApi.registerMenuPage(manifest.id, {
+      key: 'temcontrol',
+      label: 'TemControl',
+      path: '/cryoem-temcontrol',
+      component: () => <TemControlTab coreApi={coreApi} />,
+      pageKey: 'temcontrol',
+      icon: 'Tc',
+      focus: true,
+      viewer: true
+    });
+  }
 }

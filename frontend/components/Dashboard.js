@@ -26,6 +26,7 @@ import RawdataTab from './RawdataTab';
 import EpuTab from './EpuTab';
 import { usePageState } from '../usePageState';
 import { NO_PROJECT_TABS, pageScope } from '../projects';
+import { usesViewerPage } from '../viewerPage';
 
 // 'page-access' is deliberately not in here - it's staff-only by the same
 // canManageUsers check that gates editing it in PageAccessTab.js, not
@@ -127,7 +128,8 @@ function Dashboard({ coreApi }) {
   const visibleTabs = TABS.filter(
     tab => canManageUsers || (access[tab.key] || []).some(role => userRoles.includes(role))
   );
-  if (canTemControl) visibleTabs.push(TEMCONTROL_TAB);
+  // with a core that has viewer pages, TemControl is its own page (frontend/index.js)
+  if (canTemControl && !usesViewerPage(coreApi)) visibleTabs.push(TEMCONTROL_TAB);
   if (canEpu) visibleTabs.push(EPU_TAB);
   if (canRawdata) visibleTabs.push(RAWDATA_TAB);
   if (canCryosparc) visibleTabs.push(CRYOSPARC_TAB);
