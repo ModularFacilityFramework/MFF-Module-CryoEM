@@ -204,7 +204,10 @@ function ExportHistory({ coreApi, exports: list, onChanged, open, setOpen }) {
                     {shown === item.id ? '▾' : '▸'} {formatWhen(item.createdAt)}
                   </button>
                 </td>
-                <td style={styles.td}>{item.createdByName}</td>
+                <td style={styles.td}>
+                  {item.createdByName}
+                  {item.origin === 'ai' && <div style={{ color: '#555', fontSize: '11px' }} data-from-ai>Started from AI chat</div>}
+                </td>
                 <td style={styles.td}>
                   <Badge state={item.state} />
                   {item.sharing && item.sharing.state === 'held' && (
