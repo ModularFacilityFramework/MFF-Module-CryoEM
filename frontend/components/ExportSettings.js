@@ -25,7 +25,7 @@ const isText = v => typeof v === 'string';
 function Field({ label, unit, value, onChange, basis, inputMode = 'decimal' }) {
   return (
     <label style={{ ...column(basis), maxWidth: '300px' }}>
-      <span>{label}{unit ? ` (${unit})` : ''}</span>
+      <span style={{ whiteSpace: 'nowrap' }}>{label}{unit ? ` (${unit})` : ''}</span>
       <input type="text" inputMode={inputMode} value={value} onChange={e => onChange(e.target.value)} style={input}
         maxLength={40} />
     </label>
@@ -215,15 +215,16 @@ function ExportSettings({
       </Section>
 
       <Section name="import" title="Import Movies" folded={folded} toggle={toggle}>
-        <div style={row}>
-          {field('psize_A', 'Pixel size', 'Å', '150px')}
-          {field('total_dose_e_per_A2', 'Total dose', 'e⁻/Å²', '150px')}
-          {field('accel_kv', 'Voltage', 'kV', '150px')}
-          {field('cs_mm', 'Spherical aberration (Cs)', 'mm', '150px')}
-          {eer && field('eer_num_fractions', 'EER fractions', '', '130px')}
+        {/* one row on a wide window: short labels, one line each, the boxes level */}
+        <div style={{ ...row, alignItems: 'flex-end' }} data-import-values>
+          {field('psize_A', 'Pixel size', 'Å', '140px')}
+          {field('total_dose_e_per_A2', 'Total dose', 'e⁻/Å²', '140px')}
+          {field('accel_kv', 'Voltage', 'kV', '140px')}
+          {field('cs_mm', 'Cs', 'mm', '140px')}
+          {eer && field('eer_num_fractions', 'EER fractions', '', '140px')}
           {eer && (
-            <label style={{ ...column('130px'), maxWidth: '300px' }}>
-              EER upsampling
+            <label style={{ ...column('140px'), maxWidth: '300px' }}>
+              <span style={{ whiteSpace: 'nowrap' }}>EER upsampling</span>
               <select value={form.import.eer_upsamp_factor} style={input}
                 onChange={e => set('eer_upsamp_factor', e.target.value, 'import')}>
                 {!['1', '2', '4'].includes(form.import.eer_upsamp_factor) && <option value="">Choose…</option>}
