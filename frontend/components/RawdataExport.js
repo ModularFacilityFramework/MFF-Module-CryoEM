@@ -16,7 +16,7 @@ import { formatBytes, formatNumber, formatWhen, styles } from '../cryosparcForma
 import { datasetName } from '../rawdataFormat';
 import { datesInText } from '../dates';
 import {
-  changed, defaultsOf, folderMeaning, formOf, missingIn, namesOf, pickGain, projectOfDataset,
+  changed, defaultsOf, ESTIMATED_LABEL, folderMeaning, isEstimatedGain, formOf, missingIn, namesOf, pickGain, projectOfDataset,
   suggestedParent, targetGroup, withoutAcquisition
 } from '../exportForm';
 
@@ -477,10 +477,15 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
                 onChange={e => patch({ gain: e.target.value === NOT_CHOSEN ? null : e.target.value })}>
                 <option value={NOT_CHOSEN}>Choose…</option>
                 <option value={NO_GAIN}>None (the movies are already gain-corrected)</option>
-                {recorded.map(g => <option key={g.path} value={g.path}>{g.path}{g.link ? ' (a link)' : ''}</option>)}
-                {outsideGains.map(g => <option key={g.path} value={g.path}>{g.path} (another folder)</option>)}
+                {recorded.map(g => <option key={g.path} value={g.path}>{g.path}{g.link ? ' (a link)' : ''}{isEstimatedGain(g) ? ` (${ESTIMATED_LABEL})` : ''}</option>)}
+                {outsideGains.map(g => <option key={g.path} value={g.path}>{g.path} (another folder){isEstimatedGain(g) ? ` (${ESTIMATED_LABEL})` : ''}</option>)}
                 {waiting && gain.startsWith(`${gainFolder}/`) && <option value={gain}>{gain}</option>}
               </select>
+              {gain !== NOT_CHOSEN && gain !== NO_GAIN && isEstimatedGain(gain) && (
+                <div style={{ ...styles.warn, marginTop: '8px' }} data-estimated-gain>
+                  This gain is {ESTIMATED_LABEL}: worked out from the images, not supplied with the microscope. It was chosen because no supplied gain is recorded.
+                </div>
+              )}
               {!recorded.length && gain !== NO_GAIN && !gain.startsWith('/') && (
                 <div style={{ ...styles.warn, marginTop: '8px' }} data-no-gain>No gain file is recorded in this dataset.</div>
               )}
