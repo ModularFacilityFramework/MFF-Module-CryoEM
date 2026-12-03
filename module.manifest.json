@@ -1,7 +1,7 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.90",
+  "version": "0.1.91",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "backendEntry": "backend/index.js",

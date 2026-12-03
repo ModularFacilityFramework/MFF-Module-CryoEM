@@ -93,7 +93,7 @@ function HandDiffers({ row, groups, canManage, onAssign }) {
   const link = row.groupLink || {};
   if (!['name', 'pi'].includes(link.how) || row.handGroupId === null || row.handGroupId === row.groupId) return null;
   return (
-    <div style={{ ...styles.hint, color: '#856404' }}>
+    <div style={{ ...styles.hint, color: 'var(--ink)' }}>
       Given by hand: {groupName(groups, row.handGroupId)} (not used).{' '}
       {canManage && (
         <button type="button" style={styles.smallButton} onClick={() => onAssign([row.id], null)}>
@@ -109,15 +109,15 @@ function HandDiffers({ row, groups, canManage, onAssign }) {
 function SharingCell({ row }) {
   const shared = sharingOf(row);
   if (!shared) return null;
-  if (!shared.total) return <span style={{ color: '#777' }}>nobody else</span>;
+  if (!shared.total) return <span style={{ color: 'var(--ink-muted)' }}>nobody else</span>;
   if (row.groupId === null) {
     return <div>{row.sharing.map(personName).join(', ')}<div style={styles.hint}>no group to check against</div></div>;
   }
   if (!shared.outside.length) {
-    return <span style={{ color: '#155724' }}>✓ {shared.total === 1 ? '1, in the group' : `${shared.total}, all in the group`}</span>;
+    return <span style={{ color: 'var(--ink)' }}>✓ {shared.total === 1 ? '1, in the group' : `${shared.total}, all in the group`}</span>;
   }
   return (
-    <div data-mismatch style={{ color: '#856404' }}>
+    <div data-mismatch style={{ color: 'var(--ink)' }}>
       <strong>⚠ {shared.outside.length} of {shared.total} not in the group</strong>
       {shared.outside.map(p => <div key={p.login} style={{ overflowWrap: 'anywhere' }}>{personName(p)}</div>)}
     </div>
@@ -178,17 +178,17 @@ function RowDetail({ coreApi, row, groups, canManage, actions, onRemove, now, lo
   if (row.state === 'deleted' && row.deletedAt) facts.push(['Seen to be gone', formatWhen(row.deletedAt)]);
 
   return (
-    <div style={{ padding: '10px 12px', backgroundColor: '#fcfcfd', fontSize: '12px' }}>
+    <div style={{ padding: '10px 12px', backgroundColor: 'var(--surface-alt)', fontSize: '12px' }}>
       {row.notes.map(note => <div key={note} style={styles.warn}>{datesInText(note)}</div>)}
       <dl style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '2px 14px', margin: 0 }}>
         {facts.filter(f => f[1]).map(([name, value]) => (
-          <React.Fragment key={name}><dt style={{ color: '#666' }}>{name}</dt><dd style={{ margin: 0 }}>{value}</dd></React.Fragment>
+          <React.Fragment key={name}><dt style={{ color: 'var(--ink-muted)' }}>{name}</dt><dd style={{ margin: 0 }}>{value}</dd></React.Fragment>
         ))}
       </dl>
       {row.sharing && (
         <List title="Shared with" items={row.sharing.length
           ? row.sharing.map(p => (
-            <li key={p.login} style={outsideGroup(p, row.groupId !== null) ? { color: '#856404' } : undefined}>
+            <li key={p.login} style={outsideGroup(p, row.groupId !== null) ? { color: 'var(--ink)' } : undefined}>
               {personName(p)}, {p.level === 'full' ? 'full access' : 'read-only'}: {personResult(p)}
               {p.account ? <span style={styles.hint}> MFF: {p.account}</span> : null}
             </li>
@@ -304,7 +304,7 @@ function GroupTable({ coreApi, section, groups, canManage, selected, onSelect, o
                   </td>
                   <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>
                     {row.uid || (row.uidInFolder && (
-                      <span style={{ color: '#888' }}>
+                      <span style={{ color: 'var(--ink-muted)' }}>
                         {row.uidInFolder}<br /><small>from the folder</small>
                       </span>
                     ))}
@@ -316,7 +316,7 @@ function GroupTable({ coreApi, section, groups, canManage, selected, onSelect, o
                   <td style={styles.number}>{atLeast(row, formatNumber(row.files))}</td>
                   <td style={styles.number}>
                     {atLeast(row, formatNumber(row.links))}
-                    {row.brokenLinks > 0 && <div style={{ color: '#a71d2a' }}>{formatNumber(row.brokenLinks)} broken</div>}
+                    {row.brokenLinks > 0 && <div style={{ color: 'var(--danger)' }}>{formatNumber(row.brokenLinks)} broken</div>}
                   </td>
                   <td style={styles.number}>{atLeast(row, formatBytes(row.bytes))}</td>
                   <td style={styles.td}>{counted(row, now)}</td>
@@ -336,7 +336,7 @@ function GroupTable({ coreApi, section, groups, canManage, selected, onSelect, o
                 </tr>
                 {isOpen && (
                   <tr>
-                    <td colSpan={columns} style={{ padding: 0, borderBottom: '1px solid #ddd' }}>
+                    <td colSpan={columns} style={{ padding: 0, borderBottom: '1px solid var(--line)' }}>
                       <RowDetail coreApi={coreApi} row={row} groups={groups} canManage={canManage} onRemove={onRemove}
                         now={now} logStamp={logStamp} actions={renderDetailActions ? renderDetailActions(row) : null} />
                     </td>
@@ -443,7 +443,7 @@ function CryosparcProjects({ coreApi, data, reload, canManage, renderActions, re
             <button type="button" aria-expanded={!isFolded} onClick={() => toggle(folded, setFolded, section.key)}
               style={{ background: 'none', border: 'none', padding: '0 0 6px', cursor: 'pointer', fontSize: '14px', fontWeight: 'bold' }}>
               {isFolded ? '▸' : '▾'} {section.name}
-              <span style={{ fontWeight: 'normal', color: '#666', fontSize: '12px' }}>
+              <span style={{ fontWeight: 'normal', color: 'var(--ink-muted)', fontSize: '12px' }}>
                 {' '}· {section.rows.length} project(s) · {formatBytes(sum.bytes)}
                 {sum.counted < section.rows.length ? ` in the ${sum.counted} counted` : ''}
               </span>

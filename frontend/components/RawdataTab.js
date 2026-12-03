@@ -42,7 +42,7 @@ const EXT_COLUMNS = {
 
 const viewStyle = active => ({
   ...styles.smallButton, fontSize: '13px', padding: '5px 16px',
-  ...(active ? { backgroundColor: '#007bff', border: '1px solid #007bff', color: 'white' } : {})
+  ...(active ? { backgroundColor: 'var(--brand)', border: '1px solid var(--brand)', color: 'var(--on-chrome)' } : {})
 });
 
 // where a rule for a kind of file may be missing

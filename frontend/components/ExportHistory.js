@@ -218,12 +218,12 @@ function ExportHistory({ coreApi, exports: list, onChanged, open, setOpen }) {
                 </td>
                 <td style={styles.td}>
                   {item.createdByName}
-                  {item.origin === 'ai' && <div style={{ color: '#555', fontSize: '11px' }} data-from-ai>Started from AI chat</div>}
+                  {item.origin === 'ai' && <div style={{ color: 'var(--ink-muted)', fontSize: '11px' }} data-from-ai>Started from AI chat</div>}
                 </td>
                 <td style={styles.td}>
                   <Badge state={item.state} />
                   {item.sharing && item.sharing.state === 'held' && (
-                    <div style={{ color: '#721c24', marginTop: '2px' }} data-not-shared>Not shared</div>
+                    <div style={{ color: 'var(--danger)', marginTop: '2px' }} data-not-shared>Not shared</div>
                   )}
                 </td>
                 <td style={styles.td}>{item.projectUid}</td>
@@ -231,7 +231,7 @@ function ExportHistory({ coreApi, exports: list, onChanged, open, setOpen }) {
               </tr>
               {shown === item.id && (
                 <tr>
-                  <td colSpan={5} style={{ ...styles.td, backgroundColor: '#fcfcfd' }}>
+                  <td colSpan={5} style={{ ...styles.td, backgroundColor: 'var(--surface-alt)' }}>
                     <One coreApi={coreApi} item={item} onChanged={onChanged} />
                   </td>
                 </tr>

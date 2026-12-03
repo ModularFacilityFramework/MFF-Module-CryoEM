@@ -147,7 +147,7 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, reload, sc
                 {table.rows.map(f => (
                   <tr key={f.id}>
                     <td style={styles.td}><span style={styles.path}>{f.path}</span></td>
-                    <td style={f.away ? { ...styles.td, color: '#856404' } : styles.td}>{f.state}</td>
+                    <td style={f.away ? { ...styles.td, color: 'var(--ink)' } : styles.td}>{f.state}</td>
                     {scans && <td style={{ ...styles.td, minWidth: '160px' }}><ScanCell folder={f} /></td>}
                     {scans && <td style={styles.td}>{f.scanFinishedAt ? formatWhen(f.scanFinishedAt) : (f.scanState === 'never' ? 'Never' : '—')}</td>}
                     <td style={styles.td}>{f.addedByName || ''}</td>

@@ -52,32 +52,33 @@ const isRawOpen = v => v === null || (typeof v === 'object' && Number.isInteger(
 
 const tabBarStyle = {
   display: 'flex',
-  borderBottom: '1px solid #dee2e6',
-  marginBottom: '20px',
-  backgroundColor: '#f8f9fa'
+  borderBottom: '1px solid var(--line)',
+  marginBottom: 0,
+  backgroundColor: 'var(--surface-alt)'
 };
 
 function tabStyle(isActive) {
   return {
-    padding: '10px 20px',
+    padding: '5px 14px',
     cursor: 'pointer',
-    backgroundColor: isActive ? '#ffffff' : 'transparent',
-    borderBottom: isActive ? '2px solid #007bff' : 'none',
-    fontWeight: isActive ? 'bold' : 'normal',
-    border: isActive ? '1px solid #dee2e6' : 'none',
+    backgroundColor: isActive ? 'var(--surface)' : 'transparent',
+    borderBottom: isActive ? '2px solid var(--brand)' : 'none',
+    color: isActive ? 'var(--brand)' : 'var(--ink)',
+    fontWeight: isActive ? 600 : 'normal',
+    border: isActive ? '1px solid var(--line)' : 'none',
     fontSize: '13px'
   };
 }
 
 const contentPanelStyle = {
-  backgroundColor: '#ffffff',
-  padding: '20px',
-  border: '1px solid #dee2e6',
+  backgroundColor: 'var(--surface)',
+  padding: '8px',
+  border: '1px solid var(--line)',
   borderRadius: '0 0 4px 4px'
 };
 
 const loadingStyle = { textAlign: 'center', padding: '20px' };
-const oldCoreStyle = { fontSize: '12px', color: '#856404', backgroundColor: '#fff3cd', border: '1px solid #ffc107', borderRadius: '4px', padding: '8px 12px', marginBottom: '12px' };
+const oldCoreStyle = { fontSize: '12px', color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-warn) 18%, var(--surface))', border: '1px solid var(--status-warn)', borderRadius: '4px', padding: '8px 12px', marginBottom: '12px' };
 
 function Dashboard({ coreApi }) {
   const { api, useAuth, useRoles } = coreApi;

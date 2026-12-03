@@ -18,7 +18,7 @@ import { datesInText, formatDate, shownDate, typedDate } from '../dates';
 import { Badge } from './ExportParts';
 
 // the last cell of a row, kept in sight when the table is wider than the window
-const PINNED = { position: 'sticky', right: 0, backgroundColor: '#fff', boxShadow: '-3px 0 4px -3px rgba(0, 0, 0, 0.25)' };
+const PINNED = { position: 'sticky', right: 0, backgroundColor: 'var(--surface)', boxShadow: '-3px 0 4px -3px color-mix(in srgb, var(--chrome) 30%, transparent)' };
 
 const NO_FILTERS = { year: '', place: '', kind: '', search: '' };
 const isFilters = v => !!v && typeof v === 'object' && Object.keys(NO_FILTERS).every(k => typeof v[k] === 'string');
@@ -113,7 +113,7 @@ function EditRow({ dataset, draft, setDraft, api, DateInput, reload }) {
   };
   return (
     <tr>
-      <td colSpan={WIDTH} style={{ ...styles.td, backgroundColor: '#fcfcfd' }}>
+      <td colSpan={WIDTH} style={{ ...styles.td, backgroundColor: 'var(--surface-alt)' }}>
         <form onSubmit={submit} aria-label={`Correct ${dataset.name}`}>
           <div style={{ marginBottom: '6px' }}><span style={styles.path}>{dataset.path}</span></div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', maxWidth: '760px', fontSize: '12px' }}>
@@ -141,14 +141,14 @@ function EditRow({ dataset, draft, setDraft, api, DateInput, reload }) {
 
 // onExport: null without the export permission
 function DatasetRow({ dataset: d, kinds, canManage, withExports, onOpen, onEdit, onExport }) {
-  const dim = d.state === 'not_found' ? { color: '#6c757d' } : {};
+  const dim = d.state === 'not_found' ? { color: 'var(--ink-muted)' } : {};
   return (
     <tr data-dataset={d.id}>
       <td style={{ ...styles.td, ...dim }}>{d.place}</td>
       <td style={{ ...styles.td, ...dim, overflowWrap: 'anywhere' }}>{d.sample}</td>
       <td style={{ ...styles.td, ...dim, whiteSpace: 'nowrap' }}>
         {formatDate(d.date)}
-        {d.check && <span title={d.check} style={{ marginLeft: '4px', color: '#856404', fontWeight: 'bold' }}>check</span>}
+        {d.check && <span title={d.check} style={{ marginLeft: '4px', color: 'var(--ink)', fontWeight: 'bold' }}>check</span>}
       </td>
       <td style={{ ...styles.td, minWidth: '240px' }}>
         <button type="button" style={linkButton} onClick={onOpen}>{datasetName(d)}</button>
@@ -190,7 +190,7 @@ function LatestExport({ latest }) {
   return (
     <div style={{ fontSize: '11px', maxWidth: '120px' }}>
       <Badge state={latest.state} />
-      {latest.notShared && <div style={{ color: '#721c24' }} data-not-shared>Project not shared</div>}
+      {latest.notShared && <div style={{ color: 'var(--danger)' }} data-not-shared>Project not shared</div>}
       <div style={styles.hint}>
         {[where, formatDate(latest.createdAt)].filter(Boolean).join(', ')}
         {latest.earlier ? ` (and ${latest.earlier} earlier)` : ''}
@@ -290,7 +290,7 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
             return (
               <tbody key={key} data-year={key}>
                 <tr>
-                  <th colSpan={WIDTH} style={{ ...styles.th, backgroundColor: '#eef1f4', textAlign: 'left' }}>
+                  <th colSpan={WIDTH} style={{ ...styles.th, backgroundColor: 'var(--surface-alt)', textAlign: 'left' }}>
                     <button type="button" aria-expanded={!closed} onClick={() => toggle(key)}
                       style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontWeight: 'bold', fontSize: '13px' }}>
                       {closed ? '▸' : '▾'} {yearName(key)}

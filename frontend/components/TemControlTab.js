@@ -12,26 +12,26 @@ import { useStatus, useStream, errorText } from '../temcontrolFeed';
 import { ControlPanel, useControl, controlBlock } from './TemControlControl';
 import { datesInText, formatClock, formatDate, formatDateTimeSeconds } from '../dates';
 
-const sectionStyle = { border: '1px solid #dee2e6', borderRadius: '4px', padding: '12px 16px', marginBottom: '16px' };
+const sectionStyle = { border: '1px solid var(--line)', borderRadius: '4px', padding: '12px 16px', marginBottom: '16px' };
 const headingStyle = { margin: '0 0 10px', fontSize: '14px' };
-const hintStyle = { fontSize: '11px', color: '#777', margin: '4px 0 0' };
-const warnStyle = { fontSize: '12px', color: '#856404', backgroundColor: '#fff3cd', border: '1px solid #ffc107', borderRadius: '4px', padding: '8px 12px', margin: '8px 0' };
-const okStyle = { fontSize: '12px', color: '#155724', backgroundColor: '#d4edda', border: '1px solid #c3e6cb', borderRadius: '4px', padding: '8px 12px', margin: '8px 0 0' };
-const errorStyle = { fontSize: '12px', color: '#721c24', backgroundColor: '#f8d7da', border: '1px solid #f5c6cb', borderRadius: '4px', padding: '8px 12px', margin: '8px 0 0' };
-const badgeStyle = { display: 'inline-block', padding: '1px 8px', marginLeft: '8px', borderRadius: '10px', fontSize: '11px', fontWeight: 'bold', color: '#0c5460', backgroundColor: '#d1ecf1', border: '1px solid #bee5eb' };
+const hintStyle = { fontSize: '11px', color: 'var(--ink-muted)', margin: '4px 0 0' };
+const warnStyle = { fontSize: '12px', color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-warn) 18%, var(--surface))', border: '1px solid var(--status-warn)', borderRadius: '4px', padding: '8px 12px', margin: '8px 0' };
+const okStyle = { fontSize: '12px', color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-ok) 18%, var(--surface))', border: '1px solid var(--status-ok)', borderRadius: '4px', padding: '8px 12px', margin: '8px 0 0' };
+const errorStyle = { fontSize: '12px', color: 'var(--danger)', backgroundColor: 'color-mix(in srgb, var(--danger) 14%, var(--surface))', border: '1px solid var(--danger)', borderRadius: '4px', padding: '8px 12px', margin: '8px 0 0' };
+const badgeStyle = { display: 'inline-block', padding: '1px 8px', marginLeft: '8px', borderRadius: '10px', fontSize: '11px', fontWeight: 'bold', color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--info) 15%, var(--surface))', border: '1px solid var(--info)' };
 const labelStyle = { display: 'block', fontSize: '12px', fontWeight: 'bold', margin: '0 0 4px' };
-const inputStyle = { padding: '6px 8px', fontSize: '13px', border: '1px solid #ced4da', borderRadius: '4px', boxSizing: 'border-box' };
+const inputStyle = { padding: '6px 8px', fontSize: '13px', border: '1px solid var(--line)', borderRadius: '4px', boxSizing: 'border-box' };
 const argsStyle = { ...inputStyle, width: '100%', fontFamily: 'monospace', fontSize: '12px', resize: 'vertical' };
-const buttonStyle = { padding: '6px 18px', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', backgroundColor: '#007bff' };
-const smallButtonStyle = { padding: '2px 8px', fontSize: '11px', border: '1px solid #ced4da', borderRadius: '4px', cursor: 'pointer', backgroundColor: '#fff' };
+const buttonStyle = { padding: '6px 18px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', backgroundColor: 'var(--brand)' };
+const smallButtonStyle = { padding: '2px 8px', fontSize: '11px', border: '1px solid var(--line)', borderRadius: '4px', cursor: 'pointer', backgroundColor: 'var(--surface)' };
 const toolbarStyle = { display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginBottom: '8px', fontSize: '12px' };
-const scrollStyle = { maxHeight: '480px', overflow: 'auto', border: '1px solid #ddd', borderRadius: '4px' };
+const scrollStyle = { maxHeight: '480px', overflow: 'auto', border: '1px solid var(--line)', borderRadius: '4px' };
 const tableStyle = { width: '100%', minWidth: '900px', borderCollapse: 'collapse', tableLayout: 'fixed' };
-const thStyle = { padding: '8px', textAlign: 'left', borderBottom: '1px solid #ddd', fontSize: '12px', backgroundColor: '#f8f9fa', position: 'sticky', top: 0 };
-const tdStyle = { padding: '6px 8px', textAlign: 'left', borderBottom: '1px solid #eee', fontSize: '12px', verticalAlign: 'top', overflowWrap: 'anywhere' };
-const preStyle = { margin: 0, fontSize: '11px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', backgroundColor: '#f8f9fa', padding: '8px', borderRadius: '4px' };
+const thStyle = { padding: '8px', textAlign: 'left', borderBottom: '1px solid var(--line)', fontSize: '12px', backgroundColor: 'var(--surface-alt)', position: 'sticky', top: 0 };
+const tdStyle = { padding: '6px 8px', textAlign: 'left', borderBottom: '1px solid var(--line)', fontSize: '12px', verticalAlign: 'top', overflowWrap: 'anywhere' };
+const preStyle = { margin: 0, fontSize: '11px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', backgroundColor: 'var(--surface-alt)', padding: '8px', borderRadius: '4px' };
 
-const LIGHTS = { green: '#28a745', amber: '#ffc107', red: '#dc3545', grey: '#adb5bd' };
+const LIGHTS = { green: 'var(--status-ok)', amber: 'var(--status-warn)', red: 'var(--status-danger)', grey: 'var(--ink-muted)' };
 
 const TYPE_FILTERS = [
   { key: 'activity', label: 'All but state snapshots', types: ['command', 'reply', 'event', 'agent', 'lease'] },
@@ -228,10 +228,10 @@ function CommandForm({ coreApi, state, onSent }) {
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px' }}>
         <button type="submit" disabled={!!blocked || sending}
-          style={blocked || sending ? { ...buttonStyle, backgroundColor: '#adb5bd', cursor: 'not-allowed' } : buttonStyle}>
+          style={blocked || sending ? { ...buttonStyle, backgroundColor: 'var(--ink-muted)', cursor: 'not-allowed' } : buttonStyle}>
           {sending ? 'Sending…' : 'Send'}
         </button>
-        {blocked && <span style={{ fontSize: '12px', color: '#856404' }}>{blocked}</span>}
+        {blocked && <span style={{ fontSize: '12px', color: 'var(--ink)' }}>{blocked}</span>}
       </div>
       {result && <div style={result.ok ? okStyle : errorStyle} role="alert">{result.text}</div>}
     </form>
@@ -291,10 +291,10 @@ function summary(entry) {
 }
 
 function typeColour(entry) {
-  if (entry.type === 'reply') return entry.data && entry.data.ok === false ? '#dc3545' : '#28a745';
-  if (entry.type === 'event') return '#007bff';
-  if (entry.type === 'agent') return '#856404';
-  return '#555';
+  if (entry.type === 'reply') return entry.data && entry.data.ok === false ? 'var(--danger)' : 'var(--status-ok)';
+  if (entry.type === 'event') return 'var(--brand)';
+  if (entry.type === 'agent') return 'var(--ink)';
+  return 'var(--ink-muted)';
 }
 
 const COLUMNS = {
@@ -368,7 +368,7 @@ function StreamList({ coreApi, feed }) {
         </select>
         <input type="search" aria-label="Search the list" placeholder="Search…" style={inputStyle} value={search} maxLength={200}
           onChange={e => setSearch(e.target.value)} />
-        <span style={{ color: '#777' }}>{rows.length} of {allRows.length} shown</span>
+        <span style={{ color: 'var(--ink-muted)' }}>{rows.length} of {allRows.length} shown</span>
       </div>
       {feed.error && <div style={warnStyle} role="alert">The list is not updating: {feed.error}</div>}
       {feed.restarted && <div style={warnStyle}>Nucleo started a new stream: the list was read again.</div>}
@@ -411,7 +411,7 @@ function StreamList({ coreApi, feed }) {
                 </React.Fragment>
               );
             })}
-            {empty && <tr><td style={{ ...tdStyle, color: '#777' }} colSpan={HEADERS.length + 1}>{empty}</td></tr>}
+            {empty && <tr><td style={{ ...tdStyle, color: 'var(--ink-muted)' }} colSpan={HEADERS.length + 1}>{empty}</td></tr>}
           </tbody>
         </table>
       </div>

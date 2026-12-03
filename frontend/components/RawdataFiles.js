@@ -32,10 +32,10 @@ function FileTable({ coreApi, table, kinds, files, extra = [] }) {
         </thead>
         <tbody>
           {files.map(f => (
-            <tr key={`${f.dirId || ''}/${f.name}`} style={f.goneSince ? { color: '#6c757d' } : undefined}>
+            <tr key={`${f.dirId || ''}/${f.name}`} style={f.goneSince ? { color: 'var(--ink-muted)' } : undefined}>
               <td style={{ ...styles.td, overflowWrap: 'anywhere' }}>
                 {f.name}
-                {f.goneSince ? <span style={{ color: '#721c24' }}> · gone since {formatWhen(f.goneSince)}</span> : null}
+                {f.goneSince ? <span style={{ color: 'var(--danger)' }}> · gone since {formatWhen(f.goneSince)}</span> : null}
               </td>
               {extra.map(c => <td key={c.key} style={{ ...styles.td, overflowWrap: 'anywhere' }}>{c.cell(f)}</td>)}
               <td style={styles.td}>{kindLabel(kinds, f.kind)}</td>

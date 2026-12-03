@@ -27,6 +27,9 @@ export function register(coreApi) {
     label: manifest.label,
     component: () => <Dashboard coreApi={coreApi} />,
     sidebarEntry: true,
-    position: 11
+    position: 11,
+    icon: 'Cr',
+    // the page can go into Focus mode (older cores ignore these fields)
+    focus: true
   });
 }

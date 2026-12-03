@@ -8,10 +8,10 @@
 import React, { useEffect } from 'react';
 import { usePageState } from './usePageState';
 
-const hintStyle = { fontSize: '11px', color: '#999', margin: '4px 0' };
-const noteStyle = { fontSize: '12px', color: '#856404', backgroundColor: '#fff3cd', border: '1px solid #ffc107', borderRadius: '4px', padding: '8px 12px', margin: '10px 0' };
-const infoStyle = { fontSize: '12px', color: '#0c5460', backgroundColor: '#d1ecf1', border: '1px solid #bee5eb', borderRadius: '4px', padding: '8px 12px', margin: '0 0 12px' };
-const moveButtonStyle = { padding: '5px 10px', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: '#6c757d' };
+const hintStyle = { fontSize: '11px', color: 'var(--ink-muted)', margin: '4px 0' };
+const noteStyle = { fontSize: '12px', color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-warn) 18%, var(--surface))', border: '1px solid var(--status-warn)', borderRadius: '4px', padding: '8px 12px', margin: '10px 0' };
+const infoStyle = { fontSize: '12px', color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--info) 15%, var(--surface))', border: '1px solid var(--info)', borderRadius: '4px', padding: '8px 12px', margin: '0 0 12px' };
+const moveButtonStyle = { padding: '5px 10px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: 'var(--ink-muted)' };
 
 // What the pages get from a core without the project tabs (older than v0.1.227)
 export const NO_PROJECT_TABS = { ready: true, available: false, projectId: null, project: null, isTemplate: false, canCreate: false };
@@ -140,7 +140,7 @@ export function WriteButton({ record, style, onClick, disabled, children }) {
   return (
     <button type="button" onClick={onClick} disabled={locked || disabled}
       title={locked ? record.read_only_reason || 'Read-only' : undefined}
-      style={locked ? { ...style, backgroundColor: '#adb5bd', cursor: 'not-allowed' } : style}>
+      style={locked ? { ...style, backgroundColor: 'var(--ink-muted)', cursor: 'not-allowed' } : style}>
       {children}
     </button>
   );

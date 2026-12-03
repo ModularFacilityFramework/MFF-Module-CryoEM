@@ -172,22 +172,22 @@ function exportFilename(title) {
 }
 
 // styles - values per docs/MFF-Core_module-ui-guide.md (same as SampleTab.js)
-const panelStyle = { backgroundColor: '#ffffff', padding: '20px', border: '1px solid #dee2e6', borderRadius: '4px', marginBottom: '20px' };
-const wrapperStyle = { border: '1px solid #ddd', borderRadius: '4px', overflow: 'auto' };
+const panelStyle = { backgroundColor: 'var(--surface)', padding: '20px', border: '1px solid var(--line)', borderRadius: '4px', marginBottom: '20px' };
+const wrapperStyle = { border: '1px solid var(--line)', borderRadius: '4px', overflow: 'auto' };
 const tableStyle = { width: '100%', borderCollapse: 'collapse' };
-const theadStyle = { backgroundColor: '#f8f9fa' };
-const thStyle = { padding: '12px', textAlign: 'left', borderBottom: '1px solid #ddd', fontSize: '13px' };
-const tdStyle = { padding: '12px', textAlign: 'left', borderBottom: '1px solid #eee', fontSize: '13px' };
+const theadStyle = { backgroundColor: 'var(--surface-alt)' };
+const thStyle = { padding: '12px', textAlign: 'left', borderBottom: '1px solid var(--line)', fontSize: '13px' };
+const tdStyle = { padding: '12px', textAlign: 'left', borderBottom: '1px solid var(--line)', fontSize: '13px' };
 const loadingStyle = { textAlign: 'center', padding: '20px' };
-const errorStyle = { textAlign: 'center', padding: '20px', color: 'red', backgroundColor: '#ffeeee', borderRadius: '4px', margin: '10px 0' };
-const emptyStyle = { padding: '20px', color: '#999', fontStyle: 'italic', border: '1px solid #ddd', borderRadius: '4px' };
+const errorStyle = { textAlign: 'center', padding: '20px', color: 'var(--danger)', backgroundColor: 'color-mix(in srgb, var(--danger) 10%, var(--surface))', borderRadius: '4px', margin: '10px 0' };
+const emptyStyle = { padding: '20px', color: 'var(--ink-muted)', fontStyle: 'italic', border: '1px solid var(--line)', borderRadius: '4px' };
 const labelStyle = { display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px', marginTop: '14px' };
-const inputStyle = { width: '100%', padding: '6px 8px', fontSize: '13px', border: '1px solid #ddd', borderRadius: '4px', boxSizing: 'border-box' };
-const hintTextStyle = { fontSize: '11px', color: '#999', marginTop: '2px' };
-const savedChipStyle = { display: 'inline-block', padding: '2px 6px', margin: '0 0 0 4px', borderRadius: '3px', fontSize: '11px', color: 'white', backgroundColor: '#28a745' };
+const inputStyle = { width: '100%', padding: '6px 8px', fontSize: '13px', border: '1px solid var(--line)', borderRadius: '4px', boxSizing: 'border-box' };
+const hintTextStyle = { fontSize: '11px', color: 'var(--ink-muted)', marginTop: '2px' };
+const savedChipStyle = { display: 'inline-block', padding: '2px 6px', margin: '0 0 0 4px', borderRadius: '3px', fontSize: '11px', color: 'var(--on-chrome)', backgroundColor: 'var(--status-ok)' };
 
 function btnStyle(color) {
-  return { padding: '5px 10px', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: color, marginRight: '6px' };
+  return { padding: '5px 10px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: color, marginRight: '6px' };
 }
 
 // ---- picture sections ----
@@ -199,37 +199,37 @@ function btnStyle(color) {
 const zoneStyle = {
   // longhand border properties (not the `border` shorthand): the focus and drag
   // states override them, and React cannot restore a shorthand cleanly
-  borderWidth: '2px', borderStyle: 'dashed', borderColor: '#adb5bd', borderRadius: '6px', padding: '10px', backgroundColor: '#f8f9fa',
+  borderWidth: '2px', borderStyle: 'dashed', borderColor: 'var(--ink-muted)', borderRadius: '6px', padding: '10px', backgroundColor: 'var(--surface-alt)',
   minHeight: '130px', cursor: 'default', outline: 'none', display: 'flex', flexWrap: 'wrap', alignContent: 'flex-start',
   gap: '10px', boxSizing: 'border-box', position: 'relative', transition: 'background-color 0.1s, border-color 0.1s'
 };
-const zoneReadyStyle = { borderColor: '#007bff', borderStyle: 'solid', backgroundColor: '#eef6ff', boxShadow: '0 0 0 3px rgba(0,123,255,0.25)' };
-const zoneDragStyle = { borderColor: '#28a745', borderStyle: 'solid', backgroundColor: '#e9f7ec', boxShadow: '0 0 0 3px rgba(40,167,69,0.25)' };
-const zonePromptStyle = { flex: '1 1 100%', alignSelf: 'center', textAlign: 'center', color: '#6c757d', fontSize: '12px', padding: '8px' };
+const zoneReadyStyle = { borderColor: 'var(--brand)', borderStyle: 'solid', backgroundColor: 'color-mix(in srgb, var(--brand) 10%, var(--surface))', boxShadow: '0 0 0 3px color-mix(in srgb, var(--brand) 25%, transparent)' };
+const zoneDragStyle = { borderColor: 'var(--status-ok)', borderStyle: 'solid', backgroundColor: 'color-mix(in srgb, var(--status-ok) 12%, var(--surface))', boxShadow: '0 0 0 3px color-mix(in srgb, var(--status-ok) 25%, transparent)' };
+const zonePromptStyle = { flex: '1 1 100%', alignSelf: 'center', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '12px', padding: '8px' };
 const shortWidth = '150px';
 // Pictures are shown 500 px wide (smaller only when the area is narrower), height in
 // proportion, wrapping onto the next line; a click opens one at 100% (its
 // natural resolution, scrollable when larger than the window). (They used to be
 // thumbnails of at most 160 x 120 px.)
 const THUMB_WIDTH = 500;
-const thumbStyle = { position: 'relative', border: '1px solid #ccc', borderRadius: '4px', padding: '4px', backgroundColor: '#fff', maxWidth: '100%', boxSizing: 'border-box' };
+const thumbStyle = { position: 'relative', border: '1px solid var(--line)', borderRadius: '4px', padding: '4px', backgroundColor: 'var(--surface)', maxWidth: '100%', boxSizing: 'border-box' };
 const thumbButtonStyle = { display: 'block', padding: 0, margin: 0, border: 'none', background: 'none', cursor: 'zoom-in', maxWidth: '100%' };
 const thumbImgStyle = { display: 'block', width: `${THUMB_WIDTH}px`, maxWidth: '100%', height: 'auto' };
 const lightboxStyle = {
-  position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, zIndex: 10000, backgroundColor: 'rgba(0,0,0,0.8)',
+  position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, zIndex: 10000, backgroundColor: 'color-mix(in srgb, var(--chrome) 70%, transparent)',
   display: 'flex', overflow: 'auto', cursor: 'zoom-out', padding: '16px', boxSizing: 'border-box'
 };
 // natural size, no cap; margin:auto centres it while it fits and lets the overlay scroll when it does not
-const lightboxImgStyle = { display: 'block', flexShrink: 0, margin: 'auto', maxWidth: 'none', backgroundColor: '#fff', boxShadow: '0 4px 24px rgba(0,0,0,0.5)' };
+const lightboxImgStyle = { display: 'block', flexShrink: 0, margin: 'auto', maxWidth: 'none', backgroundColor: 'var(--surface)', boxShadow: '0 4px 24px color-mix(in srgb, var(--chrome) 70%, transparent)' };
 const thumbRemoveStyle = {
   position: 'absolute', top: '-8px', right: '-8px', width: '20px', height: '20px', lineHeight: '16px', padding: 0,
-  borderRadius: '50%', border: '1px solid #fff', backgroundColor: '#dc3545', color: '#fff', cursor: 'pointer', fontSize: '14px', textAlign: 'center'
+  borderRadius: '50%', border: '1px solid var(--surface)', backgroundColor: 'var(--danger)', color: 'var(--on-chrome)', cursor: 'pointer', fontSize: '14px', textAlign: 'center'
 };
-const readyChipStyle = { position: 'absolute', top: '6px', right: '8px', fontSize: '11px', color: '#fff', backgroundColor: '#007bff', borderRadius: '3px', padding: '1px 6px' };
+const readyChipStyle = { position: 'absolute', top: '6px', right: '8px', fontSize: '11px', color: 'var(--on-chrome)', backgroundColor: 'var(--brand)', borderRadius: '3px', padding: '1px 6px' };
 
 function PictureIcon() {
   return (
-    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#adb5bd" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--ink-muted)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="3" y="4" width="18" height="16" rx="2" />
       <circle cx="8.5" cy="9.5" r="1.5" />
       <path d="M21 16l-5-5-8 9" />
@@ -272,8 +272,8 @@ function ImageThumb({ api, proposalId, image, onRemove, disabled }) {
         <button type="button" style={thumbButtonStyle} onClick={() => setOpen(true)} aria-label={`View ${image.filename} full size`} title="Click to view full size">
           <img src={url} alt={image.filename} style={thumbImgStyle} />
         </button>
-      ) : <div style={{ width: '120px', height: '80px', color: '#999', fontSize: '11px' }}>Loading...</div>}
-      <div style={{ fontSize: '11px', color: '#777', maxWidth: `${THUMB_WIDTH}px`, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+      ) : <div style={{ width: '120px', height: '80px', color: 'var(--ink-muted)', fontSize: '11px' }}>Loading...</div>}
+      <div style={{ fontSize: '11px', color: 'var(--ink-muted)', maxWidth: `${THUMB_WIDTH}px`, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {image.filename} ({image.width_px}x{image.height_px})
       </div>
       {open && url && (
@@ -354,7 +354,7 @@ function ImageBox({ api, proposalId, label, hint, images, onAdd, onRemove, busy 
         </div>
       </div>
       <div style={{ marginTop: '6px' }}>
-        <button type="button" style={btnStyle('#6c757d')} onClick={() => fileRef.current && fileRef.current.click()} disabled={busy}>Upload files…</button>
+        <button type="button" style={btnStyle('var(--ink-muted)')} onClick={() => fileRef.current && fileRef.current.click()} disabled={busy}>Upload files…</button>
         <input
           ref={fileRef}
           type="file"
@@ -674,7 +674,7 @@ function ProposalTab({ coreApi, selection }) {
               <option value="">Add details from a sample in the Sample tab…</option>
               {samples.map(sm => <option key={sm.id} value={sm.id}>{sm.acronym}</option>)}
             </select>
-            <button type="button" style={btnStyle('#6c757d')} onClick={insertSample} disabled={!sampleChoice}>Insert</button>
+            <button type="button" style={btnStyle('var(--ink-muted)')} onClick={insertSample} disabled={!sampleChoice}>Insert</button>
           </div>
         )}
         <textarea style={{ ...inputStyle, minHeight: `${Math.max(1, s.rows) * 22 + 14}px` }} value={draft[s.key]}
@@ -835,12 +835,12 @@ function ProposalTab({ coreApi, selection }) {
         )}
 
         <div style={{ marginTop: '16px' }}>
-          <WriteButton record={record} style={btnStyle('#007bff')} onClick={save} disabled={busy}>{busy ? 'Working...' : 'Save draft'}</WriteButton>
-          <WriteButton record={record} style={btnStyle('#28a745')} onClick={saveAndExport} disabled={busy}>Save and export .docx</WriteButton>
+          <WriteButton record={record} style={btnStyle('var(--brand)')} onClick={save} disabled={busy}>{busy ? 'Working...' : 'Save draft'}</WriteButton>
+          <WriteButton record={record} style={btnStyle('var(--status-ok)')} onClick={saveAndExport} disabled={busy}>Save and export .docx</WriteButton>
           {readOnly && (
-            <button type="button" style={btnStyle('#28a745')} onClick={() => exportDocx(record.id, record.title)} disabled={busy}>Export .docx</button>
+            <button type="button" style={btnStyle('var(--status-ok)')} onClick={() => exportDocx(record.id, record.title)} disabled={busy}>Export .docx</button>
           )}
-          <button type="button" style={btnStyle('#6c757d')} onClick={closeEditor} disabled={busy}>Close</button>
+          <button type="button" style={btnStyle('var(--ink-muted)')} onClick={closeEditor} disabled={busy}>Close</button>
           {savedNote && <span style={savedChipStyle}>Saved</span>}
         </div>
       </div>
@@ -851,7 +851,7 @@ function ProposalTab({ coreApi, selection }) {
         <CreateTask coreApi={coreApi} selection={selection}>{editor}</CreateTask>
         {newLocked && (
           // outside the greyed form, so an old draft can still be thrown away
-          <button type="button" style={btnStyle('#6c757d')} onClick={closeEditor}>Discard this draft</button>
+          <button type="button" style={btnStyle('var(--ink-muted)')} onClick={closeEditor}>Discard this draft</button>
         )}
       </div>
     );
@@ -863,7 +863,7 @@ function ProposalTab({ coreApi, selection }) {
       <InfoNote text={notice} />
       <div style={{ marginBottom: '16px' }}>
         <CreateTask coreApi={coreApi} selection={selection}>
-          <button type="button" style={btnStyle('#28a745')} onClick={startNew}>+ New proposal</button>
+          <button type="button" style={btnStyle('var(--status-ok)')} onClick={startNew}>+ New proposal</button>
         </CreateTask>
       </div>
       {visible.length === 0 ? (
@@ -882,13 +882,13 @@ function ProposalTab({ coreApi, selection }) {
             </thead>
             <tbody>
               {table.rows.map(p => (
-                <tr key={p.id} style={isReadOnly(p) ? { color: '#888', backgroundColor: '#f8f9fa' } : undefined}>
+                <tr key={p.id} style={isReadOnly(p) ? { color: 'var(--ink-muted)', backgroundColor: 'var(--surface-alt)' } : undefined}>
                   <td style={tdStyle}>{p.title}</td>
                   <td style={tdStyle}>{formatDateTime(p.updated_at)}</td>
                   <td style={tdStyle}>
-                    <button type="button" style={btnStyle('#007bff')} onClick={() => startEdit(p)}>{isReadOnly(p) ? 'View' : 'Edit'}</button>
-                    <button type="button" style={btnStyle('#28a745')} onClick={() => exportDocx(p.id, p.title)} disabled={busy}>Export .docx</button>
-                    <WriteButton record={p} style={btnStyle('#dc3545')} onClick={() => remove(p)}>Delete</WriteButton>
+                    <button type="button" style={btnStyle('var(--brand)')} onClick={() => startEdit(p)}>{isReadOnly(p) ? 'View' : 'Edit'}</button>
+                    <button type="button" style={btnStyle('var(--status-ok)')} onClick={() => exportDocx(p.id, p.title)} disabled={busy}>Export .docx</button>
+                    <WriteButton record={p} style={btnStyle('var(--danger)')} onClick={() => remove(p)}>Delete</WriteButton>
                     {isReadOnly(p) && <div style={hintTextStyle}>{p.read_only_reason}</div>}
                   </td>
                 </tr>
