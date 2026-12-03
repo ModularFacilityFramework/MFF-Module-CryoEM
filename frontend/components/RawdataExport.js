@@ -204,7 +204,8 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
     if (!configured) return undefined;
     let stopped = false;
     setListsProblem('');
-    api.get(`/cryoem/rawdata/export/cryosparc${listsAsked ? '?fresh=1' : ''}`, { timeout: 2 * 60 * 1000 })
+    // always read live: a project made minutes ago, even by another dataset's export, is in it
+    api.get('/cryoem/rawdata/export/cryosparc?fresh=1', { timeout: 2 * 60 * 1000 })
       .then(res => {
         if (stopped) return;
         setLists(res.data.problem ? null : res.data);

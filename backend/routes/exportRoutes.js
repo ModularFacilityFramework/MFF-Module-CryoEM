@@ -425,7 +425,15 @@ function addExportRoutes(router, {
   // the folders a new project could go in. Reads only
   async function listsFor(user, fresh) {
     const config = readConfig(coreApi);
-    const lists = await lookUp(config, { fresh });
+    let watch = [];
+    if (fresh) {
+      try {
+        watch = (await store().all()).map(r => ((r.progress || {}).project || {}).uid).filter(Boolean);
+      } catch (err) {
+        if (err.errno !== NO_SUCH_TABLE) console.error(`[cryoem] export lists, earlier projects: ${err.message}`);
+      }
+    }
+    const lists = await lookUp(config, { fresh, watch });
     if (lists.problem) return lists;
     const folders = coreApi.serverFolders;
     const answer = await withGroups(lists, {
@@ -436,7 +444,7 @@ function addExportRoutes(router, {
       list: folders && typeof folders.list === 'function' ? dir => folders.list(dir) : null
     });
     // why nothing can be made for this person, or ''
-    return { ...answer, me: lists.me, submitProblem: notFor(user, lists, config) };
+    return { ...answer, me: lists.me, others: lists.others || [], submitProblem: notFor(user, lists, config) };
   }
   const exportLists = async (req, res) => res.json(await listsFor(req.user, req.query.fresh === '1'));
   router.get('/rawdata/export/cryosparc', guard, handle('export cryoSPARC lists', exportLists));

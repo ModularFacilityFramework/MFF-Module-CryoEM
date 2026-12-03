@@ -41,7 +41,7 @@ function Tick({ label, checked, onChange, disabled }) {
   );
 }
 
-function Projects({ coreApi, projects, chosen, choose }) {
+function Projects({ coreApi, projects, others = [], chosen, choose }) {
   const [search, setSearch] = usePageState(coreApi, 'rawdata.export.projectSearch', '', isText);
   const words = search.trim().toLowerCase();
   const rows = projects.filter(p => !words ||
@@ -77,6 +77,12 @@ function Projects({ coreApi, projects, chosen, choose }) {
         </table>
       </div>
       {!rows.length && <div style={styles.hint}>No project matches.</div>}
+      {others.length > 0 && (
+        <p style={styles.hint} data-projects-unavailable>
+          Made by earlier exports, but not offered now:{' '}
+          {others.map(o => `${o.uid}${o.title ? ` (${o.title})` : ''} ${o.state === 'deleted' ? 'deleted in cryoSPARC' : o.state}`).join('; ')}.
+        </p>
+      )}
     </div>
   );
 }
@@ -203,7 +209,7 @@ function ExportSettings({
           </>
         ) : (
           <>
-            {lists ? <Projects coreApi={coreApi} projects={lists.projects} chosen={form.projectId}
+            {lists ? <Projects coreApi={coreApi} projects={lists.projects} others={lists.others} chosen={form.projectId}
               choose={id => set('projectId', id)} /> : <div style={styles.hint}>Projects not read yet.</div>}
           </>
         )}

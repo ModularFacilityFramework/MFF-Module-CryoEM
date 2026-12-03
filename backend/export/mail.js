@@ -35,6 +35,8 @@ const MAX_MESSAGE = 3900;
 const MAX_ERROR = 400;
 const NOT_TAKEN = 'The mail server did not take it, or the MFF account cannot be e-mailed.';
 const NO_ADDRESS = 'No MFF account matches this cryoSPARC user, and cryoSPARC has no e-mail address for them.';
+// what an e-mail to a person with no account was told before addresses were looked for
+const OLD_NO_ACCOUNT = 'No MFF account matches this cryoSPARC user.';
 const MAX_EXTRA = 20;
 const TOO_MANY = 'No MFF account matches this cryoSPARC user, and an e-mail can go to at most 20 addresses of people with no account.';
 const NO_SENDING = 'No MFF account matches this cryoSPARC user, and this MFF-core cannot e-mail an address that has no account.';
@@ -332,6 +334,34 @@ function createExportMail({
         await deliver(row.id, FINISHED, mails.finished(row, share));
       } catch (err) {
         log.error(`[cryoem] export ${row.id} e-mail: ${err.message}`);
+      }
+    },
+
+    // exports whose finished e-mail went without someone given access who has no MFF
+    // account ("not sent: No MFF account matches this cryoSPARC user", the old
+    // rules), and that were not sent again yet: they are owed it once, by MFF
+    async owedAgain() {
+      const all = await store().mails();
+      const again = new Set(all.filter(m => m.mark.startsWith(AGAIN)).map(m => m.exportId));
+      return new Set(all.filter(m => m.mark.startsWith(ACCESS) && m.state === 'failed' && m.error === OLD_NO_ACCOUNT &&
+        !again.has(m.exportId)).map(m => m.exportId));
+    },
+
+    // that one send, if the export is finished and shared and the first e-mail was
+    // dealt with. Resolves true when it was sent
+    async resendOwed(row, share, withAddresses) {
+      if (!notify || row.status !== 'created' || !share || share.state !== 'shared') return false;
+      if (!shareDue((row.progress || {}).jobs || [], curationAt).due) return false;
+      const kept = await store().mailOf(row.id, FINISHED);
+      if (!kept || kept.state !== 'sent') return false;
+      try {
+        const done = await this.resend(row, await withAddresses(share));
+        if (done.problem) return false;
+        log.log(`[cryoem] export ${row.id}: finished e-mail sent again: people given access with no MFF account had not been told`);
+        return true;
+      } catch (err) {
+        log.error(`[cryoem] export ${row.id} e-mail: ${err.message}`);
+        return false;
       }
     },
 
