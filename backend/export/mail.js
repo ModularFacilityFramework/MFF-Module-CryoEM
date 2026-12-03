@@ -19,7 +19,12 @@ const { STEPS, shareDue } = require('./plan');
 const { datesInText } = require('../utils/dates');
 const { accountFinder } = require('../cryosparc/groupLinks');
 
+// a plain e-mail address, as cryoSPARC holds it
+const ADDRESS = /^[^\s@<>,;"]{1,64}@[^\s@<>,;"]{1,190}\.[^\s@<>,;"]{2,60}$/;
 const FINISHED = 'finished';
+// the finished e-mail sent again by hand: 'finished again <time>'
+const AGAIN = 'finished again ';
+const AGAIN_EVERY_MS = 60 * 1000;
 // the MFF account that is on every export e-mail, in Cc (the user's order)
 const COPY_TO = 'someuser';
 const MINUTE = 60 * 1000;
@@ -30,6 +35,8 @@ const MAX_MESSAGE = 3900;
 const MAX_ERROR = 400;
 const NOT_TAKEN = 'The mail server did not take it, or the MFF account cannot be e-mailed.';
 const NO_ADDRESS = 'No MFF account matches this cryoSPARC user, and cryoSPARC has no e-mail address for them.';
+const MAX_EXTRA = 20;
+const TOO_MANY = 'No MFF account matches this cryoSPARC user, and an e-mail can go to at most 20 addresses of people with no account.';
 const NO_SENDING = 'No MFF account matches this cryoSPARC user, and this MFF-core cannot e-mail an address that has no account.';
 // the row of someone who was given access: "access <cryoSPARC user name>"
 const ACCESS = 'access ';
@@ -269,11 +276,12 @@ function createExportMail({
         continue;
       }
       const address = typeof person.email === 'string' ? person.email : '';
-      if (address && notifyCc && (typeof notifyExtra === 'function' ? notifyExtra() : notifyExtra)) {
+      // core refuses the whole e-mail when there are more than MAX_EXTRA addresses
+      if (address && notifyCc && extra.length < MAX_EXTRA && (typeof notifyExtra === 'function' ? notifyExtra() : notifyExtra)) {
         extra.push(address);
         continue;
       }
-      const why = address ? NO_SENDING : NO_ADDRESS;
+      const why = address ? (extra.length >= MAX_EXTRA ? TOO_MANY : NO_SENDING) : NO_ADDRESS;
       const mark = accessMark(person.login);
       await store().addMail({ exportId: row.id, mark, toUser: 0, at: now() });
       if (await store().moveMail(row.id, mark, 'pending', {
@@ -304,11 +312,13 @@ function createExportMail({
 
     // the jobs as just read, and the sharing as it is now: if everything is done,
     // the finished e-mail goes, once
-    async finishIfDue(row) {
+    // `withAddresses`: given the sharing row, answers it with the address of each
+    // person who has no account, where it was not kept
+    async finishIfDue(row, withAddresses = null) {
       if (!notify || row.status !== 'created') return;
       try {
         if (!shareDue((row.progress || {}).jobs || [], curationAt).due) return;
-        const share = await store().shareOf(row.id);
+        let share = await store().shareOf(row.id);
         if (share && share.state !== 'shared') return;
         await expect(row.id, row.createdBy);
         const kept = await store().mailOf(row.id, FINISHED);
@@ -316,12 +326,34 @@ function createExportMail({
         if (kept.state !== 'pending' || kept.tries) return;
         // who it is for is written down first: while this one is untouched, all
         // of it is looked at again after a restart
+        if (withAddresses && share) share = await withAddresses(share);
         const access = await accessUsers(row, share);
         await writePeople(row.id, FINISHED, row.createdBy, access.ids, access.extra);
         await deliver(row.id, FINISHED, mails.finished(row, share));
       } catch (err) {
         log.error(`[cryoem] export ${row.id} e-mail: ${err.message}`);
       }
+    },
+
+    // The finished e-mail again, by hand, with the rules of now: everyone given
+    // access who has an MFF account, and the address cryoSPARC holds for each who
+    // has none (`share` carries it). Written down like any e-mail. Resolves
+    // { problem } or { mark }
+    async resend(row, share) {
+      if (!notify) return { problem: 'This MFF-core cannot send e-mail.' };
+      const recent = (await store().mails()).some(m => m.exportId === row.id && m.mark.startsWith(AGAIN) &&
+        now() - m.createdAt < AGAIN_EVERY_MS);
+      if (recent) return { problem: 'It was sent again a moment ago. Wait a minute.' };
+      // the earlier "no account / no address" notes are looked at afresh
+      for (const kept of await store().mails()) {
+        if (kept.exportId === row.id && kept.mark.startsWith(ACCESS)) await store().dropMail(row.id, kept.mark);
+      }
+      const mark = `${AGAIN}${now()}`;
+      await store().addMail({ exportId: row.id, mark, toUser: row.createdBy, at: now() });
+      const access = await accessUsers(row, share);
+      await writePeople(row.id, mark, row.createdBy, access.ids, access.extra);
+      await deliver(row.id, mark, mails.finished(row, share));
+      return { mark };
     },
 
     // every so often: those that did not go are tried again when their time has
@@ -347,4 +379,4 @@ function createExportMail({
   };
 }
 
-module.exports = { createExportMail, mails, jobLines, FINISHED, ACCESS, TRIES, WAITS_MS, MAX_MESSAGE };
+module.exports = { createExportMail, mails, jobLines, FINISHED, AGAIN, ADDRESS, ACCESS, TRIES, WAITS_MS, MAX_MESSAGE };
