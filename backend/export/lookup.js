@@ -7,11 +7,13 @@ const { createWriter } = require('./client');
 const { TESTED_VERSIONS } = require('./checks');
 
 const KEEP_MS = 60 * 1000;
+// the projects of earlier exports that are looked at one by one
+const MAX_WATCHED = 30;
 
 function createLookup({ clientFor = createWriter, now = Date.now } = {}) {
   let kept = null;
 
-  async function ask(config) {
+  async function ask(config, watch) {
     const client = clientFor(config.connection);
     const version = await client.version();
     if (!TESTED_VERSIONS.includes(version)) {
@@ -35,24 +37,39 @@ function createLookup({ clientFor = createWriter, now = Date.now } = {}) {
       title: p.title,
       dir: p.dir
     }));
+    // projects an export made that are not among those listed now: what cryoSPARC says of each
+    const listed = new Set(projects.map(p => p.uid));
+    const others = [];
+    for (const uid of [...new Set(watch)].filter(u => !listed.has(u)).slice(0, MAX_WATCHED)) {
+      const found = await client.project(uid);
+      if (!found) others.push({ uid, title: '', dir: '', state: 'deleted' });
+      else {
+        const state = found.removed || (found.ownerId !== me.id ? 'owned by someone else'
+          : (found.unusable ? found.unusable.replace(/^it is /, '') : 'not offered'));
+        others.push({ uid: found.uid, title: found.title, dir: found.dir, state });
+      }
+    }
     return {
       problem: '',
       me: { id: me.id, name: me.name },
       lanes,
       projects,
+      others,
       users: users.filter(u => u.id !== me.id),
       readOnly: await client.hasReadOnlySharing()
     };
   }
 
-  // { problem } or the lists. `fresh`: ask again whatever is kept
-  return async function lookUp(config, { fresh = false } = {}) {
+  // { problem } or the lists. `fresh`: ask again whatever is kept. `watch`: the
+  // uids of projects earlier exports made; those not listed come back in `others`
+  // with what cryoSPARC says of them
+  return async function lookUp(config, { fresh = false, watch = [] } = {}) {
     if (!config.connection) return { problem: config.connectionProblem };
     const key = JSON.stringify([config.connection, config.exportAccount]);
     if (!fresh && kept && kept.key === key && now() - kept.at < KEEP_MS) return kept.answer;
     let answer;
     try {
-      answer = await ask(config);
+      answer = await ask(config, watch);
     } catch (err) {
       if (!(err instanceof CryosparcError)) throw err;
       return { problem: err.message };

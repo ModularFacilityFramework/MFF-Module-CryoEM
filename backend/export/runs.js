@@ -534,8 +534,10 @@ function createExportRuns({
       const shares = await store().shares();
       if (sharesOnly && ![...shares.values()].some(s => ['pending', 'sharing'].includes(s.state))) return;
       let owed = new Set();
+      let owedAgain = new Set();
       if (!sharesOnly) {
         await mail.retry();
+        owedAgain = await mail.owedAgain();
         owed = new Set((await store().mails())
           .filter(m => m.mark === FINISHED && m.state === 'pending' && !m.tries).map(m => m.exportId));
       }
@@ -543,7 +545,7 @@ function createExportRuns({
       // say, so that it goes though nobody looks
       const owes = r => owed.has(r.id) && r.state !== 'gone' && now() - r.createdAt < OWED_FOR_MS;
       const rows = (await store().all()).filter(r => waitsToShare(r, shares.get(r.id)) || (!sharesOnly &&
-        r.status === 'created' && (owes(r) || (!['done', 'gone'].includes(r.state) &&
+        r.status === 'created' && (owes(r) || (owedAgain.has(r.id) && r.state !== 'gone') || (!['done', 'gone'].includes(r.state) &&
         (watched || ['queued', 'running', ''].includes(r.state))))));
       if (!sharesOnly) followedAt = now();
       if (!rows.length) {
@@ -570,6 +572,7 @@ function createExportRuns({
           }
           // after the sharing, so that it can say the project is shared
           await mail.finishIfDue(row, withAddresses(follower.client));
+          if (owedAgain.has(row.id)) await mail.resendOwed(row, shares.get(row.id), withAddresses(follower.client));
         }
         followProblem = '';
       } catch (err) {
