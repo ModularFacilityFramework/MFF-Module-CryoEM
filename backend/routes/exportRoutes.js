@@ -20,6 +20,8 @@ const { createExportStore } = require('../export/store');
 const { createExportRuns, stepLabel } = require('../export/runs');
 const { ACCESS } = require('../export/mail');
 const { createLookup, ownerProblem } = require('../export/lookup');
+const { createWriter } = require('../export/client');
+const { addAiRoutes } = require('./aiExport');
 const { readGpuLimit } = require('../export/gpuLimit');
 const { prefill } = require('../export/prefill');
 const { suggested, extensionOf } = require('../export/pattern');
@@ -96,7 +98,8 @@ const uidsOf = row => ({
 });
 
 function addExportRoutes(router, {
-  coreApi, need, guards, handle, theParts, oneDataset, showing, toId, checks: givenChecks, mountsReader, exporting = {}
+  coreApi, need, guards, handle, theParts, oneDataset, showing, toId, checks: givenChecks, mountsReader, exporting = {},
+  listed
 }) {
   const guard = [coreApi.authenticateToken, need(guards.view), need(EXPORT), guards.directUserOnly, guards.asSelf];
   let records = null;
@@ -125,6 +128,9 @@ function addExportRoutes(router, {
   }
   // datasets an export is being started for at this moment
   const starting = new Set();
+  // how the person's GPU limit is asked: with their own token, or, for a call made
+  // for them by the AI module, through core
+  const gpuWho = req => (req.delegatedFrom ? { userId: req.user.id } : req.headers.authorization);
 
   // the folders to choose a new project's parent from
   addBrowserRoute(router, coreApi, EXPORT, '/rawdata/export/server-folders');
@@ -210,6 +216,8 @@ function addExportRoutes(router, {
       projectDir: (progress.project && progress.project.dir) || '',
       // the folder a new project was to go in
       parent: settled.request.parent || '',
+      // '' for the Export button, 'ai' for one started from the AI chat
+      origin: settled.request.origin || '',
       settings,
       files,
       projectGone: progress.projectGone || '',
@@ -266,17 +274,18 @@ function addExportRoutes(router, {
     return byDataset;
   }
 
-  router.get('/rawdata/datasets/:id/export', guard, handle('export options', async (req, res) => {
+  // { status, json }: what the pop-up is opened with, for the Export button and the AI
+  async function optionsFor(req, id) {
     const all = theParts();
-    const found = await offered(all, toId(req.params.id));
-    if (!found) return res.status(404).json({ error: 'That dataset is not listed any more.' });
+    const found = await offered(all, id);
+    if (!found) return { status: 404, json: { error: 'That dataset is not listed any more.' } };
     const settings = readConfig(coreApi);
     const { candidates, unusable, capped } = found.movies;
     // what is in cryoSPARC now, asked for the exports shown (cryoSPARC not answering in time leaves them as they were)
     await Promise.race([runs.refresh(settings, found.dataset.id), new Promise(done => setTimeout(done, REFRESH_WAIT_MS).unref())]);
     const rows = await store().ofDataset(found.dataset.id);
     if (rows.length) runs.watch(settings);
-    return res.json({
+    return { status: 200, json: {
       dataset: found.shown,
       blocked: found.blocked,
       candidates,
@@ -287,12 +296,17 @@ function addExportRoutes(router, {
       defects: found.references.defects,
       cryosparc: { configured: !!settings.connection, problem: settings.connectionProblem },
       // how many GPUs each GPU job will ask for, read again when it starts
-      gpu: await readGpuLimit(coreApi, req.headers.authorization),
+      gpu: await readGpuLimit(coreApi, gpuWho(req)),
       shareCurationAt: runs.sharing.curationAt,
       exports: await detailed(rows),
       followProblem: runs.followProblem()
-    });
-  }));
+    } };
+  }
+  const exportOptions = async (req, res) => {
+    const answer = await optionsFor(req, toId(req.params.id));
+    return res.status(answer.status).json(answer.json);
+  };
+  router.get('/rawdata/datasets/:id/export', guard, handle('export options', exportOptions));
 
   // the exports alone, asked again while the pop-up is open: the records and the
   // disc are not looked at
@@ -307,17 +321,17 @@ function addExportRoutes(router, {
   // what the form is filled in with before the whole check: the first movie the
   // pattern finds, the sample's cremp_acquisition.json, one EPU XML and the
   // gain's header. cryoSPARC is not asked
-  router.post('/rawdata/datasets/:id/export/values', guard, express.json(), handle('export values', async (req, res) => {
+  // { status, json }
+  async function valuesFor(id, body) {
     const all = theParts();
-    const found = await offered(all, toId(req.params.id));
-    if (!found) return res.status(404).json({ error: 'That dataset is not listed any more.' });
-    if (found.blocked) return res.status(409).json({ error: found.blocked });
-    const body = req.body || {};
+    const found = await offered(all, id);
+    if (!found) return { status: 404, json: { error: 'That dataset is not listed any more.' } };
+    if (found.blocked) return { status: 409, json: { error: found.blocked } };
     const candidate = found.movies.candidates.find(c => c.key === body.candidate);
-    if (!candidate) return res.status(409).json({ error: 'Choose the movies to import. The choices may have changed.' });
+    if (!candidate) return { status: 409, json: { error: 'Choose the movies to import. The choices may have changed.' } };
     const gain = typeof body.gain === 'string' ? body.gain : '';
     const badGain = await gainProblem(gain, found);
-    if (badGain) return res.status(409).json({ error: badGain });
+    if (badGain) return { status: 409, json: { error: badGain } };
     const under = d => !candidate.sampleRoot || d.path.startsWith(`${candidate.sampleRoot}/`);
     let answer;
     try {
@@ -327,9 +341,9 @@ function addExportRoutes(router, {
         rawFolders: [], home: all.config.home, sampleRoot: candidate.sampleRoot || ''
       }, { timeoutMs: VALUES_TIMEOUT_MS });
     } catch (err) {
-      return res.status(503).json({ error: `The files could not be looked at: ${err.message}.` });
+      return { status: 503, json: { error: `The files could not be looked at: ${err.message}.` } };
     }
-    if (!answer.dataset.ok) return res.status(409).json({ error: `The dataset folder cannot be used: ${answer.dataset.why}.` });
+    if (!answer.dataset.ok) return { status: 409, json: { error: `The dataset folder cannot be used: ${answer.dataset.why}.` } };
     const full = rel => path.resolve(found.dataset.path, rel);
     const filled = prefill({
       pattern: full(candidate.pattern),
@@ -337,11 +351,19 @@ function addExportRoutes(router, {
       defects: found.references.defects.filter(under).map(d => full(d.path)),
       sample: candidate.sample
     }, answer);
-    return res.json({
-      candidate: candidate.key, gain, values: filled.values, problems: filled.errors,
-      gainNamed: namedGain(answer, found.references.gains)
-    });
-  }));
+    return {
+      status: 200,
+      json: {
+        candidate: candidate.key, gain, values: filled.values, problems: filled.errors,
+        gainNamed: namedGain(answer, found.references.gains)
+      }
+    };
+  }
+  const exportValues = async (req, res) => {
+    const answer = await valuesFor(toId(req.params.id), req.body || {});
+    return res.status(answer.status).json(answer.json);
+  };
+  router.post('/rawdata/datasets/:id/export/values', guard, express.json(), handle('export values', exportValues));
 
   // the gain references of one folder the person chose, for a dataset whose own
   // gain is kept elsewhere or was not recorded. Names, sizes and dates only
@@ -398,10 +420,10 @@ function addExportRoutes(router, {
 
   // cryoSPARC's projects, people and lanes, for the form, with MFF's groups and
   // the folders a new project could go in. Reads only
-  router.get('/rawdata/export/cryosparc', guard, handle('export cryoSPARC lists', async (req, res) => {
+  async function listsFor(user, fresh) {
     const config = readConfig(coreApi);
-    const lists = await lookUp(config, { fresh: req.query.fresh === '1' });
-    if (lists.problem) return res.json(lists);
+    const lists = await lookUp(config, { fresh });
+    if (lists.problem) return lists;
     const folders = coreApi.serverFolders;
     const answer = await withGroups(lists, {
       directory: await coreDirectory(coreApi),
@@ -411,15 +433,21 @@ function addExportRoutes(router, {
       list: folders && typeof folders.list === 'function' ? dir => folders.list(dir) : null
     });
     // why nothing can be made for this person, or ''
-    return res.json({ ...answer, submitProblem: notFor(req.user, lists, config) });
-  }));
+    return { ...answer, me: lists.me, submitProblem: notFor(user, lists, config) };
+  }
+  const exportLists = async (req, res) => res.json(await listsFor(req.user, req.query.fresh === '1'));
+  router.get('/rawdata/export/cryosparc', guard, handle('export cryoSPARC lists', exportLists));
 
   // an export asked for: it is recorded and answered at once, and then checked
   // and made. Everything but the parent folder is chosen from what the records
   // offer: no path or pattern is taken as typed
-  router.post('/rawdata/datasets/:id/export', guard, express.json(), handle('export start', async (req, res) => {
+  // origin: '' for the Export button, 'ai' for a start from the AI chat, with
+  // `confirmation` the words the person clicked. `dry`: given, nothing is made;
+  // it is called with what the checks worked out and answers the request
+  async function startExport(req, res, {
+    id = toId(req.params.id), body: given = req.body, origin = '', confirmation = '', dry = null
+  } = {}) {
     const all = theParts();
-    const id = toId(req.params.id);
     const no = (error, status = 409, extra = {}) => {
       console.log(`[cryoem] export refused: user ${req.user.id}, dataset ${id}: ${error}`);
       return res.status(status).json({ error, ...extra });
@@ -433,7 +461,7 @@ function addExportRoutes(router, {
       // fails here, before anything is made, where its tables are not there yet
       await store().shares();
       await store().mails();
-      const body = req.body || {};
+      const body = given || {};
       const form = body.form && typeof body.form === 'object' ? body.form : {};
       const newProject = form.mode !== 'existing';
       const candidate = found.movies.candidates.find(c => c.key === body.candidate);
@@ -467,7 +495,7 @@ function addExportRoutes(router, {
         defect: defects.length === 1 ? full(defects[0]) : ''
       };
       // asked now, with the person's own sign-in, and only for GPU jobs
-      const gpu = (form.motion || {}).on === true ? await readGpuLimit(coreApi, req.headers.authorization) : null;
+      const gpu = (form.motion || {}).on === true ? await readGpuLimit(coreApi, gpuWho(req)) : null;
       const offer = {
         lanes: lists.lanes, projects: lists.projects, users: lists.users, ownerId: lists.me.id, readOnly: lists.readOnly
       };
@@ -477,6 +505,12 @@ function addExportRoutes(router, {
       // what is missing or wrong in the form itself is said at once
       const asked = readWith(null, files.defect);
       if (asked.problems) return no(asked.problems.join(' '), 400, { problems: asked.problems });
+      if (dry) {
+        return res.json(await dry({
+          found, candidate, gain, parent, newProject, settings: asked.settings, files, lists, gpu, defects
+        }));
+      }
+      const via = origin ? { origin, confirmation } : {};
 
       const checkRequest = {
         dataset: { id: found.dataset.id, path: found.dataset.path },
@@ -501,7 +535,7 @@ function addExportRoutes(router, {
         return {
           checked,
           request: {
-            settings: settled.settings, files: made, parent, movies: result.match.count, pattern: candidate.pattern
+            settings: settled.settings, files: made, parent, movies: result.match.count, pattern: candidate.pattern, ...via
           },
           discRequest: {
             task: 'exportCheck', dataset: found.dataset.path, pattern: candidate.pattern, xml: null, gain: null,
@@ -515,15 +549,20 @@ function addExportRoutes(router, {
         datasetId: id,
         datasetPath: found.dataset.path,
         marker: randomBytes(8).toString('hex'),
-        request: { settings: asked.settings, files, parent, pattern: candidate.pattern },
+        request: { settings: asked.settings, files, parent, pattern: candidate.pattern, ...via },
         prepare,
         account: lists.me.name
       });
+      if (origin === 'ai') {
+        console.log(`[cryoem] export ${exportId}: started from the AI chat by user ${req.user.id}, dataset ${id}, ` +
+          `confirmed with "${confirmation}"`);
+      }
       return res.status(202).json({ export: await oneDetail(exportId) });
     } finally {
       starting.delete(id);
     }
-  }));
+  }
+  router.post('/rawdata/datasets/:id/export', guard, express.json(), handle('export start', (req, res) => startExport(req, res)));
 
   // an export that stopped, found again
   async function unfinishedOne(req, res) {
@@ -619,6 +658,11 @@ function addExportRoutes(router, {
     }
     return res.json({ export: await oneDetail(row.id) });
   }));
+
+  addAiRoutes(router, {
+    coreApi, guards, handle, theParts, oneDataset, showing, listed, toId, express, optionsFor, valuesFor,
+    listsFor, lookUp, store, detailed, summaries, startExport, clientFor: exporting.clientFor || createWriter
+  });
 
   return { runs, summaries };
 }

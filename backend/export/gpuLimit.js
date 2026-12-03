@@ -18,11 +18,19 @@ const unread = why => ({ problem: `Your GPU limit could not be read from SLURM: 
 const sentence = text => `${String(text).trim().slice(0, 300).replace(/\.$/, '')}.`;
 
 // { gpus } or { problem }
-async function readGpuLimit(coreApi, authorization) {
-  if (typeof coreApi.callModule !== 'function') return unread('this MFF-core cannot ask the SLURM module.');
+// `who` is the person's own token, or { userId } for a call that has no token
+// of theirs to pass on (one made for them by the AI module): core then makes it
+// for that person, whose limit is the one read
+async function readGpuLimit(coreApi, who) {
+  const asUser = !!who && typeof who === 'object';
+  if (typeof (asUser ? coreApi.callModuleAsUser : coreApi.callModule) !== 'function') {
+    return unread('this MFF-core cannot ask the SLURM module.');
+  }
   let answer;
   try {
-    answer = await coreApi.callModule(authorization, 'slurm', 'GET', ROUTE, { timeoutMs: TIMEOUT_MS });
+    answer = asUser
+      ? await coreApi.callModuleAsUser(who.userId, 'slurm', 'GET', ROUTE, { timeoutMs: TIMEOUT_MS })
+      : await coreApi.callModule(who, 'slurm', 'GET', ROUTE, { timeoutMs: TIMEOUT_MS });
   } catch (err) {
     console.error(`[cryoem] export GPU limit: ${err.stack || err.message}`);
     return unread('asking failed on the server.');

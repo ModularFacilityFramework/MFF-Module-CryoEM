@@ -255,7 +255,14 @@ function projectOf(record) {
 
 function workspaceOf(record) {
   if (!record || typeof record.uid !== 'string') unreadable('workspace record');
-  return { uid: record.uid, title: textOf(record.title, 500), description: textOf(record.description) };
+  return {
+    uid: record.uid,
+    title: textOf(record.title, 500),
+    description: textOf(record.description),
+    createdAt: textOf(record.created_at, 40),
+    // null where cryoSPARC's record does not say
+    jobCount: Number.isInteger(record.num_jobs) ? record.num_jobs : null
+  };
 }
 
 // a job, with only what the export uses. Its record also holds the whole cluster
@@ -276,7 +283,11 @@ function jobOf(record) {
   return {
     uid: record.uid,
     type: textOf(record.spec.type, 100),
+    title: textOf(record.title, 500),
     description: textOf(record.description),
+    createdAt: textOf(record.created_at, 40),
+    startedAt: textOf(record.started_at, 40),
+    endedAt: textOf(record.completed_at, 40),
     status: textOf(record.status, 40),
     queueStatus: textOf(record.queue_status, 60),
     queueMessage: textOf(record.queue_message, 300),
