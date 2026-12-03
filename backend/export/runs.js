@@ -18,7 +18,7 @@ const { NO_SUCH_TABLE } = require('../cryosparc/config');
 const { TESTED_VERSIONS } = require('./checks');
 const { STEPS, jobPlan, differences, hasMarker, descriptionOf, jobTitle, stateOf } = require('./plan');
 const { createSharing } = require('./sharing');
-const { createExportMail, mails, FINISHED } = require('./mail');
+const { createExportMail, mails, FINISHED, ADDRESS } = require('./mail');
 const { datesInText } = require('../utils/dates');
 
 const DISC_TIMEOUT_MS = 5 * 60 * 1000;
@@ -432,6 +432,23 @@ function createExportRuns({
     log.log(`[cryoem] export ${row.id}: its project ${((progress.project || {}).uid) || ''} is ${progress.projectGone} in cryoSPARC`);
   }
 
+  // `share` with, for each person who has no MFF account and no address kept (shared
+  // before the address was kept), the address cryoSPARC holds for them now
+  const withAddresses = client => async share => {
+    const results = (share && share.results) || [];
+    if (!results.some(r => !r.mffUser && !r.email)) return share;
+    const users = await client.users();
+    return {
+      ...share,
+      results: results.map(r => {
+        if (r.mffUser || r.email) return r;
+        const user = users.find(u => u.login === r.login);
+        const email = user ? user.emails.map(e => String(e).trim()).find(e => ADDRESS.test(e)) : '';
+        return email ? { ...r, email } : r;
+      })
+    };
+  };
+
   async function followOne(client, row, share) {
     const progress = row.progress;
     if (!(await askJobs(client, progress))) return;
@@ -552,7 +569,7 @@ function createExportRuns({
             await sharing.consider({ client: follower.client, config, row: settle(row), share });
           }
           // after the sharing, so that it can say the project is shared
-          await mail.finishIfDue(row);
+          await mail.finishIfDue(row, withAddresses(follower.client));
         }
         followProblem = '';
       } catch (err) {
@@ -599,8 +616,17 @@ function createExportRuns({
     // "Share now": a person has decided
     async shareNow({ user, config, row, share }) {
       const done = await sharing.attempt({ client: clientFor(config.connection), config, row, share, by: user });
-      if (done) await mail.finishIfDue(row);
+      if (done) await mail.finishIfDue(row, withAddresses(clientFor(config.connection)));
       return done;
+    },
+
+    // The finished e-mail again, by hand, with today's rules. `share`: the row
+    // as it is. An address cryoSPARC holds is read now for each person given
+    // access who has no MFF account. Resolves { problem } or { mark }
+    async resendFinished({ config, row, share }) {
+      const client = clientFor(config.connection);
+      await client.signIn();
+      return mail.resend(row, await withAddresses(client)(share));
     },
 
     isActive: id => active.has(id),

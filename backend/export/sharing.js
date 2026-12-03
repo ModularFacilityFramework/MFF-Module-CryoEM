@@ -9,13 +9,11 @@
 const { CryosparcError } = require('../cryosparc/client');
 const { TESTED_VERSIONS } = require('./checks');
 const { shareDue, shareMoment, STEPS, SHARE_CURATION_AT } = require('./plan');
-const { mails } = require('./mail');
+const { mails, ADDRESS } = require('./mail');
 const { accountFinder } = require('../cryosparc/groupLinks');
 const { datesInText } = require('../utils/dates');
 
 const LOST = 'It is not known whether cryoSPARC did it.';
-// a plain e-mail address, as cryoSPARC holds it
-const ADDRESS = /^[^\s@<>,;"]{1,64}@[^\s@<>,;"]{1,190}\.[^\s@<>,;"]{2,60}$/;
 
 // sharing is not to be done, for a reason that leaves nothing in doubt
 class Refused extends Error {}

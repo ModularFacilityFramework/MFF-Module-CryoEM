@@ -18,7 +18,7 @@ const { createExportRecords } = require('../export/records');
 const { createExportChecks, checkProblem } = require('../export/checks');
 const { createExportStore } = require('../export/store');
 const { createExportRuns, stepLabel } = require('../export/runs');
-const { ACCESS } = require('../export/mail');
+const { ACCESS, AGAIN } = require('../export/mail');
 const { createLookup, ownerProblem } = require('../export/lookup');
 const { createWriter } = require('../export/client');
 const { addAiRoutes } = require('./aiExport');
@@ -227,7 +227,10 @@ function addExportRoutes(router, {
       // as exports made before 0.1.65 shared, while they were being made
       shared: progress.share || [],
       sharing: shareDetail(settled, shares.get(settled.id)),
-      mailProblem: mailProblem(mails, settled.id)
+      mailProblem: mailProblem(mails, settled.id),
+      // the finished e-mail sent again by hand: when, and how it went
+      resent: mails.filter(m => m.exportId === settled.id && m.mark.startsWith(AGAIN))
+        .map(m => ({ at: m.createdAt, state: m.state })).sort((a, b) => b.at - a.at)
     };
   }
 
@@ -656,6 +659,39 @@ function addExportRoutes(router, {
     if (!(await runs.shareNow({ user: req.user, config, row: settled, share }))) {
       return no('It is being shared at this moment.');
     }
+    return res.json({ export: await oneDetail(row.id) });
+  }));
+
+  // "Send the finished e-mail again": for an export whose jobs are all finished and
+  // whose project is shared (or needed no sharing). The person who asked for it,
+  // administrators and developers only
+  const mayResend = user => {
+    const roles = [].concat(user.roles || []).map(r => String((r && (r.name || r.role)) || r).toLowerCase());
+    return roles.some(r => ['administrator', 'admin', 'developer'].includes(r));
+  };
+  router.post('/rawdata/exports/:exportId/resend', guard, handle('export resend e-mail', async (req, res) => {
+    const no = (error, status = 409) => {
+      console.log(`[cryoem] export ${req.params.exportId}: finished e-mail again refused for user ${req.user.id}: ${error}`);
+      return res.status(status).json({ error });
+    };
+    const row = await store().get(toId(req.params.exportId));
+    if (!row) return res.status(404).json({ error: 'That export is not listed.' });
+    if (Number(row.createdBy) !== Number(req.user.id) && !mayResend(req.user)) {
+      return no('Only the person who asked for the export, an administrator or a developer can send it again.', 403);
+    }
+    // what is in cryoSPARC now, as far as it answers in time
+    const config = readConfig(coreApi);
+    if (!config.connection) return no(config.connectionProblem);
+    await Promise.race([runs.refresh(config, row.datasetId), new Promise(done => setTimeout(done, REFRESH_WAIT_MS).unref())]);
+    const settled = runs.settle(await store().get(row.id));
+    if (runs.isActive(row.id) || settled.status !== 'created') return no('The export is not finished.');
+    if ((settled.progress || {}).projectGone) return no('The project is not in cryoSPARC any more.');
+    if (stateWords(settled).key !== 'done') return no('Its jobs are not all finished.');
+    const share = await store().shareOf(row.id);
+    if (share && runs.sharing.settle(share).state !== 'shared') return no('The project is not shared yet.');
+    const done = await runs.resendFinished({ config, row: settled, share: share && runs.sharing.settle(share) });
+    if (done.problem) return no(done.problem);
+    console.log(`[cryoem] export ${row.id}: finished e-mail sent again by user ${req.user.id}`);
     return res.json({ export: await oneDetail(row.id) });
   }));
 
