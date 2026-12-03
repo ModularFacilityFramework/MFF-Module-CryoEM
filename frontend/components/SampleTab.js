@@ -22,9 +22,9 @@ const SYMMETRY_OPTIONS = [
 ];
 
 const COMPONENT_TYPES = [
-  { key: 'dna', label: 'DNA', color: '#17a2b8' },
-  { key: 'rna', label: 'RNA', color: '#6f42c1' },
-  { key: 'protein', label: 'Protein', color: '#28a745' }
+  { key: 'dna', label: 'DNA', color: 'var(--info)' },
+  { key: 'rna', label: 'RNA', color: 'var(--accent)' },
+  { key: 'protein', label: 'Protein', color: 'var(--status-ok)' }
 ];
 
 const LEFTOVER_LABELS = { stored_minus80: 'Stored -80°C', removed_by_user: 'Removed by user' };
@@ -107,31 +107,31 @@ function sampleToForm(sample) {
 }
 
 // styles - values per docs/MFF-Core_module-ui-guide.md
-const panelStyle = { backgroundColor: '#ffffff', padding: '20px', border: '1px solid #dee2e6', borderRadius: '4px', marginBottom: '20px' };
-const wrapperStyle = { border: '1px solid #ddd', borderRadius: '4px', overflow: 'auto' };
+const panelStyle = { backgroundColor: 'var(--surface)', padding: '20px', border: '1px solid var(--line)', borderRadius: '4px', marginBottom: '20px' };
+const wrapperStyle = { border: '1px solid var(--line)', borderRadius: '4px', overflow: 'auto' };
 const tableStyle = { width: '100%', borderCollapse: 'collapse' };
-const theadStyle = { backgroundColor: '#f8f9fa' };
-const thStyle = { padding: '12px', textAlign: 'left', borderBottom: '1px solid #ddd', fontSize: '13px' };
-const tdStyle = { padding: '12px', textAlign: 'left', borderBottom: '1px solid #eee', fontSize: '13px' };
+const theadStyle = { backgroundColor: 'var(--surface-alt)' };
+const thStyle = { padding: '12px', textAlign: 'left', borderBottom: '1px solid var(--line)', fontSize: '13px' };
+const tdStyle = { padding: '12px', textAlign: 'left', borderBottom: '1px solid var(--line)', fontSize: '13px' };
 const loadingStyle = { textAlign: 'center', padding: '20px' };
-const errorStyle = { textAlign: 'center', padding: '20px', color: 'red', backgroundColor: '#ffeeee', borderRadius: '4px', margin: '10px 0' };
-const emptyStyle = { padding: '20px', color: '#999', fontStyle: 'italic', border: '1px solid #ddd', borderRadius: '4px' };
-const readOnlyRowStyle = { color: '#888', backgroundColor: '#f8f9fa' };
-const reasonCellStyle = { padding: '0 12px 10px', textAlign: 'left', borderBottom: '1px solid #eee', fontSize: '11px' };
+const errorStyle = { textAlign: 'center', padding: '20px', color: 'var(--danger)', backgroundColor: 'color-mix(in srgb, var(--danger) 10%, var(--surface))', borderRadius: '4px', margin: '10px 0' };
+const emptyStyle = { padding: '20px', color: 'var(--ink-muted)', fontStyle: 'italic', border: '1px solid var(--line)', borderRadius: '4px' };
+const readOnlyRowStyle = { color: 'var(--ink-muted)', backgroundColor: 'var(--surface-alt)' };
+const reasonCellStyle = { padding: '0 12px 10px', textAlign: 'left', borderBottom: '1px solid var(--line)', fontSize: '11px' };
 const labelStyle = { display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px', marginTop: '14px' };
-const inputStyle = { width: '100%', padding: '6px 8px', fontSize: '13px', border: '1px solid #ddd', borderRadius: '4px', boxSizing: 'border-box' };
+const inputStyle = { width: '100%', padding: '6px 8px', fontSize: '13px', border: '1px solid var(--line)', borderRadius: '4px', boxSizing: 'border-box' };
 const rowStyle = { display: 'flex', gap: '12px' };
 const fieldStyle = { flex: 1 };
-const hintTextStyle = { fontSize: '11px', color: '#999', marginTop: '2px' };
+const hintTextStyle = { fontSize: '11px', color: 'var(--ink-muted)', marginTop: '2px' };
 
 const isForm = v => v !== null && typeof v === 'object' && Array.isArray(v.components);
 
 function btnStyle(color) {
-  return { padding: '5px 10px', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: color, marginRight: '6px' };
+  return { padding: '5px 10px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: color, marginRight: '6px' };
 }
 
 function chipStyle(color) {
-  return { display: 'inline-block', padding: '2px 6px', margin: '1px 3px 1px 0', borderRadius: '3px', fontSize: '11px', color: 'white', backgroundColor: color };
+  return { display: 'inline-block', padding: '2px 6px', margin: '1px 3px 1px 0', borderRadius: '3px', fontSize: '11px', color: 'var(--on-chrome)', backgroundColor: color };
 }
 
 function Field({ label, children, hint }) {
@@ -147,10 +147,10 @@ function Field({ label, children, hint }) {
 function ComponentRow({ component, onChange, onRemove }) {
   const typeInfo = COMPONENT_TYPES.find(t => t.key === component.component_type) || COMPONENT_TYPES[0];
   return (
-    <div style={{ border: '1px solid #dee2e6', borderRadius: '4px', padding: '12px', marginBottom: '10px', backgroundColor: '#f8f9fa' }}>
+    <div style={{ border: '1px solid var(--line)', borderRadius: '4px', padding: '12px', marginBottom: '10px', backgroundColor: 'var(--surface-alt)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
         <span style={chipStyle(typeInfo.color)}>{typeInfo.label}</span>
-        <button type="button" style={{ ...btnStyle('#dc3545'), marginRight: 0 }} onClick={onRemove}>Remove</button>
+        <button type="button" style={{ ...btnStyle('var(--danger)'), marginRight: 0 }} onClick={onRemove}>Remove</button>
       </div>
       <div style={rowStyle}>
         <Field label="Name">
@@ -284,8 +284,8 @@ function SampleForm({ coreApi, selection, record, form, setForm, onSave, onCance
       </Field>
 
       <div style={{ marginTop: '16px' }}>
-        <WriteButton record={record} style={btnStyle('#007bff')} onClick={onSave} disabled={saving}>{saving ? 'Saving...' : 'Save'}</WriteButton>
-        <button type="button" style={btnStyle('#6c757d')} onClick={onCancel} disabled={saving}>Cancel</button>
+        <WriteButton record={record} style={btnStyle('var(--brand)')} onClick={onSave} disabled={saving}>{saving ? 'Saving...' : 'Save'}</WriteButton>
+        <button type="button" style={btnStyle('var(--ink-muted)')} onClick={onCancel} disabled={saving}>Cancel</button>
       </div>
     </div>
   );
@@ -391,7 +391,7 @@ function SampleTab({ coreApi, selection }) {
       {editing === null && (
         <div style={{ marginBottom: '16px' }}>
           <CreateTask coreApi={coreApi} selection={selection}>
-            <button type="button" style={btnStyle('#28a745')} onClick={startNew}>+ New Sample</button>
+            <button type="button" style={btnStyle('var(--status-ok)')} onClick={startNew}>+ New Sample</button>
           </CreateTask>
         </div>
       )}
@@ -403,7 +403,7 @@ function SampleTab({ coreApi, selection }) {
           </CreateTask>
           {!selection.canCreate && (
             // outside the greyed form, so an old draft can still be thrown away
-            <div style={{ marginBottom: '16px' }}><button type="button" style={btnStyle('#6c757d')} onClick={cancelEdit}>Discard this draft</button></div>
+            <div style={{ marginBottom: '16px' }}><button type="button" style={btnStyle('var(--ink-muted)')} onClick={cancelEdit}>Discard this draft</button></div>
           )}
         </div>
       )}
@@ -438,13 +438,13 @@ function SampleTab({ coreApi, selection }) {
                       <td style={cell}>{s.symmetry || '—'}</td>
                       <td style={cell}>{s.concentration_amount ? `${s.concentration_amount} ${s.concentration_unit}` : '—'}</td>
                       <td style={cell}>
-                        {s.leftover_disposition === 'stored_minus80' && <span style={chipStyle('#17a2b8')}>{LEFTOVER_LABELS.stored_minus80}</span>}
-                        {s.leftover_disposition === 'removed_by_user' && <span style={chipStyle('#6c757d')}>{LEFTOVER_LABELS.removed_by_user}</span>}
+                        {s.leftover_disposition === 'stored_minus80' && <span style={chipStyle('var(--info)')}>{LEFTOVER_LABELS.stored_minus80}</span>}
+                        {s.leftover_disposition === 'removed_by_user' && <span style={chipStyle('var(--ink-muted)')}>{LEFTOVER_LABELS.removed_by_user}</span>}
                         {!s.leftover_disposition && '—'}
                       </td>
                       <td style={cell}>{formatDate(s.created_at)}</td>
                       <td style={cell}>
-                        <WriteButton record={s} style={btnStyle('#007bff')} onClick={() => startEdit(s)}>Edit</WriteButton>
+                        <WriteButton record={s} style={btnStyle('var(--brand)')} onClick={() => startEdit(s)}>Edit</WriteButton>
                       </td>
                     </tr>
                     {isReadOnly(s) && (

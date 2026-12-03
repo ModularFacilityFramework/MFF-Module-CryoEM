@@ -41,12 +41,12 @@ const PATTERN_HEADS = [
   ['size', 'Size'], ['newest', 'Newest']
 ];
 const overlay = {
-  position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0, 0, 0, 0.45)', zIndex: 1000,
+  position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'color-mix(in srgb, var(--chrome) 70%, transparent)', zIndex: 1000,
   display: 'flex', justifyContent: 'center', alignItems: 'flex-start', padding: '2vh 8px', overflowY: 'auto'
 };
 const box = {
-  backgroundColor: '#fff', borderRadius: '6px', width: '95vw', maxWidth: '1600px', padding: '14px 16px',
-  boxShadow: '0 6px 24px rgba(0, 0, 0, 0.3)', fontSize: '13px', boxSizing: 'border-box', margin: 'auto 0'
+  backgroundColor: 'var(--surface)', borderRadius: '6px', width: '95vw', maxWidth: '1600px', padding: '14px 16px',
+  boxShadow: '0 6px 24px color-mix(in srgb, var(--chrome) 30%, transparent)', fontSize: '13px', boxSizing: 'border-box', margin: 'auto 0'
 };
 
 // when to ask about the exports again: soon while one is under way, and as soon

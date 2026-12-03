@@ -3,19 +3,19 @@ import { formatNumber, formatWhen, styles } from './cryosparcFormat';
 import { datesInText } from './dates';
 
 export const STATES = {
-  never: { label: 'Never scanned', color: '#6c757d' },
-  scanning: { label: 'Scanning…', color: '#0c5460' },
-  rescan_waiting: { label: 'Waiting for rescan', color: '#0c5460' },
-  not_rescanned: { label: 'Not rescanned', color: '#856404' },
-  complete: { label: 'Complete', color: '#155724' },
-  incomplete: { label: 'Incomplete', color: '#856404' },
-  not_found: { label: 'Folder not found', color: '#721c24' },
-  disc_unavailable: { label: 'Disc not available', color: '#856404' },
-  not_looked_at: { label: 'Not looked at', color: '#856404' }
+  never: { label: 'Never scanned', color: 'var(--ink-muted)' },
+  scanning: { label: 'Scanning…', color: 'var(--ink)' },
+  rescan_waiting: { label: 'Waiting for rescan', color: 'var(--ink)' },
+  not_rescanned: { label: 'Not rescanned', color: 'var(--ink)' },
+  complete: { label: 'Complete', color: 'var(--ink)' },
+  incomplete: { label: 'Incomplete', color: 'var(--ink)' },
+  not_found: { label: 'Folder not found', color: 'var(--danger)' },
+  disc_unavailable: { label: 'Disc not available', color: 'var(--ink)' },
+  not_looked_at: { label: 'Not looked at', color: 'var(--ink)' }
 };
 
 export const stateLabel = state => (STATES[state] ? STATES[state].label : state);
-export const stateColor = state => (STATES[state] ? STATES[state].color : '#333');
+export const stateColor = state => (STATES[state] ? STATES[state].color : 'var(--ink)');
 
 // why "Export to cryoSPARC" is off for a dataset, or ''. The server decides
 // again, and also knows whether the disc is there now
@@ -57,14 +57,14 @@ export const lastScan = d => (d.scannedAt ? formatWhen(d.scannedAt) : '');
 
 // what the scanner says of a data folder (scan_state)
 export const FOLDER_SCANS = {
-  never: { label: 'Not scanned yet', color: '#6c757d' },
-  running: { label: 'Scanning…', color: '#0c5460' },
-  ok: { label: 'Scanned', color: '#155724' },
-  incomplete: { label: 'Scan incomplete', color: '#856404' },
-  error: { label: 'Scan failed', color: '#721c24' },
-  unreachable: { label: 'The scanner could not reach it', color: '#856404' }
+  never: { label: 'Not scanned yet', color: 'var(--ink-muted)' },
+  running: { label: 'Scanning…', color: 'var(--ink)' },
+  ok: { label: 'Scanned', color: 'var(--ink)' },
+  incomplete: { label: 'Scan incomplete', color: 'var(--ink)' },
+  error: { label: 'Scan failed', color: 'var(--danger)' },
+  unreachable: { label: 'The scanner could not reach it', color: 'var(--ink)' }
 };
-export const folderScan = state => FOLDER_SCANS[state] || { label: state, color: '#333' };
+export const folderScan = state => FOLDER_SCANS[state] || { label: state, color: 'var(--ink)' };
 
 // what to say once a folder is added, on either tab: { text, bad? }. On the Raw
 // data tab the server also says whether a scan could be asked for. `again`:
@@ -89,13 +89,13 @@ export function jobLine(folder) {
   if (!job) return null;
   const known = job.stale ? ' (last known)' : '';
   // the job's error and progress are Nucleo's and the scanner's own words
-  const line = (text, color = '#0c5460') => ({ text: `${datesInText(text)}${known}`, color });
+  const line = (text, color = 'var(--ink)') => ({ text: `${datesInText(text)}${known}`, color });
   const why = job.error ? `: ${job.error}` : '';
-  if (job.state === 'failed') return line(`The scan job failed${why}`, '#721c24');
-  if (job.state === 'cancelled') return line(`The scan job was cancelled${why}`, '#856404');
+  if (job.state === 'failed') return line(`The scan job failed${why}`, 'var(--danger)');
+  if (job.state === 'cancelled') return line(`The scan job was cancelled${why}`, 'var(--ink)');
   if (job.state === 'done') {
     return folder.scanState === 'never' || folder.scanState === 'running'
-      ? line('The scan job ended, but the scanner did not record how the scan went', '#856404') : null;
+      ? line('The scan job ended, but the scanner did not record how the scan went', 'var(--ink)') : null;
   }
   if (job.paused) return line('Scan job paused');
   if (job.state === 'queued') return line(job.message ? `Scan job queued: ${job.message}` : 'Scan job queued');
@@ -104,7 +104,7 @@ export function jobLine(folder) {
 }
 
 export const linkButton = {
-  border: 'none', background: 'none', padding: 0, color: '#0056b3', cursor: 'pointer', textAlign: 'left',
+  border: 'none', background: 'none', padding: 0, color: 'var(--brand-dark)', cursor: 'pointer', textAlign: 'left',
   fontSize: '12px', overflowWrap: 'anywhere'
 };
 

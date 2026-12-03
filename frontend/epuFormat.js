@@ -14,10 +14,10 @@ export const FOLDER_STATES = [
 ];
 
 const TONES = {
-  good: { color: '#155724', backgroundColor: '#d4edda', borderColor: '#c3e6cb' },
-  bad: { color: '#721c24', backgroundColor: '#f8d7da', borderColor: '#f5c6cb' },
-  busy: { color: '#0c5460', backgroundColor: '#d1ecf1', borderColor: '#bee5eb' },
-  plain: { color: '#383d41', backgroundColor: '#e2e3e5', borderColor: '#d6d8db' }
+  good: { color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-ok) 18%, var(--surface))', borderColor: 'var(--status-ok)' },
+  bad: { color: 'var(--danger)', backgroundColor: 'color-mix(in srgb, var(--danger) 14%, var(--surface))', borderColor: 'var(--danger)' },
+  busy: { color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--info) 15%, var(--surface))', borderColor: 'var(--info)' },
+  plain: { color: 'var(--ink)', backgroundColor: 'var(--line)', borderColor: 'var(--line)' }
 };
 
 export const stateLabel = key => (FOLDER_STATES.find(s => s.key === key) || { label: key }).label;

@@ -53,7 +53,7 @@ export function ActionButtons({ row, onStart }) {
         // the reason shows on the wrapper: a disabled button may not show its own
         <span key={kind} title={button.why}>
           <button type="button" disabled={!button.enabled} aria-label={`${button.label} ${row.path}`}
-            style={{ ...styles.smallButton, width: '100%', ...(button.enabled ? {} : { cursor: 'default', color: '#999' }) }}
+            style={{ ...styles.smallButton, width: '100%', ...(button.enabled ? {} : { cursor: 'default', color: 'var(--ink-muted)' }) }}
             onClick={() => onStart(row, kind)}>
             {button.label}
           </button>
@@ -191,12 +191,12 @@ function Preview({ preview, kind }) {
 }
 
 const overlay = {
-  position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.45)', zIndex: 1000,
+  position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'color-mix(in srgb, var(--chrome) 70%, transparent)', zIndex: 1000,
   display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '5vh 12px', overflowY: 'auto'
 };
 const box = {
-  backgroundColor: '#fff', color: '#222', borderRadius: '6px', padding: '18px 20px', width: '100%', maxWidth: '640px',
-  boxShadow: '0 8px 30px rgba(0,0,0,0.3)', fontSize: '13px', boxSizing: 'border-box'
+  backgroundColor: 'var(--surface)', color: 'var(--ink)', borderRadius: '6px', padding: '18px 20px', width: '100%', maxWidth: '640px',
+  boxShadow: '0 8px 30px color-mix(in srgb, var(--chrome) 30%, transparent)', fontSize: '13px', boxSizing: 'border-box'
 };
 
 export function ConfirmAction({ api, row, kind, groups, onClose }) {
@@ -291,7 +291,7 @@ export function ConfirmAction({ api, row, kind, groups, onClose }) {
           <>
             <dl style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '2px 14px', margin: '0 0 12px' }}>
               {facts.filter(f => f[1]).map(([name, value]) => (
-                <React.Fragment key={name}><dt style={{ color: '#666' }}>{name}</dt><dd style={{ margin: 0 }}>{value}</dd></React.Fragment>
+                <React.Fragment key={name}><dt style={{ color: 'var(--ink-muted)' }}>{name}</dt><dd style={{ margin: 0 }}>{value}</dd></React.Fragment>
               ))}
             </dl>
             {words.warning && <p style={{ ...styles.warn, fontSize: '13px' }}><strong>{words.warning}</strong></p>}
@@ -334,7 +334,7 @@ export function ConfirmAction({ api, row, kind, groups, onClose }) {
             {step.name === 'confirm' || waiting || step.name === 'checking' ? 'Cancel' : 'Close'}
           </button>
           {(step.name === 'confirm' || waiting) && (
-            <button type="button" style={{ ...styles.button, backgroundColor: '#a71d2a', opacity: waiting || (ticket.type !== null && typed !== ticket.type) ? 0.5 : 1 }}
+            <button type="button" style={{ ...styles.button, backgroundColor: 'var(--danger)', opacity: waiting || (ticket.type !== null && typed !== ticket.type) ? 0.5 : 1 }}
               disabled={waiting || (ticket.type !== null && typed !== ticket.type)} onClick={confirm}>
               {words.label}
             </button>

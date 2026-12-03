@@ -52,7 +52,7 @@ function Facts({ dataset, kinds }) {
     <div style={{ fontSize: '12px', marginBottom: '12px' }}>
       <div>
         {[dataset.place, dataset.sample, formatDate(dataset.date), dataset.year].filter(Boolean).join(' · ')}
-        {dataset.check ? <span style={{ color: '#856404' }}> (check the date: {dataset.check})</span> : null}
+        {dataset.check ? <span style={{ color: 'var(--ink)' }}> (check the date: {dataset.check})</span> : null}
       </div>
       <div style={styles.path}>{dataset.path}</div>
       <div style={{ color: stateColor(dataset.state), marginTop: '4px' }}>
@@ -172,7 +172,7 @@ function RawdataBrowser({ coreApi, kinds, dataset, dirId, onOpen, onBack }) {
                   )}
               </React.Fragment>
             ))}
-            {current.dir.goneSince ? <span style={{ color: '#721c24' }}> (gone since {formatWhen(current.dir.goneSince)})</span> : null}
+            {current.dir.goneSince ? <span style={{ color: 'var(--danger)' }}> (gone since {formatWhen(current.dir.goneSince)})</span> : null}
           </nav>
           {current.subdirs.length > 0 && (
             <div style={{ ...styles.scroll, marginBottom: '14px', maxHeight: '420px', overflowY: 'auto' }}>
@@ -189,7 +189,7 @@ function RawdataBrowser({ coreApi, kinds, dataset, dirId, onOpen, onBack }) {
                 </thead>
                 <tbody>
                   {subTable.rows.map(d => (
-                    <tr key={d.id} style={d.goneSince ? { color: '#6c757d' } : undefined}>
+                    <tr key={d.id} style={d.goneSince ? { color: 'var(--ink-muted)' } : undefined}>
                       <td style={styles.td}>
                         <button type="button" style={linkButton} onClick={() => onOpen(dataset.id, d.id)}>{d.name}/</button>
                       </td>

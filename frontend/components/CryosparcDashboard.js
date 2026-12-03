@@ -87,7 +87,7 @@ function CryosparcDashboard({ coreApi, data }) {
         {discs.length ? (
           <SortedTable coreApi={coreApi} name="discs" rows={discs} rowKey={d => d.point} columns={[
             text('point', 'Disc', d => d.point, d => (
-              <>{d.point}<div style={styles.path}>{d.source}</div>{d.error && <div style={{ color: '#a71d2a' }}>{datesInText(d.error)}</div>}</>
+              <>{d.point}<div style={styles.path}>{d.source}</div>{d.error && <div style={{ color: 'var(--danger)' }}>{datesInText(d.error)}</div>}</>
             )),
             bytes('total', 'Capacity', d => (d.total === undefined ? null : d.total)),
             bytes('used', 'Used', d => (d.used === undefined ? null : d.used)),

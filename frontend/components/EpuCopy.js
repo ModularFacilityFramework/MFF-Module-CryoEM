@@ -17,7 +17,7 @@ function Checklist({ title, options, chosen, onChange }) {
   return (
     <div style={{ marginBottom: '8px' }}>
       <div style={{ fontWeight: 'bold', fontSize: '12px', marginBottom: '4px' }}>{title}</div>
-      <div style={{ maxHeight: '180px', overflowY: 'auto', border: '1px solid #eee', borderRadius: '4px', padding: '4px 8px' }}>
+      <div style={{ maxHeight: '180px', overflowY: 'auto', border: '1px solid var(--line)', borderRadius: '4px', padding: '4px 8px' }}>
         {options.map(o => (
           <label key={o.value} style={{ display: 'block', fontSize: '12px' }}>
             <input type="checkbox" checked={chosen.includes(o.value)} onChange={() => onChange(toggle(chosen, o.value))} /> {o.label}
@@ -63,7 +63,7 @@ function EpuCopy({ coreApi, folder, source, destinations, draft, patch, onClose,
   };
 
   return (
-    <div style={{ ...styles.section, backgroundColor: '#fcfcfc' }} role="group" aria-label={`Copy ${folder.name}`}>
+    <div style={{ ...styles.section, backgroundColor: 'var(--surface-alt)' }} role="group" aria-label={`Copy ${folder.name}`}>
       <h4 style={styles.heading}>Copy from EPU: {folder.name}</h4>
       {problem && <div style={styles.error} role="alert">{problem}</div>}
       {!options && <div style={styles.hint}>Looking up what the import found…</div>}

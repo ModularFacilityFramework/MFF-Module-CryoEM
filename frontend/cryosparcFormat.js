@@ -23,12 +23,12 @@ export const STATES = {
 export const stateLabel = state => (STATES[state] ? STATES[state].label : state);
 
 const TONES = {
-  good: { color: '#155724', backgroundColor: '#d4edda', borderColor: '#c3e6cb' },
-  bad: { color: '#721c24', backgroundColor: '#f8d7da', borderColor: '#f5c6cb' },
-  busy: { color: '#0c5460', backgroundColor: '#d1ecf1', borderColor: '#bee5eb' },
-  warn: { color: '#856404', backgroundColor: '#fff3cd', borderColor: '#ffe8a1' },
-  plain: { color: '#383d41', backgroundColor: '#e2e3e5', borderColor: '#d6d8db' },
-  gone: { color: '#6c757d', backgroundColor: '#f8f9fa', borderColor: '#dee2e6' }
+  good: { color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-ok) 18%, var(--surface))', borderColor: 'var(--status-ok)' },
+  bad: { color: 'var(--danger)', backgroundColor: 'color-mix(in srgb, var(--danger) 14%, var(--surface))', borderColor: 'var(--danger)' },
+  busy: { color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--info) 15%, var(--surface))', borderColor: 'var(--info)' },
+  warn: { color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-warn) 18%, var(--surface))', borderColor: 'color-mix(in srgb, var(--status-warn) 35%, var(--surface))' },
+  plain: { color: 'var(--ink)', backgroundColor: 'var(--line)', borderColor: 'var(--line)' },
+  gone: { color: 'var(--ink-muted)', backgroundColor: 'var(--surface-alt)', borderColor: 'var(--line)' }
 };
 
 export const stateStyle = state => ({
@@ -130,20 +130,20 @@ export function totals(rows) {
 export const rowName = row => row.title || row.path.split('/').pop();
 
 export const styles = {
-  section: { border: '1px solid #dee2e6', borderRadius: '4px', padding: '12px 16px', marginBottom: '16px' },
+  section: { border: '1px solid var(--line)', borderRadius: '4px', padding: '12px 16px', marginBottom: '16px' },
   heading: { margin: '0 0 10px', fontSize: '14px' },
-  hint: { fontSize: '11px', color: '#777', margin: '4px 0 0' },
-  warn: { fontSize: '12px', color: '#856404', backgroundColor: '#fff3cd', border: '1px solid #ffc107', borderRadius: '4px', padding: '8px 12px', margin: '0 0 8px', overflowWrap: 'anywhere' },
-  error: { fontSize: '12px', color: '#721c24', backgroundColor: '#f8d7da', border: '1px solid #f5c6cb', borderRadius: '4px', padding: '8px 12px', margin: '0 0 8px', overflowWrap: 'anywhere' },
-  info: { fontSize: '12px', color: '#0c5460', backgroundColor: '#d1ecf1', border: '1px solid #bee5eb', borderRadius: '4px', padding: '8px 12px', margin: '0 0 8px' },
+  hint: { fontSize: '11px', color: 'var(--ink-muted)', margin: '4px 0 0' },
+  warn: { fontSize: '12px', color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-warn) 18%, var(--surface))', border: '1px solid var(--status-warn)', borderRadius: '4px', padding: '8px 12px', margin: '0 0 8px', overflowWrap: 'anywhere' },
+  error: { fontSize: '12px', color: 'var(--danger)', backgroundColor: 'color-mix(in srgb, var(--danger) 14%, var(--surface))', border: '1px solid var(--danger)', borderRadius: '4px', padding: '8px 12px', margin: '0 0 8px', overflowWrap: 'anywhere' },
+  info: { fontSize: '12px', color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--info) 15%, var(--surface))', border: '1px solid var(--info)', borderRadius: '4px', padding: '8px 12px', margin: '0 0 8px' },
   toolbar: { display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginBottom: '12px', fontSize: '12px' },
-  input: { padding: '6px 8px', fontSize: '13px', border: '1px solid #ced4da', borderRadius: '4px', boxSizing: 'border-box', maxWidth: '100%' },
-  button: { padding: '6px 14px', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', backgroundColor: '#007bff' },
-  smallButton: { padding: '2px 8px', fontSize: '11px', border: '1px solid #ced4da', borderRadius: '4px', cursor: 'pointer', backgroundColor: '#fff' },
-  scroll: { overflowX: 'auto', border: '1px solid #ddd', borderRadius: '4px' },
+  input: { padding: '6px 8px', fontSize: '13px', border: '1px solid var(--line)', borderRadius: '4px', boxSizing: 'border-box', maxWidth: '100%' },
+  button: { padding: '6px 14px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', backgroundColor: 'var(--brand)' },
+  smallButton: { padding: '2px 8px', fontSize: '11px', border: '1px solid var(--line)', borderRadius: '4px', cursor: 'pointer', backgroundColor: 'var(--surface)' },
+  scroll: { overflowX: 'auto', border: '1px solid var(--line)', borderRadius: '4px' },
   table: { width: '100%', borderCollapse: 'collapse' },
-  th: { padding: '6px 8px', textAlign: 'left', borderBottom: '1px solid #ddd', fontSize: '12px', backgroundColor: '#f8f9fa', whiteSpace: 'nowrap' },
-  td: { padding: '6px 8px', textAlign: 'left', borderBottom: '1px solid #eee', fontSize: '12px', verticalAlign: 'top' },
-  number: { padding: '6px 8px', textAlign: 'right', borderBottom: '1px solid #eee', fontSize: '12px', verticalAlign: 'top', whiteSpace: 'nowrap' },
-  path: { fontSize: '11px', color: '#666', overflowWrap: 'anywhere', fontFamily: 'monospace' }
+  th: { padding: '6px 8px', textAlign: 'left', borderBottom: '1px solid var(--line)', fontSize: '12px', backgroundColor: 'var(--surface-alt)', whiteSpace: 'nowrap' },
+  td: { padding: '6px 8px', textAlign: 'left', borderBottom: '1px solid var(--line)', fontSize: '12px', verticalAlign: 'top' },
+  number: { padding: '6px 8px', textAlign: 'right', borderBottom: '1px solid var(--line)', fontSize: '12px', verticalAlign: 'top', whiteSpace: 'nowrap' },
+  path: { fontSize: '11px', color: 'var(--ink-muted)', overflowWrap: 'anywhere', fontFamily: 'monospace' }
 };

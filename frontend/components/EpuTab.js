@@ -44,11 +44,11 @@ const PAST_COLUMNS = {
 
 const viewStyle = active => ({
   ...styles.smallButton, fontSize: '13px', padding: '5px 16px',
-  ...(active ? { backgroundColor: '#007bff', border: '1px solid #007bff', color: 'white' } : {})
+  ...(active ? { backgroundColor: 'var(--brand)', border: '1px solid var(--brand)', color: 'var(--on-chrome)' } : {})
 });
 
 function RecordCell({ record }) {
-  if (!record) return <span style={{ color: '#999' }}>—</span>;
+  if (!record) return <span style={{ color: 'var(--ink-muted)' }}>—</span>;
   const detail = recordDetail(record);
   return (
     <>

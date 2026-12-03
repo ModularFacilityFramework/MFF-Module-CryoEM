@@ -14,16 +14,16 @@ const RENEW_EVERY_MS = 30000;
 const IDLE_AFTER_MS = 10 * 60 * 1000;
 const USE_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'];
 
-const boxStyle = { border: '1px solid #dee2e6', borderRadius: '4px', padding: '12px 16px', marginBottom: '16px' };
+const boxStyle = { border: '1px solid var(--line)', borderRadius: '4px', padding: '12px 16px', marginBottom: '16px' };
 const headingStyle = { margin: '0 0 10px', fontSize: '14px' };
-const hintStyle = { fontSize: '11px', color: '#777', margin: '6px 0 0' };
+const hintStyle = { fontSize: '11px', color: 'var(--ink-muted)', margin: '6px 0 0' };
 const noteStyle = { fontSize: '12px', borderRadius: '4px', padding: '8px 12px', margin: '8px 0 0', border: '1px solid' };
-const warnStyle = { ...noteStyle, color: '#856404', backgroundColor: '#fff3cd', borderColor: '#ffc107' };
-const errorStyle = { ...noteStyle, color: '#721c24', backgroundColor: '#f8d7da', borderColor: '#f5c6cb' };
-const buttonStyle = { padding: '6px 18px', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', backgroundColor: '#007bff' };
-const offButtonStyle = { ...buttonStyle, backgroundColor: '#adb5bd', cursor: 'not-allowed' };
+const warnStyle = { ...noteStyle, color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-warn) 18%, var(--surface))', borderColor: 'var(--status-warn)' };
+const errorStyle = { ...noteStyle, color: 'var(--danger)', backgroundColor: 'color-mix(in srgb, var(--danger) 14%, var(--surface))', borderColor: 'var(--danger)' };
+const buttonStyle = { padding: '6px 18px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', backgroundColor: 'var(--brand)' };
+const offButtonStyle = { ...buttonStyle, backgroundColor: 'var(--ink-muted)', cursor: 'not-allowed' };
 
-const COLOURS = { mine: '#28a745', local: '#dc3545', other: '#ffc107', free: '#adb5bd', unknown: '#adb5bd' };
+const COLOURS = { mine: 'var(--status-ok)', local: 'var(--danger)', other: 'var(--status-warn)', free: 'var(--ink-muted)', unknown: 'var(--ink-muted)' };
 
 // mine, local (the operator at the instrument), other, free, or unknown.
 export function controlOf(state) {

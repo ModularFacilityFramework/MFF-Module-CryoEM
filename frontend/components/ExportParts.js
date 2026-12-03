@@ -34,11 +34,11 @@ export const input = { ...styles.input, fontSize: '12px', width: '100%', boxSizi
 export const button = off => ({ ...styles.button, ...(off ? { opacity: 0.5, cursor: 'default' } : {}) });
 
 const TONES = {
-  good: { color: '#155724', backgroundColor: '#d4edda', borderColor: '#c3e6cb' },
-  bad: { color: '#721c24', backgroundColor: '#f8d7da', borderColor: '#f5c6cb' },
-  busy: { color: '#0c5460', backgroundColor: '#d1ecf1', borderColor: '#bee5eb' },
-  warn: { color: '#856404', backgroundColor: '#fff3cd', borderColor: '#ffe8a1' },
-  plain: { color: '#383d41', backgroundColor: '#e2e3e5', borderColor: '#d6d8db' }
+  good: { color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-ok) 18%, var(--surface))', borderColor: 'var(--status-ok)' },
+  bad: { color: 'var(--danger)', backgroundColor: 'color-mix(in srgb, var(--danger) 14%, var(--surface))', borderColor: 'var(--danger)' },
+  busy: { color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--info) 15%, var(--surface))', borderColor: 'var(--info)' },
+  warn: { color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-warn) 18%, var(--surface))', borderColor: 'color-mix(in srgb, var(--status-warn) 35%, var(--surface))' },
+  plain: { color: 'var(--ink)', backgroundColor: 'var(--line)', borderColor: 'var(--line)' }
 };
 
 export function Badge({ state }) {
