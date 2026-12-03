@@ -287,5 +287,19 @@ module.exports = function buildRouter(coreApi, {
   }, 3000);
   if (started.unref) started.unref();
 
+  // for the export: the stored list of projects is read again, when an export has
+  // made a project or a workspace (`changed`: after a reading under way, so that
+  // the new one is in it) and every so often (`tick`: not more than once a minute)
+  const readable = () => {
+    const all = theParts();
+    return all.config.connection ? all.service : null;
+  };
+  const quiet = err => { if (err.errno !== NO_SUCH_TABLE) throw err; };
+  router.tab = {
+    changed: async () => { const s = readable(); if (s) await s.refreshAfter().catch(quiet); },
+    tick: async () => { const s = readable(); if (s) await s.refresh().catch(quiet); }
+  };
+  router.parts = theParts;
+
   return router;
 };
