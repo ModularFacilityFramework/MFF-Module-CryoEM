@@ -446,6 +446,15 @@ CREATE TABLE IF NOT EXISTS cryoem_cs_export_mail_people (
   PRIMARY KEY (export_id, mark, user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- the e-mail addresses an e-mail also goes to, for people given access who have no
+-- MFF account (the address is cryoSPARC's): in To, with the people above.
+CREATE TABLE IF NOT EXISTS cryoem_cs_export_mail_extra (
+  export_id BIGINT NOT NULL,
+  mark VARCHAR(60) NOT NULL,
+  email VARCHAR(254) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  PRIMARY KEY (export_id, mark, email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- The EPU tab (backend/epu/). Its folders, those added with "Add folder", are
 -- rows of cryoem_added_folders with tab = 'epu'; a scanner outside this module
 -- (CREMP's task epu_scan, asked for through Nucleo) writes their scan_* columns

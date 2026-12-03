@@ -14,6 +14,8 @@ const { accountFinder } = require('../cryosparc/groupLinks');
 const { datesInText } = require('../utils/dates');
 
 const LOST = 'It is not known whether cryoSPARC did it.';
+// a plain e-mail address, as cryoSPARC holds it
+const ADDRESS = /^[^\s@<>,;"]{1,64}@[^\s@<>,;"]{1,190}\.[^\s@<>,;"]{2,60}$/;
 
 // sharing is not to be done, for a reason that leaves nothing in doubt
 class Refused extends Error {}
@@ -46,7 +48,9 @@ function createSharing({
     mails.notShared(row, why, shareDue((row.progress || {}).jobs || [], curationAt).due, share));
 
   // the MFF account of each cryoSPARC user, for the e-mail: found now, while
-  // cryoSPARC's addresses are at hand. They are not kept
+  // cryoSPARC's addresses are at hand. An address is kept only for a person who
+  // has NO MFF account (the e-mail goes to it): `accountOf(wanted)` is the account
+  // or null, `.addressOf(wanted)` the address cryoSPARC holds, or ''
   async function accountsOf(cryosparcUsers) {
     let find = () => null;
     try {
@@ -54,11 +58,17 @@ function createSharing({
     } catch (err) {
       log.error(`[cryoem] listUsers: ${err.message}`);
     }
-    return wanted => {
+    const accountOf = wanted => {
       const user = cryosparcUsers.find(u => u.id === wanted.userId);
       const found = find({ login: wanted.login, emails: user ? user.emails : [] });
       return found ? Number(found.user.id) : null;
     };
+    accountOf.addressOf = wanted => {
+      const user = cryosparcUsers.find(u => u.id === wanted.userId);
+      const plain = ((user && user.emails) || []).map(e => String(e).trim()).find(e => ADDRESS.test(e));
+      return plain || '';
+    };
+    return accountOf;
   }
 
   // what has to hold before anything is shared, looked at afresh each time
@@ -119,8 +129,11 @@ function createSharing({
             `not ${wanted.level === 'read' ? 'read-only' : 'full'}. Look at the project's sharing in cryoSPARC.`);
         }
       }
+      const account = accountOf(wanted);
       const entry = {
-        login: wanted.login, name: wanted.name, level: wanted.level, result, mffUser: accountOf(wanted)
+        login: wanted.login, name: wanted.name, level: wanted.level, result, mffUser: account,
+        // no MFF account: the e-mail goes to the address cryoSPARC holds
+        ...(account ? {} : { email: accountOf.addressOf(wanted) })
       };
       if (before >= 0) results[before] = entry;
       else results.push(entry);

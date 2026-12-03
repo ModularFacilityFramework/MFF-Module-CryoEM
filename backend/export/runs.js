@@ -51,9 +51,9 @@ class Stop extends Error {}
 function createExportRuns({
   store, clientFor = createWriter, run = runWorker, notify = null, listUsers = null, now = Date.now, log = console,
   unknownWaitMs = UNKNOWN_WAIT_MS, discTimeoutMs = DISC_TIMEOUT_MS, curationAt, shareEveryMs = SHARE_EVERY_MS,
-  notifyCc = false, webBase = null
+  notifyCc = false, notifyExtra = false, webBase = null
 }) {
-  const mail = createExportMail({ store, notify, listUsers, now, log, notifyCc, webBase, ...(curationAt ? { curationAt } : {}) });
+  const mail = createExportMail({ store, notify, listUsers, now, log, notifyCc, notifyExtra, webBase, ...(curationAt ? { curationAt } : {}) });
   const sharing = createSharing({
     store, mail, listUsers, now, log, unknownWaitMs, ...(curationAt ? { curationAt } : {})
   });
