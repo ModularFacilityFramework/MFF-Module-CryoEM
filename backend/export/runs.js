@@ -33,7 +33,9 @@ const TIMER_MS = 5 * 60 * 1000;
 const SHARE_EVERY_MS = 60 * 1000;
 const UNFINISHED = ['creating', 'stopped', 'unknown'];
 // what the jobs add up to that the person is told of before everything is done
-const TOLD = ['failed', 'waiting'];
+// the only job event a person is e-mailed about before the end: a failure. Nothing is
+// sent while the chain is still going, and never for a job waiting for a person
+const TOLD = ['failed'];
 // while nobody looks, jobs are asked about this long for the finished e-mail
 const OWED_FOR_MS = 30 * 24 * 60 * 60 * 1000;
 

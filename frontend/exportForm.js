@@ -35,7 +35,7 @@ export function defaultsOf({ names, values, lanes, projectId = '' }) {
     },
     motion: { on: true, trial: '' },
     ctf: { on: true, amp_contrast: '0.1', trial: '' },
-    curate: { on: true, ctf_fit_max: '' },
+    curate: { on: true, ctf_fit_max: '7' },
     denoise: { on: true },
     junk: { on: true },
     queue: true,
