@@ -1,14 +1,10 @@
 // Which MFF group a cryoSPARC project belongs to, and whether the people it is
 // shared with are in that group. cryoSPARC projects are kept in folders of their
 // research group, so the folder a project is in names its group. The folders
-// read for names ("roots") are those added on the cryoSPARC tab, and the one that
-// holds a folder per group. Pure functions: the caller reads core's groups, PIs
+// read for names ("roots") are those added on the cryoSPARC tab, and those the
+// settings name as holding a folder per group. Pure functions: the caller reads core's groups, PIs
 // and users, and the added folders.
 const path = require('path');
-
-// the folder that holds one folder per group, from the home folder
-const GROUPS_ROOT = ['data', 'groups', 'cryosparc'];
-const groupsRoot = home => path.posix.join(home, ...GROUPS_ROOT);
 
 // words a group's name may have besides the name its folder carries
 const FILLER = ['group', 'lab', 'labs', 'laboratory', 'team', 'the', 'dr', 'prof', 'professor'];
@@ -17,8 +13,9 @@ const plain = value => String(value || '').normalize('NFKD').replace(/\p{M}/gu, 
 const squeeze = value => plain(value).replace(/[^a-z0-9]/g, '');
 const words = value => plain(value).split(/[^a-z0-9]+/).filter(w => w && !FILLER.includes(w));
 
-// the folders whose folder names name groups
-const namingRoots = (home, added = []) => [...new Set([groupsRoot(home), ...added])];
+// the folders whose folder names name groups: those the settings name as holding
+// a folder per group, and those added in MFF
+const namingRoots = (groupFolders = [], added = []) => [...new Set([...groupFolders, ...added])];
 
 // the deepest of the roots that holds a folder, or is it; or null
 const rootOf = (roots, dir) => roots.filter(r => dir === r || dir.startsWith(`${r}/`))
@@ -132,7 +129,7 @@ function rowGroups(rows, { roots, groups, pis = {} }) {
 // The group folder that holds each project folder, worked out from the paths
 // alone: nothing is looked at on any disc. In the first folder called
 // "cryosparc" on the way to a project:
-//   - if that folder holds a folder per group (it is the one at groupsRoot, or
+//   - if that folder holds a folder per group (the settings name it, or
 //     it is named for no group itself and folders in it are named for groups),
 //     the group folder is the one directly in it;
 //   - else it is one group's own (<...>/<group>/cryosparc).
@@ -140,7 +137,7 @@ function rowGroups(rows, { roots, groups, pis = {} }) {
 //   projects  the project folders' paths
 // Returns { folders: [{ path, root }] without doubles, root being the
 // "cryosparc" folder it was found by; none: [the projects with no such folder] }
-function projectGroupFolders(home, projects, { groups, pis = {} }) {
+function projectGroupFolders(home, projects, { groups, pis = {}, groupFolders = [] }) {
   const names = name => !!name && matchFolder(name, groups, pis).groupId !== null;
   const found = [];
   const none = [];
@@ -152,7 +149,7 @@ function projectGroupFolders(home, projects, { groups, pis = {} }) {
     else found.push({ dir, root: parts.slice(0, at + 1).join('/'), below: parts.slice(at + 1) });
   }
   const perGroup = new Set([
-    groupsRoot(home),
+    ...groupFolders,
     ...found.filter(f => !names(ownName(f.root)) && names(f.below[0])).map(f => f.root)
   ]);
   const folders = new Map();
@@ -242,6 +239,6 @@ function groupMembers(people, groupId, { users, pis = {} }, find = accountFinder
 }
 
 module.exports = {
-  groupsRoot, namingRoots, rootOf, ownName, matchFolder, rowGroups, projectGroupFolders, folderGroup, accountFinder,
+  namingRoots, rootOf, ownName, matchFolder, rowGroups, projectGroupFolders, folderGroup, accountFinder,
   checkSharing, groupMembers
 };

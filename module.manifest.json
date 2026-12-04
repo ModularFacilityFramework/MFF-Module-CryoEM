@@ -1,7 +1,7 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.97",
+  "version": "0.1.98",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "backendEntry": "backend/index.js",
@@ -87,6 +87,18 @@
     {
       "key": "CRYOSPARC_EXPORT_ACCOUNT",
       "description": "Export to cryoSPARC: the cryoSPARC user name that exported jobs are to belong to. The check and the export then stop if MFF's sign-in is any other account. Empty: no account is insisted on. An export is only ever gone on with, and its project shared, as the account that started it."
+    },
+    {
+      "key": "CRYOSPARC_READONLY_NAME",
+      "description": "cryoSPARC page and export, optional: where the site's cryoSPARC can share a project read-only, the name of that call and of the field of a project's record that lists those people (small letters, digits and _). Empty: cryoSPARC shares with full access only."
+    },
+    {
+      "key": "CRYOSPARC_GROUP_FOLDERS",
+      "description": "cryoSPARC page and export, optional: folders that hold one folder per research group, so that a project's folder names its group (full paths under /home, separated by commas)."
+    },
+    {
+      "key": "EXPORT_MAIL_COPY",
+      "description": "Export to cryoSPARC, optional: the MFF user name copied (Cc) on every export e-mail. Empty: nobody."
     },
     {
       "key": "CRYOSPARC_ACTIONS",

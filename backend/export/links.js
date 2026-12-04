@@ -134,13 +134,15 @@ function allGroupFolders(holding, fromAdded) {
 //              saying why one cannot be looked at now, or ''
 //   onTab      the paths of the projects the cryoSPARC tab shows
 //   list       coreApi.serverFolders.list, or null
+//   siteFolders  folders the settings name as holding one folder per group
 //   problems   what could not be read before: [{ path, why }]
 async function withGroups(lists, {
-  directory, hand = [], added = [], onTab = [], home, list = null, problems: before = [], log = console
+  directory, hand = [], added = [], onTab = [], home, list = null, problems: before = [], log = console,
+  siteFolders = []
 }) {
   const { groups, pis, users } = directory;
-  const holding = projectGroupFolders(home, onTab, { groups, pis });
-  const roots = namingRoots(home, [...added.map(f => f.path), ...holding.folders.map(f => f.root)]);
+  const holding = projectGroupFolders(home, onTab, { groups, pis, groupFolders: siteFolders });
+  const roots = namingRoots(siteFolders, [...added.map(f => f.path), ...holding.folders.map(f => f.root)]);
   const known = !directory.problem;
   const nameOf = id => (groups.find(g => Number(g.id) === id) || {}).group_name || '';
   const find = accountFinder(users);

@@ -51,7 +51,7 @@ class Stop extends Error {}
 function createExportRuns({
   store, clientFor = createWriter, run = runWorker, notify = null, listUsers = null, now = Date.now, log = console,
   unknownWaitMs = UNKNOWN_WAIT_MS, discTimeoutMs = DISC_TIMEOUT_MS, curationAt, shareEveryMs = SHARE_EVERY_MS,
-  notifyCc = false, notifyExtra = false, webBase = null,
+  notifyCc = false, notifyExtra = false, webBase = null, copyTo = '',
   // the cryoSPARC tab's list: `tabChanged` when an export has made a project or a
   // workspace, `tabTick` on the timer's long turn
   tabChanged = null, tabTick = null, timerMs = TIMER_MS
@@ -61,7 +61,9 @@ function createExportRuns({
     if (!call) return;
     Promise.resolve().then(() => call()).catch(err => log.error(`[cryoem] export: the cryoSPARC tab's list was not read after ${what}: ${err.message}`));
   };
-  const mail = createExportMail({ store, notify, listUsers, now, log, notifyCc, notifyExtra, webBase, ...(curationAt ? { curationAt } : {}) });
+  const mail = createExportMail({
+    store, notify, listUsers, now, log, notifyCc, notifyExtra, webBase, copyTo, ...(curationAt ? { curationAt } : {})
+  });
   const sharing = createSharing({
     store, mail, listUsers, now, log, unknownWaitMs, ...(curationAt ? { curationAt } : {})
   });

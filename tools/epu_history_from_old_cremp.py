@@ -10,7 +10,7 @@ brought into MFF. Many jobs will match nothing; they are still shown, under
 
 Run as a user who may read the storage and use the module's database:
 
-  python3 -I tools/epu_history_from_old_cremp.py --storage <old CREMP storage>/<user> \
+  python3 -I tools/epu_history_from_old_cremp.py --storage <old CREMP storage folder of one user> \
       --db <the module's database> [--socket <MariaDB socket>] [--out events.json] [--apply]
 
 Without --apply it only reads, matches and reports (and writes --out if given).

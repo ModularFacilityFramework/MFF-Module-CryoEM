@@ -7,7 +7,7 @@
 // that was granted (the owner, the account MFF signs in with, is not listed).
 // Whoever clicked has a row that waits as "pending" from the start of the
 // export, so a restart loses nothing. All other e-mails go to them alone. Every
-// e-mail has the facility's own account (COPY_TO) in Cc, if it is not in To, and
+// e-mail has the MFF account named in the settings (copyTo) in Cc, if it is not in To, and
 // everybody sees every address: core's notify() does that with `cc`.
 // Who an e-mail is for is written down with it (cryoem_cs_export_mail_people).
 //
@@ -25,8 +25,6 @@ const FINISHED = 'finished';
 // the finished e-mail sent again by hand: 'finished again <time>'
 const AGAIN = 'finished again ';
 const AGAIN_EVERY_MS = 60 * 1000;
-// the MFF account that is on every export e-mail, in Cc (the user's order)
-const COPY_TO = 'someuser';
 const MINUTE = 60 * 1000;
 // how long after each try that did not go the next one may follow
 const WAITS_MS = [5, 15, 60, 3 * 60, 6 * 60, 12 * 60, 24 * 60].map(m => m * MINUTE);
@@ -170,7 +168,7 @@ const mails = {
 //   webBase    () => the address cryoSPARC's web pages are at, or ''
 function createExportMail({
   store, notify = null, listUsers = null, now = Date.now, log = console, curationAt, notifyCc = false,
-  copyTo = COPY_TO, webBase: base = null, notifyExtra = false
+  copyTo = '', webBase: base = null, notifyExtra = false
 }) {
   if (base) webBase = base;
   // "export mark" of those being sent, and what resolves when each is recorded
@@ -237,11 +235,13 @@ function createExportMail({
 
   const expect = (exportId, toUser) => store().addMail({ exportId, mark: FINISHED, toUser, at: now() });
 
-  // the MFF account that is copied on every e-mail, or 0
+  // the MFF account that is copied on every e-mail, or 0. copyTo: its user name,
+  // or what gives it (the setting is read again each time)
   async function copyUser() {
-    if (!listUsers || !copyTo) return 0;
     try {
-      const found = (await listUsers()).find(u => String(u.username || '').toLowerCase() === copyTo);
+      const name = String((typeof copyTo === 'function' ? copyTo() : copyTo) || '').toLowerCase();
+      if (!listUsers || !name) return 0;
+      const found = (await listUsers()).find(u => String(u.username || '').toLowerCase() === name);
       return found ? Number(found.id) : 0;
     } catch (err) {
       return 0;

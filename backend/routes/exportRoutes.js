@@ -119,7 +119,8 @@ function addExportRoutes(router, {
   const listUsers = coreApi.listUsers ? () => coreApi.listUsers() : null;
   const runs = exporting.runs || createExportRuns({
     store, notify, listUsers, run: disc, notifyCc: coreApi.notifyCc === true, notifyExtra: () => coreApi.notifyExtraTo === true,
-    webBase: () => readConfig(coreApi).webUrl, ...(exporting.clientFor ? { clientFor: exporting.clientFor } : {}),
+    webBase: () => readConfig(coreApi).webUrl, copyTo: () => readConfig(coreApi).mailCopy,
+    ...(exporting.clientFor ? { clientFor: exporting.clientFor } : {}),
     ...(tab ? { tabChanged: tab.changed, tabTick: tab.tick } : {}),
     ...(exporting.runOptions || {})
   });
@@ -453,7 +454,8 @@ function addExportRoutes(router, {
       ...await tabProjects(),
       added: await tabFolders(theParts()),
       home: theParts().config.home,
-      list: folders && typeof folders.list === 'function' ? dir => folders.list(dir) : null
+      list: folders && typeof folders.list === 'function' ? dir => folders.list(dir) : null,
+      siteFolders: readConfig(coreApi).groupFolders
     });
     // why nothing can be made for this person, or ''
     return { ...answer, me: lists.me, others: lists.others || [], submitProblem: notFor(user, lists, config) };

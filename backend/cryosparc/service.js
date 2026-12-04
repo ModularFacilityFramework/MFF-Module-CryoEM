@@ -267,7 +267,8 @@ function createService({
     let version = null;
     if (client) {
       try {
-        records = (await client.allProjects()).map(normaliseRecord);
+        const readOnlyName = (config.connection || {}).readOnlyName;
+        records = (await client.allProjects()).map(r => normaliseRecord(r, readOnlyName));
         recordsError = '';
       } catch (err) {
         recordsError = `cryoSPARC's records could not be read: ${err.message}`;
