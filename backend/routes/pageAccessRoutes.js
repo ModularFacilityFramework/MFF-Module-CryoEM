@@ -13,6 +13,8 @@ const KNOWN_PAGES = [
 
 module.exports = function buildRouter(coreApi) {
   const router = express.Router();
+  // who may change page access: one check for the save and for asking about it
+  const mayEdit = coreApi.checkRole(['developer', 'administrator']);
 
   router.get('/page-access', coreApi.authenticateToken, async (req, res) => {
     const conn = await coreApi.pool.getConnection();
@@ -33,7 +35,10 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
-  router.put('/page-access', coreApi.authenticateToken, coreApi.checkRole(['developer', 'administrator']), async (req, res) => {
+  // the tab asks this to know whether to offer Save
+  router.get('/page-access/can-save', coreApi.authenticateToken, mayEdit, (req, res) => res.json({ canSave: true }));
+
+  router.put('/page-access', coreApi.authenticateToken, mayEdit, async (req, res) => {
     const { access } = req.body;
     if (!access || typeof access !== 'object') return res.status(400).json({ error: 'access object is required' });
 
