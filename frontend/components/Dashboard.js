@@ -1,9 +1,8 @@
 // This module's top-level content - the component actually passed to
-// registerDashboardTab/registerMenuPage in frontend/index.js. Renders inside
-// core's own Dashboard content wrapper (registerDashboardTab case) or inside
-// the persistent shell (registerMenuPage case) - either way core already
-// applies the outer page padding/background, so this component starts
-// directly with its own sub-tab bar, no full-page wrapper of its own. See
+// registerDashboardTab in frontend/index.js, the same page from the Dashboard's
+// tab row and from the left menu. Core applies the outer page padding and
+// background, so this component starts directly with its own sub-tab bar, no
+// full-page wrapper of its own. See
 // docs/MFF-Core_module-ui-guide.md (sub-tab bar pattern) for where these style values
 // come from - they're not invented, they match core's own Setup tab
 // (Preferences/File Upload) exactly, so this stays visually native.
@@ -26,7 +25,6 @@ import RawdataTab from './RawdataTab';
 import EpuTab from './EpuTab';
 import { usePageState } from '../usePageState';
 import { NO_PROJECT_TABS, pageScope } from '../projects';
-import { usesViewerPage } from '../viewerPage';
 import { Help } from '../help';
 
 // 'page-access' is deliberately not in here - it's staff-only by the same
@@ -108,7 +106,13 @@ function Dashboard({ coreApi }) {
   // eslint-disable-next-line react-hooks/rules-of-hooks
   const moduleAccess = coreApi.useModuleAccess ? coreApi.useModuleAccess('cryoem') : null;
   const pages = moduleAccess && !moduleAccess.loading && Array.isArray(moduleAccess.pages) ? moduleAccess.pages : [];
-  const canTemControl = pages.includes(TEMCONTROL_TAB.key);
+  // Where the temcontrol module is installed, it shows TemControl as its own
+  // sub-tab of this page, and this module's own tab is left out.
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const temcontrolModule = coreApi.useModuleAccess ? coreApi.useModuleAccess('temcontrol') : null;
+  const partUnknown = !!temcontrolModule && temcontrolModule.loading;
+  const ownTemControl = !(temcontrolModule && (temcontrolModule.loading || temcontrolModule.visible));
+  const canTemControl = ownTemControl && pages.includes(TEMCONTROL_TAB.key);
   const canManageCryosparc = pages.includes('cryosparc_manage');
   const canCryosparc = canManageCryosparc || pages.includes(CRYOSPARC_TAB.key);
   const canRunEpu = pages.includes('epu_run');
@@ -124,14 +128,14 @@ function Dashboard({ coreApi }) {
   }, [api]);
 
   // a saved guarded tab waits for core's answer instead of falling back
-  const awaitingPages = GUARDED.includes(activeTab) && !!moduleAccess && moduleAccess.loading;
+  const awaitingPages = GUARDED.includes(activeTab) &&
+    ((!!moduleAccess && moduleAccess.loading) || (activeTab === TEMCONTROL_TAB.key && partUnknown));
   if (access === null || awaitingPages) return <div style={loadingStyle}>Loading...</div>;
 
   const visibleTabs = TABS.filter(
     tab => canManageUsers || (access[tab.key] || []).some(role => userRoles.includes(role))
   );
-  // with a core that has viewer pages, TemControl is its own page (frontend/index.js)
-  if (canTemControl && !usesViewerPage(coreApi)) visibleTabs.push(TEMCONTROL_TAB);
+  if (canTemControl) visibleTabs.push(TEMCONTROL_TAB);
   if (canEpu) visibleTabs.push(EPU_TAB);
   if (canRawdata) visibleTabs.push(RAWDATA_TAB);
   if (canCryosparc) visibleTabs.push(CRYOSPARC_TAB);
