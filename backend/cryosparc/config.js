@@ -7,6 +7,11 @@ const os = require('os');
 const { cleanPath } = require('./paths');
 
 const ACTIONS = ['detach', 'clear', 'delete'];
+// a name usable in a call's path and as a field of a record
+const CALL_NAME = /^[a-z][a-z0-9_]{0,60}$/;
+// "a, b" as folder paths; what is not an absolute, tidy path is left out
+const folderList = value => String(value || '').split(',').map(s => s.trim())
+  .map(s => (s ? cleanPath(s) : null)).filter(Boolean);
 
 // Every message about a setting names it exactly as it is written, and the file.
 const ENV_FILE = 'App_backend/.env';
@@ -96,7 +101,12 @@ function readConfig(coreApi) {
   } else {
     const checked = checkUrl(String(raw.CRYOSPARC_URL).trim());
     if (checked.error) connectionProblem = checked.error;
-    else connection = { url: checked.url, email, passwordHash };
+    else {
+      // read-only sharing is not part of every cryoSPARC: where a site's has it,
+      // this names it. '' (or not a plain name): there is none
+      const name = String(raw.CRYOSPARC_READONLY_NAME || '').trim();
+      connection = { url: checked.url, email, passwordHash, readOnlyName: CALL_NAME.test(name) ? name : '' };
+    }
   }
 
   const switchedOn = String(raw.CRYOSPARC_ACTIONS || '').split(',').map(s => s.trim().toLowerCase())
@@ -110,7 +120,11 @@ function readConfig(coreApi) {
     testPath,
     // the cryoSPARC user name that exported jobs are to belong to; '' if not said
     exportAccount: String(raw.CRYOSPARC_EXPORT_ACCOUNT || '').trim(),
-    webUrl: webAddress(raw.CRYOSPARC_WEB_URL, connection && connection.url, os.hostname())
+    webUrl: webAddress(raw.CRYOSPARC_WEB_URL, connection && connection.url, os.hostname()),
+    // folders that hold one folder per research group
+    groupFolders: folderList(raw.CRYOSPARC_GROUP_FOLDERS),
+    // the MFF user name copied on every export e-mail; '' for nobody
+    mailCopy: String(raw.EXPORT_MAIL_COPY || '').trim().toLowerCase()
   };
 }
 

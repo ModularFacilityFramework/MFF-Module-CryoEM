@@ -44,7 +44,8 @@ const text = value => (typeof value === 'string' ? value : '');
 const idList = value => (Array.isArray(value) ? value.filter(v => typeof v === 'string').slice(0, 500) : []);
 
 // cryoSPARC's record, with only what the page uses
-function normaliseRecord(record) {
+//   readOnlyName  the setting that names read-only sharing, '' where there is none
+function normaliseRecord(record, readOnlyName = '') {
   const stats = record.project_stats || {};
   return {
     id: String(record._id),
@@ -53,7 +54,7 @@ function normaliseRecord(record) {
     ownerId: record.owner_user_id ? String(record.owner_user_id) : null,
     // who it is shared with, as cryoSPARC lists them (the owner can be among them)
     usersWithAccess: idList(record.users_with_access),
-    readOnlyUsers: idList(record.site_read_only_users),
+    readOnlyUsers: idList(readOnlyName ? record[readOnlyName] : null),
     dir: cleanPath(record.project_dir),
     deleted: record.deleted === true,
     deleting: record.deleting === true,

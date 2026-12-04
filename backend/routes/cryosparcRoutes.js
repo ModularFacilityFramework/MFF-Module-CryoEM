@@ -14,7 +14,7 @@ const { createService } = require('../cryosparc/service');
 const { createActions } = require('../cryosparc/actions');
 const { coreCheck } = require('../folders/browser');
 const { createFolderStore } = require('../folders/store');
-const { groupsRoot, namingRoots, rowGroups, checkSharing, accountFinder } = require('../cryosparc/groupLinks');
+const { namingRoots, rowGroups, checkSharing, accountFinder } = require('../cryosparc/groupLinks');
 const { coreDirectory } = require('../cryosparc/coreDirectory');
 const { checkNewFolder, HOME } = require('../folders/folders');
 
@@ -91,7 +91,8 @@ module.exports = function buildRouter(coreApi, {
 
   // state: the service's view, with the folders added on this tab
   const linksOf = (state, directory) => rowGroups(state.rows, {
-    roots: namingRoots(home, (state.addedFolders || []).map(f => f.path)), groups: directory.groups, pis: directory.pis
+    roots: namingRoots(readConfig(coreApi).groupFolders, (state.addedFolders || []).map(f => f.path)),
+    groups: directory.groups, pis: directory.pis
   });
 
   // The rows with the group the folder gives them, and what is to be said of the
@@ -136,7 +137,6 @@ module.exports = function buildRouter(coreApi, {
       rows,
       unresolved,
       groups: named(directory.groups),
-      groupsRoot: groupsRoot(home),
       sharingProblem: directory.problem
     });
   }));

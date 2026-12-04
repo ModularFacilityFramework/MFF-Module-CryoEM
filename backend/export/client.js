@@ -38,10 +38,12 @@ const WRITES = Object.freeze({
   createJob: ['POST', '/projects/{project}/workspaces/{workspace}/jobs'],
   connect: ['POST', '/projects/{project}/jobs/{job}/inputs/{input}'],
   enqueue: ['POST', '/projects/{project}/jobs/{job}:enqueue'],
-  addFullAccess: ['POST', '/projects/{project}/users_with_access/{user}'],
-  // a site's addition to cryoSPARC
-  addReadOnly: ['POST', '/projects/{project}/site_read_only_users/{user}']
+  addFullAccess: ['POST', '/projects/{project}/users_with_access/{user}']
 });
+// read-only sharing, where a site's cryoSPARC has it: its name is a setting
+// (connection.readOnlyName, ../cryosparc/config.js), used in the call's path and
+// as the field of a project's record
+const readOnlyWrite = name => (name ? { addReadOnly: ['POST', `/projects/{project}/${name}/{user}`] } : {});
 // what each part of a path may look like. All come from cryoSPARC's own replies
 const PARTS = {
   project: /^P\d{1,9}$/,
@@ -50,7 +52,7 @@ const PARTS = {
   user: /^[0-9a-f]{24}$/,
   input: /^[a-z][a-z0-9_]{0,60}$/
 };
-const READ_ONLY_PATH = '/projects/{project_uid}/site_read_only_users/{user_id}';
+const readOnlyPath = name => `/projects/{project_uid}/${name}/{user_id}`;
 const TOKEN_SECONDS = 3600;
 const WAIT_MS = 30000;
 // cryoSPARC takes about a minute for 3,500 links
@@ -232,7 +234,7 @@ const textOf = (value, max = 4000) => (typeof value === 'string' ? value.slice(0
 const listOf = value => (Array.isArray(value) ? value.map(String) : []);
 
 // a project's record, with only what the export uses
-function projectOf(record) {
+function projectOf(record, readOnlyName) {
   if (!record || typeof record.uid !== 'string' || !record._id) unreadable('project record');
   const busy = ['deleted', 'deleting', 'archived', 'archiving', 'detached', 'detaching', 'moving', 'is_cleanup_in_progress']
     .filter(flag => record[flag] === true);
@@ -244,7 +246,7 @@ function projectOf(record) {
     dir: textOf(record.project_dir),
     ownerId: String(record.owner_user_id || ''),
     fullAccess: listOf(record.users_with_access),
-    readOnly: listOf(record.site_read_only_users),
+    readOnly: listOf(readOnlyName ? record[readOnlyName] : null),
     // 'deleted' or 'detached' when cryoSPARC says so, else ''
     removed: record.deleted === true || record.deleting === true ? 'deleted'
       : (record.detached === true || record.detaching === true ? 'detached' : ''),
@@ -300,8 +302,11 @@ function jobOf(record) {
 }
 
 function createWriter(connection, { fetchImpl, waitMs, browseWaitMs = BROWSE_WAIT_MS } = {}) {
-  const session = createSession(connection, { ...ROUTES, ...READS, ...WRITES }, { fetchImpl, waitMs });
+  const { readOnlyName = '' } = connection || {};
+  const session = createSession(connection, { ...ROUTES, ...READS, ...WRITES, ...readOnlyWrite(readOnlyName) },
+    { fetchImpl, waitMs });
   const { send, read, write } = session;
+  const asProject = record => projectOf(record, readOnlyName);
 
   // every record of a list: cryoSPARC returns 100 unless asked for more
   async function pages(name, filters, convert, what) {
@@ -332,12 +337,14 @@ function createWriter(connection, { fetchImpl, waitMs, browseWaitMs = BROWSE_WAI
 
   return {
     ...probeCalls(session, browseWaitMs),
-    // whether this cryoSPARC can share a project read-only. It is an addition
-    // that an update of cryoSPARC removes
+    // whether this cryoSPARC can share a project read-only: the setting names the
+    // call and cryoSPARC's list of calls has it
     async hasReadOnlySharing() {
+      if (!readOnlyName) return false;
       const schema = await send('schema');
       if (!schema || typeof schema.paths !== 'object') unreadable('list of calls');
-      return !!(schema.paths[READ_ONLY_PATH] && schema.paths[READ_ONLY_PATH].post);
+      const path = readOnlyPath(readOnlyName);
+      return !!(schema.paths[path] && schema.paths[path].post);
     },
     // the people of cryoSPARC. Its reply holds far more than leaves here
     async users() {
@@ -354,12 +361,12 @@ function createWriter(connection, { fetchImpl, waitMs, browseWaitMs = BROWSE_WAI
     },
     // attached projects of one owner
     projectsOf: ownerId => pages('projects', [['owner_user_id', ownerId], ['archived', false], ['detached', false]],
-      projectOf, 'list of projects'),
+      asProject, 'list of projects'),
     // every project cryoSPARC lists, whatever its state: one call, to see which of an
     // export's projects are still there
-    allProjects: () => pages('projects', [], projectOf, 'list of projects'),
+    allProjects: () => pages('projects', [], asProject, 'list of projects'),
     // null only when cryoSPARC says there is none
-    project: uid => orNull(async () => projectOf(await read('project', { parts: { project: uid } }))),
+    project: uid => orNull(async () => asProject(await read('project', { parts: { project: uid } }))),
     workspaces: uid => pages('workspaces', [['project_uid', uid]], workspaceOf, 'list of workspaces'),
     jobsIn: (uid, workspace) => pages('jobs', [['project_uid', uid], ['workspace_uid', workspace]], jobOf, 'list of jobs'),
     // these jobs of one project; one that is gone is simply not in the answer
@@ -372,7 +379,7 @@ function createWriter(connection, { fetchImpl, waitMs, browseWaitMs = BROWSE_WAI
       if (typeof parent !== 'string' || !parent.startsWith('/')) {
         throw Object.assign(new CryosparcError(NO_FOLDER), { refused: true });
       }
-      return projectOf(await write('createProject',
+      return asProject(await write('createProject',
         { query: [['title', title], ['description', description], ['parent_dir', parent]] }));
     },
     createWorkspace: async (project, { title, description }) => workspaceOf(await write('createWorkspace',
