@@ -235,14 +235,23 @@ function addExportRoutes(router, {
     };
   }
 
-  // exports as the pop-up shows them, each with its sharing
-  async function detailed(rows) {
+  // who may have the finished e-mail sent again: the person who asked for the
+  // export, administrators and developers. One check for the route and for what
+  // the page is told (canResend)
+  const mayResend = (user, row) => Number(row.createdBy) === Number(user.id) ||
+    (user.roles || []).some(r => ['administrator', 'developer'].includes(String(r).toLowerCase()));
+
+  // exports as the pop-up shows them, each with its sharing; for a `user`, with
+  // what that person may do
+  async function detailed(rows, user) {
     const shares = rows.length ? await store().shares() : new Map();
     const mails = rows.length ? await store().mails() : [];
-    return rows.map(row => detail(row, shares, mails));
+    return rows.map(row => ({
+      ...detail(row, shares, mails), ...(user ? { canResend: mayResend(user, row) } : {})
+    }));
   }
 
-  const oneDetail = async id => (await detailed([await store().get(id)]))[0];
+  const oneDetail = async (id, user) => (await detailed([await store().get(id)], user))[0];
 
   // for the Raw data list: the latest export of each dataset. No names, settings
   // or people: those need the export permission
@@ -302,7 +311,7 @@ function addExportRoutes(router, {
       // how many GPUs each GPU job will ask for, read again when it starts
       gpu: await readGpuLimit(coreApi, gpuWho(req)),
       shareCurationAt: runs.sharing.curationAt,
-      exports: await detailed(rows),
+      exports: await detailed(rows, req.user),
       followProblem: runs.followProblem()
     } };
   }
@@ -318,7 +327,7 @@ function addExportRoutes(router, {
     const rows = await store().ofDataset(toId(req.params.id));
     if (rows.length) runs.watch(readConfig(coreApi));
     return res.json({
-      exports: await detailed(rows), followProblem: runs.followProblem()
+      exports: await detailed(rows, req.user), followProblem: runs.followProblem()
     });
   }));
 
@@ -571,7 +580,7 @@ function addExportRoutes(router, {
         console.log(`[cryoem] export ${exportId}: started from the AI chat by user ${req.user.id}, dataset ${id}, ` +
           `confirmed with "${confirmation}"`);
       }
-      return res.status(202).json({ export: await oneDetail(exportId) });
+      return res.status(202).json({ export: await oneDetail(exportId, req.user) });
     } finally {
       starting.delete(id);
     }
@@ -627,7 +636,7 @@ function addExportRoutes(router, {
         rawFolders: await rawFoldersOf(all, row.datasetPath), home: all.config.home
       }
     });
-    return res.status(202).json({ export: await oneDetail(row.id) });
+    return res.status(202).json({ export: await oneDetail(row.id, req.user) });
   }));
 
   // "Close export": MFF stops working on it. What is there in cryoSPARC stays
@@ -637,7 +646,7 @@ function addExportRoutes(router, {
     if (!row) return undefined;
     await runs.close(row);
     console.log(`[cryoem] export ${row.id}: closed by user ${req.user.id}`);
-    return res.json({ export: await oneDetail(row.id) });
+    return res.json({ export: await oneDetail(row.id, req.user) });
   }));
 
   // "Share now": a person has seen why MFF did not share a new project by itself
@@ -670,16 +679,11 @@ function addExportRoutes(router, {
     if (!(await runs.shareNow({ user: req.user, config, row: settled, share }))) {
       return no('It is being shared at this moment.');
     }
-    return res.json({ export: await oneDetail(row.id) });
+    return res.json({ export: await oneDetail(row.id, req.user) });
   }));
 
   // "Send the finished e-mail again": for an export whose jobs are all finished and
-  // whose project is shared (or needed no sharing). The person who asked for it,
-  // administrators and developers only
-  const mayResend = user => {
-    const roles = [].concat(user.roles || []).map(r => String((r && (r.name || r.role)) || r).toLowerCase());
-    return roles.some(r => ['administrator', 'admin', 'developer'].includes(r));
-  };
+  // whose project is shared (or needed no sharing); mayResend says who may
   router.post('/rawdata/exports/:exportId/resend', guard, handle('export resend e-mail', async (req, res) => {
     const no = (error, status = 409) => {
       console.log(`[cryoem] export ${req.params.exportId}: finished e-mail again refused for user ${req.user.id}: ${error}`);
@@ -687,7 +691,7 @@ function addExportRoutes(router, {
     };
     const row = await store().get(toId(req.params.exportId));
     if (!row) return res.status(404).json({ error: 'That export is not listed.' });
-    if (Number(row.createdBy) !== Number(req.user.id) && !mayResend(req.user)) {
+    if (!mayResend(req.user, row)) {
       return no('Only the person who asked for the export, an administrator or a developer can send it again.', 403);
     }
     // what is in cryoSPARC now, as far as it answers in time
@@ -703,7 +707,7 @@ function addExportRoutes(router, {
     const done = await runs.resendFinished({ config, row: settled, share: share && runs.sharing.settle(share) });
     if (done.problem) return no(done.problem);
     console.log(`[cryoem] export ${row.id}: finished e-mail sent again by user ${req.user.id}`);
-    return res.json({ export: await oneDetail(row.id) });
+    return res.json({ export: await oneDetail(row.id, req.user) });
   }));
 
   addAiRoutes(router, {

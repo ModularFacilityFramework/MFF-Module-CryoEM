@@ -171,11 +171,14 @@ function One({ coreApi, item, onChanged }) {
           {item.waitSeconds > 0 && <p style={styles.hint}>Wait about {Math.ceil(item.waitSeconds / 60)} min.</p>}
         </>
       )}
-      {item.state.key === 'done' && item.status === 'created' && (
+      {/* canResend: the server's own answer for this person */}
+      {item.state.key === 'done' && item.status === 'created' && (item.canResend || (item.resent || []).length > 0) && (
         <div style={{ ...row, marginTop: '6px' }}>
-          <button type="button" style={styles.smallButton} disabled={working} data-resend onClick={() => post('resend')}>
-            Send the finished e-mail again
-          </button>
+          {item.canResend && (
+            <button type="button" style={styles.smallButton} disabled={working} data-resend onClick={() => post('resend')}>
+              Send the finished e-mail again
+            </button>
+          )}
           {(item.resent || []).length > 0 && (
             <span style={styles.hint} data-resent>
               Sent again: {item.resent.map(r => `${formatWhen(r.at)}${r.state === 'sent' ? '' : ` (${r.state === 'failed' ? 'not sent' : 'on its way'})`}`).join(', ')}
