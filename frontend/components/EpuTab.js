@@ -17,6 +17,7 @@ import { errorText } from '../cryosparcFeed';
 import { styles, formatWhen, formatBytes, formatNumber } from '../cryosparcFormat';
 import { FOLDER_STATES, badgeStyle, recordLine, recordDetail, latestOf, copyableImport, runningJob } from '../epuFormat';
 import { datesInText } from '../dates';
+import { Tip } from '../help';
 
 const NONE = [];
 const VIEWS = [{ key: 'folders', label: 'Incoming folders' }, { key: 'past', label: 'Other past events' }];
@@ -226,7 +227,7 @@ function EpuTab({ coreApi, canRun, onOpenDataset }) {
                     <SortTh coreApi={coreApi} table={table} column="arrived" label="newest file" style={styles.th}>Newest file</SortTh>
                     <SortTh coreApi={coreApi} table={table} column="files" style={styles.th}>Files</SortTh>
                     <SortTh coreApi={coreApi} table={table} column="size" style={styles.th}>Size</SortTh>
-                    <SortTh coreApi={coreApi} table={table} column="state" style={styles.th}>State</SortTh>
+                    <SortTh coreApi={coreApi} table={table} column="state" label="State" style={styles.th}><Tip coreApi={coreApi} tab="epu" tipKey="state">State</Tip></SortTh>
                     <SortTh coreApi={coreApi} table={table} column="import" style={styles.th}>Import</SortTh>
                     <SortTh coreApi={coreApi} table={table} column="copy" style={styles.th}>Copy</SortTh>
                     <th style={styles.th} />

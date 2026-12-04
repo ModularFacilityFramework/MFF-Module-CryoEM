@@ -6,6 +6,7 @@ import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
 import { age, byGroup, formatBytes, formatNumber, inTotals, rowName, stateLabel, styles, totals } from '../cryosparcFormat';
 import { datesInText } from '../dates';
+import { Help } from '../help';
 
 const isKey = v => v === null || typeof v === 'string';
 
@@ -66,7 +67,7 @@ function CryosparcDashboard({ coreApi, data }) {
   return (
     <div>
       <div style={styles.section}>
-        <h4 style={styles.heading}>Totals</h4>
+        <h4 style={styles.heading}>Totals <Help coreApi={coreApi} page="cryosparc" anchor="what-you-see" label="Totals" /></h4>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '24px', fontSize: '13px' }}>
           <span><strong>{formatNumber(data.rows.length)}</strong> projects and folders</span>
           <span><strong>{formatBytes(all.bytes)}</strong> on disc</span>

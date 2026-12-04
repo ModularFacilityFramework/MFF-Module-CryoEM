@@ -16,6 +16,7 @@ import {
 } from '../rawdataFormat';
 import { datesInText, formatDate, shownDate, typedDate } from '../dates';
 import { Badge } from './ExportParts';
+import { headTip } from '../help';
 
 // the last cell of a row, kept in sight when the table is wider than the window
 const PINNED = { position: 'sticky', right: 0, backgroundColor: 'var(--surface)', boxShadow: '-3px 0 4px -3px color-mix(in srgb, var(--chrome) 30%, transparent)' };
@@ -50,6 +51,8 @@ const HEADS = [
 ];
 
 const WIDTH = HEADS.length + 1;
+// column -> its tip in docs/help/cryoem/tips.md, group rawdata
+const TIPS = { place: 'place', date: 'date_check', movies: 'movies', state: 'state' };
 
 function EditRow({ dataset, draft, setDraft, api, DateInput, reload }) {
   const [problem, setProblem] = useState('');
@@ -272,7 +275,7 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
           <thead>
             <tr>
               {HEADS.map(([column, label]) => (
-                <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={styles.th}>{label}</SortTh>
+                <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={styles.th}>{headTip(coreApi, 'rawdata', TIPS, column, label)}</SortTh>
               ))}
               {withExports ? (
                 <SortTh coreApi={coreApi} table={table} column="cryosparc" label="cryoSPARC"
