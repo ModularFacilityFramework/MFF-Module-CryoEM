@@ -6,7 +6,8 @@ import React from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort } from '../tableSort';
 import { jobsOn } from '../exportForm';
-import { Section, Head, row, column, tick, input, styles, datesInText } from './ExportParts';
+import { Section, Head, row, column, tick, input, styles, datesInText, exportHelp } from './ExportParts';
+import { Tip } from '../help';
 
 const PROJECT_COLUMNS = {
   uid: { value: p => p.uid, type: 'text' },
@@ -164,6 +165,7 @@ function ExportSettings({
   coreApi, form, set, values, lists, eer, gain, defects, folder, folded, toggle, group, ownProject, gpu
 }) {
   const read = key => values.find(v => v.key === key);
+  const tip = (tipKey, words) => <Tip coreApi={coreApi} tab="cryosparc_export" tipKey={tipKey}>{words}</Tip>;
   const field = (key, label, unit, basis) => (
     <Field label={label} unit={unit} basis={basis} value={form.import[key]}
       onChange={v => set(key, v, 'import')} />
@@ -180,7 +182,8 @@ function ExportSettings({
 
   return (
     <>
-      <Section name="where" title="Where: project and workspace" folded={folded} toggle={toggle}>
+      <Section name="where" title="Where: project and workspace" folded={folded} toggle={toggle}
+        help={exportHelp(coreApi, 'export-steps', 'Where')}>
         <div style={{ ...row, marginBottom: '8px' }} role="radiogroup" aria-label="Project">
           {[['new', 'A new project'], ['existing', 'A new workspace in an existing project']].map(([key, label]) => (
             <label key={key} style={tick}>
@@ -220,13 +223,14 @@ function ExportSettings({
         </label>
       </Section>
 
-      <Section name="import" title="Import Movies" folded={folded} toggle={toggle}>
+      <Section name="import" title="Import Movies" folded={folded} toggle={toggle}
+        help={exportHelp(coreApi, 'export-values', 'Import Movies')}>
         {/* one row on a wide window: short labels, one line each, the boxes level */}
         <div style={{ ...row, alignItems: 'flex-end' }} data-import-values>
-          {field('psize_A', 'Pixel size', 'Å', '140px')}
-          {field('total_dose_e_per_A2', 'Total dose', 'e⁻/Å²', '140px')}
+          {field('psize_A', tip('psize', 'Pixel size'), 'Å', '140px')}
+          {field('total_dose_e_per_A2', tip('dose', 'Total dose'), 'e⁻/Å²', '140px')}
           {field('accel_kv', 'Voltage', 'kV', '140px')}
-          {field('cs_mm', 'Cs', 'mm', '140px')}
+          {field('cs_mm', tip('cs', 'Cs'), 'mm', '140px')}
           {eer && field('eer_num_fractions', 'EER fractions', '', '140px')}
           {eer && (
             <label style={{ ...column('140px'), maxWidth: '300px' }}>
@@ -240,7 +244,7 @@ function ExportSettings({
           )}
         </div>
         <div style={{ ...row, marginTop: '10px', alignItems: 'center' }}>
-          {gain && <Tick label="Flip the gain in X" checked={form.import.gainref_flip_x}
+          {gain && <Tick label={tip('flip', 'Flip the gain in X')} checked={form.import.gainref_flip_x}
             onChange={v => set('gainref_flip_x', v, 'import')} />}
           {gain && <Tick label="Flip the gain in Y" checked={form.import.gainref_flip_y}
             onChange={v => set('gainref_flip_y', v, 'import')} />}
@@ -260,7 +264,8 @@ function ExportSettings({
         </div>
       </Section>
 
-      <Section name="processing" title="Processing" folded={folded} toggle={toggle}>
+      <Section name="processing" title="Processing" folded={folded} toggle={toggle}
+        help={exportHelp(coreApi, 'export-jobs', 'Processing')}>
         {on.motion && gpu && gpu.problem && <div style={styles.warn} data-gpu="problem">{datesInText(gpu.problem)}</div>}
         {on.motion && gpu && gpu.gpus && (
           <p style={{ ...styles.hint, marginTop: 0 }} data-gpu={gpu.gpus}>GPUs per GPU job: {gpu.gpus}</p>
@@ -269,7 +274,7 @@ function ExportSettings({
           <div style={column('220px')}>
             <Tick label="Patch Motion Correction" checked={on.motion} onChange={v => set('on', v, 'motion')} />
           </div>
-          {on.motion && small('motion', 'trial', 'Only this many movies (empty: all)', '190px')}
+          {on.motion && small('motion', 'trial', tip('trial', 'Only this many movies (empty: all)'), '190px')}
         </div>
         <div style={{ ...row, alignItems: 'flex-end', marginTop: '8px' }} data-job="ctf">
           <div style={column('220px')}>
@@ -277,13 +282,13 @@ function ExportSettings({
               onChange={v => set('on', v, 'ctf')} />
           </div>
           {on.ctf && small('ctf', 'amp_contrast', 'Amplitude contrast')}
-          {on.ctf && small('ctf', 'trial', 'Only this many (empty: all)', '190px')}
+          {on.ctf && small('ctf', 'trial', tip('trial', 'Only this many (empty: all)'), '190px')}
         </div>
         <div style={{ ...row, alignItems: 'flex-end', marginTop: '8px' }} data-job="curate">
           <div style={column('220px')}>
             <Tick label="Curate Exposures" checked={on.curate} disabled={!on.ctf} onChange={v => set('on', v, 'curate')} />
           </div>
-          {on.curate && small('curate', 'ctf_fit_max', 'CTF fit resolution cut-off (Å)', '240px')}
+          {on.curate && small('curate', 'ctf_fit_max', tip('cutoff', 'CTF fit resolution cut-off (Å)'), '240px')}
         </div>
         <div style={{ ...row, alignItems: 'flex-end', marginTop: '8px' }} data-job="denoise">
           <div style={column('220px')}>
@@ -298,7 +303,7 @@ function ExportSettings({
         <div style={{ ...row, marginTop: '10px', alignItems: 'center' }}>
           <Tick label="Queue the jobs at once" checked={form.queue} onChange={v => set('queue', v)} />
           <label style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
-            Cluster lane
+            {tip('lane', 'Cluster lane')}
             <select value={form.lane} style={{ ...styles.input, fontSize: '12px' }} disabled={!lists}
               onChange={e => set('lane', e.target.value)}>
               {!form.lane && <option value="">{lists ? 'No fit lane' : 'Not read yet'}</option>}
@@ -309,7 +314,11 @@ function ExportSettings({
       </Section>
 
       {form.mode === 'new' && (
-        <Section name="sharing" title="Sharing" folded={folded} toggle={toggle}>
+        <Section name="sharing" title="Sharing" folded={folded} toggle={toggle}
+          help={<>
+            <Tip coreApi={coreApi} tab="cryosparc_export" tipKey="sharing" anchor="export-sharing" />{' '}
+            {exportHelp(coreApi, 'export-sharing', 'Sharing')}
+          </>}>
           {lists ? <Sharing coreApi={coreApi} lists={lists} form={form} set={set} group={group} />
             : <div style={styles.hint}>Users not read yet.</div>}
         </Section>

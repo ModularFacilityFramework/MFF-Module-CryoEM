@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
+import { headTip } from '../help';
 import { errorText } from '../cryosparcFeed';
 import { datesInText } from '../dates';
 import { ActionLog } from './CryosparcActions';
@@ -18,6 +19,9 @@ const isStrings = v => Array.isArray(v) && v.every(x => typeof x === 'string');
 const isIds = v => Array.isArray(v) && v.every(Number.isInteger);
 
 const NO_FILTERS = { search: '', state: '', mount: '' };
+
+// column -> its tip in docs/help/cryoem/tips.md, group cryosparc
+const TIPS = { state: 'no_record', size: 'size', sharing: 'shared_with' };
 
 const COLUMNS = {
   project: { value: r => rowName(r), type: 'text' },
@@ -242,7 +246,9 @@ function RowDetail({ coreApi, row, groups, canManage, actions, onRemove, now, lo
 function GroupTable({ coreApi, section, groups, canManage, selected, onSelect, open, onOpen, onAssign, onRemove, now, logStamp, renderActions, renderDetailActions }) {
   const table = useTableSort(coreApi, section.rows, COLUMNS, `cryoem.cryosparc.group.${section.key}`);
   const th = (column, text, extra) => (
-    <SortTh coreApi={coreApi} table={table} column={column} label={text} style={{ ...styles.th, ...extra }}>{text}</SortTh>
+    <SortTh coreApi={coreApi} table={table} column={column} label={text} style={{ ...styles.th, ...extra }}>
+      {headTip(coreApi, 'cryosparc', TIPS, column, text)}
+    </SortTh>
   );
   const columns = 9 + (canManage ? 2 : 0) + (renderActions ? 1 : 0);
   const allTicked = section.rows.every(r => selected.includes(r.id));

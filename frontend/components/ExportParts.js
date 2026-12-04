@@ -3,18 +3,21 @@ import React from 'react';
 import { SortTh } from '../tableSort';
 import { formatWhen, styles } from '../cryosparcFormat';
 import { datesInText } from '../dates';
+import { Help } from '../help';
 
 const sectionButton = {
   border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: '13px', fontWeight: 'bold'
 };
 
-export function Section({ name, title, folded, toggle, children }) {
+//   help   a "?" or a tip beside the title (../help.js)
+export function Section({ name, title, folded, toggle, help, children }) {
   const open = !folded.includes(name);
   return (
     <div style={{ ...styles.section, marginBottom: '10px' }} data-section={name}>
       <button type="button" aria-expanded={open} onClick={() => toggle(name)} style={sectionButton}>
         {open ? '▾' : '▸'} {title}
-      </button>
+      </button>{' '}
+      {help}
       {open && <div style={{ marginTop: '8px' }}>{children}</div>}
     </div>
   );
@@ -25,6 +28,11 @@ export function Head({ coreApi, table, heads }) {
     <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={styles.th}>{label}</SortTh>
   ));
 }
+
+// the "?" of a part of the export pop-up: a section of the export's help page
+export const exportHelp = (coreApi, anchor, label) => (
+  <Help coreApi={coreApi} page="cryosparc_export" anchor={anchor} label={label} />
+);
 
 export const row = { display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'flex-start' };
 export const column = (basis = '170px') => ({ display: 'flex', flexDirection: 'column', gap: '2px', flex: `1 1 ${basis}` });

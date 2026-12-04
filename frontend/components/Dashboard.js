@@ -27,6 +27,7 @@ import EpuTab from './EpuTab';
 import { usePageState } from '../usePageState';
 import { NO_PROJECT_TABS, pageScope } from '../projects';
 import { usesViewerPage } from '../viewerPage';
+import { Help } from '../help';
 
 // 'page-access' is deliberately not in here - it's staff-only by the same
 // canManageUsers check that gates editing it in PageAccessTab.js, not
@@ -78,6 +79,7 @@ const contentPanelStyle = {
   borderRadius: '0 0 4px 4px'
 };
 
+const helpStyle = { marginLeft: 'auto', alignSelf: 'center', paddingRight: '6px' };
 const loadingStyle = { textAlign: 'center', padding: '20px' };
 const oldCoreStyle = { fontSize: '12px', color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-warn) 18%, var(--surface))', border: '1px solid var(--status-warn)', borderRadius: '4px', padding: '8px 12px', marginBottom: '12px' };
 
@@ -154,6 +156,7 @@ function Dashboard({ coreApi }) {
               {tab.label}
             </div>
           ))}
+          <span style={helpStyle}><Help coreApi={coreApi} page={currentTab.key} label={currentTab.label} /></span>
         </div>
         <div style={contentPanelStyle}>
           {currentTab.key === CRYOSPARC_TAB.key && <CryosparcTab coreApi={coreApi} canManage={canManageCryosparc} />}

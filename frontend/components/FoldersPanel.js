@@ -15,6 +15,7 @@ import { errorText } from '../cryosparcFeed';
 import { formatWhen, styles } from '../cryosparcFormat';
 import { folderScan, jobLine, jobUnderWay, addedMessage } from '../rawdataFormat';
 import { datesInText } from '../dates';
+import { Help, Tip } from '../help';
 
 const NONE = [];
 const PICK_TITLE = {
@@ -22,6 +23,9 @@ const PICK_TITLE = {
   epu: 'Choose a place where EPU sessions arrive'
 };
 // the permission (module.manifest.json "pages") that adding a folder needs
+// the section about these folders on each tab's help page
+const HELP_ANCHOR = { epu: 'epu-setup', rawdata: 'data-folders', cryosparc: 'cryosparc-manage' };
+
 const MANAGE_PAGE = { cryosparc: 'cryoSPARC: manage', rawdata: 'Raw data: manage', epu: 'EPU import: run' };
 const COLUMNS = {
   folder: { value: f => f.path, type: 'text' },
@@ -127,7 +131,8 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, reload, sc
       <button type="button" aria-expanded={shown} onClick={() => setOpen(!shown)}
         style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>
         {shown ? '▾' : '▸'} {title} ({rows.length})
-      </button>
+      </button>{' '}
+      <Help coreApi={coreApi} page={tab} anchor={HELP_ANCHOR[tab]} label={title} />
       <div style={{ marginTop: '8px' }}>
         {shown && rows.length > 0 && (
           <div style={styles.scroll}>
@@ -137,7 +142,9 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, reload, sc
                   <SortTh coreApi={coreApi} table={table} column="folder" style={styles.th}>Folder</SortTh>
                   <SortTh coreApi={coreApi} table={table} column="state" style={styles.th}>State</SortTh>
                   {scans && <SortTh coreApi={coreApi} table={table} column="scan" style={styles.th}>Scan</SortTh>}
-                  {scans && <SortTh coreApi={coreApi} table={table} column="scanned" label="last scan" style={styles.th}>Last scan</SortTh>}
+                  {scans && <SortTh coreApi={coreApi} table={table} column="scanned" label="last scan" style={styles.th}>
+                    {tab === 'rawdata' ? <Tip coreApi={coreApi} tab="rawdata" tipKey="rescan">Last scan</Tip> : 'Last scan'}
+                  </SortTh>}
                   <SortTh coreApi={coreApi} table={table} column="by" label="added by" style={styles.th}>Added by</SortTh>
                   <SortTh coreApi={coreApi} table={table} column="added" style={styles.th}>Added</SortTh>
                   {canManage && <th style={styles.th} />}

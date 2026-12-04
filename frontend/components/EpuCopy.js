@@ -5,6 +5,7 @@
 import React, { useEffect, useState } from 'react';
 import { errorText } from '../cryosparcFeed';
 import { styles } from '../cryosparcFormat';
+import { Help, Tip } from '../help';
 
 const EMPTY = { place: '', name: '', atlases: [], collections: [], threads: 6, doseFloor: 30, doseKLo: 4, doseKHi: 2.5, dryRun: false };
 const NONE = [];
@@ -64,7 +65,7 @@ function EpuCopy({ coreApi, folder, source, destinations, draft, patch, onClose,
 
   return (
     <div style={{ ...styles.section, backgroundColor: 'var(--surface-alt)' }} role="group" aria-label={`Copy ${folder.name}`}>
-      <h4 style={styles.heading}>Copy from EPU: {folder.name}</h4>
+      <h4 style={styles.heading}>Copy from EPU: {folder.name} <Help coreApi={coreApi} page="epu" anchor="what-to-do" label="Copy from EPU" /></h4>
       {problem && <div style={styles.error} role="alert">{problem}</div>}
       {!options && <div style={styles.hint}>Looking up what the import found…</div>}
       {options && (
@@ -102,7 +103,7 @@ function EpuCopy({ coreApi, folder, source, destinations, draft, patch, onClose,
             onChange={e => patch({ doseKLo: number(e.target.value) })} /></label>
           <label>Dose k high <input type="number" min="1" max="10" step="0.1" style={{ ...styles.input, width: '70px' }} value={form.doseKHi}
             onChange={e => patch({ doseKHi: number(e.target.value) })} /></label>
-          <label><input type="checkbox" checked={form.dryRun} onChange={e => patch({ dryRun: e.target.checked })} /> Dry run (copies nothing)</label>
+          <label><input type="checkbox" checked={form.dryRun} onChange={e => patch({ dryRun: e.target.checked })} /> <Tip coreApi={coreApi} tab="epu" tipKey="dry_run">Dry run (copies nothing)</Tip></label>
         </div>
       )}
       <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>

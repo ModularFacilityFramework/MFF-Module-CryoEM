@@ -9,6 +9,7 @@
 import React, { useEffect, useState } from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
+import { Tip, headTip } from '../help';
 import { formatDate } from '../dates';
 import {
   CreateTask, InfoNote, MoveField, NewRecordProject, ReadOnlyNote, WarningNote, WriteButton,
@@ -44,6 +45,9 @@ const SAMPLE_HEADINGS = [
   ['acronym', 'Acronym'], ['composition', 'Composition'], ['nomenclature', 'Nomenclature'], ['symmetry', 'Symmetry'],
   ['concentration', 'Concentration'], ['leftover', 'Leftover'], ['created', 'Created']
 ];
+
+// column -> its tip in docs/help/cryoem/tips.md, group sample
+const SAMPLE_TIPS = { acronym: 'acronym', nomenclature: 'nomenclature', symmetry: 'symmetry', leftover: 'leftover' };
 
 const COUNT_PREFIXES = [
   null, 'mono', 'di', 'tri', 'tetra', 'penta', 'hexa', 'hepta', 'octa', 'nona', 'deca', 'undeca', 'dodeca'
@@ -144,7 +148,7 @@ function Field({ label, children, hint }) {
   );
 }
 
-function ComponentRow({ component, onChange, onRemove }) {
+function ComponentRow({ coreApi, component, onChange, onRemove }) {
   const typeInfo = COMPONENT_TYPES.find(t => t.key === component.component_type) || COMPONENT_TYPES[0];
   return (
     <div style={{ border: '1px solid var(--line)', borderRadius: '4px', padding: '12px', marginBottom: '10px', backgroundColor: 'var(--surface-alt)' }}>
@@ -156,10 +160,10 @@ function ComponentRow({ component, onChange, onRemove }) {
         <Field label="Name">
           <input style={inputStyle} value={component.name} onChange={e => onChange({ ...component, name: e.target.value })} />
         </Field>
-        <Field label="kDa">
+        <Field label={<Tip coreApi={coreApi} tab="sample" tipKey="kda">kDa</Tip>}>
           <input type="number" style={inputStyle} value={component.kda} onChange={e => onChange({ ...component, kda: e.target.value })} />
         </Field>
-        <Field label="Copies" hint="identical copies of this component in the assembly">
+        <Field label={<Tip coreApi={coreApi} tab="sample" tipKey="copies">Copies</Tip>} hint="identical copies of this component in the assembly">
           <input type="number" min="1" style={inputStyle} value={component.copies} onChange={e => onChange({ ...component, copies: e.target.value })} />
         </Field>
       </div>
@@ -195,7 +199,7 @@ function SampleForm({ coreApi, selection, record, form, setForm, onSave, onCance
       <MoveField coreApi={coreApi} record={record} selection={selection} rememberAs="cryoem.sample.projectMove"
         value={form.project_id} open={form.moving} onChange={move => setForm(f => ({ ...f, ...move }))} />
 
-      <Field label="Acronym">
+      <Field label={<Tip coreApi={coreApi} tab="sample" tipKey="acronym">Acronym</Tip>}>
         <input style={inputStyle} value={form.acronym} onChange={e => setForm(f => ({ ...f, acronym: e.target.value }))} />
       </Field>
 
@@ -207,7 +211,7 @@ function SampleForm({ coreApi, selection, record, form, setForm, onSave, onCance
         {form.components.length === 0
           ? <div style={emptyStyle}>No components added yet.</div>
           : form.components.map((c, i) => (
-            <ComponentRow key={i} component={c} onChange={updated => updateComponent(i, updated)} onRemove={() => removeComponent(i)} />
+            <ComponentRow key={i} coreApi={coreApi} component={c} onChange={updated => updateComponent(i, updated)} onRemove={() => removeComponent(i)} />
           ))}
       </div>
 
@@ -215,7 +219,7 @@ function SampleForm({ coreApi, selection, record, form, setForm, onSave, onCance
         <Field label="Assembly size (Å)">
           <input type="number" style={inputStyle} value={form.assembly_size_angstrom} onChange={e => setForm(f => ({ ...f, assembly_size_angstrom: e.target.value }))} />
         </Field>
-        <Field label="Symmetry">
+        <Field label={<Tip coreApi={coreApi} tab="sample" tipKey="symmetry">Symmetry</Tip>}>
           <select style={inputStyle} value={form.symmetry} onChange={e => setForm(f => ({ ...f, symmetry: e.target.value }))}>
             <option value="">None / not applicable</option>
             {SYMMETRY_OPTIONS.map(s => <option key={s} value={s}>{s === 'C1' ? 'C1 (asymmetric)' : s}</option>)}
@@ -228,7 +232,7 @@ function SampleForm({ coreApi, selection, record, form, setForm, onSave, onCance
         </Field>
       </div>
 
-      <Field label="Nomenclature">
+      <Field label={<Tip coreApi={coreApi} tab="sample" tipKey="nomenclature">Nomenclature</Tip>}>
         <div style={{ fontSize: '13px', padding: '6px 0' }}>
           {preview.term ? `${preview.term} — ${preview.stoichiometryCode} (${preview.compositionSummary})` : preview.compositionSummary}
         </div>
@@ -263,7 +267,7 @@ function SampleForm({ coreApi, selection, record, form, setForm, onSave, onCance
         </Field>
       </div>
 
-      <Field label="Leftover sample">
+      <Field label={<Tip coreApi={coreApi} tab="sample" tipKey="leftover">Leftover sample</Tip>}>
         <select style={inputStyle} value={form.leftover_disposition} onChange={e => setForm(f => ({ ...f, leftover_disposition: e.target.value }))}>
           <option value="">Not decided yet</option>
           <option value="removed_by_user">Removed by user</option>
@@ -419,7 +423,7 @@ function SampleTab({ coreApi, selection }) {
             <thead style={theadStyle}>
               <tr>
                 {SAMPLE_HEADINGS.map(([column, label]) => (
-                  <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={thStyle}>{label}</SortTh>
+                  <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={thStyle}>{headTip(coreApi, 'sample', SAMPLE_TIPS, column, label)}</SortTh>
                 ))}
                 <th style={thStyle}></th>
               </tr>

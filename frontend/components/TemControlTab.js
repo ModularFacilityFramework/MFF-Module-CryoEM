@@ -11,6 +11,7 @@ import { useTableSort, SortTh } from '../tableSort';
 import { useStatus, useStream, errorText } from '../temcontrolFeed';
 import { ControlPanel, useControl, controlBlock } from './TemControlControl';
 import { datesInText, formatClock, formatDate, formatDateTimeSeconds } from '../dates';
+import { Help, Tip } from '../help';
 
 const sectionStyle = { border: '1px solid var(--line)', borderRadius: '4px', padding: '12px 16px', marginBottom: '16px' };
 const headingStyle = { margin: '0 0 10px', fontSize: '14px' };
@@ -203,7 +204,7 @@ function CommandForm({ coreApi, state, onSent }) {
 
   return (
     <form style={sectionStyle} onSubmit={send}>
-      <h4 style={headingStyle}>Send a command</h4>
+      <h4 style={headingStyle}>Send a command <Help coreApi={coreApi} page="temcontrol" anchor="what-to-do" label="Send a command" /></h4>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-start' }}>
         <div>
           <label style={labelStyle} htmlFor="cryoem-tem-command">Command</label>
@@ -219,7 +220,7 @@ function CommandForm({ coreApi, state, onSent }) {
           )}
         </div>
         <div style={{ flex: '1 1 260px' }}>
-          <label style={labelStyle} htmlFor="cryoem-tem-args">Arguments (JSON, empty for none)</label>
+          <label style={labelStyle} htmlFor="cryoem-tem-args"><Tip coreApi={coreApi} tab="temcontrol" tipKey="arguments">Arguments (JSON, empty for none)</Tip></label>
           <textarea id="cryoem-tem-args" style={argsStyle} rows={3} maxLength={8000} spellCheck={false}
             placeholder='{"name": value}' value={argsText} disabled={!selected} onChange={e => setArgs(e.target.value)} />
           {hint && <div style={hintStyle}>{hint}</div>}
@@ -427,7 +428,7 @@ function TemControlTab({ coreApi }) {
     // fills the viewer page: full height, scrolls inside, no padding of its own
     <div style={{ height: '100%', overflowY: 'auto', boxSizing: 'border-box' }}>
       <ConnectionStatus state={state} />
-      <ControlPanel state={state} controls={controls} />
+      <ControlPanel coreApi={coreApi} state={state} controls={controls} />
       <CommandForm coreApi={coreApi} state={state} onSent={refresh} />
       <StreamList coreApi={coreApi} feed={feed} />
     </div>

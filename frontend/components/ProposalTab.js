@@ -12,6 +12,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
+import { Help, Tip } from '../help';
 import { formatDateTime } from '../dates';
 import {
   CreateTask, InfoNote, MoveField, NewRecordProject, ReadOnlyNote, WarningNote, WriteButton,
@@ -654,10 +655,13 @@ function ProposalTab({ coreApi, selection }) {
     );
   }
 
+  // a heading over picture areas, with its help
   function sectionHeading(title) {
     return (
-      <div style={{ marginTop: '18px' }}>
+      <div style={{ marginTop: '18px', display: 'flex', alignItems: 'center', gap: '6px' }}>
         <div style={{ fontSize: '13px', fontWeight: 'bold' }}>{title}</div>
+        <Tip coreApi={coreApi} tab="proposal" tipKey="pictures" anchor="proposal-pictures" />
+        <Help coreApi={coreApi} page="proposal" anchor="proposal-pictures" label={title} />
       </div>
     );
   }
@@ -714,7 +718,7 @@ function ProposalTab({ coreApi, selection }) {
           value={draft.project_id} open={draft.moving}
           onChange={move => { setDraft(d => ({ ...d, ...move })); setSavedNote(false); }} />
 
-        <label style={labelStyle}>Proposal title (for your own reference)</label>
+        <label style={labelStyle}><Tip coreApi={coreApi} tab="proposal" tipKey="title">Proposal title (for your own reference)</Tip></label>
         <input style={inputStyle} value={draft.title} onChange={e => setField('title', e.target.value)} />
 
         <div style={{ ...hintTextStyle, marginTop: '14px', marginBottom: 0 }}>
@@ -788,7 +792,7 @@ function ProposalTab({ coreApi, selection }) {
 
         {imageBox('map3d')}
 
-        {shortField('pixel_size', 'Requested pixel size')}
+        {shortField('pixel_size', <Tip coreApi={coreApi} tab="proposal" tipKey="pixel_size">Requested pixel size</Tip>)}
 
         <label style={labelStyle}>Particles per micrograph and requested micrographs, or tomograms</label>
         <div style={{ ...hintTextStyle, marginBottom: '4px' }}>
@@ -810,7 +814,7 @@ function ProposalTab({ coreApi, selection }) {
 
         {shortField('number_of_samples', 'Number of samples')}
 
-        <label style={labelStyle}>Grid type</label>
+        <label style={labelStyle}><Tip coreApi={coreApi} tab="proposal" tipKey="grid">Grid type</Tip></label>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           {GRID_MENUS.map(m => {
             const goldOnly = m.key === 'grid_metal' && draft.grid_foil === 'UltrAuFoil';

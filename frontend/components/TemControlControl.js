@@ -8,6 +8,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText } from '../temcontrolFeed';
 import { formatClock } from '../dates';
+import { Help, Tip } from '../help';
 
 const RENEW_EVERY_MS = 30000;
 // "in use": mouse, keyboard or touch within this time
@@ -165,13 +166,16 @@ function headline(control, lease) {
   return 'Who has control is not known.';
 }
 
-export function ControlPanel({ state, controls }) {
+export function ControlPanel({ coreApi, state, controls }) {
   const { control, busy, problem, ended, paused, take, release } = controls;
   const lease = state && state.lease;
   const online = !!(state && state.status && state.status.online);
   return (
     <div style={boxStyle} data-control={control}>
-      <h4 style={headingStyle}>Control</h4>
+      <h4 style={headingStyle}>
+        <Tip coreApi={coreApi} tab="temcontrol" tipKey="control" anchor="control">Control</Tip>{' '}
+        <Help coreApi={coreApi} page="temcontrol" anchor="control" label="Control" />
+      </h4>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px', fontSize: '13px' }}>
         <span aria-hidden="true"
           style={{ width: '14px', height: '14px', borderRadius: '50%', flexShrink: 0, backgroundColor: COLOURS[control] }} />

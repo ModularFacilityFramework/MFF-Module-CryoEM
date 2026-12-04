@@ -8,7 +8,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import ExportSettings from './ExportSettings';
 import ExportHistory from './ExportHistory';
-import { Section, Head, row, button } from './ExportParts';
+import { Section, Head, row, button, exportHelp } from './ExportParts';
+import { Help, Tip } from '../help';
 import { usePageState } from '../usePageState';
 import { useTableSort } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
@@ -428,7 +429,8 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
         <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', justifyContent: 'space-between' }}>
           <div style={{ minWidth: 0 }}>
             <h3 style={{ margin: 0, fontSize: '15px', overflowWrap: 'anywhere' }}>
-              Export to cryoSPARC: {datasetName(dataset)}
+              Export to cryoSPARC: {datasetName(dataset)}{' '}
+              <Help coreApi={coreApi} page="cryosparc_export" label="Export to cryoSPARC" />
             </h3>
             <div style={styles.path}>{dataset.path}</div>
           </div>
@@ -440,7 +442,8 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
           <div style={styles.warn}>The jobs&apos; states could not be asked: {datesInText(current.followProblem)}</div>
         )}
         {exportsList.length > 0 && (
-          <Section name="exports" title={`Exports of this dataset (${exportsList.length})`} folded={folded} toggle={toggle}>
+          <Section name="exports" title={`Exports of this dataset (${exportsList.length})`} folded={folded} toggle={toggle}
+            help={exportHelp(coreApi, 'export-problems', 'Earlier exports')}>
             <ExportHistory coreApi={coreApi} exports={exportsList} onChanged={changedExports}
               open={openExport} setOpen={setOpenExport} />
           </Section>
@@ -456,7 +459,8 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
                 <button type="button" style={styles.smallButton} onClick={() => setListsAsked(n => n + 1)}>Try again</button>
               </div>
             )}
-            <Section name="movies" title="Movies to import" folded={folded} toggle={toggle}>
+            <Section name="movies" title="Movies to import" folded={folded} toggle={toggle}
+              help={exportHelp(coreApi, 'export-steps', 'Movies to import')}>
               {candidates.length > 0
                 ? <Patterns coreApi={coreApi} candidates={candidates} chosen={chosen}
                   choose={key => {
@@ -472,7 +476,11 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
               )}
               {options.capped && <div style={styles.warn}>Not all folders are listed.</div>}
             </Section>
-            <Section name="gain" title="Gain reference" folded={folded} toggle={toggle}>
+            <Section name="gain" title="Gain reference" folded={folded} toggle={toggle}
+              help={<>
+                <Tip coreApi={coreApi} tab="cryosparc_export" tipKey="gain" anchor="export-gain" />{' '}
+                {exportHelp(coreApi, 'export-gain', 'Gain reference')}
+              </>}>
               <select aria-label="Gain reference" value={gain} style={{ ...styles.input, fontSize: '12px', width: '100%' }}
                 onChange={e => patch({ gain: e.target.value === NOT_CHOSEN ? null : e.target.value })}>
                 <option value={NOT_CHOSEN}>Choose…</option>
