@@ -32,7 +32,10 @@ export function register(coreApi) {
     position: 11,
     icon: 'Cr',
     // the page can go into Focus mode (older cores ignore these fields)
-    focus: true
+    focus: true,
+    // modules installed into cryoem (cremp, temcontrol; core 0.1.283) show
+    // their pages as sub-tabs of this page
+    hostsParts: true
   });
   // TemControl shows like a viewer (Moorhen): its own page, full height, no padding,
   // Focus mode on (user's rule, 03/12/2026). Dashboard leaves its tab out when this
