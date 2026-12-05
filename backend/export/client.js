@@ -11,6 +11,7 @@
 // The token stays in memory. Neither it nor the password hash is ever logged,
 // returned or put into an error message, and no part of a reply is either.
 const { CryosparcError } = require('../cryosparc/client');
+const { resultsOf, localResolutionOf } = require('./jobResults');
 
 const NO_FOLDER = 'Choose the folder for the new project.';
 
@@ -30,7 +31,9 @@ const READS = Object.freeze({
   project: ['GET', '/projects/{project}'],
   workspaces: ['GET', '/projects/workspaces'],
   jobs: ['GET', '/projects/jobs'],
-  job: ['GET', '/projects/{project}/jobs/{job}']
+  job: ['GET', '/projects/{project}/jobs/{job}'],
+  // the log a job shows in cryoSPARC: where it says its local resolution
+  events: ['GET', '/projects/{project}/jobs/{job}/events']
 });
 const WRITES = Object.freeze({
   createProject: ['POST', '/projects/'],
@@ -230,6 +233,8 @@ function createProbeClient(connection, { fetchImpl, waitMs, browseWaitMs = BROWS
   return probeCalls(createSession(connection, ROUTES, { fetchImpl, waitMs }), browseWaitMs);
 }
 
+// cryoSPARC keeps the record of what was deleted: said only where it is so
+const gone = record => (record.deleted === true || record.deleting === true ? { deleted: true } : {});
 const textOf = (value, max = 4000) => (typeof value === 'string' ? value.slice(0, max) : '');
 const listOf = value => (Array.isArray(value) ? value.map(String) : []);
 
@@ -258,6 +263,7 @@ function projectOf(record, readOnlyName) {
 function workspaceOf(record) {
   if (!record || typeof record.uid !== 'string') unreadable('workspace record');
   return {
+    ...gone(record),
     uid: record.uid,
     title: textOf(record.title, 500),
     description: textOf(record.description),
@@ -283,6 +289,7 @@ function jobOf(record) {
     .concat((record.errors_run || []).map(e => (e && (e.message || e.warning)) || ''))
     .filter(e => typeof e === 'string' && e);
   return {
+    ...gone(record),
     uid: record.uid,
     type: textOf(record.spec.type, 100),
     title: textOf(record.title, 500),
@@ -372,6 +379,13 @@ function createWriter(connection, { fetchImpl, waitMs, browseWaitMs = BROWSE_WAI
     // these jobs of one project; one that is gone is simply not in the answer
     jobsNamed: (uid, jobUids) => pages('jobs', [['project_uid', uid], ...jobUids.map(j => ['uid', j])], jobOf, 'list of jobs'),
     job: (uid, job) => orNull(async () => jobOf(await read('job', { parts: { project: uid, job } }))),
+    // a job and its numbers; null if there is none
+    jobResults: (uid, job) => orNull(async () => {
+      const record = await read('job', { parts: { project: uid, job } });
+      return { ...jobOf(record), results: resultsOf(record) };
+    }),
+    // only the local resolution leaves here, not the log
+    localResolution: async (uid, job) => localResolutionOf(await read('events', { parts: { project: uid, job } })),
 
     // --- calls that change cryoSPARC ---
     // never without its folder: cryoSPARC is not to choose the place itself

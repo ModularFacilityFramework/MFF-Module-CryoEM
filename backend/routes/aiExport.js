@@ -12,6 +12,7 @@
 //   Writing, in two steps so that the person confirms exactly what is queued:
 //     POST /external/rawdata/datasets/:id/export-plans      checks, makes nothing
 //     POST /external/rawdata/export-plans/:planId/start     the Export button's own code
+//   Single cryoSPARC jobs from an allow-list, and a job's results: ./aiJobs.js
 //
 // Core lets a delegated call past the module's page grants, so each route asks
 // for the person's own rights here: the Raw data pages for datasets, and
@@ -20,6 +21,8 @@
 const { randomBytes } = require('crypto');
 const { readConfig } = require('../cryosparc/config');
 const { jobPlan } = require('../export/plan');
+const { createAiJobStore } = require('../export/aiJobStore');
+const { addAiJobRoutes } = require('./aiJobs');
 
 const VIEW = ['rawdata', 'rawdata_manage'];
 const EXPORT = ['cryosparc_export'];
@@ -52,7 +55,7 @@ function onlyAi(req, res, next) {
 
 function addAiRoutes(router, {
   coreApi, guards, handle, theParts, oneDataset, showing, listed, toId, express, optionsFor, valuesFor,
-  listsFor, lookUp, store, detailed, summaries, startExport, clientFor
+  listsFor, lookUp, store, detailed, summaries, startExport, clientFor, aiJobStore = null
 }) {
   // every group of pages must have one the person has: the person's own rights
   const mayUse = groups => async (req, res, next) => {
@@ -308,6 +311,17 @@ function addAiRoutes(router, {
     else plan.used = false;
     return res.status(answer.code || 500).json(answer.data || { error: 'The export was not started.' });
   }));
+
+  // ---- single jobs, and their results ----
+
+  let theJobs = null;
+  addAiJobRoutes(router, {
+    coreApi, guard: guard(EXPORT), handle, express, lookUp, clientFor,
+    jobStore: aiJobStore || (() => {
+      if (!theJobs) theJobs = createAiJobStore(coreApi.pool);
+      return theJobs;
+    })
+  });
 }
 
 module.exports = { addAiRoutes, onlyAi };

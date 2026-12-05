@@ -538,3 +538,29 @@ CREATE TABLE IF NOT EXISTS cryoem_epu_events (
   KEY idx_source (source_hash),
   KEY idx_dest (dest_hash)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- cryoem_cs_ai_jobs: cryoSPARC jobs the AI chat queued for people, one row per
+-- confirmed start: who asked, the words they confirmed with, and the job. A
+-- person may have only a few queued or running at a time.
+CREATE TABLE IF NOT EXISTS cryoem_cs_ai_jobs (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT NOT NULL,
+  user_name VARCHAR(200) NOT NULL DEFAULT '',
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  project_uid VARCHAR(12) NOT NULL,
+  workspace_uid VARCHAR(12) NOT NULL,
+  job_uid VARCHAR(12) NULL,
+  type_key VARCHAR(30) NOT NULL,
+  job_type VARCHAR(100) NOT NULL,
+  origin VARCHAR(8) NOT NULL DEFAULT 'ai',
+  status VARCHAR(10) NOT NULL,
+  detail VARCHAR(1000) NOT NULL DEFAULT '',
+  confirmation VARCHAR(300) NOT NULL,
+  plan_id CHAR(32) NOT NULL,
+  clicked_at BIGINT NULL,
+  answer_id VARCHAR(80) NOT NULL DEFAULT '',
+  -- the inputs and settings sent, as JSON
+  request TEXT NULL,
+  KEY idx_user (user_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
