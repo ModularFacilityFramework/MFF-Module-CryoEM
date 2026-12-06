@@ -59,6 +59,20 @@ function histogram(stats, name) {
   };
 }
 
+const shapeOf = (value, size) => (Array.isArray(value) && value.length === size && value.every(n => Number.isInteger(n) && n > 0) ? value : null);
+// "a value is only in an output dataset MFF does not read": said, never worked out
+const missing = (problems, ok, what) => { if (ok === null || ok === undefined) problems.push(`${what} is not in the job's record.`); };
+const paramOf = (record, name) => {
+  const params = isRecord(record) && isRecord(record.spec) && isRecord(record.spec.params) ? record.spec.params : {};
+  return params[name];
+};
+// the jobs a job's input of that name takes its items from, each once, in order
+function sourcesOf(record, slot) {
+  const input = isRecord(record) && isRecord(record.spec) && isRecord(record.spec.inputs) && isRecord(record.spec.inputs[slot]) ? record.spec.inputs[slot] : null;
+  const list = input && Array.isArray(input.connections) ? input.connections : [];
+  return [...new Set(list.filter(isRecord).map(c => c.job_uid).filter(u => typeof u === 'string' && /^J\d{1,9}$/.test(u)))];
+}
+
 const pick = (summary, keys) => Object.fromEntries(keys.map(k => [k, summary[k]]).filter(([, v]) => v !== undefined && v !== null));
 const only = (h, keys) => (h ? pick(h, keys) : null);
 const scaled = (h, factor) => (h ? Object.fromEntries(Object.entries(h).map(([k, v]) => [k, v === null ? null : round(v * factor, 4)])) : null);
@@ -81,7 +95,7 @@ function statsWith(outputs, key) {
   return null;
 }
 
-function motionStats(outputs) {
+function motionStats(record, outputs) {
   const stats = statsWith(outputs, 'motion_total_pix_hist');
   const summary = summaryOf(outputs.micrographs);
   const format = typeof summary['movie_blob/format'] === 'string' ? summary['movie_blob/format'].slice(0, 20) : null;
@@ -96,8 +110,20 @@ function motionStats(outputs) {
     reliable = false;
     why = format === 'EER' ? 'cryoSPARC\'s motion statistics of EER movies are not reliable.' : 'The recorded values are not plausible.';
   }
+  const problems = [];
+  const outputPixelA = round(finite(summary['micrograph_blob/psize_A']));
+  const outputShape = shapeOf(summary['micrograph_blob/shape'], 2);
+  const fcrop = finite(paramOf(record, 'output_fcrop_factor'));
+  missing(problems, outputPixelA, 'The pixel size of the output micrographs');
+  missing(problems, outputShape, 'The size of the output micrographs');
+  missing(problems, fcrop, 'The Fourier crop factor (output_fcrop_factor)');
   return {
     kind: 'motion',
+    problems,
+    // of the output micrographs, after any Fourier crop; pixelSizeA below is the movies'
+    outputPixelA,
+    outputShape,
+    fcropFactor: fcrop,
     exposures: itemsOf(outputs, 'micrographs'),
     incomplete: itemsOf(outputs, 'micrographs_incomplete'),
     movieFormat: format,
@@ -161,10 +187,13 @@ const CURVES = [
   ['tightMask', ['autotight', 'tightmask']], ['corrected', ['autotight_noisesub', 'noisesub']]
 ];
 
-function refinementStats(record, outputs) {
+function refinementStats(record, outputs, type) {
   const stats = statsWith(outputs, 'fsc_info_best') || statsWith(outputs, 'fsc_info') || statsWith(outputs, 'fsc_info_autotight');
-  if (!stats) return null;
-  const info = asObject(stats.fsc_info_best) || asObject(stats.fsc_info) || asObject(stats.fsc_info_autotight) || {};
+  const volume = summaryOf(outputs.volume);
+  const aboutMap = /refine|abinit/.test(type) && !/^ctf_refine/.test(type);
+  if (!stats && !aboutMap) return null;
+  const s0 = stats || {};
+  const info = asObject(s0.fsc_info_best) || asObject(s0.fsc_info) || asObject(s0.fsc_info_autotight) || {};
   const curves = {};
   for (const [name, keys] of CURVES) {
     const key = keys.find(k => finite(info[`radwn_${k}_A`]) !== null || finite(info[`radwn_${k}_05_A`]) !== null);
@@ -173,25 +202,70 @@ function refinementStats(record, outputs) {
   const params = isRecord(record.spec.params) ? record.spec.params : {};
   const symmetry = ['refine_symmetry', 'abinit_symmetry', 'symmetry'].map(k => params[k]).find(v => typeof v === 'string' && v);
   const masks = Object.keys(outputs).filter(n => /^mask/.test(n)).slice(0, 10);
+  const particles = summaryOf(outputs.particles);
+  // the map's own box and pixel size, as the volume output records them; else those of the FSC record
+  const mapKey = ['map', 'map_sharp'].find(k => volume[`${k}/psize_A`] !== undefined);
+  const mapShape = mapKey && Array.isArray(volume[`${mapKey}/shape`]) && volume[`${mapKey}/shape`].every(n => Number.isInteger(n)) ? volume[`${mapKey}/shape`].slice(0, 3) : null;
+  const sources = sourcesOf(record, 'particles');
+  const problems = [];
+  const boxPixels = mapShape ? mapShape[0] : finite(info.N);
+  const pixelSizeA = round(mapKey ? finite(volume[`${mapKey}/psize_A`]) : finite(info.psize));
+  const particlePixelA = round(finite(particles['blob/psize_A']));
+  missing(problems, boxPixels, 'The box size of the map');
+  missing(problems, pixelSizeA, 'The pixel size of the map');
+  missing(problems, particlePixelA, 'The pixel size of the particles');
+  if (!sources.length) problems.push('The job that the particles came from is not in the job\'s record.');
   return {
     kind: 'refinement',
+    problems,
     // the resolution cryoSPARC reports: the GSFSC at 0.143
     gsfscA: round(finite(info.radwn_final_A)),
     curves,
-    boxPixels: finite(info.N),
-    pixelSizeA: round(finite(info.psize)),
-    cfar: round(finite(stats.cfar)),
+    // the map's
+    boxPixels,
+    pixelSizeA,
+    mapShape,
+    particlePixelA,
+    // the job(s) whose particles it used, the first one named first
+    inputParticlesJob: sources[0] || null,
+    inputParticlesJobs: sources,
+    cfar: round(finite(s0.cfar)),
     // not kept in the record of the versions seen
-    scf: round(finite(stats.scf)),
-    guinierB: round(finite(stats.guinier_bfactor), 2),
-    extent: round(finite(stats.extent), 2),
-    processedFraction: round(finite(stats.processed_fraction)),
+    scf: round(finite(s0.scf)),
+    guinierB: round(finite(s0.guinier_bfactor), 2),
+    extent: round(finite(s0.extent), 2),
+    processedFraction: round(finite(s0.processed_fraction)),
     particlesUsed: itemsOf(outputs, 'particles'),
     particlesRejected: itemsOf(outputs, 'particles_rejected'),
     symmetry: symmetry ? symmetry.slice(0, 20) : null,
     maskOutputs: masks,
     // cryoSPARC shows it as pictures in the job's log only
     viewingDirection: null
+  };
+}
+
+function extractStats(record, outputs) {
+  const summary = summaryOf(outputs.particles);
+  const problems = [];
+  const crop = finite(paramOf(record, 'bin_size_pix'));
+  const found = {
+    boxPixels: finite(paramOf(record, 'box_size_pix')),
+    micrographPixelA: round(finite(summary['location/micrograph_psize_A'])),
+    particlePixelA: round(finite(summary['blob/psize_A'])),
+    particleShape: shapeOf(summary['blob/shape'], 2),
+    particles: itemsOf(outputs, 'particles')
+  };
+  missing(problems, found.boxPixels, 'The extraction box size (box_size_pix)');
+  missing(problems, found.micrographPixelA, 'The pixel size of the input micrographs');
+  missing(problems, found.particlePixelA, 'The pixel size of the particles');
+  missing(problems, found.particleShape, 'The size of the particle images');
+  return {
+    kind: 'extract',
+    problems,
+    ...found,
+    // null: no Fourier crop was asked for
+    cropPixels: crop,
+    micrographShape: shapeOf(summary['location/micrograph_shape'], 2)
   };
 }
 
@@ -219,11 +293,12 @@ const CTF = ['patch_ctf_estimation_multi', 'ctf_estimation_multi', 'ctf_estimati
 function statsOf(record) {
   const type = String((isRecord(record) && isRecord(record.spec) && record.spec.type) || '');
   const outputs = outputsOf(record);
-  if (MOTION.includes(type)) return motionStats(outputs);
+  if (MOTION.includes(type)) return motionStats(record, outputs);
+  if (/^extract_micrographs/.test(type)) return extractStats(record, outputs);
   if (CTF.includes(type)) return ctfStats(outputs);
   if (type === 'curate_exposures_v2') return curationStats(outputs);
   if (type === 'class_2D_new') return class2dStats(outputs);
-  return refinementStats(record, outputs);
+  return refinementStats(record, outputs, type);
 }
 
 // ---- parameters ----
