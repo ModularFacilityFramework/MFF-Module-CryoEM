@@ -19,6 +19,7 @@ const PRESENT = 'f.gone_since IS NULL AND d.gone_since IS NULL AND d.dataset_id 
 const FILES = 'FROM cryoem_rd_dirs d JOIN cryoem_rd_files f ON f.dir_id = d.id';
 // names are bytes: this reads them as text to compare without regard to case
 const NAME = 'LOWER(CONVERT(f.name USING utf8mb4))';
+const DOC_ENDING = '\'\\\\.(docx|txt)$\'';
 const ENDING = '\'\\\\.(eer|tiff?|mrcs?)$\'';
 
 const leftOut = rel => rel.split('/').some(isLeftOut);
@@ -77,6 +78,18 @@ function createExportRecords(pool) {
       ), sampleRoot ? [datasetId, sampleRoot, `${likeText(sampleRoot)}/%`] : [datasetId]);
       const found = rows.map(r => ({ rel: r.rel, name: text(r.name) })).find(r => !leftOut(r.rel));
       return found ? [found.rel, found.name].filter(Boolean).join('/') : null;
+    },
+
+    // collection-parameters documents (.docx, .txt) near the top of the dataset, .docx first; not gain or defect files
+    async documents(datasetId) {
+      const rows = await pool.query(slow(
+        `SELECT d.rel, f.name ${FILES} WHERE ${PRESENT} AND ${NAME} REGEXP ${DOC_ENDING}
+           AND ${NAME} NOT LIKE '%gain%' AND ${NAME} NOT LIKE '%defect%'
+           AND CHAR_LENGTH(d.rel) - CHAR_LENGTH(REPLACE(d.rel, '/', '')) <= 2
+         ORDER BY CHAR_LENGTH(d.rel) - CHAR_LENGTH(REPLACE(d.rel, '/', '')), ${NAME} NOT LIKE '%.docx', d.path_key, f.name_key LIMIT 30`
+      ), [datasetId]);
+      return rows.map(r => ({ rel: r.rel, name: text(r.name) })).filter(r => !leftOut(r.rel))
+        .map(r => [r.rel, r.name].filter(Boolean).join('/')).slice(0, 3);
     },
 
     // EPU's session file (EpuSession.dm) nearest the top of a sample's folder, or null

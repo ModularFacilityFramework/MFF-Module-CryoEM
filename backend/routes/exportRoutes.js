@@ -395,10 +395,14 @@ function addExportRoutes(router, {
     if (!candidate) problems.push('No movie files are recorded for this dataset.');
     const sampleRoot = candidate ? candidate.sampleRoot : '';
     const [xml, session] = [await read().epuXml(found.dataset.id, sampleRoot), await read().epuSession(found.dataset.id, sampleRoot)];
+    const documents = await read().documents(found.dataset.id);
+    // the gain references kept with these movies
+    const gains = found.references.gains.filter(g => !sampleRoot || g.path.startsWith(`${sampleRoot}/`));
+    evidence.push(...evidenceOf.ofGains(gains));
     let answer;
     try {
       answer = await disc({
-        task: 'microscopeFiles', dataset: found.dataset.path, pattern: candidate ? candidate.pattern : null, xml, session, home: all.config.home
+        task: 'microscopeFiles', dataset: found.dataset.path, pattern: candidate ? candidate.pattern : null, xml, session, documents, gains: gains.map(g => g.path), home: all.config.home
       }, { timeoutMs: VALUES_TIMEOUT_MS });
     } catch (err) {
       problems.push('The files of this dataset could not be looked at now.');
@@ -417,11 +421,16 @@ function addExportRoutes(router, {
         evidence.push(...facts);
       }
     };
+    evidence.push(...evidenceOf.ofGains([], answer.gainHeaders || []));
     use('EPU session file', session ? answer.session : null, evidenceOf.ofSession);
     use('EPU image XML', xml ? answer.xml : null, evidenceOf.ofImageXml);
     if (answer.movie && answer.movie.problem) problems.push(`${answer.movie.file} (a movie) ${evidenceOf.reason(answer.movie.problem)}.`);
     else if (answer.movie) evidence.push(...evidenceOf.ofMovie(answer.movie));
     else if (candidate) problems.push('The first movie of the dataset could not be found.');
+    for (const doc of answer.documents || []) {
+      if (doc.why || doc.problem) problems.push(`${doc.file} (a document) ${evidenceOf.reason(doc.why || doc.problem)}.`);
+      else evidence.push(...evidenceOf.ofDocument(doc.file, doc.lines));
+    }
     return { status: 200, json: { dataset, evidence: evidenceOf.scrub(evidence), problems: problems.map(evidenceOf.hideServer) } };
   }
 

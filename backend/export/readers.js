@@ -122,6 +122,11 @@ function readEpuInstrument(source) {
   }
   const data = root.children.find(c => c.name === 'microscopeData');
   const at = (element, ...names) => names.reduce((x, n) => (x ? x.children.find(c => c.name === n) : undefined), element);
+  // the application that wrote the file, and the nominal magnification
+  const software = lookup(root, 'ApplicationSoftwareVersion');
+  if (software) row('software/EpuVersion', software.value);
+  const magnification = data ? lookup(data, 'NominalMagnification') : null;
+  if (magnification) row('optics/NominalMagnification', magnification.value, magnification.unit);
   const cameraElement = at(data, 'acquisition', 'camera');
   if (cameraElement) {
     const field = name => lookup(cameraElement, name);
@@ -151,23 +156,37 @@ function readEpuInstrument(source) {
 }
 
 // EPU's session file (EpuSession.dm): only the elements named here, and only
-// where they hold plain text, first one found of each. The layout of the file
-// is not documented by its maker; what is not found is not reported
+// where they hold plain text, first one found of each; and the name of each camera
+// of its acquisition settings. The layout of the file is not documented by its
+// maker; what is not found is not reported
 const SESSION_FIELDS = ['InstrumentModel', 'InstrumentID', 'MicroscopeID', 'MicroscopeModel', 'AccelerationVoltage',
   'CameraName', 'DetectorName'];
+const SESSION_VERSIONS = ['ApplicationSoftwareVersion', 'EpuVersion'];
+const MAX_CAMERAS = 5;
 function readEpuSession(source) {
   const wanted = new Map(SESSION_FIELDS.map(name => [name.toLowerCase(), name]));
+  const versions = new Set(SESSION_VERSIONS.map(n => n.toLowerCase()));
   const fields = new Map();
-  const walk = e => {
+  const cameras = [];
+  const walk = (e, parent) => {
     const name = wanted.get(e.name.toLowerCase());
     if (name && !e.children.length && !fields.has(name)) {
       const text = word(e.text);
       if (text) fields.set(name, text);
     }
-    e.children.forEach(walk);
+    if (versions.has(e.name.toLowerCase()) && !e.children.length && !fields.has('software/EpuVersion')) {
+      const text = word(e.text, 60);
+      if (text) fields.set('software/EpuVersion', text);
+    }
+    // <camera><Name>..</Name></camera>, wherever the acquisition settings are
+    if (e.name === 'Name' && !e.children.length && parent && parent.toLowerCase() === 'camera') {
+      const text = word(e.text, 60);
+      if (text && !cameras.includes(text) && cameras.length < MAX_CAMERAS) cameras.push(text);
+    }
+    e.children.forEach(c => walk(c, e.name));
   };
-  walk(parseXml(source));
-  return [...fields].map(([name, value]) => ({ name, value }));
+  walk(parseXml(source), '');
+  return [...fields].map(([name, value]) => ({ name, value })).concat(cameras.map(value => ({ name: 'camera/Name', value })));
 }
 
 // the <item name="..."> values of an EER movie

@@ -15,6 +15,7 @@ const { makeResolver } = require('../cryosparc/resolve');
 const { readEpuXml, readEpuInstrument, readEpuSession, readAcquisition, readEerXml, readTiff, readMrc } = require('./readers');
 const { isLeftOut, patternProblem, segmentRegex, extensionOf } = require('./pattern');
 const { looksLikeGain, outsideGainProblem } = require('./gainFiles');
+const { linesOf } = require('./documents');
 
 const MAX_HOPS = 40;
 const MAX_MATCHES = 200000;
@@ -377,7 +378,7 @@ function exportCheck({ dataset, pattern, xml, gain, parent, home, rawFolders, qu
 // -> { ok: false, why } or { ok: true, xml, session, movie }; each of the three
 // is null (not asked for), { why }, { problem } or what was read, with the
 // file's name and not its path
-function microscopeFiles({ dataset, pattern, xml, session, home }) {
+function microscopeFiles({ dataset, pattern, xml, session, documents = [], gains = [], home }) {
   if (!isStrictlyWithin(dataset, home)) return { ok: false, why: 'outside' };
   const at = makeResolver()(dataset);
   if (at.status !== 'ok' || !at.isDir || at.via.length) return { ok: false, why: at.status === 'unchecked' ? 'unreadable' : (at.via.length ? 'a_link' : 'missing') };
@@ -406,7 +407,31 @@ function microscopeFiles({ dataset, pattern, xml, session, home }) {
           eerPixelSizeM: (header.eer && header.eer.pixelSizeM) || null, eerFrames: (header.eer && header.eer.frames) || null };
     }
   }
-  return { ok: true, xml: text(xml, readEpuInstrument), session: text(session, readEpuSession), movie };
+  // collection-parameters documents: only the lines that say how the data was taken
+  const MAX_DOCUMENT = 20 * 1024 * 1024;
+  const lines = (documents || []).slice(0, 3).map(rel => {
+    const file = path.basename(rel);
+    const kind = /\.docx$/i.test(file) ? 'docx' : (/\.txt$/i.test(file) ? 'txt' : '');
+    const found = kind ? datasetFile(dataset, rel, resolve) : { why: 'not_a_file' };
+    if (found.why) return { file, why: found.why };
+    if (found.size > MAX_DOCUMENT) return { file, problem: 'too_large' };
+    try {
+      return { file, lines: withFile(found.real, (read, size) => linesOf(kind, read, size)) };
+    } catch (err) {
+      return { file, problem: 'not_readable' };
+    }
+  });
+  // the size and bit depth of the gain references, where a TIFF or MRC header says
+  const gainHeaders = [];
+  for (const rel of (gains || []).slice(0, 5)) {
+    const found = datasetFile(dataset, rel, resolve);
+    if (found.why) continue;
+    const header = headerOf(path.join(dataset, rel), found.real, false);
+    if (!header.problem && header.width) {
+      gainHeaders.push({ file: path.basename(rel), width: header.width, height: header.height, bits: (header.tags && header.tags.bitsPerSample) || null });
+    }
+  }
+  return { ok: true, xml: text(xml, readEpuInstrument), session: text(session, readEpuSession), movie, documents: lines, gainHeaders };
 }
 
 module.exports = { exportCheck, gainFiles, microscopeFiles };

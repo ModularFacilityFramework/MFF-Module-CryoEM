@@ -25,7 +25,9 @@ function scrub(value) {
 // ---- the microscopes the facility knows (the module setting MICROSCOPES) ----
 //
 // A JSON list: [{ "name": "...", "model": "...", "instrumentModels": ["..."], "instrumentIds": ["..."],
-//                 "voltagesKv": [100], "detectors": ["..."], "csMm": 2.7 }]
+//                 "voltagesKv": [100], "detectors": ["..."], "csMm": 2.7,
+//                 "cameras": [{ "name": "as EPU writes it", "model": "...", "readout": "4096x4096" }],
+//                 "epuVersions": ["3.14"], "pixelSizesA": [0.6972], "magnifications": [120000] }]
 // Only "name" is needed; whatever is left out is not known and is not filled in.
 const names = (value, max = 120) => (Array.isArray(value) ? value.map(v => text(v, max)).filter(Boolean).slice(0, MAX_LIST) : []);
 function readMicroscopes(raw) {
@@ -48,6 +50,12 @@ function readMicroscopes(raw) {
       instrumentIds: names(m.instrumentIds),
       voltagesKv: Array.isArray(m.voltagesKv) ? m.voltagesKv.map(positive).filter(v => v !== null).slice(0, MAX_LIST) : [],
       detectors: names(m.detectors),
+      // what the facility has recorded of its cameras, EPU versions, pixel sizes and magnifications
+      cameras: Array.isArray(m.cameras) ? m.cameras.filter(c => isRecord(c) && text(c.name)).slice(0, MAX_LIST)
+        .map(c => ({ name: text(c.name, 120), model: text(c.model, 120), readout: text(c.readout, 40) })) : [],
+      epuVersions: names(m.epuVersions, 40),
+      pixelSizesA: Array.isArray(m.pixelSizesA) ? m.pixelSizesA.map(positive).filter(v => v !== null).slice(0, MAX_LIST) : [],
+      magnifications: Array.isArray(m.magnifications) ? m.magnifications.map(positive).filter(v => v !== null).slice(0, MAX_LIST) : [],
       csMm: typeof m.csMm === 'number' && Number.isFinite(m.csMm) && m.csMm >= 0 ? m.csMm : null
     })),
     problem: ''
@@ -81,6 +89,22 @@ function ofImageXml(file, values) {
 // EPU's session file (readers.js readEpuSession)
 function ofSession(file, fields) {
   return fields.map(f => fact('epu_session_xml', file, f.name, f.value, f.name === 'AccelerationVoltage' ? 'V' : ''));
+}
+
+// the gain references kept with the movies: one row each, the value being the extension
+//   headers  [{ file, width, height, bits }] of those whose header could be read
+function ofGains(gains, headers = []) {
+  const out = gains.slice(0, 20).map(g => fact('gain_file', g.name, 'gain', (/\.[A-Za-z0-9]{1,8}$/.exec(g.name) || [''])[0].toLowerCase()));
+  for (const h of headers) {
+    out.push(fact('gain_file', h.file, 'gain_width', h.width, 'pixels'), fact('gain_file', h.file, 'gain_height', h.height, 'pixels'));
+    if (h.bits) out.push(fact('gain_file', h.file, 'gain_bits_per_sample', h.bits, 'bits'));
+  }
+  return out;
+}
+
+// the lines of a collection-parameters document that say how the data was taken
+function ofDocument(file, lines) {
+  return lines.map(line => fact('document', file, 'line', line));
 }
 
 // the header of the first movie (discCheck.js microscopeFiles)
@@ -138,5 +162,5 @@ const WHY = {
 const reason = code => WHY[code] || 'could not be read';
 
 module.exports = {
-  readMicroscopes, ofImageXml, ofSession, ofMovie, ofImport, ofRecord, scrub, reason, hideServer, text
+  readMicroscopes, ofImageXml, ofSession, ofGains, ofDocument, ofMovie, ofImport, ofRecord, scrub, reason, hideServer, text
 };
