@@ -6,6 +6,7 @@
 //   POST /external/cryosparc/projects/:uid/workspaces/:wuid/job-plans   checks, makes nothing
 //   POST /external/cryosparc/job-plans/:planId/start                 makes and queues one job
 //   GET  /external/cryosparc/projects/:uid/jobs/:juid/results        read only
+//   GET  /external/cryosparc/projects/:uid/jobs/:juid/details        read only
 //
 // What can be asked for is ../export/jobTypes.js and nothing else. A start needs
 // the person's own "Yes, queue it" click, which this module asks the AI module
@@ -18,6 +19,7 @@ const { CryosparcError } = require('../cryosparc/client');
 const { ownerProblem } = require('../export/lookup');
 const { readGpuLimit } = require('../export/gpuLimit');
 const { differences, dayOf } = require('../export/plan');
+const { scrub } = require('../export/scrub');
 const { ACTIVE, MAX_AI_JOBS, offeredTypes, readRequest, connectionsOf, paramsOf } = require('../export/jobTypes');
 
 const PLAN_KEEP_MS = 15 * 60 * 1000;
@@ -328,7 +330,7 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
         console.warn(`[cryoem] AI results ${uid} ${juid}: the job's log was not read: ${err.message}`);
       }
     }
-    return res.json({
+    const answer = scrub({
       project: uid,
       workspace: results.workspace || null,
       uid: job.uid,
@@ -345,10 +347,46 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
       bFactor: results.bFactor,
       classCount: results.classCount,
       classes2d: results.classes2d,
-      localResolution,
-      // cryoSPARC has no page of one job: the workspace that holds it
+      // exposure statistics, refinement diagnostics or 2D classification, by the kind of job; null for another kind
+      stats: job.stats || null,
+      localResolution
+    });
+    // cryoSPARC has no page of one job: the workspace that holds it
+    return res.json({
+      ...answer,
       link: config.webUrl && results.workspace ? `${config.webUrl}/browse/${uid}-${results.workspace}-J*` : null
     });
+  }));
+
+  // a job's parameters (changed ones marked), error, last log lines and queue times; read only
+  router.get('/external/cryosparc/projects/:uid/jobs/:juid/details', guard, asked('ai job details', async (req, res) => {
+    const { uid, juid } = req.params;
+    if (!PROJECT_UID.test(uid) || !JOB_UID.test(juid)) return send(res, no(400, 'That is not a cryoSPARC project and job.').stop);
+    const found = await signedIn();
+    if (found.stop) return send(res, found.stop);
+    const { lists, client } = found;
+    if (!lists.projects.some(p => p.uid === uid)) return send(res, no(404, 'That project is not one MFF offers for exports.').stop);
+    const job = await client.jobDetails(uid, juid);
+    if (!job || job.deleted) return send(res, no(404, `${uid} has no job ${juid}.`).stop);
+    return res.json(scrub({
+      project: uid,
+      uid: job.uid,
+      type: job.type,
+      title: job.title,
+      description: job.description || null,
+      status: job.status,
+      error: job.error,
+      params: job.params,
+      inputs: Object.entries(job.connections).flatMap(([slot, list]) => list.map(c => ({ slot, job: c.job, output: c.output }))),
+      events: job.events,
+      createdAt: job.createdAt || null,
+      queuedAt: job.queuedAt || null,
+      startedAt: job.startedAt || null,
+      endedAt: job.endedAt || null,
+      lane: job.lane || null,
+      gpus: job.gpus,
+      problems: job.problems
+    }));
   }));
 }
 

@@ -12,7 +12,11 @@
 // returned or put into an error message, and no part of a reply is either.
 const { CryosparcError } = require('../cryosparc/client');
 const { resultsOf, localResolutionOf } = require('./jobResults');
+const { statsOf, paramsOf, registerOf, eventsOf, errorOf } = require('./jobStats');
 
+const REGISTER_KEPT = new Map();
+const REGISTER_KEEP_MS = 30 * 60 * 1000;
+const REGISTER_MAX = 300;
 const NO_FOLDER = 'Choose the folder for the new project.';
 
 const ROUTES = Object.freeze({
@@ -33,7 +37,9 @@ const READS = Object.freeze({
   jobs: ['GET', '/projects/jobs'],
   job: ['GET', '/projects/{project}/jobs/{job}'],
   // the log a job shows in cryoSPARC: where it says its local resolution
-  events: ['GET', '/projects/{project}/jobs/{job}/events']
+  events: ['GET', '/projects/{project}/jobs/{job}/events'],
+  // the types of jobs with their parameters' titles and defaults
+  register: ['GET', '/projects/{project}:register']
 });
 const WRITES = Object.freeze({
   createProject: ['POST', '/projects/'],
@@ -301,6 +307,9 @@ function jobOf(record) {
     queueStatus: textOf(record.queue_status, 60),
     queueMessage: textOf(record.queue_message, 300),
     error: textOf(errors.length ? errors[errors.length - 1] : '', 500),
+    queuedAt: textOf(record.queued_at, 40),
+    lane: textOf(record.queued_to_lane, 100),
+    gpus: record.spec.resource_spec && Number.isInteger(record.spec.resource_spec.gpu) ? record.spec.resource_spec.gpu : null,
     buildErrors: (record.build_errors || []).map(e => textOf((e && e.message) || String(e), 300)),
     params: record.spec.params || {},
     connections,
@@ -342,6 +351,19 @@ function createWriter(connection, { fetchImpl, waitMs, browseWaitMs = BROWSE_WAI
     }
   };
 
+  // titles and defaults of one job type's parameters: the register is large, so each type is kept a while
+  async function registerFor(project, type) {
+    const key = `${connection.url} ${type}`;
+    const known = REGISTER_KEPT.get(key);
+    if (known && Date.now() - known.at < REGISTER_KEEP_MS) return known.params;
+    const params = registerOf(await read('register', { parts: { project } }), type);
+    if (params) {
+      if (REGISTER_KEPT.size >= REGISTER_MAX) REGISTER_KEPT.delete(REGISTER_KEPT.keys().next().value);
+      REGISTER_KEPT.set(key, { at: Date.now(), params });
+    }
+    return params;
+  }
+
   return {
     ...probeCalls(session, browseWaitMs),
     // whether this cryoSPARC can share a project read-only: the setting names the
@@ -382,7 +404,28 @@ function createWriter(connection, { fetchImpl, waitMs, browseWaitMs = BROWSE_WAI
     // a job and its numbers; null if there is none
     jobResults: (uid, job) => orNull(async () => {
       const record = await read('job', { parts: { project: uid, job } });
-      return { ...jobOf(record), results: resultsOf(record) };
+      return { ...jobOf(record), results: resultsOf(record), stats: statsOf(record) };
+    }),
+    // a job with its parameters (with their titles and defaults), its errors and the last lines of its log
+    jobDetails: (uid, job) => orNull(async () => {
+      const record = await read('job', { parts: { project: uid, job } });
+      const one = jobOf(record);
+      const problems = [];
+      let register = null;
+      try {
+        register = await registerFor(uid, one.type);
+      } catch (err) {
+        if (!(err instanceof CryosparcError)) throw err;
+      }
+      if (!register) problems.push('cryoSPARC\'s list of parameter titles and defaults could not be read, so which parameters were changed is not known.');
+      let events = [];
+      try {
+        events = eventsOf(await read('events', { parts: { project: uid, job } }));
+      } catch (err) {
+        if (!(err instanceof CryosparcError)) throw err;
+        problems.push('The job\'s log could not be read.');
+      }
+      return { ...one, error: errorOf(record), params: paramsOf(record.spec.params, register), events, problems };
     }),
     // only the local resolution leaves here, not the log
     localResolution: async (uid, job) => localResolutionOf(await read('events', { parts: { project: uid, job } })),

@@ -12,15 +12,8 @@ const isRecord = value => !!value && typeof value === 'object' && !Array.isArray
 const positive = value => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
 const round = (value, places) => Number(value.toFixed(places));
 
-// A path, or a string with one in it, is never sent: it names the server.
-const PATH_IN_TEXT = /(^|[\s"'(=:])(\/[^\s/"')]+(\/[^\s"')]*)+|[A-Za-z]:\\[^\s"')]+)/g;
-const hideServer = value => String(value).replace(PATH_IN_TEXT, (all, before) => `${before}(a path)`);
-function scrub(value) {
-  if (typeof value === 'string') return hideServer(value);
-  if (Array.isArray(value)) return value.map(scrub);
-  if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, scrub(v)]));
-  return value;
-}
+// A path, an address or a token is never sent: see ./scrub.js
+const { hideServer, scrub } = require('./scrub');
 
 // ---- the microscopes the facility knows (the module setting MICROSCOPES) ----
 //
