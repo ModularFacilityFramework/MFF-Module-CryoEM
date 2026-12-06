@@ -73,6 +73,8 @@ function ofImageXml(file, values) {
   add('Detector/CameraName', values.camera);
   for (const name of values.detectors || []) add('Detectors', name);
   add('pixelSize', values.pixelSizeM === null ? null : round(values.pixelSizeM * 1e10, 4), 'Å', 'EPU writes it in metres');
+  // the camera, detector and energy filter values, under the names given there
+  for (const r of values.rows || []) add(r.field, r.value, r.unit, r.note);
   return out;
 }
 
@@ -86,7 +88,14 @@ function ofMovie(movie) {
   const out = [fact('movie_header', movie.file, 'format', movie.format)];
   out.push(fact('movie_header', movie.file, 'image_width', movie.width, 'pixels'));
   out.push(fact('movie_header', movie.file, 'image_height', movie.height, 'pixels'));
+  if (movie.frames) out.push(fact('movie_header', movie.file, 'frames', movie.frames));
   if (movie.camera) out.push(fact('movie_header', movie.file, 'cameraName', movie.camera));
+  if (movie.eerFrames) out.push(fact('movie_header', movie.file, 'numberOfFrames', movie.eerFrames, '', 'as the EER file\'s own metadata says; frames is the number of image directories'));
+  const tags = movie.tags || {};
+  if (tags.bitsPerSample) out.push(fact('movie_header', movie.file, 'bits_per_sample', tags.bitsPerSample, 'bits'));
+  if (tags.compression) {
+    out.push(fact('movie_header', movie.file, 'compression', tags.compression, '', { 1: 'none', 5: 'LZW', 65002: 'EER' }[tags.compression] || 'TIFF compression code'));
+  }
   if (movie.pixelSizeA) out.push(fact('movie_header', movie.file, 'pixelSize', round(movie.pixelSizeA, 4), 'Å'));
   if (movie.eerPixelSizeM) {
     out.push(fact('movie_header', movie.file, 'sensorPixelSize.width', round(movie.eerPixelSizeM * 1e10, 4), 'Å', 'the EER file writes it in metres'));

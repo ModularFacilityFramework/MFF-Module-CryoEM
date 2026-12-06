@@ -264,8 +264,9 @@ function acquisitionValues(dataset, sampleRoot, resolve) {
   }
 }
 
-// the header of a movie or a gain reference; `movie` also counts the frames
-function headerOf(shown, real, movie) {
+// the header of a movie or a gain reference; `movie` also counts the frames (`countAll`: an
+// EER's too, one image directory each)
+function headerOf(shown, real, movie, countAll = false) {
   const ext = extensionOf(shown);
   const tiffs = movie ? ['eer', 'tif', 'tiff'] : ['gain', 'tif', 'tiff'];
   try {
@@ -276,7 +277,7 @@ function headerOf(shown, real, movie) {
     if (!tiffs.includes(ext)) return { path: shown, problem: `MFF cannot read the header of a .${ext} file` };
     return withFile(real, read => {
       const eer = movie && ext === 'eer';
-      const tiff = readTiff(read, { countFrames: movie && !eer });
+      const tiff = readTiff(read, { countFrames: movie && (!eer || countAll) });
       let meta = null;
       if (eer && tiff.metadata) {
         try {
@@ -287,7 +288,8 @@ function headerOf(shown, real, movie) {
       }
       return {
         path: shown, format: eer ? 'EER' : 'TIFF', width: tiff.width, height: tiff.height,
-        frames: eer ? ((meta && meta.frames) || null) : tiff.frames, eer: meta
+        frames: eer ? ((countAll && tiff.frames) || (meta && meta.frames) || null) : tiff.frames, eer: meta,
+        tags: { bitsPerSample: tiff.bitsPerSample, compression: tiff.compression }
       };
     });
   } catch (err) {
@@ -396,11 +398,12 @@ function microscopeFiles({ dataset, pattern, xml, session, home }) {
   if (pattern && !patternProblem(pattern)) {
     const { files } = matchPattern(dataset, pattern, resolve, 1);
     if (files.length) {
-      const header = headerOf(files[0].shown, files[0].real, true);
+      const header = headerOf(files[0].shown, files[0].real, true, true);
       movie = header.problem ? { file: path.basename(files[0].shown), problem: 'not_readable' }
         : { file: path.basename(files[0].shown), format: header.format, width: header.width, height: header.height,
+          frames: header.frames || null, tags: header.tags || null,
           pixelSizeA: header.pixelSizeA === undefined ? null : header.pixelSizeA, camera: (header.eer && header.eer.camera) || '',
-          eerPixelSizeM: (header.eer && header.eer.pixelSizeM) || null };
+          eerPixelSizeM: (header.eer && header.eer.pixelSizeM) || null, eerFrames: (header.eer && header.eer.frames) || null };
     }
   }
   return { ok: true, xml: text(xml, readEpuInstrument), session: text(session, readEpuSession), movie };
