@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path').posix;
 const { cleanPath, isWithin, isStrictlyWithin } = require('../cryosparc/paths');
 const { makeResolver } = require('../cryosparc/resolve');
-const { readEpuXml, readAcquisition, readEerXml, readTiff, readMrc } = require('./readers');
+const { readEpuXml, readEpuInstrument, readEpuSession, readAcquisition, readEerXml, readTiff, readMrc } = require('./readers');
 const { isLeftOut, patternProblem, segmentRegex, extensionOf } = require('./pattern');
 const { looksLikeGain, outsideGainProblem } = require('./gainFiles');
 
@@ -368,4 +368,42 @@ function exportCheck({ dataset, pattern, xml, gain, parent, home, rawFolders, qu
   return result;
 }
 
-module.exports = { exportCheck, gainFiles };
+// What three files of a dataset say of the microscope: one EPU image XML, EPU's
+// session file and the first movie's header. Read only, inside the dataset.
+//   xml, session   paths from the dataset folder, or null
+//   pattern        the movie pattern, or null for no movie
+// -> { ok: false, why } or { ok: true, xml, session, movie }; each of the three
+// is null (not asked for), { why }, { problem } or what was read, with the
+// file's name and not its path
+function microscopeFiles({ dataset, pattern, xml, session, home }) {
+  if (!isStrictlyWithin(dataset, home)) return { ok: false, why: 'outside' };
+  const at = makeResolver()(dataset);
+  if (at.status !== 'ok' || !at.isDir || at.via.length) return { ok: false, why: at.status === 'unchecked' ? 'unreadable' : (at.via.length ? 'a_link' : 'missing') };
+  const resolve = insideDataset(dataset);
+  const text = (rel, reader) => {
+    if (!rel) return null;
+    const name = path.basename(rel);
+    const found = datasetFile(dataset, rel, resolve);
+    if (found.why) return { file: name, why: found.why };
+    if (found.size > MAX_XML) return { file: name, problem: 'too_large' };
+    try {
+      return { file: name, values: withFile(found.real, (read, size) => reader(read(0, Math.min(size, MAX_READ)).toString('utf8'))) };
+    } catch (err) {
+      return { file: name, problem: 'not_readable' };
+    }
+  };
+  let movie = null;
+  if (pattern && !patternProblem(pattern)) {
+    const { files } = matchPattern(dataset, pattern, resolve, 1);
+    if (files.length) {
+      const header = headerOf(files[0].shown, files[0].real, true);
+      movie = header.problem ? { file: path.basename(files[0].shown), problem: 'not_readable' }
+        : { file: path.basename(files[0].shown), format: header.format, width: header.width, height: header.height,
+          pixelSizeA: header.pixelSizeA === undefined ? null : header.pixelSizeA, camera: (header.eer && header.eer.camera) || '',
+          eerPixelSizeM: (header.eer && header.eer.pixelSizeM) || null };
+    }
+  }
+  return { ok: true, xml: text(xml, readEpuInstrument), session: text(session, readEpuSession), movie };
+}
+
+module.exports = { exportCheck, gainFiles, microscopeFiles };

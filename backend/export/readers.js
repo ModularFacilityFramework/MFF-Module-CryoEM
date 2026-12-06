@@ -55,6 +55,54 @@ function readEpuXml(source) {
   };
 }
 
+// What an EPU image XML says of the instrument and the camera, for finding out
+// which microscope a dataset came from. Only these values leave: the XML also
+// holds the computer's name and the operator's. A value that is not there is ''
+// or null, never worked out from another.
+function readEpuInstrument(source) {
+  const root = parseXml(source);
+  if (root.name !== 'MicroscopeImage') throw new Error('not an EPU image XML');
+  const camera = 'microscopeData/acquisition/camera';
+  // the detectors EPU names in its custom data: Detectors[<name>].<setting>
+  const detectors = [];
+  for (const holder of all(root, 'CustomData')) {
+    const walk = e => {
+      const found = /^Detectors\[([^\]]{1,60})\]\./.exec(textAt(e, 'Key'));
+      if (found && !detectors.includes(found[1]) && detectors.length < 10) detectors.push(word(found[1], 60));
+      e.children.forEach(walk);
+    };
+    walk(holder);
+  }
+  return {
+    model: word(textAt(root, 'microscopeData/instrument/InstrumentModel')),
+    instrumentId: word(textAt(root, 'microscopeData/instrument/InstrumentID')),
+    voltageV: positive(textAt(root, 'microscopeData/gun/AccelerationVoltage')),
+    camera: word(textAt(root, `${camera}/Name`)),
+    detectors,
+    pixelSizeM: positive(textAt(root, 'SpatialScale/pixelSize/x/numericValue'))
+  };
+}
+
+// EPU's session file (EpuSession.dm): only the elements named here, and only
+// where they hold plain text, first one found of each. The layout of the file
+// is not documented by its maker; what is not found is not reported
+const SESSION_FIELDS = ['InstrumentModel', 'InstrumentID', 'MicroscopeID', 'MicroscopeModel', 'AccelerationVoltage',
+  'CameraName', 'DetectorName'];
+function readEpuSession(source) {
+  const wanted = new Map(SESSION_FIELDS.map(name => [name.toLowerCase(), name]));
+  const fields = new Map();
+  const walk = e => {
+    const name = wanted.get(e.name.toLowerCase());
+    if (name && !e.children.length && !fields.has(name)) {
+      const text = word(e.text);
+      if (text) fields.set(name, text);
+    }
+    e.children.forEach(walk);
+  };
+  walk(parseXml(source));
+  return [...fields].map(([name, value]) => ({ name, value }));
+}
+
 // the <item name="..."> values of an EER movie
 function readEerXml(source) {
   const items = new Map(all({ children: [parseXml(source)] }, 'item')
@@ -176,4 +224,4 @@ function readAcquisition(json) {
   }));
 }
 
-module.exports = { readEpuXml, readAcquisition, readEerXml, readTiff, readMrc };
+module.exports = { readEpuXml, readEpuInstrument, readEpuSession, readAcquisition, readEerXml, readTiff, readMrc };

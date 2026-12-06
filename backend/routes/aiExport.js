@@ -13,6 +13,7 @@
 //     POST /external/rawdata/datasets/:id/export-plans      checks, makes nothing
 //     POST /external/rawdata/export-plans/:planId/start     the Export button's own code
 //   Single cryoSPARC jobs from an allow-list, and a job's results: ./aiJobs.js
+//   Which microscope data came from, as evidence and nothing more: ./aiMicroscope.js
 //
 // Core lets a delegated call past the module's page grants, so each route asks
 // for the person's own rights here: the Raw data pages for datasets, and
@@ -23,6 +24,7 @@ const { readConfig } = require('../cryosparc/config');
 const { jobPlan } = require('../export/plan');
 const { createAiJobStore } = require('../export/aiJobStore');
 const { addAiJobRoutes } = require('./aiJobs');
+const { addMicroscopeRoutes } = require('./aiMicroscope');
 
 const VIEW = ['rawdata', 'rawdata_manage'];
 const EXPORT = ['cryosparc_export'];
@@ -55,7 +57,7 @@ function onlyAi(req, res, next) {
 
 function addAiRoutes(router, {
   coreApi, guards, handle, theParts, oneDataset, showing, listed, toId, express, optionsFor, valuesFor,
-  listsFor, lookUp, store, detailed, summaries, startExport, clientFor, aiJobStore = null
+  listsFor, lookUp, store, detailed, summaries, startExport, clientFor, aiJobStore = null, datasetEvidence = null
 }) {
   // every group of pages must have one the person has: the person's own rights
   const mayUse = groups => async (req, res, next) => {
@@ -71,6 +73,14 @@ function addAiRoutes(router, {
     } catch (err) {
       console.error(`[cryoem] AI routes: rights not checked: ${err.message}`);
       return res.status(403).json({ error: 'Your rights could not be checked.', code: 'no_page_right' });
+    }
+  };
+  const has = async (user, pages) => {
+    try {
+      if (typeof coreApi.hasPage !== 'function') return false;
+      return (await Promise.all(pages.map(page => coreApi.hasPage(user, page)))).some(answer => answer === true);
+    } catch (err) {
+      return false;
     }
   };
   const guard = (...groups) => [coreApi.authenticateToken, onlyAi, guards.asSelf, mayUse(groups)];
@@ -104,8 +114,8 @@ function addAiRoutes(router, {
   }));
 
   // a signed-in read-only client, for a project the person may see
-  async function cryosparcFor(req, res) {
-    const uid = String(req.params.uid);
+  async function cryosparcFor(req, res, given = req.params.uid) {
+    const uid = String(given);
     if (!PROJECT_UID.test(uid)) {
       res.status(400).json({ error: 'That is not a cryoSPARC project id.' });
       return null;
@@ -322,6 +332,19 @@ function addAiRoutes(router, {
       return theJobs;
     })
   });
+
+  // ---- which microscope data came from ----
+
+  if (datasetEvidence) {
+    addMicroscopeRoutes(router, {
+      coreApi, handle, toId, datasetEvidence, cryosparcFor,
+      // the page rights are asked for by the branch that is used
+      guard: guard(),
+      mayView: user => has(user, VIEW),
+      mayExport: user => has(user, EXPORT),
+      datasets: async () => (await listed(theParts())).datasets.map(d => ({ id: d.id, path: d.path }))
+    });
+  }
 }
 
 module.exports = { addAiRoutes, onlyAi };

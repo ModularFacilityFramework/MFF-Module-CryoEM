@@ -24,6 +24,7 @@ const { createWriter } = require('../export/client');
 const { addAiRoutes } = require('./aiExport');
 const { readGpuLimit } = require('../export/gpuLimit');
 const { prefill } = require('../export/prefill');
+const evidenceOf = require('../export/microscopeEvidence');
 const { suggested, extensionOf } = require('../export/pattern');
 const { readSettings, jobPlan, STEPS } = require('../export/plan');
 const { runWorker } = require('../cryosparc/runWorker');
@@ -373,6 +374,57 @@ function addExportRoutes(router, {
       }
     };
   }
+  // What one dataset's own files and record say of its microscope: EPU's session
+  // file, one EPU image XML, the first movie's header and the dataset's place.
+  // Read only. { status, json: { dataset, evidence, problems } }; no path leaves
+  async function datasetEvidence(id) {
+    const all = theParts();
+    const found = await offered(all, id);
+    if (!found) return { status: 404, json: { error: 'That dataset is not listed any more.' } };
+    const evidence = evidenceOf.ofRecord(found.shown);
+    const problems = [];
+    const dataset = { id: found.dataset.id, name: found.shown.name };
+    if (found.blocked) {
+      problems.push('The files of this dataset cannot be looked at now.');
+      return { status: 200, json: { dataset, evidence, problems } };
+    }
+    const { candidates } = found.movies;
+    const key = suggested(candidates);
+    const candidate = candidates.find(c => c.key === key) || candidates[0] || null;
+    if (candidates.length > 1 && !key) problems.push(`The dataset has ${candidates.length} folders of movies and none is the obvious one: the first was read.`);
+    if (!candidate) problems.push('No movie files are recorded for this dataset.');
+    const sampleRoot = candidate ? candidate.sampleRoot : '';
+    const [xml, session] = [await read().epuXml(found.dataset.id, sampleRoot), await read().epuSession(found.dataset.id, sampleRoot)];
+    let answer;
+    try {
+      answer = await disc({
+        task: 'microscopeFiles', dataset: found.dataset.path, pattern: candidate ? candidate.pattern : null, xml, session, home: all.config.home
+      }, { timeoutMs: VALUES_TIMEOUT_MS });
+    } catch (err) {
+      problems.push('The files of this dataset could not be looked at now.');
+      return { status: 200, json: { dataset, evidence, problems } };
+    }
+    if (!answer.ok) {
+      problems.push(`The dataset folder cannot be looked at (${evidenceOf.reason(answer.why)}).`);
+      return { status: 200, json: { dataset, evidence, problems } };
+    }
+    const use = (what, one, ofValues) => {
+      if (!one) problems.push(`No ${what} is recorded for this dataset.`);
+      else if (one.why || one.problem) problems.push(`${one.file} (${what}) ${evidenceOf.reason(one.why || one.problem)}.`);
+      else {
+        const facts = ofValues(one.file, one.values);
+        if (!facts.length) problems.push(`${one.file} (${what}) does not say anything of the microscope.`);
+        evidence.push(...facts);
+      }
+    };
+    use('EPU session file', session ? answer.session : null, evidenceOf.ofSession);
+    use('EPU image XML', xml ? answer.xml : null, evidenceOf.ofImageXml);
+    if (answer.movie && answer.movie.problem) problems.push(`${answer.movie.file} (a movie) ${evidenceOf.reason(answer.movie.problem)}.`);
+    else if (answer.movie) evidence.push(...evidenceOf.ofMovie(answer.movie));
+    else if (candidate) problems.push('The first movie of the dataset could not be found.');
+    return { status: 200, json: { dataset, evidence: evidenceOf.scrub(evidence), problems: problems.map(evidenceOf.hideServer) } };
+  }
+
   const exportValues = async (req, res) => {
     const answer = await valuesFor(toId(req.params.id), req.body || {});
     return res.status(answer.status).json(answer.json);
@@ -714,7 +766,8 @@ function addExportRoutes(router, {
 
   addAiRoutes(router, {
     coreApi, guards, handle, theParts, oneDataset, showing, listed, toId, express, optionsFor, valuesFor,
-    listsFor, lookUp, store, detailed, summaries, startExport, clientFor: exporting.clientFor || createWriter
+    listsFor, lookUp, store, detailed, summaries, startExport, clientFor: exporting.clientFor || createWriter,
+    datasetEvidence
   });
 
   return { runs, summaries };

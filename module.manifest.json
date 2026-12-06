@@ -1,7 +1,7 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.100",
+  "version": "0.1.101",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "backendEntry": "backend/index.js",
@@ -98,6 +98,10 @@
     {
       "key": "CRYOSPARC_GROUP_FOLDERS",
       "description": "cryoSPARC page and export, optional: folders that hold one folder per research group, so that a project's folder names its group (full paths under /home, separated by commas)."
+    },
+    {
+      "key": "MICROSCOPES",
+      "description": "AI chat, optional: the facility's microscopes, as JSON, so that the AI can say which one data came from by what its files say. A list of {\"name\", \"model\", \"instrumentModels\": [as EPU writes InstrumentModel], \"instrumentIds\": [as EPU writes InstrumentID], \"voltagesKv\": [..], \"detectors\": [..], \"csMm\": number}; only name is needed, anything left out is treated as not known. Unset: the AI is told there is no list."
     },
     {
       "key": "EXPORT_MAIL_COPY",

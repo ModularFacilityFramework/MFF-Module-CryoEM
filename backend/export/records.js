@@ -77,6 +77,17 @@ function createExportRecords(pool) {
       ), sampleRoot ? [datasetId, sampleRoot, `${likeText(sampleRoot)}/%`] : [datasetId]);
       const found = rows.map(r => ({ rel: r.rel, name: text(r.name) })).find(r => !leftOut(r.rel));
       return found ? [found.rel, found.name].filter(Boolean).join('/') : null;
+    },
+
+    // EPU's session file (EpuSession.dm) nearest the top of a sample's folder, or null
+    async epuSession(datasetId, sampleRoot) {
+      const under = sampleRoot ? ' AND (d.rel = ? OR d.rel LIKE ?)' : '';
+      const rows = await pool.query(slow(
+        `SELECT d.rel, f.name ${FILES} WHERE ${PRESENT} AND ${NAME} = 'epusession.dm'${under}
+         ORDER BY LENGTH(d.rel), d.path_key LIMIT 50`
+      ), sampleRoot ? [datasetId, sampleRoot, `${likeText(sampleRoot)}/%`] : [datasetId]);
+      const found = rows.map(r => ({ rel: r.rel, name: text(r.name) })).find(r => !leftOut(r.rel));
+      return found ? [found.rel, found.name].filter(Boolean).join('/') : null;
     }
   };
 }

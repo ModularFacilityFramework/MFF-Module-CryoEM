@@ -5,6 +5,7 @@
 // Which folders MFF works in is not a setting: see ../folders/folders.js.
 const os = require('os');
 const { cleanPath } = require('./paths');
+const { readMicroscopes } = require('../export/microscopeEvidence');
 
 const ACTIONS = ['detach', 'clear', 'delete'];
 // a name usable in a call's path and as a field of a record
@@ -124,7 +125,9 @@ function readConfig(coreApi) {
     // folders that hold one folder per research group
     groupFolders: folderList(raw.CRYOSPARC_GROUP_FOLDERS),
     // the MFF user name copied on every export e-mail; '' for nobody
-    mailCopy: String(raw.EXPORT_MAIL_COPY || '').trim().toLowerCase()
+    mailCopy: String(raw.EXPORT_MAIL_COPY || '').trim().toLowerCase(),
+    // the facility's microscopes, for the AI chat to tell where data came from; none unless set
+    ...(({ microscopes, problem }) => ({ microscopes, microscopesProblem: problem }))(readMicroscopes(raw.MICROSCOPES))
   };
 }
 
