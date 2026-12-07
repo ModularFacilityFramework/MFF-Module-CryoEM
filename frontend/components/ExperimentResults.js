@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
-import { Help, headTip } from '../help';
+import { headTip } from '../help';
 import { formatDateTime } from '../dates';
 import { messageOf } from '../experimentFormat';
 import { styles } from '../cryosparcFormat';
@@ -155,7 +155,6 @@ function ExperimentResults({ coreApi, data, canManage }) {
 
   return (
     <div>
-      <div style={styles.toolbar}><Help coreApi={coreApi} page="experiments" anchor="results" label="Results" /></div>
       {error && <div style={styles.error} role="alert">{error}</div>}
       {!shown.datasets.length ? <div style={styles.hint}>Add the datasets first, on the Data sub-tab.</div> : (
         <div style={styles.scroll}>

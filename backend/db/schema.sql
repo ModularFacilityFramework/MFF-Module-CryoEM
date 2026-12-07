@@ -747,3 +747,23 @@ CREATE TABLE IF NOT EXISTS cryoem_experiment_processing (
   KEY idx_job (project_uid, job_uid),
   FOREIGN KEY (experiment_id) REFERENCES cryoem_experiments(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- the Materials and methods text of an experiment (line_id 0) or of one of its
+-- samples. An AI draft that would replace text waits in ai_draft
+CREATE TABLE IF NOT EXISTS cryoem_experiment_methods (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  experiment_id BIGINT NOT NULL,
+  line_id BIGINT NOT NULL DEFAULT 0,
+  text MEDIUMTEXT NULL,
+  ai_draft MEDIUMTEXT NULL,
+  -- the draft being written by the AI module, and who asked: only they collect it
+  ai_job VARCHAR(80) NULL,
+  ai_job_by INT NULL,
+  edited_by INT NULL,
+  edited_by_name VARCHAR(200) NOT NULL DEFAULT '',
+  -- milliseconds
+  edited_at BIGINT NULL,
+  version INT NOT NULL DEFAULT 0,
+  UNIQUE KEY uq_text (experiment_id, line_id),
+  FOREIGN KEY (experiment_id) REFERENCES cryoem_experiments(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

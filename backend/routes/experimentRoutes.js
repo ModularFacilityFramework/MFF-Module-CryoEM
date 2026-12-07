@@ -11,6 +11,7 @@ const { addFormRoutes, formsOf } = require('../experiments/forms');
 const { addShippingRoutes, shipmentsOf } = require('../experiments/shipping');
 const { createData, addDataRoutes } = require('../experiments/data');
 const { createResults, addResultRoutes } = require('../experiments/results');
+const { addMethodRoutes } = require('../experiments/methods');
 
 const SEE = 'experiments';
 const MANAGE = 'experiments_manage';
@@ -243,6 +244,7 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor 
     if (!existing) return res.status(404).json({ error: 'That experiment is not there any more.' });
     await conn.query('DELETE FROM cryoem_experiment_lines WHERE experiment_id = ?', [existing.id]);
     await conn.query('DELETE FROM cryoem_experiment_shipments WHERE experiment_id = ?', [existing.id]);
+    await conn.query('DELETE FROM cryoem_experiment_methods WHERE experiment_id = ?', [existing.id]);
     await conn.query('DELETE FROM cryoem_experiment_processing WHERE experiment_id = ?', [existing.id]);
     await conn.query('DELETE FROM cryoem_experiment_datasets WHERE experiment_id = ?', [existing.id]);
     await conn.query('DELETE FROM cryoem_experiments WHERE id = ?', [existing.id]);
@@ -321,6 +323,7 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor 
     if (!existing) return noLine(res);
     // its datasets stay, no longer of a sample
     await conn.query('UPDATE cryoem_experiment_datasets SET line_id = NULL WHERE line_id = ?', [existing.id]);
+    await conn.query('DELETE FROM cryoem_experiment_methods WHERE experiment_id = ? AND line_id = ?', [existing.experiment_id, existing.id]);
     await conn.query('DELETE FROM cryoem_experiment_lines WHERE id = ?', [existing.id]);
     await touch(conn, existing.experiment_id);
     return sendExperiment(req, res, conn, existing.experiment_id);
@@ -345,6 +348,7 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor 
   addFormRoutes(router, { coreApi, manage, need, handle, oneRow, sampleRights, linesOf, sendExperiment, data });
   addDataRoutes(router, { coreApi, data, view, manage, handle, oneRow, touch, stale, linesOf });
   addResultRoutes(router, { coreApi, results, data, view, manage, handle, oneRow, touch, linesOf });
+  addMethodRoutes(router, { coreApi, data, results, view, manage, handle, oneRow, linesOf });
   addShippingRoutes(router, { manage, handle, oneRow, insert, update, touch, stale, sendExperiment });
 
   return router;

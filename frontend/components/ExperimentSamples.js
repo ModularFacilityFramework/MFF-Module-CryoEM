@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
-import { Help, Tip, headTip } from '../help';
+import { Tip, headTip } from '../help';
 import { formatDate } from '../dates';
 import { DECISIONS, GRID_FIELDS, wordOf, experimentName, isStale, messageOf } from '../experimentFormat';
 import { styles } from '../cryosparcFormat';
@@ -186,7 +186,6 @@ function ExperimentSamples({ coreApi, data, experiments, canManage, onChanged, o
     <div>
       <div style={styles.toolbar}>
         {canManage && <button type="button" style={styles.button} aria-expanded={adding} onClick={() => setAdding(!adding)}>+ Add samples</button>}
-        <Help coreApi={coreApi} page="experiments" anchor="samples" label="Samples" />
       </div>
       {adding && canManage && <AddSamples coreApi={coreApi} experimentId={experiment.id} onAdded={onChanged} onClose={() => setAdding(false)} />}
       {error && <div style={styles.error} role="alert">{error}</div>}

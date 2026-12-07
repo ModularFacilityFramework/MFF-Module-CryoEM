@@ -8,7 +8,6 @@ import SessionReportEditor from './SessionReportEditor';
 import { downloadBlob } from '../download';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
-import { Help } from '../help';
 import { DECISIONS, wordOf, messageOf } from '../experimentFormat';
 import { styles } from '../cryosparcFormat';
 
@@ -113,7 +112,7 @@ function ExperimentForms({ coreApi, data, canManage, onChanged, onReload }) {
 
       {showReport && (
         <div style={styles.section}>
-          <h4 style={styles.heading}>eBIC session report <Help coreApi={coreApi} page="experiments" anchor="forms" label="Forms" /></h4>
+          <h4 style={styles.heading}>eBIC session report</h4>
           {report ? (
             <div style={styles.toolbar}>
               <span>

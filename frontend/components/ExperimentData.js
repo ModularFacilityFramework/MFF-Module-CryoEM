@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Day } from './When';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
-import { Help, Tip, headTip } from '../help';
+import { Tip, headTip } from '../help';
 import { formatDate, formatDateTime } from '../dates';
 import { KINDS, wordOf, isStale, messageOf } from '../experimentFormat';
 import { styles } from '../cryosparcFormat';
@@ -246,7 +246,6 @@ function ExperimentData({ coreApi, data, canManage }) {
     <div>
       <div style={styles.toolbar}>
         {canManage && adding === null && <button type="button" style={styles.button} onClick={() => setAdding(EMPTY)}>+ Add dataset</button>}
-        <Help coreApi={coreApi} page="experiments" anchor="data" label="Data" />
       </div>
       {error && <div style={styles.error} role="alert">{error}</div>}
       {canManage && adding !== null && addForm()}

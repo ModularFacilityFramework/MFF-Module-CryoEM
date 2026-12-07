@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import { Day } from './When';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
-import { Help } from '../help';
 import { formatDate } from '../dates';
 import { DECISIONS, wordOf, isStale, messageOf } from '../experimentFormat';
 import { styles } from '../cryosparcFormat';
@@ -110,7 +109,7 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
     <div>
       {error && <div style={styles.error} role="alert">{error}</div>}
       <div style={styles.section}>
-        <h4 style={styles.heading}>Parcels and dewars <Help coreApi={coreApi} page="experiments" anchor="shipping" label="Shipping" /></h4>
+        <h4 style={styles.heading}>Parcels and dewars</h4>
         {canManage && !draft && <div style={styles.toolbar}><button type="button" style={styles.button} onClick={() => open(null)}>+ Add parcel or dewar</button></div>}
         {draft && (
           <div>

@@ -6,13 +6,14 @@ import ExperimentForms from './ExperimentForms';
 import ExperimentShipping from './ExperimentShipping';
 import ExperimentData from './ExperimentData';
 import ExperimentResults from './ExperimentResults';
+import ExperimentMethods from './ExperimentMethods';
 import { usePageState } from '../usePageState';
 import { Help } from '../help';
 import { dayRange, experimentName, isStale, messageOf } from '../experimentFormat';
 import { formatDateTime } from '../dates';
 import { styles } from '../cryosparcFormat';
 
-const SUBS = [['summary', 'Summary'], ['samples', 'Samples'], ['forms', 'Forms'], ['shipping', 'Shipping'], ['data', 'Data'], ['results', 'Results']];
+const SUBS = [['summary', 'Summary'], ['samples', 'Samples'], ['forms', 'Forms'], ['shipping', 'Shipping'], ['data', 'Data'], ['results', 'Results'], ['methods', 'Methods']];
 // facility-specific parts show where the facility uses them, or where one is
 // linked already
 const hasForms = ({ facility, forms, lines }) => !!((facility && (facility.uses_proposal || facility.uses_report)) ||
@@ -47,7 +48,7 @@ function Summary({ coreApi, data, facilities, canManage, onChanged, onReload, on
       .finally(() => setBusy(false));
   }
   function remove() {
-    if (!window.confirm(`Delete the experiment "${experimentName(experiment)}"? Its list of samples, its shipping, its datasets and what was typed here are lost. Samples, forms and data stay.`)) return;
+    if (!window.confirm(`Delete the experiment "${experimentName(experiment)}"? Its list of samples, its shipping, its datasets, its methods text and what was typed here are lost. Samples, forms and data stay.`)) return;
     coreApi.api.delete(`/cryoem/experiments/${experiment.id}`)
       .then(() => { reset(); onDeleted(); })
       .catch(err => setError(messageOf(err)));
@@ -116,6 +117,7 @@ function ExperimentPage({ coreApi, id, facilities, experiments, canManage, onClo
       {shownSub === 'shipping' && <ExperimentShipping coreApi={coreApi} data={data} canManage={canManage} onChanged={setData} onReload={load} />}
       {shownSub === 'data' && <ExperimentData coreApi={coreApi} data={data} canManage={canManage} />}
       {shownSub === 'results' && <ExperimentResults coreApi={coreApi} data={data} canManage={canManage} />}
+      {shownSub === 'methods' && <ExperimentMethods coreApi={coreApi} data={data} />}
     </div>
   );
 }
