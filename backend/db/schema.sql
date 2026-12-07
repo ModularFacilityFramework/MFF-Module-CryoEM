@@ -726,3 +726,24 @@ CREATE TABLE IF NOT EXISTS cryoem_experiment_datasets (
   KEY idx_experiment (experiment_id),
   FOREIGN KEY (experiment_id) REFERENCES cryoem_experiments(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- the final cryoSPARC job a person chose for a dataset, with the figures read of
+-- it (kept in case the project goes). Nothing in cryoSPARC is changed
+CREATE TABLE IF NOT EXISTS cryoem_experiment_processing (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  experiment_id BIGINT NOT NULL,
+  dataset_id BIGINT NOT NULL,
+  project_uid VARCHAR(20) NOT NULL DEFAULT '',
+  workspace_uid VARCHAR(20) NOT NULL DEFAULT '',
+  job_uid VARCHAR(20) NOT NULL DEFAULT '',
+  job_type VARCHAR(100) NOT NULL DEFAULT '',
+  job_title VARCHAR(500) NOT NULL DEFAULT '',
+  -- JSON: { at, figures } as last read from cryoSPARC
+  figures MEDIUMTEXT NULL,
+  chosen_by INT NULL,
+  chosen_by_name VARCHAR(200) NOT NULL DEFAULT '',
+  UNIQUE KEY uq_dataset (dataset_id),
+  KEY idx_experiment (experiment_id),
+  KEY idx_job (project_uid, job_uid),
+  FOREIGN KEY (experiment_id) REFERENCES cryoem_experiments(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

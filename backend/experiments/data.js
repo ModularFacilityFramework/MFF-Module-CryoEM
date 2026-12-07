@@ -290,6 +290,7 @@ function addDataRoutes(router, { coreApi, data, view, manage, handle, oneRow, to
   router.delete('/experiments/:id/datasets/:datasetId', manage, handle('remove the dataset', async (req, res, conn) => {
     const existing = await datasetOf(conn, req);
     if (!existing) return noDataset(res);
+    await conn.query('DELETE FROM cryoem_experiment_processing WHERE dataset_id = ?', [existing.id]);
     await conn.query('DELETE FROM cryoem_experiment_datasets WHERE id = ?', [existing.id]);
     await touch(conn, existing.experiment_id);
     return send(req, res, conn, existing.experiment_id);

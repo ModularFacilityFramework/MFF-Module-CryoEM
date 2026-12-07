@@ -5,13 +5,14 @@ import ExperimentSamples from './ExperimentSamples';
 import ExperimentForms from './ExperimentForms';
 import ExperimentShipping from './ExperimentShipping';
 import ExperimentData from './ExperimentData';
+import ExperimentResults from './ExperimentResults';
 import { usePageState } from '../usePageState';
 import { Help } from '../help';
 import { dayRange, experimentName, isStale, messageOf } from '../experimentFormat';
 import { formatDateTime } from '../dates';
 import { styles } from '../cryosparcFormat';
 
-const SUBS = [['summary', 'Summary'], ['samples', 'Samples'], ['forms', 'Forms'], ['shipping', 'Shipping'], ['data', 'Data']];
+const SUBS = [['summary', 'Summary'], ['samples', 'Samples'], ['forms', 'Forms'], ['shipping', 'Shipping'], ['data', 'Data'], ['results', 'Results']];
 // facility-specific parts show where the facility uses them, or where one is
 // linked already
 const hasForms = ({ facility, forms, lines }) => !!((facility && (facility.uses_proposal || facility.uses_report)) ||
@@ -114,6 +115,7 @@ function ExperimentPage({ coreApi, id, facilities, experiments, canManage, onClo
       {shownSub === 'forms' && <ExperimentForms coreApi={coreApi} data={data} canManage={canManage} onChanged={setData} onReload={load} />}
       {shownSub === 'shipping' && <ExperimentShipping coreApi={coreApi} data={data} canManage={canManage} onChanged={setData} onReload={load} />}
       {shownSub === 'data' && <ExperimentData coreApi={coreApi} data={data} canManage={canManage} />}
+      {shownSub === 'results' && <ExperimentResults coreApi={coreApi} data={data} canManage={canManage} />}
     </div>
   );
 }

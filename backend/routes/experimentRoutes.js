@@ -10,6 +10,7 @@ const { namesOf } = require('../forms/access');
 const { addFormRoutes, formsOf } = require('../experiments/forms');
 const { addShippingRoutes, shipmentsOf } = require('../experiments/shipping');
 const { createData, addDataRoutes } = require('../experiments/data');
+const { createResults, addResultRoutes } = require('../experiments/results');
 
 const SEE = 'experiments';
 const MANAGE = 'experiments_manage';
@@ -29,9 +30,10 @@ const stale = what => ({
   code: 'changed'
 });
 
-module.exports = function buildRouter(coreApi, { raw = null, epuJobs } = {}) {
+module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor } = {}) {
   const router = express.Router();
   const data = createData(coreApi, { raw, epuJobs });
+  const results = createResults(coreApi, { clientFor });
   const need = pages => (coreApi.requirePage
     ? coreApi.requirePage(pages)
     : (req, res) => res.status(403).json({ error: 'This MFF-core is too old for the Experiments page.' }));
@@ -241,6 +243,7 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs } = {}) {
     if (!existing) return res.status(404).json({ error: 'That experiment is not there any more.' });
     await conn.query('DELETE FROM cryoem_experiment_lines WHERE experiment_id = ?', [existing.id]);
     await conn.query('DELETE FROM cryoem_experiment_shipments WHERE experiment_id = ?', [existing.id]);
+    await conn.query('DELETE FROM cryoem_experiment_processing WHERE experiment_id = ?', [existing.id]);
     await conn.query('DELETE FROM cryoem_experiment_datasets WHERE experiment_id = ?', [existing.id]);
     await conn.query('DELETE FROM cryoem_experiments WHERE id = ?', [existing.id]);
     return res.json({ deleted: true });
@@ -341,6 +344,7 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs } = {}) {
 
   addFormRoutes(router, { coreApi, manage, need, handle, oneRow, sampleRights, linesOf, sendExperiment, data });
   addDataRoutes(router, { coreApi, data, view, manage, handle, oneRow, touch, stale, linesOf });
+  addResultRoutes(router, { coreApi, results, data, view, manage, handle, oneRow, touch, linesOf });
   addShippingRoutes(router, { manage, handle, oneRow, insert, update, touch, stale, sendExperiment });
 
   return router;

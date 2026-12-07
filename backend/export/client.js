@@ -412,6 +412,28 @@ function createWriter(connection, { fetchImpl, waitMs, browseWaitMs = BROWSE_WAI
       const record = await read('job', { parts: { project: uid, job } });
       return { ...jobOf(record), results: resultsOf(record), stats: statsOf(record) };
     }),
+    // a job with its numbers and settings, for the chain behind a final job. A setting named
+    // in `wanted` that the record leaves at its default is listed with that default
+    jobFacts: (uid, job, wanted = []) => orNull(async () => {
+      const record = await read('job', { parts: { project: uid, job } });
+      const one = jobOf(record);
+      let register = null;
+      try {
+        register = await registerFor(uid, one.type);
+      } catch (err) {
+        if (!(err instanceof CryosparcError)) throw err;
+      }
+      const left = wanted.filter(name => register && register[name] && Object.prototype.hasOwnProperty.call(register[name], 'default')
+        && !Object.prototype.hasOwnProperty.call(one.params, name));
+      return {
+        ...one,
+        version: textOf(record.version, 40),
+        params: [...paramsOf(record.spec.params, register),
+          ...paramsOf(Object.fromEntries(left.map(name => [name, register[name].default])), register)],
+        results: resultsOf(record),
+        stats: statsOf(record)
+      };
+    }),
     // a job with its parameters (with their titles and defaults), its errors and the last lines of its log
     jobDetails: (uid, job) => orNull(async () => {
       const record = await read('job', { parts: { project: uid, job } });
