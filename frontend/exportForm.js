@@ -128,7 +128,7 @@ const under = (file, root) => !root || file.startsWith(`${root}/`);
 
 // CREMP's estimate (RELION), kept in collect/gain/estimated/: a gain worked out
 // from the images, not one the microscope supplied
-export const ESTIMATED_LABEL = 'estimated (RELION)';
+export const ESTIMATED_LABEL = 'estimated by RELION';
 export const isEstimatedGain = g => /(^|\/)gain\/estimated\//i.test(typeof g === 'string' ? g : g.path || '');
 
 // The gain to choose beforehand, so that the box is filled in whenever the

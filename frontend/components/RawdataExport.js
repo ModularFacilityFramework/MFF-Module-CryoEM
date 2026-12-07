@@ -490,8 +490,8 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
                 {waiting && gain.startsWith(`${gainFolder}/`) && <option value={gain}>{gain}</option>}
               </select>
               {gain !== NOT_CHOSEN && gain !== NO_GAIN && isEstimatedGain(gain) && (
-                <div style={{ ...styles.warn, marginTop: '8px' }} data-estimated-gain>
-                  This gain is {ESTIMATED_LABEL}: worked out from the images, not supplied with the microscope. It was chosen because no supplied gain is recorded.
+                <div style={{ ...styles.hint, marginTop: '8px' }} data-estimated-gain>
+                  {gain.startsWith('/') ? 'Gain estimated by RELION.' : "Gain estimated by RELION from this dataset's movies."}
                 </div>
               )}
               {!recorded.length && gain !== NO_GAIN && !gain.startsWith('/') && (
