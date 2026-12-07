@@ -46,7 +46,7 @@ const overlay = {
   display: 'flex', justifyContent: 'center', alignItems: 'flex-start', padding: '2vh 8px', overflowY: 'auto'
 };
 const box = {
-  backgroundColor: 'var(--surface)', borderRadius: '6px', width: '95vw', maxWidth: '1600px', padding: '14px 16px',
+  backgroundColor: 'var(--surface)', borderRadius: '6px', width: '95%', maxWidth: '1600px', padding: '14px 16px',
   boxShadow: '0 6px 24px color-mix(in srgb, var(--chrome) 30%, transparent)', fontSize: '13px', boxSizing: 'border-box', margin: 'auto 0'
 };
 
