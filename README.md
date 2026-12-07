@@ -1,6 +1,6 @@
 # MFF-Module-CryoEM
 
-An [MFF-core](../mff-core) feature module for CryoEM — cloned from `MFF-Module-template` and renamed (see `docs/MFF-Module-template_module-manifest.md`). Still early: a Sample tab (facility sample intake) and a placeholder Overview tab today, with more CryoEM-specific tabs/tools expected to land here (and some may later move out to their own module, or into core) as the module grows.
+An [MFF-core](../mff-core) feature module for CryoEM — cloned from `MFF-Module-template` and renamed (see `docs/MFF-Module-template_module-manifest.md`). Still early: a Sample tab (facility sample intake), a Forms tab and the tabs around data collection and processing today, with more CryoEM-specific tabs/tools expected to land here (and some may later move out to their own module, or into core) as the module grows.
 
 ## Why this exists
 

@@ -11,13 +11,11 @@
 // byProject show the records of the selected project and get its `selection`.
 //
 // Add a new tab here for every real page/section this module grows -
-// OverviewTab is this template's one example tab, PageAccessTab is a
-// genuinely reusable pattern (gate this module's own tabs by role), not
-// template filler - keep it as new tabs get added.
+// PageAccessTab gates this module's own tabs by role - keep it as new tabs
+// get added. A saved tab that is gone (or not the user's) opens the first one.
 import React, { useEffect, useRef, useState } from 'react';
 import SampleTab from './SampleTab';
 import FormsTab from './FormsTab';
-import OverviewTab from './OverviewTab';
 import PageAccessTab from './PageAccessTab';
 import TemControlTab from './TemControlTab';
 import CryosparcTab from './CryosparcTab';
@@ -31,8 +29,7 @@ import { Help } from '../help';
 // canManageUsers check that gates editing it in PageAccessTab.js, not
 // something the access list itself can grant/revoke.
 const TABS = [
-  { key: 'sample', label: 'Sample', component: SampleTab, byProject: true },
-  { key: 'overview', label: 'Overview', component: OverviewTab }
+  { key: 'sample', label: 'Sample', component: SampleTab, byProject: true }
 ];
 
 // The forms hold people's reports: core's page access decides (closed until

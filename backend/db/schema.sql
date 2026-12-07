@@ -10,19 +10,6 @@
 -- dev, dev/db/dev-setup.js imports this same file against a throwaway
 -- <id>_dev database instead - a separate, non-interacting system.
 
-CREATE TABLE IF NOT EXISTS cryoem_things (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  name VARCHAR(255) NOT NULL,
-  owner_id BIGINT NOT NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  KEY idx_owner_id (owner_id)
-  -- No FK to setup_users(id) here on purpose: this file also runs standalone
-  -- against dev/db/dev-setup.js's throwaway <id>_dev database, which has no
-  -- setup_users table at all. Add the FK back in when installing into a real
-  -- core database if you want it enforced there (core's own schema.sql
-  -- pattern shows the FK syntax to copy).
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
 -- Backs PageAccessTab.js / pageAccessRoutes.js: which roles can see which of
 -- this module's own tabs. A row's presence means that role has access to
 -- that page_key - no row for a page means nobody but staff (who bypass this

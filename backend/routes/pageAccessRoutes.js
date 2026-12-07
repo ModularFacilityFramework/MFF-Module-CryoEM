@@ -6,8 +6,7 @@
 const express = require('express');
 
 const KNOWN_PAGES = [
-  { key: 'sample', label: 'Sample' },
-  { key: 'overview', label: 'Overview' }
+  { key: 'sample', label: 'Sample' }
 ];
 
 module.exports = function buildRouter(coreApi) {

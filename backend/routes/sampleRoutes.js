@@ -1,5 +1,5 @@
 // Sample intake: scientists record their own submissions (not a staff-only
-// action, unlike exampleRoutes.js's POST /things demo). Each sample belongs to
+// action). Each sample belongs to
 // a project: read access shows it, write access creates or changes it (see
 // ../utils/projects.js). Everything this module needs from core comes through
 // coreApi - see docs/MFF-Core_module-core-api.md.
