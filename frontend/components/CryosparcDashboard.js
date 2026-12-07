@@ -42,7 +42,8 @@ const text = (key, label, value, show) => ({ key, label, value, show, type: 'tex
 const num = (key, label, value, show) => ({ key, label, value, type: 'number', show: show || (r => formatNumber(value(r))) });
 const bytes = (key, label, value) => num(key, label, value, r => formatBytes(value(r)));
 
-function CryosparcDashboard({ coreApi, data }) {
+// onRemoveDisc: given to managers only
+function CryosparcDashboard({ coreApi, data, onRemoveDisc }) {
   const [picked, setPicked] = usePageState(coreApi, 'cryosparc.pie', null, isKey);
   const sections = byGroup(data.rows, data.groups).map(s => ({ ...s, sum: totals(s.rows) }));
   const all = totals(data.rows);
@@ -88,7 +89,18 @@ function CryosparcDashboard({ coreApi, data }) {
         {discs.length ? (
           <SortedTable coreApi={coreApi} name="discs" rows={discs} rowKey={d => d.point} columns={[
             text('point', 'Disc', d => d.point, d => (
-              <>{d.point}<div style={styles.path}>{d.source}</div>{d.error && <div style={{ color: 'var(--danger)' }}>{datesInText(d.error)}</div>}</>
+              <>
+                {d.point}<div style={styles.path}>{d.source}</div>
+                {d.error && <div style={{ color: 'var(--danger)' }}>{datesInText(d.error)}</div>}
+                {/* a disc MFF remembers and finds nothing mounted for has no source */}
+                {onRemoveDisc && !d.source && d.error === 'not mounted' && (
+                  <div>
+                    <button type="button" style={styles.smallButton} onClick={() => onRemoveDisc(d.point)}>Remove disc</button>
+                    {' '}
+                    <Help coreApi={coreApi} page="cryosparc" anchor="remove-disc" label="Remove disc" />
+                  </div>
+                )}
+              </>
             )),
             bytes('total', 'Capacity', d => (d.total === undefined ? null : d.total)),
             bytes('used', 'Used', d => (d.used === undefined ? null : d.used)),

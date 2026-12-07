@@ -122,7 +122,7 @@ function CryosparcTab({ coreApi, canManage }) {
         canManage={canManage} reload={reload} />
       <UnresolvedActions api={coreApi.api} actions={data.unresolved || []} canManage={canManage} reload={reload} />
       {view === 'dashboard'
-        ? <CryosparcDashboard coreApi={coreApi} data={data} />
+        ? <CryosparcDashboard coreApi={coreApi} data={data} onRemoveDisc={canManage ? removeDisc : undefined} />
         : (
           <CryosparcProjects coreApi={coreApi} data={data} reload={reload} canManage={canManage}
             renderActions={canManage ? row => (
