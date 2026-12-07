@@ -7,7 +7,6 @@ const express = require('express');
 
 const KNOWN_PAGES = [
   { key: 'sample', label: 'Sample' },
-  { key: 'proposal', label: 'Proposal' },
   { key: 'overview', label: 'Overview' }
 ];
 

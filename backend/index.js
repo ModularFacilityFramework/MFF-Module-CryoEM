@@ -8,6 +8,7 @@ const buildExampleRouter = require('./routes/exampleRoutes');
 const buildPageAccessRouter = require('./routes/pageAccessRoutes');
 const buildSampleRouter = require('./routes/sampleRoutes');
 const buildProposalRouter = require('./routes/proposalRoutes');
+const buildFormRouter = require('./routes/formRoutes');
 const buildTemControlRouter = require('./routes/temcontrolRoutes');
 const buildCryosparcRouter = require('./routes/cryosparcRoutes');
 const buildRawdataRouter = require('./routes/rawdataRoutes');
@@ -21,6 +22,7 @@ module.exports = function register(coreApi) {
   router.use(buildPageAccessRouter(moduleApi));
   router.use(buildSampleRouter(moduleApi));
   router.use(buildProposalRouter(moduleApi));
+  router.use(buildFormRouter(moduleApi));
   router.use(buildTemControlRouter(moduleApi));
   const cryosparcRouter = buildCryosparcRouter(moduleApi);
   router.use(cryosparcRouter);

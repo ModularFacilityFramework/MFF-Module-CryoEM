@@ -135,6 +135,9 @@ CREATE TABLE IF NOT EXISTS cryoem_proposals (
   owner_id BIGINT NOT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  -- shown in the Forms list: the BAG or session, and draft (NULL too), ready or submitted
+  bag_session VARCHAR(40) NULL,
+  status VARCHAR(12) NULL,
   KEY idx_owner_id (owner_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -153,6 +156,56 @@ CREATE TABLE IF NOT EXISTS cryoem_proposal_images (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   KEY idx_proposal_id (proposal_id),
   FOREIGN KEY (proposal_id) REFERENCES cryoem_proposals(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- "eBIC session report" forms (backend/forms/, formRoutes.js): one row per
+-- microscope session. samples is a JSON list, one entry per sample or dataset:
+-- its key, name, owner, group, paragraph and the values of the data table's rows
+-- (backend/forms/reportRows.json). start_at and end_at are the local day and
+-- time as typed (YYYY-MM-DDTHH:mm). version goes up at every save, so that one
+-- person's save cannot silently overwrite another's. Project columns as in
+-- cryoem_proposals.
+CREATE TABLE IF NOT EXISTS cryoem_session_reports (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(200) NOT NULL DEFAULT '',
+  bag_session VARCHAR(40) NOT NULL DEFAULT '',
+  microscope VARCHAR(40) NOT NULL DEFAULT '',
+  start_at VARCHAR(16) NOT NULL DEFAULT '',
+  end_at VARCHAR(16) NOT NULL DEFAULT '',
+  people VARCHAR(500) NOT NULL DEFAULT '',
+  magnification_note VARCHAR(200) NOT NULL DEFAULT '',
+  notes TEXT NULL,
+  status VARCHAR(12) NOT NULL DEFAULT 'draft',
+  samples MEDIUMTEXT NULL,
+  version INT NOT NULL DEFAULT 1,
+  project_id BIGINT NULL,
+  in_template TINYINT NULL,
+  item_project_id BIGINT NULL,
+  item_in_template TINYINT NULL,
+  owner_id BIGINT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_owner_id (owner_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Pictures of a session report (2D classes, FSC curves, maps, micrographs),
+-- each of one sample (sample_key), in the order they are printed.
+CREATE TABLE IF NOT EXISTS cryoem_session_report_images (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  report_id BIGINT NOT NULL,
+  sample_key VARCHAR(24) NOT NULL,
+  position INT NOT NULL DEFAULT 0,
+  kind VARCHAR(12) NOT NULL DEFAULT 'other',
+  caption VARCHAR(500) NOT NULL DEFAULT '',
+  filename VARCHAR(255) NOT NULL,
+  mime_type VARCHAR(50) NOT NULL,
+  width_px INT NOT NULL,
+  height_px INT NOT NULL,
+  size_bytes INT NOT NULL,
+  data LONGBLOB NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_report_id (report_id),
+  FOREIGN KEY (report_id) REFERENCES cryoem_session_reports(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- cryoSPARC page (backend/cryosparc/). One row per project folder MFF has seen:

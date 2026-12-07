@@ -1,7 +1,7 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.107",
+  "version": "0.1.108",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "backendEntry": "backend/index.js",
@@ -117,6 +117,10 @@
     }
   ],
   "pages": [
+    {
+      "key": "forms",
+      "label": "Forms"
+    },
     {
       "key": "temcontrol",
       "label": "TemControl"

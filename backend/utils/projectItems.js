@@ -12,13 +12,17 @@
 // item_in_template for the template). A failed call never loses the user's
 // save: the reason is returned as a warning and the next save tries again.
 
-const TABLES = { sample: 'cryoem_samples', proposal: 'cryoem_proposals' };
+const TABLES = { sample: 'cryoem_samples', proposal: 'cryoem_proposals', session_report: 'cryoem_session_reports' };
+// the kinds that existed before projects did, and may have records without one
+const OLD_KINDS = ['sample', 'proposal'];
 const ITEM_LINK = '/dashboard?tab=cryoem';
 const BATCH = 200; // Science accepts at most this many template items per call
 
 function itemTitle(type, row) {
   if (type === 'proposal' && row.in_template) return `CryoEM proposal ${Number(row.id)}`;
-  return String(type === 'sample' ? row.acronym : row.title).slice(0, 255);
+  // a report may have no title of its own
+  const title = type === 'sample' ? row.acronym : (row.title || (type === 'session_report' ? `Session report ${row.bag_session || Number(row.id)}` : ''));
+  return String(title).slice(0, 255);
 }
 
 function templateItem(type, row) {
@@ -96,7 +100,8 @@ async function moveOldRecords(coreApi, conn, token) {
   try {
     if (!coreApi.callModule) return;
     const pending = [];
-    for (const [type, table] of Object.entries(TABLES)) {
+    for (const type of OLD_KINDS) {
+      const table = TABLES[type];
       if (pending.length >= BATCH) break;
       const name = type === 'sample' ? 'acronym' : 'title';
       const rows = await conn.query(

@@ -1,4 +1,5 @@
-// BAG time-request proposals: helps write the Northern cryo-EM BAG form
+// The "eBIC sample proposal" form of the Forms page (FormsTab.js draws the list
+// through `list`). It helps write the Northern cryo-EM BAG form
 // (the template is backend/templates/bag-form.docx). A user keeps drafts of
 // their own proposals, fills in the form's questions, saves, and exports the
 // filled form as .docx. Experimental: plain text answers, plus pictures (atlas,
@@ -11,12 +12,12 @@
 // the proposal the moment they are added, and listed again from there.
 import React, { useEffect, useRef, useState } from 'react';
 import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
 import { Help, Tip } from '../help';
-import { formatDateTime } from '../dates';
+import ImageBox from './ImageBox';
+import { downloadBlob } from '../download';
 import {
-  CreateTask, InfoNote, MoveField, NewRecordProject, ReadOnlyNote, WarningNote, WriteButton,
-  inSelectedProject, isReadOnly, movedMessage, pageScope, refreshTabs, useEarlierDraft
+  CreateTask, MoveField, NewRecordProject, ReadOnlyNote, WarningNote, WriteButton,
+  isReadOnly, movedMessage, pageScope, refreshTabs, useEarlierDraft
 } from '../projects';
 
 // Same sections as backend/utils/proposalDocx.js SECTIONS (key = column name).
@@ -71,6 +72,8 @@ const GRID_MENUS = [
   { key: 'grid_holes', label: 'Holes', options: ['R1.2/1.3', 'R2/2', 'R2/1'] }
 ];
 
+export const STATUSES = [['draft', 'Draft'], ['ready', 'Ready'], ['submitted', 'Submitted']];
+
 const EMPTY_DRAFT = {
   particles_per_grid: '',
   micrographs_requested: '',
@@ -79,6 +82,8 @@ const EMPTY_DRAFT = {
   grid_metal: '',
   grid_mesh: '',
   grid_holes: '',
+  bag_session: '',
+  status: 'draft',
   // Applicant, job status and group: each is picked from core (an id) OR typed
   // freely (text, no id) - never both. The id/text pair is what core's pickers
   // (coreApi.ui, with allowFreeText) read and write.
@@ -111,6 +116,8 @@ function splitSymmetry(sym) {
 
 function proposalToDraft(p) {
   const draft = { ...EMPTY_DRAFT, title: p.title || '', ...splitSymmetry(p.symmetry) };
+  draft.bag_session = p.bag_session || '';
+  draft.status = p.status || 'draft';
   for (const s of SECTIONS) draft[s.key] = p[s.key] || '';
   for (const f of SAFETY_FIELDS) draft[f.key] = p[f.key] || '';
   for (const m of GRID_MENUS) draft[m.key] = p[m.key] || '';
@@ -139,12 +146,6 @@ function draftToBody(draft) {
   return { ...rest, symmetry };
 }
 
-// What each column of the proposal list sorts by (raw values)
-const PROPOSAL_COLUMNS = {
-  title: { value: p => p.title, type: 'text' },
-  edited: { value: p => p.updated_at, type: 'date' }
-};
-
 function sampleSummary(s) {
   const parts = [s.acronym];
   if (s.composition_summary) parts.push(s.composition_summary);
@@ -156,17 +157,6 @@ function sampleSummary(s) {
   return parts.join(' - ');
 }
 
-function downloadBlob(blob, filename) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
-
 function exportFilename(title) {
   const slug = String(title || 'proposal').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'proposal';
   return `BAG_time_request_${slug}.docx`;
@@ -174,205 +164,21 @@ function exportFilename(title) {
 
 // styles - values per docs/MFF-Core_module-ui-guide.md (same as SampleTab.js)
 const panelStyle = { backgroundColor: 'var(--surface)', padding: '20px', border: '1px solid var(--line)', borderRadius: '4px', marginBottom: '20px' };
-const wrapperStyle = { border: '1px solid var(--line)', borderRadius: '4px', overflow: 'auto' };
-const tableStyle = { width: '100%', borderCollapse: 'collapse' };
-const theadStyle = { backgroundColor: 'var(--surface-alt)' };
-const thStyle = { padding: '12px', textAlign: 'left', borderBottom: '1px solid var(--line)', fontSize: '13px' };
-const tdStyle = { padding: '12px', textAlign: 'left', borderBottom: '1px solid var(--line)', fontSize: '13px' };
 const loadingStyle = { textAlign: 'center', padding: '20px' };
 const errorStyle = { textAlign: 'center', padding: '20px', color: 'var(--danger)', backgroundColor: 'color-mix(in srgb, var(--danger) 10%, var(--surface))', borderRadius: '4px', margin: '10px 0' };
-const emptyStyle = { padding: '20px', color: 'var(--ink-muted)', fontStyle: 'italic', border: '1px solid var(--line)', borderRadius: '4px' };
 const labelStyle = { display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px', marginTop: '14px' };
 const inputStyle = { width: '100%', padding: '6px 8px', fontSize: '13px', border: '1px solid var(--line)', borderRadius: '4px', boxSizing: 'border-box' };
 const hintTextStyle = { fontSize: '11px', color: 'var(--ink-muted)', marginTop: '2px' };
 const savedChipStyle = { display: 'inline-block', padding: '2px 6px', margin: '0 0 0 4px', borderRadius: '3px', fontSize: '11px', color: 'var(--on-chrome)', backgroundColor: 'var(--status-ok)' };
+const shortWidth = '150px';
 
 function btnStyle(color) {
   return { padding: '5px 10px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: color, marginRight: '6px' };
 }
 
-// ---- picture sections ----
-// Each section is one outlined area that shows its pictures and is the paste
-// and drop target: clicking it only focuses it (nothing opens), then Ctrl+V
-// pastes an image from the clipboard (also while the pointer hovers over it),
-// and image files can be dropped on it. A separate "Upload files…" button
-// below it is the only thing that opens the file picker.
-const zoneStyle = {
-  // longhand border properties (not the `border` shorthand): the focus and drag
-  // states override them, and React cannot restore a shorthand cleanly
-  borderWidth: '2px', borderStyle: 'dashed', borderColor: 'var(--ink-muted)', borderRadius: '6px', padding: '10px', backgroundColor: 'var(--surface-alt)',
-  minHeight: '130px', cursor: 'default', outline: 'none', display: 'flex', flexWrap: 'wrap', alignContent: 'flex-start',
-  gap: '10px', boxSizing: 'border-box', position: 'relative', transition: 'background-color 0.1s, border-color 0.1s'
-};
-const zoneReadyStyle = { borderColor: 'var(--brand)', borderStyle: 'solid', backgroundColor: 'color-mix(in srgb, var(--brand) 10%, var(--surface))', boxShadow: '0 0 0 3px color-mix(in srgb, var(--brand) 25%, transparent)' };
-const zoneDragStyle = { borderColor: 'var(--status-ok)', borderStyle: 'solid', backgroundColor: 'color-mix(in srgb, var(--status-ok) 12%, var(--surface))', boxShadow: '0 0 0 3px color-mix(in srgb, var(--status-ok) 25%, transparent)' };
-const zonePromptStyle = { flex: '1 1 100%', alignSelf: 'center', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '12px', padding: '8px' };
-const shortWidth = '150px';
-// Pictures are shown 500 px wide (smaller only when the area is narrower), height in
-// proportion, wrapping onto the next line; a click opens one at 100% (its
-// natural resolution, scrollable when larger than the window). (They used to be
-// thumbnails of at most 160 x 120 px.)
-const THUMB_WIDTH = 500;
-const thumbStyle = { position: 'relative', border: '1px solid var(--line)', borderRadius: '4px', padding: '4px', backgroundColor: 'var(--surface)', maxWidth: '100%', boxSizing: 'border-box' };
-const thumbButtonStyle = { display: 'block', padding: 0, margin: 0, border: 'none', background: 'none', cursor: 'zoom-in', maxWidth: '100%' };
-const thumbImgStyle = { display: 'block', width: `${THUMB_WIDTH}px`, maxWidth: '100%', height: 'auto' };
-const lightboxStyle = {
-  position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, zIndex: 10000, backgroundColor: 'color-mix(in srgb, var(--chrome) 70%, transparent)',
-  display: 'flex', overflow: 'auto', cursor: 'zoom-out', padding: '16px', boxSizing: 'border-box'
-};
-// natural size, no cap; margin:auto centres it while it fits and lets the overlay scroll when it does not
-const lightboxImgStyle = { display: 'block', flexShrink: 0, margin: 'auto', maxWidth: 'none', backgroundColor: 'var(--surface)', boxShadow: '0 4px 24px color-mix(in srgb, var(--chrome) 70%, transparent)' };
-const thumbRemoveStyle = {
-  position: 'absolute', top: '-8px', right: '-8px', width: '20px', height: '20px', lineHeight: '16px', padding: 0,
-  borderRadius: '50%', border: '1px solid var(--surface)', backgroundColor: 'var(--danger)', color: 'var(--on-chrome)', cursor: 'pointer', fontSize: '14px', textAlign: 'center'
-};
-const readyChipStyle = { position: 'absolute', top: '6px', right: '8px', fontSize: '11px', color: 'var(--on-chrome)', backgroundColor: 'var(--brand)', borderRadius: '3px', padding: '1px 6px' };
-
-function PictureIcon() {
-  return (
-    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--ink-muted)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <circle cx="8.5" cy="9.5" r="1.5" />
-      <path d="M21 16l-5-5-8 9" />
-    </svg>
-  );
-}
-
-// One stored picture. The server only serves pictures to the signed-in owner,
-// so it is fetched through coreApi.api and shown from a blob URL.
-function ImageThumb({ api, proposalId, image, onRemove, disabled }) {
-  const [url, setUrl] = useState(null);
-  const [open, setOpen] = useState(false);
-
-  // Esc closes the full-size view
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = e => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
-  useEffect(() => {
-    let alive = true;
-    let objectUrl = null;
-    api.get(`/cryoem/proposals/${proposalId}/images/${image.id}`, { responseType: 'blob' })
-      .then(res => {
-        if (!alive) return;
-        objectUrl = URL.createObjectURL(res.data);
-        setUrl(objectUrl);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [api, proposalId, image.id]);
-
-  return (
-    <div style={thumbStyle}>
-      {url ? (
-        <button type="button" style={thumbButtonStyle} onClick={() => setOpen(true)} aria-label={`View ${image.filename} full size`} title="Click to view full size">
-          <img src={url} alt={image.filename} style={thumbImgStyle} />
-        </button>
-      ) : <div style={{ width: '120px', height: '80px', color: 'var(--ink-muted)', fontSize: '11px' }}>Loading...</div>}
-      <div style={{ fontSize: '11px', color: 'var(--ink-muted)', maxWidth: `${THUMB_WIDTH}px`, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-        {image.filename} ({image.width_px}x{image.height_px})
-      </div>
-      {open && url && (
-        <div style={lightboxStyle} role="dialog" aria-modal="true" aria-label={image.filename} onClick={() => setOpen(false)}>
-          <img src={url} alt={image.filename} style={lightboxImgStyle} />
-        </div>
-      )}
-      <button type="button" style={thumbRemoveStyle} onClick={() => onRemove(image)} disabled={disabled}
-        aria-label={`Remove ${image.filename}`} title="Remove">×</button>
-    </div>
-  );
-}
-
-function imageFilesFrom(clipboardData) {
-  const files = [];
-  for (const item of Array.from(clipboardData?.items || [])) {
-    if (item.kind === 'file' && /^image\//.test(item.type)) {
-      const f = item.getAsFile();
-      if (f) files.push(f);
-    }
-  }
-  return files;
-}
-
-function isEditable(el) {
-  return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
-}
-
-function ImageBox({ api, proposalId, label, hint, images, onAdd, onRemove, busy }) {
-  const zoneRef = useRef(null);
-  const fileRef = useRef(null);
-  const [focused, setFocused] = useState(false);
-  const [hovered, setHovered] = useState(false);
-  const [dragging, setDragging] = useState(false);
-  const onAddRef = useRef(onAdd);
-  onAddRef.current = onAdd;
-
-  // Ctrl+V while this area is focused, or while the pointer is over it (and
-  // the keyboard focus is not in a text field, where a paste means text).
-  useEffect(() => {
-    if (!focused && !hovered) return undefined;
-    function onPaste(e) {
-      if (!focused && isEditable(document.activeElement)) return;
-      const files = imageFilesFrom(e.clipboardData);
-      if (!files.length) return;
-      e.preventDefault();
-      onAddRef.current(files);
-    }
-    document.addEventListener('paste', onPaste);
-    return () => document.removeEventListener('paste', onPaste);
-  }, [focused, hovered]);
-
-  const style = { ...zoneStyle, ...(dragging ? zoneDragStyle : focused ? zoneReadyStyle : {}) };
-
-  return (
-    <div>
-      <label style={labelStyle}>{label}</label>
-      {hint && <div style={{ ...hintTextStyle, marginBottom: '4px' }}>{hint}</div>}
-      <div
-        ref={zoneRef}
-        tabIndex={0}
-        role="group"
-        aria-label={`${label}: pictures. Click to focus, then paste an image with Ctrl+V or drop image files here.`}
-        style={style}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
-        onDragOver={e => { e.preventDefault(); setDragging(true); }}
-        onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setDragging(false); }}
-        onDrop={e => { e.preventDefault(); setDragging(false); onAdd(e.dataTransfer.files); }}
-      >
-        {focused && <span style={readyChipStyle}>Ready to paste (Ctrl+V)</span>}
-        {images.map(img => <ImageThumb key={img.id} api={api} proposalId={proposalId} image={img} onRemove={onRemove} disabled={busy} />)}
-        <div style={{ ...zonePromptStyle, ...(images.length ? { padding: '2px', fontSize: '11px' } : {}) }}>
-          {images.length === 0 && <div><PictureIcon /></div>}
-          Click here, then paste (Ctrl+V), or drop images here
-        </div>
-      </div>
-      <div style={{ marginTop: '6px' }}>
-        <button type="button" style={btnStyle('var(--ink-muted)')} onClick={() => fileRef.current && fileRef.current.click()} disabled={busy}>Upload files…</button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/png,image/jpeg,image/gif"
-          multiple
-          style={{ display: 'none' }}
-          aria-label={`Upload ${label} image files`}
-          onChange={e => { const files = Array.from(e.target.files); e.target.value = ''; if (files.length) onAdd(files); }}
-        />
-      </div>
-    </div>
-  );
-}
-
 const isDraft = v => v !== null && typeof v === 'object' && typeof v.title === 'string';
 
-function ProposalTab({ coreApi, selection }) {
+function ProposalTab({ coreApi, selection, list }) {
   const { api } = coreApi;
   const [proposals, setProposals] = useState(null);
   const [samples, setSamples] = useState([]);
@@ -389,8 +195,6 @@ function ProposalTab({ coreApi, selection }) {
   const imageLoadSeq = useRef(0);
   const [warning, setWarning] = useState('');
   const [notice, setNotice] = useState('');
-  const visible = (proposals || []).filter(p => inSelectedProject(p, selection));
-  const table = useTableSort(coreApi, visible, PROPOSAL_COLUMNS, 'cryoem.proposal.proposals');
 
   // Kept across leaving the tab and reloading, per user and per project tab:
   // which proposal is open (null | 'new' | proposal id) and the form draft.
@@ -660,8 +464,8 @@ function ProposalTab({ coreApi, selection }) {
     return (
       <div style={{ marginTop: '18px', display: 'flex', alignItems: 'center', gap: '6px' }}>
         <div style={{ fontSize: '13px', fontWeight: 'bold' }}>{title}</div>
-        <Tip coreApi={coreApi} tab="proposal" tipKey="pictures" anchor="proposal-pictures" />
-        <Help coreApi={coreApi} page="proposal" anchor="proposal-pictures" label={title} />
+        <Tip coreApi={coreApi} tab="forms" tipKey="pictures" anchor="proposal-pictures" />
+        <Help coreApi={coreApi} page="forms" anchor="proposal-pictures" label={title} />
       </div>
     );
   }
@@ -692,7 +496,7 @@ function ProposalTab({ coreApi, selection }) {
       <ImageBox
         key={section}
         api={api}
-        proposalId={editing}
+        srcOf={image => `/cryoem/proposals/${editing}/images/${image.id}`}
         label={IMAGE_BOXES[section].label}
         hint={IMAGE_BOXES[section].hint}
         images={images.filter(i => i.section === section)}
@@ -718,8 +522,22 @@ function ProposalTab({ coreApi, selection }) {
           value={draft.project_id} open={draft.moving}
           onChange={move => { setDraft(d => ({ ...d, ...move })); setSavedNote(false); }} />
 
-        <label style={labelStyle}><Tip coreApi={coreApi} tab="proposal" tipKey="title">Proposal title (for your own reference)</Tip></label>
+        <label style={labelStyle}><Tip coreApi={coreApi} tab="forms" tipKey="title">Proposal title (for your own reference)</Tip></label>
         <input style={inputStyle} value={draft.title} onChange={e => setField('title', e.target.value)} />
+
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <div>
+            <label style={labelStyle}><Tip coreApi={coreApi} tab="forms" tipKey="bag_session">BAG / session</Tip></label>
+            <input style={{ ...inputStyle, width: '200px' }} maxLength={40} value={draft.bag_session} aria-label="BAG / session"
+              onChange={e => setField('bag_session', e.target.value)} />
+          </div>
+          <div>
+            <label style={labelStyle}><Tip coreApi={coreApi} tab="forms" tipKey="status">Status</Tip></label>
+            <select style={{ ...inputStyle, width: '160px' }} value={draft.status} aria-label="Status" onChange={e => setField('status', e.target.value)}>
+              {STATUSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </div>
+        </div>
 
         <div style={{ ...hintTextStyle, marginTop: '14px', marginBottom: 0 }}>
           Applicant
@@ -792,7 +610,7 @@ function ProposalTab({ coreApi, selection }) {
 
         {imageBox('map3d')}
 
-        {shortField('pixel_size', <Tip coreApi={coreApi} tab="proposal" tipKey="pixel_size">Requested pixel size</Tip>)}
+        {shortField('pixel_size', <Tip coreApi={coreApi} tab="forms" tipKey="pixel_size">Requested pixel size</Tip>)}
 
         <label style={labelStyle}>Particles per micrograph and requested micrographs, or tomograms</label>
         <div style={{ ...hintTextStyle, marginBottom: '4px' }}>
@@ -814,7 +632,7 @@ function ProposalTab({ coreApi, selection }) {
 
         {shortField('number_of_samples', 'Number of samples')}
 
-        <label style={labelStyle}><Tip coreApi={coreApi} tab="proposal" tipKey="grid">Grid type</Tip></label>
+        <label style={labelStyle}><Tip coreApi={coreApi} tab="forms" tipKey="grid">Grid type</Tip></label>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           {GRID_MENUS.map(m => {
             const goldOnly = m.key === 'grid_metal' && draft.grid_foil === 'UltrAuFoil';
@@ -861,48 +679,8 @@ function ProposalTab({ coreApi, selection }) {
     );
   }
 
-  return (
-    <div>
-      <WarningNote text={warning} />
-      <InfoNote text={notice} />
-      <div style={{ marginBottom: '16px' }}>
-        <CreateTask coreApi={coreApi} selection={selection}>
-          <button type="button" style={btnStyle('var(--status-ok)')} onClick={startNew}>+ New proposal</button>
-        </CreateTask>
-      </div>
-      {visible.length === 0 ? (
-        <div style={emptyStyle}>
-          {selection.isTemplate ? 'No proposals from before projects.' : 'No proposals in this project yet.'}
-        </div>
-      ) : (
-        <div style={wrapperStyle}>
-          <table style={tableStyle}>
-            <thead style={theadStyle}>
-              <tr>
-                <SortTh coreApi={coreApi} table={table} column="title" label="Title" style={thStyle}>Title</SortTh>
-                <SortTh coreApi={coreApi} table={table} column="edited" label="Last edited" style={thStyle}>Last edited</SortTh>
-                <th style={thStyle}></th>
-              </tr>
-            </thead>
-            <tbody>
-              {table.rows.map(p => (
-                <tr key={p.id} style={isReadOnly(p) ? { color: 'var(--ink-muted)', backgroundColor: 'var(--surface-alt)' } : undefined}>
-                  <td style={tdStyle}>{p.title}</td>
-                  <td style={tdStyle}>{formatDateTime(p.updated_at)}</td>
-                  <td style={tdStyle}>
-                    <button type="button" style={btnStyle('var(--brand)')} onClick={() => startEdit(p)}>{isReadOnly(p) ? 'View' : 'Edit'}</button>
-                    <button type="button" style={btnStyle('var(--status-ok)')} onClick={() => exportDocx(p.id, p.title)} disabled={busy}>Export .docx</button>
-                    <WriteButton record={p} style={btnStyle('var(--danger)')} onClick={() => remove(p)}>Delete</WriteButton>
-                    {isReadOnly(p) && <div style={hintTextStyle}>{p.read_only_reason}</div>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  );
+  // nothing of a proposal is open: the Forms list
+  return list({ proposals, busy, warning, notice, formError, startNew, startEdit, remove, exportDocx });
 }
 
 export default ProposalTab;

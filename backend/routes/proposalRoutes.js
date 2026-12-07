@@ -1,3 +1,6 @@
+// "eBIC sample proposal" forms of the Forms page (the session reports:
+// formRoutes.js). The "Forms" right on core's Access page is needed for every
+// call.
 // BAG time-request proposals (Northern cryo-EM BAG form): users keep drafts
 // of proposals, each in a project (read access shows a proposal, write access
 // changes it - see ../utils/projects.js), edit them, attach pictures (atlas,
@@ -10,6 +13,8 @@ const { SECTIONS, IMAGE_SECTIONS, GRID_OPTIONS, buildProposalDocx } = require('.
 const { imageInfo } = require('../utils/imageInfo');
 const { recordRights, withRights, targetProject } = require('../utils/projects');
 const { syncItem, removeItem, moveOldRecords } = require('../utils/projectItems');
+const { formsGuard, namesOf } = require('../forms/access');
+const { STATUSES } = require('../forms/sessionReport');
 
 const FIELD_KEYS = SECTIONS.map(s => s.key);
 const MAX_FIELD_LENGTH = 20000;
@@ -37,7 +42,9 @@ const APPLICANT_KEYS = [
   'applicant_group_id', 'applicant_group'
 ];
 const EXTRA_KEYS = [...Object.keys(SAFETY_KEYS), ...NUMBER_KEYS, 'symmetry', ...Object.keys(GRID_OPTIONS), ...COLLECTION_KEYS, ...APPLICANT_KEYS];
-const ALL_KEYS = [...FIELD_KEYS, ...EXTRA_KEYS];
+// for the Forms list: not printed on the form
+const LIST_KEYS = ['bag_session', 'status'];
+const ALL_KEYS = [...FIELD_KEYS, ...EXTRA_KEYS, ...LIST_KEYS];
 
 function isEmpty(v) {
   return v === undefined || v === null || String(v).trim() === '';
@@ -94,6 +101,9 @@ function fieldsFromBody(body) {
     if (sym !== 'C1' && !SYMMETRY_RE.test(sym)) return { error: 'symmetry must be C1, Cn, Dn (n = 2 or more), T, O or I' };
     fields.symmetry = sym;
   }
+  fields.bag_session = isEmpty(body.bag_session) ? null : String(body.bag_session).trim().slice(0, 40);
+  fields.status = isEmpty(body.status) ? 'draft' : String(body.status);
+  if (!STATUSES.includes(fields.status)) return { error: `status must be one of ${STATUSES.join(', ')}` };
   return { fields };
 }
 
@@ -179,6 +189,7 @@ function exportFilename(title) {
 
 module.exports = function buildRouter(coreApi) {
   const router = express.Router();
+  const may = formsGuard(coreApi);
 
   // A proposal from before projects stays private to its owner.
   const rightsFor = user => recordRights(coreApi, user, row => {
@@ -207,7 +218,7 @@ module.exports = function buildRouter(coreApi) {
   // GET /api/cryoem/applicants/:userId - the person's job position and group as
   // core records them (the page locks those pickers when core has a value).
   // Who can be chosen is core's own UserPicker; nothing here lists people.
-  router.get('/applicants/:userId', coreApi.authenticateToken, async (req, res) => {
+  router.get('/applicants/:userId', may, async (req, res) => {
     try {
       const rec = await applicantRecord(coreApi, req.params.userId);
       if (!rec) return res.status(404).json({ error: 'User not found' });
@@ -218,16 +229,17 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // GET /api/cryoem/proposals - every proposal the caller may see, newest edit first
-  router.get('/proposals', coreApi.authenticateToken, async (req, res) => {
+  router.get('/proposals', may, async (req, res) => {
     const conn = await coreApi.pool.getConnection();
     try {
       await moveOldRecords(coreApi, conn, req.headers.authorization);
       const rows = await conn.query('SELECT * FROM cryoem_proposals ORDER BY updated_at DESC, id DESC');
       const rights = rightsFor(req.user);
+      const names = await namesOf(coreApi);
       const visible = [];
       for (const row of rows) {
         const r = await rights(row);
-        if (r.canRead) visible.push(withRights(row, r));
+        if (r.canRead) visible.push({ ...withRights(row, r), owner_name: names(row.owner_id) });
       }
       res.json(visible);
     } catch (err) {
@@ -238,7 +250,7 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // POST /api/cryoem/proposals - in a project the caller may write to
-  router.post('/proposals', coreApi.authenticateToken, async (req, res) => {
+  router.post('/proposals', may, async (req, res) => {
     const { fields, error } = fieldsFromBody(req.body || {});
     if (error) return res.status(400).json({ error });
     if (!fields.title) return res.status(400).json({ error: 'title is required' });
@@ -263,7 +275,7 @@ module.exports = function buildRouter(coreApi) {
 
   // PUT /api/cryoem/proposals/:id - needs write access to its project (and to
   // the new one when it is moved)
-  router.put('/proposals/:id', coreApi.authenticateToken, async (req, res) => {
+  router.put('/proposals/:id', may, async (req, res) => {
     const { fields, error } = fieldsFromBody(req.body || {});
     if (error) return res.status(400).json({ error });
     if (!fields.title) return res.status(400).json({ error: 'title is required' });
@@ -289,7 +301,7 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // DELETE /api/cryoem/proposals/:id - needs write access to its project
-  router.delete('/proposals/:id', coreApi.authenticateToken, async (req, res) => {
+  router.delete('/proposals/:id', may, async (req, res) => {
     const conn = await coreApi.pool.getConnection();
     try {
       const found = await proposalFor(conn, req.params.id, req.user, { write: true });
@@ -306,7 +318,7 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // GET /api/cryoem/proposals/:id/export - the filled-in BAG form as .docx (read access)
-  router.get('/proposals/:id/export', coreApi.authenticateToken, async (req, res) => {
+  router.get('/proposals/:id/export', may, async (req, res) => {
     const conn = await coreApi.pool.getConnection();
     try {
       const found = await proposalFor(conn, req.params.id, req.user);
@@ -335,7 +347,7 @@ module.exports = function buildRouter(coreApi) {
   // removed with write access ----
 
   // GET /api/cryoem/proposals/:id/images - list (no picture data)
-  router.get('/proposals/:id/images', coreApi.authenticateToken, async (req, res) => {
+  router.get('/proposals/:id/images', may, async (req, res) => {
     const conn = await coreApi.pool.getConnection();
     try {
       const found = await proposalFor(conn, req.params.id, req.user);
@@ -356,7 +368,7 @@ module.exports = function buildRouter(coreApi) {
   // The body is the raw picture file (Content-Type: image/*), at most 8 MB.
   router.post(
     '/proposals/:id/images',
-    coreApi.authenticateToken,
+    may,
     express.raw({ type: ['image/*', 'application/octet-stream'], limit: MAX_IMAGE_BYTES }),
     async (req, res) => {
       const section = String(req.query.section || '');
@@ -393,7 +405,7 @@ module.exports = function buildRouter(coreApi) {
   );
 
   // GET /api/cryoem/proposals/:id/images/:imageId - the picture itself
-  router.get('/proposals/:id/images/:imageId', coreApi.authenticateToken, async (req, res) => {
+  router.get('/proposals/:id/images/:imageId', may, async (req, res) => {
     const conn = await coreApi.pool.getConnection();
     try {
       const found = await proposalFor(conn, req.params.id, req.user);
@@ -417,7 +429,7 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // DELETE /api/cryoem/proposals/:id/images/:imageId
-  router.delete('/proposals/:id/images/:imageId', coreApi.authenticateToken, async (req, res) => {
+  router.delete('/proposals/:id/images/:imageId', may, async (req, res) => {
     const conn = await coreApi.pool.getConnection();
     try {
       const found = await proposalFor(conn, req.params.id, req.user, { write: true });

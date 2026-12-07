@@ -1,0 +1,20 @@
+[
+  { "key": "microscope", "label": "Microscope", "hint": "Krios I, II, III or IV." },
+  { "key": "voltage", "label": "Voltage (kV)", "hint": "Always 300.", "preset": "300", "min": 300, "max": 300 },
+  { "key": "c1", "label": "C1 aperture (µm)", "hint": "2000, 70, 50 or 30.", "oneOf": [2000, 70, 50, 30] },
+  { "key": "c2", "label": "C2 aperture (µm)", "hint": "150, 100, 70 or 50.", "oneOf": [150, 100, 70, 50] },
+  { "key": "objective", "label": "Objective aperture (µm)", "hint": "100, 70, phase plate or retracted.", "oneOf": [100, 70], "words": ["phase plate", "retracted"] },
+  { "key": "magnification", "label": "Nominal magnification (x)", "hint": "In the range 30k to 300k.", "min": 30000, "max": 300000 },
+  { "key": "pixel_size", "label": "Calibrated pixel size (Å)", "hint": "About 0.4 to 1, two or three significant figures.", "min": 0.35, "max": 1.2 },
+  { "key": "cs", "label": "Spherical aberration (mm)", "hint": "Always 2.7 mm.", "preset": "2.7", "min": 2.7, "max": 2.7 },
+  { "key": "defocus", "label": "Defocus values (µm)", "hint": "Values in the range 0.4 to 2, for example -2.0 to -0.6 every 0.2." },
+  { "key": "fluence", "label": "Total electron fluence at sample (e⁻/Å²)", "hint": "Near 50.", "min": 20, "max": 80 },
+  { "key": "detector", "label": "Detector used", "hint": "F-IVi or K3.", "words": ["F-IVi", "K3"] },
+  { "key": "flux", "label": "Electron flux at detector (e⁻/pixel²/s)", "hint": "4 to 15.", "min": 4, "max": 15 },
+  { "key": "exposure", "label": "Exposure time (s)", "hint": "2 to 10.", "min": 2, "max": 10 },
+  { "key": "filter", "label": "Energy filter used", "hint": "Selectris (with F-IVi) or GIF (with K3).", "words": ["Selectris", "GIF"] },
+  { "key": "slit", "label": "Energy filter slit width (eV)", "hint": "5 to 20 eV.", "min": 5, "max": 20 },
+  { "key": "format", "label": "Image format", "hint": "EER or TIFF.", "words": ["EER", "TIFF"] },
+  { "key": "frames", "label": "Number of frames", "hint": "Something like 500 to 2000.", "min": 20, "max": 5000 },
+  { "key": "micrographs", "label": "Number of micrographs collected", "hint": "Hundreds to tens of thousands.", "min": 50, "max": 100000 }
+]

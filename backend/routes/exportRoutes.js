@@ -24,6 +24,7 @@ const { createWriter } = require('../export/client');
 const { addAiRoutes } = require('./aiExport');
 const { readGpuLimit } = require('../export/gpuLimit');
 const { prefill } = require('../export/prefill');
+const { addReportPrefillRoutes } = require('./reportPrefillRoutes');
 const evidenceOf = require('../export/microscopeEvidence');
 const { suggested, extensionOf } = require('../export/pattern');
 const { readSettings, jobPlan, STEPS } = require('../export/plan');
@@ -394,6 +395,8 @@ function addExportRoutes(router, {
     if (candidates.length > 1 && !key) problems.push(`The dataset has ${candidates.length} folders of movies and none is the obvious one: the first was read.`);
     if (!candidate) problems.push('No movie files are recorded for this dataset.');
     const sampleRoot = candidate ? candidate.sampleRoot : '';
+    // not part of the AI's answer: the session report's "fill from a dataset" counts them
+    const movies = candidate ? candidate.files : 0;
     const [xml, session] = [await read().epuXml(found.dataset.id, sampleRoot), await read().epuSession(found.dataset.id, sampleRoot)];
     const documents = await read().documents(found.dataset.id);
     // the gain references kept with these movies
@@ -406,11 +409,11 @@ function addExportRoutes(router, {
       }, { timeoutMs: VALUES_TIMEOUT_MS });
     } catch (err) {
       problems.push('The files of this dataset could not be looked at now.');
-      return { status: 200, json: { dataset, evidence, problems } };
+      return { status: 200, movies, json: { dataset, evidence, problems } };
     }
     if (!answer.ok) {
       problems.push(`The dataset folder cannot be looked at (${evidenceOf.reason(answer.why)}).`);
-      return { status: 200, json: { dataset, evidence, problems } };
+      return { status: 200, movies, json: { dataset, evidence, problems } };
     }
     const use = (what, one, ofValues) => {
       if (!one) problems.push(`No ${what} is recorded for this dataset.`);
@@ -431,7 +434,7 @@ function addExportRoutes(router, {
       if (doc.why || doc.problem) problems.push(`${doc.file} (a document) ${evidenceOf.reason(doc.why || doc.problem)}.`);
       else evidence.push(...evidenceOf.ofDocument(doc.file, doc.lines));
     }
-    return { status: 200, json: { dataset, evidence: evidenceOf.scrub(evidence), problems: problems.map(evidenceOf.hideServer) } };
+    return { status: 200, movies, json: { dataset, evidence: evidenceOf.scrub(evidence), problems: problems.map(evidenceOf.hideServer) } };
   }
 
   const exportValues = async (req, res) => {
@@ -772,6 +775,11 @@ function addExportRoutes(router, {
     console.log(`[cryoem] export ${row.id}: finished e-mail sent again by user ${req.user.id}`);
     return res.json({ export: await oneDetail(row.id, req.user) });
   }));
+
+  addReportPrefillRoutes(router, {
+    coreApi, need, view: guards.view, directUserOnly: guards.directUserOnly, handle, toId, datasetEvidence,
+    records: async () => (await listed(theParts())).datasets
+  });
 
   addAiRoutes(router, {
     coreApi, guards, handle, theParts, oneDataset, showing, listed, toId, express, optionsFor, valuesFor,

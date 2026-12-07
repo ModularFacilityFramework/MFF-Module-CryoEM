@@ -16,7 +16,7 @@
 // template filler - keep it as new tabs get added.
 import React, { useEffect, useRef, useState } from 'react';
 import SampleTab from './SampleTab';
-import ProposalTab from './ProposalTab';
+import FormsTab from './FormsTab';
 import OverviewTab from './OverviewTab';
 import PageAccessTab from './PageAccessTab';
 import TemControlTab from './TemControlTab';
@@ -32,9 +32,12 @@ import { Help } from '../help';
 // something the access list itself can grant/revoke.
 const TABS = [
   { key: 'sample', label: 'Sample', component: SampleTab, byProject: true },
-  { key: 'proposal', label: 'Proposal', component: ProposalTab, byProject: true },
   { key: 'overview', label: 'Overview', component: OverviewTab }
 ];
+
+// The forms hold people's reports: core's page access decides (closed until
+// given), and the backend enforces it. It comes after Sample.
+const FORMS_TAB = { key: 'forms', label: 'Forms', component: FormsTab, byProject: true };
 
 // TemControl can drive a microscope, so it is not in the list above (which only
 // hides tabs on screen): core's page access decides, and the backend enforces it.
@@ -46,7 +49,7 @@ const CRYOSPARC_TAB = { key: 'cryosparc', label: 'cryoSPARC', component: Cryospa
 const RAWDATA_TAB = { key: 'rawdata', label: 'Raw data', component: RawdataTab };
 // EPU import comes before Raw data: where an EPU session arrives and is copied from
 const EPU_TAB = { key: 'epu', label: 'EPU import', component: EpuTab };
-const GUARDED = [TEMCONTROL_TAB.key, CRYOSPARC_TAB.key, RAWDATA_TAB.key, EPU_TAB.key];
+const GUARDED = [FORMS_TAB.key, TEMCONTROL_TAB.key, CRYOSPARC_TAB.key, RAWDATA_TAB.key, EPU_TAB.key];
 const isRawOpen = v => v === null || (typeof v === 'object' && Number.isInteger(v.datasetId) &&
   (v.dirId === null || Number.isInteger(v.dirId)));
 
@@ -90,9 +93,11 @@ function Dashboard({ coreApi }) {
   // (same as elsewhere in this module), everyone else only sees a tab once
   // one of their roles has been explicitly granted it there.
   const [access, setAccess] = useState(null);
-  const [activeTab, setActiveTab] = usePageState(
+  const [savedTab, setActiveTab] = usePageState(
     coreApi, 'dashboard.activeTab', null, v => v === null || typeof v === 'string'
   );
+  // the Forms tab was called Proposal
+  const activeTab = savedTab === 'proposal' ? FORMS_TAB.key : savedTab;
 
   // what Raw data had open: "Open in Raw data" on the EPU tab sets it, then shows that tab
   const [, setRawOpen] = usePageState(coreApi, 'rawdata.open', null, isRawOpen);
@@ -120,6 +125,7 @@ function Dashboard({ coreApi }) {
   const canManageRawdata = pages.includes('rawdata_manage');
   const canRawdata = canManageRawdata || pages.includes(RAWDATA_TAB.key);
   const canExport = pages.includes('cryosparc_export');
+  const canForms = pages.includes(FORMS_TAB.key);
 
   useEffect(() => {
     api.get('/cryoem/page-access')
@@ -135,6 +141,7 @@ function Dashboard({ coreApi }) {
   const visibleTabs = TABS.filter(
     tab => canManageUsers || (access[tab.key] || []).some(role => userRoles.includes(role))
   );
+  if (canForms) visibleTabs.splice(visibleTabs[0] && visibleTabs[0].key === 'sample' ? 1 : 0, 0, FORMS_TAB);
   if (canTemControl) visibleTabs.push(TEMCONTROL_TAB);
   if (canEpu) visibleTabs.push(EPU_TAB);
   if (canRawdata) visibleTabs.push(RAWDATA_TAB);
