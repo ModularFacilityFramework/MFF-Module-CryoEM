@@ -1,6 +1,7 @@
 // A session report as a .docx, laid out as the eBIC report document is: the
-// title line, the data table (parameters down, one column per sample), then each
-// sample's paragraph and pictures. Made from scratch, so that it can be pasted
+// session's line (a heading), the data table (parameters down, one column per
+// sample), then each sample's "name: paragraph" and its pictures with their
+// captions under them. Made from scratch, so that it can be pasted
 // into the shared document. A4 with 2.54 cm margins; Arial.
 const JSZip = require('jszip');
 
@@ -19,11 +20,27 @@ const escapeXml = text => String(text)
 
 const FONT = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>';
 
-function paragraph(text, { bold = false, italic = false, size = 20, after = 120, keep = false } = {}) {
-  const run = `<w:rPr>${FONT}${bold ? '<w:b/><w:bCs/>' : ''}${italic ? '<w:i/><w:iCs/>' : ''}<w:sz w:val="${size}"/><w:szCs w:val="${size}"/></w:rPr>`;
-  const props = `<w:pPr>${keep ? '<w:keepNext/>' : ''}<w:spacing w:before="0" w:after="${after}" w:line="240" w:lineRule="auto"/>${run}</w:pPr>`;
-  return `<w:p>${props}${text === '' ? '' : `<w:r>${run}<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r>`}</w:p>`;
+const runProps = ({ bold, underline, size }) => `<w:rPr>${FONT}${bold ? '<w:b/><w:bCs/>' : ''}<w:sz w:val="${size}"/><w:szCs w:val="${size}"/>${underline ? '<w:u w:val="single"/>' : ''}</w:rPr>`;
+const run = (text, props) => `<w:r>${runProps(props)}<w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r>`;
+
+// `lead` is put underlined in front: "lead: text"
+function paragraph(text, { bold = false, size = 22, after = 120, keep = false, lead = '' } = {}) {
+  const props = `<w:pPr>${keep ? '<w:keepNext/>' : ''}<w:spacing w:before="0" w:after="${after}" w:line="240" w:lineRule="auto"/>${runProps({ bold, size })}</w:pPr>`;
+  const rest = lead ? `:${text ? ` ${text}` : ''}` : text;
+  return `<w:p>${props}${lead ? run(lead, { bold, underline: true, size }) : ''}${rest ? run(rest, { bold, size }) : ''}</w:p>`;
 }
+
+// the session's line is a "heading 3", as in the shared document: it takes that
+// document's own style when pasted there
+const heading = text => `<w:p><w:pPr><w:pStyle w:val="Heading3"/></w:pPr><w:r><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>`;
+
+const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+  + '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+  + '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>'
+  + '<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>'
+  + '<w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="240" w:after="160"/><w:outlineLvl w:val="2"/></w:pPr>'
+  + '<w:rPr><w:rFonts w:ascii="Montserrat Medium" w:hAnsi="Montserrat Medium" w:cs="Montserrat Medium"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:style>'
+  + '</w:styles>';
 
 function table({ head, rows }) {
   const samples = head.length - 1;
@@ -80,7 +97,7 @@ function picture(image, relId, number) {
 async function buildReportDocx(shown) {
   const zip = new JSZip();
   const media = [];
-  const body = [paragraph(shown.title, { bold: true, size: 22, after: 160, keep: true })];
+  const body = [heading(shown.title)];
   for (const text of shown.notes) body.push(paragraph(text));
   // Word needs a paragraph between a table and what follows it
   if (shown.table) {
@@ -88,13 +105,14 @@ async function buildReportDocx(shown) {
   }
   for (const sample of shown.samples) {
     if (!sample.paragraphs.length && !sample.images.length) continue;
-    body.push(paragraph(sample.heading, { bold: true, keep: true }));
-    for (const text of sample.paragraphs) body.push(paragraph(text));
+    body.push(paragraph(sample.paragraphs[0] || '', { lead: sample.name, keep: !sample.paragraphs.length }));
+    for (const text of sample.paragraphs.slice(1)) body.push(paragraph(text));
     for (const image of sample.images) {
       const number = media.length + 1;
       const ext = EXTENSIONS[image.mime_type] || 'png';
       media.push({ relId: `rId${number}`, target: `media/image${number}.${ext}`, ext, data: image.data });
-      body.push(picture(image, `rId${number}`, number), paragraph(image.caption, { italic: true, size: 17, after: 160 }));
+      body.push(picture(image, `rId${number}`, number));
+      if (image.caption) body.push(paragraph(image.caption, { after: 200 }));
     }
   }
 
@@ -105,6 +123,7 @@ async function buildReportDocx(shown) {
     + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
     + `<Default Extension="xml" ContentType="application/xml"/>${types}`
     + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+    + '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
     + '</Types>', { createFolders: false });
   zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
@@ -119,8 +138,10 @@ async function buildReportDocx(shown) {
     + '</w:body></w:document>', { createFolders: false });
   zip.file('word/_rels/document.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
     + media.map(m => `<Relationship Id="${m.relId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${m.target}"/>`).join('')
     + '</Relationships>', { createFolders: false });
+  zip.file('word/styles.xml', STYLES, { createFolders: false });
   for (const m of media) zip.file(`word/${m.target}`, m.data, { createFolders: false });
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }

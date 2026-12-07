@@ -31,7 +31,7 @@ function fromEvidence(evidence, dataset = {}, known = []) {
   const matches = byId.length ? byId : known.filter(m => same(m.instrumentModels, model));
   if (matches.length === 1) {
     set('microscope', matches[0].name, 'the facility\'s list of microscopes');
-    if (matches[0].csMm !== null && matches[0].csMm !== undefined) set('cs', matches[0].csMm, 'the facility\'s list of microscopes');
+    if (matches[0].csMm !== null && matches[0].csMm !== undefined) set('cs', `${matches[0].csMm} mm`, 'the facility\'s list of microscopes');
   }
 
   set('voltage', number(first('AccelerationVoltage', 'epu_movie_xml'), 0), xml);
@@ -50,7 +50,8 @@ function fromEvidence(evidence, dataset = {}, known = []) {
 
   const inserted = first('filter/EnergySelectionSlitInserted');
   if (inserted && /^true$/i.test(String(inserted.value))) {
-    set('slit', number(first('filter/EnergySelectionSlitWidth'), 1), xml);
+    const width = number(first('filter/EnergySelectionSlitWidth'), 1);
+    if (width) set('slit', `${width} eV`, xml);
     if (values.detector === 'F-IVi') set('filter', 'Selectris', xml);
     if (values.detector === 'K3') set('filter', 'GIF', xml);
   }

@@ -21,7 +21,7 @@ import { downloadBlob } from '../download';
 import { pairWarning, warningFor } from '../reportChecks';
 import { CreateTask, MoveField, NewRecordProject, ReadOnlyNote, WarningNote, isReadOnly, pageScope, refreshTabs } from '../projects';
 
-const MICROSCOPES = ['Krios I', 'Krios II', 'Krios III', 'Krios IV'];
+const MICROSCOPES = ['Krios 1', 'Krios 2', 'Krios 3', 'Krios 4'];
 const KINDS = [['class2d', '2D classes'], ['fsc', 'FSC curve'], ['map', '3D map'], ['micrograph', 'Micrograph'], ['other', 'Other']];
 const SUGGESTIONS = {
   microscope: MICROSCOPES, objective: ['100', '70', 'phase plate', 'retracted'], c1: ['2000', '70', '50', '30'], c2: ['150', '100', '70', '50'],
@@ -303,6 +303,20 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing }) {
     change(d => ({ ...d, samples: d.samples.map(s => ({ ...s, values: { ...s.values, [row.key]: first } })) }));
   }
 
+  // a column's filled settings into the other columns ("same as dataset 1")
+  function copyToOthers(from, index) {
+    const rows = ROWS.map(r => r.key).filter(k => k !== 'micrographs' && String(from.values[k] || '').trim());
+    if (!rows.length) { setError(`Fill the column of ${from.name || `dataset ${index + 1}`} first.`); return; }
+    const differs = latest.current.samples.some(s => s.key !== from.key &&
+      rows.some(k => String(s.values[k] || '').trim() && s.values[k] !== from.values[k]));
+    if (differs && !window.confirm(`Replace what differs in the other columns with the values of ${from.name || `dataset ${index + 1}`}?`)) return;
+    setError('');
+    change(d => ({
+      ...d,
+      samples: d.samples.map(s => (s.key === from.key ? s : { ...s, values: { ...s.values, ...Object.fromEntries(rows.map(k => [k, from.values[k]])) } }))
+    }));
+  }
+
   function addSample() {
     change(d => ({ ...d, samples: [...d.samples, newSample(d.samples[d.samples.length - 1], d.microscope)] }));
   }
@@ -449,15 +463,8 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing }) {
         {editing === 'new' && <NewRecordProject selection={selection} />}
         <MoveField coreApi={coreApi} record={record} selection={selection} rememberAs="cryoem.report.projectMove"
           value={draft.project_id} open={draft.moving} onChange={move => change(d => ({ ...d, ...move }))} />
+        <div style={hintStyle}>Printed as the session&apos;s line: start - end. Short description. Magnification note. Led by.</div>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          {field('bag_session', 'BAG session ID', 'bag_session', '160px', { maxLength: 40, placeholder: 'e.g. BI00000-1' })}
-          <div style={{ flex: '1 1 140px' }}>
-            <label style={labelStyle} htmlFor="report-microscope">Microscope</label>
-            <select id="report-microscope" style={inputStyle} value={draft.microscope} disabled={locked} onChange={e => setMicroscope(e.target.value)}>
-              <option value="">—</option>
-              {[...MICROSCOPES, ...(draft.microscope && !MICROSCOPES.includes(draft.microscope) ? [draft.microscope] : [])].map(m => <option key={m} value={m}>{m}</option>)}
-            </select>
-          </div>
           {[['start_at', 'Start'], ['end_at', 'End']].map(([key, label]) => (
             <div key={`${editing}-${key}`} style={{ flex: '1 1 190px' }}>
               <label style={labelStyle} htmlFor={`report-${key}`}>{label}</label>
@@ -466,6 +473,21 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing }) {
                 onBad={bad => setBadDates(b => (!!b[key] === bad ? b : { ...b, [key]: bad }))} />
             </div>
           ))}
+          {field('title', 'Short description', 'report_title', '320px', { maxLength: 200, placeholder: 'e.g. Long session for several small SPA projects' })}
+        </div>
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          {field('magnification_note', 'Magnification note', 'magnification_note', '260px', { maxLength: 200, placeholder: 'e.g. High mag for high resolution' })}
+          {field('people', 'Led by', 'people', '220px', { maxLength: 500, placeholder: 'A name' })}
+        </div>
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <div style={{ flex: '1 1 140px' }}>
+            <label style={labelStyle} htmlFor="report-microscope">Microscope (fills the table)</label>
+            <select id="report-microscope" style={inputStyle} value={draft.microscope} disabled={locked} onChange={e => setMicroscope(e.target.value)}>
+              <option value="">—</option>
+              {[...MICROSCOPES, ...(draft.microscope && !MICROSCOPES.includes(draft.microscope) ? [draft.microscope] : [])].map(m => <option key={m} value={m}>{m}</option>)}
+            </select>
+          </div>
+          {field('bag_session', 'BAG session ID (optional, not printed)', 'bag_session', '200px', { maxLength: 40, placeholder: 'e.g. BI00000-1' })}
           <div style={{ flex: '0 1 140px' }}>
             <label style={labelStyle} htmlFor="report-status"><Tip coreApi={coreApi} tab="forms" tipKey="status">Status</Tip></label>
             <select id="report-status" style={inputStyle} value={draft.status} disabled={locked} onChange={e => setField('status', e.target.value)}>
@@ -473,12 +495,7 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing }) {
             </select>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          {field('people', 'People and lead', 'people', '320px', { maxLength: 500 })}
-          {field('magnification_note', 'Magnification note', 'magnification_note', '220px', { maxLength: 200, placeholder: 'e.g. High magnification (~0.65 Å/pixel)' })}
-          {field('title', 'Title in the list (optional)', 'report_title', '220px', { maxLength: 200 })}
-        </div>
-        <label style={labelStyle} htmlFor="report-notes">Notes on the session (printed under the title line)</label>
+        <label style={labelStyle} htmlFor="report-notes">Notes on the session (printed under the session&apos;s line)</label>
         <textarea id="report-notes" style={{ ...inputStyle, minHeight: '52px' }} value={draft.notes} disabled={locked} onChange={e => setField('notes', e.target.value)} />
       </div>
 
@@ -499,6 +516,9 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing }) {
                         <button type="button" style={smallStyle} disabled={locked || index === draft.samples.length - 1} onClick={() => moveSample(index, 1)} aria-label={`Move ${sampleName(sample, index)} right`}>→</button>
                         <button type="button" style={smallStyle} disabled={locked} onClick={() => removeSample(sample, index)}>Remove</button>
                       </div>
+                      {draft.samples.length > 1 && !locked && (
+                        <button type="button" style={{ ...smallStyle, marginTop: '4px' }} onClick={() => copyToOthers(sample, index)}>Copy to the others</button>
+                      )}
                     </th>
                   ))}
                 </tr>

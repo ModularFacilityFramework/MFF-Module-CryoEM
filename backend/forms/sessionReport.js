@@ -1,12 +1,12 @@
 // The "eBIC session report" form: what is saved of a report, and the report as
-// it is printed (the title line, the data table, then each sample's paragraph
-// and pictures). The .docx (reportDocx.js) and the page's preview both come from
+// it is printed (the session's line, the data table, then each sample's
+// paragraph and pictures). The .docx (reportDocx.js) and the page's preview both come from
 // layout(), so they cannot differ. The data table's rows are reportRows.json,
 // which the page reads too. Pure functions.
 const ROWS = require('./reportRows.json');
 
 const STATUSES = ['draft', 'ready', 'submitted'];
-const MICROSCOPES = ['Krios I', 'Krios II', 'Krios III', 'Krios IV'];
+const MICROSCOPES = ['Krios 1', 'Krios 2', 'Krios 3', 'Krios 4'];
 const IMAGE_KINDS = ['class2d', 'fsc', 'map', 'micrograph', 'other'];
 const MAX_SAMPLES = 20;
 const SAMPLE_KEY = /^[a-z0-9]{4,24}$/;
@@ -98,7 +98,7 @@ function samplesOf(text) {
   }
 }
 
-// what a report is listed as, where no title was typed
+// what a report is listed as, where no short description was typed
 function shownTitle(row) {
   if (row.title) return row.title;
   const names = (row.samples || []).map(s => s.name).filter(Boolean);
@@ -106,36 +106,36 @@ function shownTitle(row) {
   return row.bag_session ? `Session report ${row.bag_session}` : 'Session report';
 }
 
-// "BI00000-1: On Krios I: Titan Krios I at Diamond from 09:00 Mon 15 Jun 2026
-// until 09:00 Wed 17 Jun 2026. A Person: apoferritin. High magnification."
-// What is not filled in is left out
+// The session's line, as in the shared report document:
+// "09:00 Fri 20 Nov 2026 - 09:00 Mon 23 Nov 2026. A short description. High
+// magnification. Led by A Person." The BAG session ID is not printed. What is
+// not filled in is left out
 function titleLine(report) {
-  const start = when(report.start_at);
-  const end = when(report.end_at);
-  const microscope = report.microscope || '';
-  let where = microscope ? `On ${microscope}: ${/^krios/i.test(microscope) ? `Titan ${microscope} at Diamond` : microscope}` : '';
-  const times = [start ? `from ${spoken(start)}` : '', end ? `until ${spoken(end)}` : ''].filter(Boolean).join(' ');
-  where = [where, times].filter(Boolean).join(' ');
-  const head = [report.bag_session, where].filter(Boolean).join(': ');
+  const times = [when(report.start_at), when(report.end_at)].filter(Boolean).map(spoken).join(' - ');
+  const lead = report.people && !/^led by\b/i.test(report.people) ? `Led by ${report.people}` : report.people;
   const stop = text => (/[.!?:]$/.test(text) ? text : `${text}.`);
-  return [head, report.people, report.magnification_note].filter(Boolean).map(stop).join(' ') || 'Session report';
+  return [times, report.title, report.magnification_note, lead].filter(Boolean).map(stop).join(' ') || 'Session report';
 }
 
 const sampleName = (sample, index) => sample.name || `Dataset ${index + 1}`;
 
-function sampleHeading(sample, index) {
+// What a sample's paragraph starts with: whose it is, or the sample's own name
+// where no owner is given; both when one person has several samples
+function leadName(sample, index, samples) {
   const owner = sample.owner_name
     ? `${sample.owner_name}${sample.group_name ? ` (${sample.group_name})` : ''}`
-    : sample.group_name;
-  return [owner, sampleName(sample, index)].filter(Boolean).join(': ');
+    : '';
+  if (!owner) return sampleName(sample, index);
+  const several = samples.filter(s => s.owner_name === sample.owner_name).length > 1;
+  return several ? `${owner}, ${sampleName(sample, index)}` : owner;
 }
 
 // images: [{ id, sample_key, position, caption, ... }]
-// -> { title, notes: [paragraphs], table: { head, rows }, samples: [{ key, heading,
-//      paragraphs, images }] }. Pictures are numbered through the whole report
+// -> { title, notes: [paragraphs], table: { head, rows }, samples: [{ key, name,
+//      paragraphs, images }] }. A sample is printed as "name: paragraph", then
+// its pictures, each with its caption under it
 function layout(report, images = []) {
   const paragraphs = text => String(text || '').split('\n').map(t => t.trim()).filter(Boolean);
-  let figure = 0;
   const ordered = [...images].sort((a, b) => a.position - b.position || a.id - b.id);
   return {
     title: titleLine(report),
@@ -146,12 +146,9 @@ function layout(report, images = []) {
     } : null,
     samples: report.samples.map((sample, index) => ({
       key: sample.key,
-      heading: sampleHeading(sample, index),
+      name: leadName(sample, index, report.samples),
       paragraphs: paragraphs(sample.paragraph),
-      images: ordered.filter(i => i.sample_key === sample.key).map(image => {
-        figure += 1;
-        return { ...image, caption: `Figure ${figure}.${image.caption ? ` ${image.caption}` : ''}` };
-      })
+      images: ordered.filter(i => i.sample_key === sample.key).map(image => ({ ...image, caption: image.caption || '' }))
     }))
   };
 }

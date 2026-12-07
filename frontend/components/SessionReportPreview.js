@@ -1,11 +1,12 @@
 // The session report as it will be printed (the server's layout() of what is
 // saved), drawn with plain inline styles so that "Copy" pastes it into a shared
-// document as it looks: title line, table, then each sample's paragraph and
-// pictures. The pictures are put in as data, since a pasted link to MFF would
+// document as it looks: the session's heading, the table, then each sample's
+// paragraph and pictures. The pictures are put in as data, since a pasted link to MFF would
 // not open for others.
 import React, { useEffect, useRef, useState } from 'react';
 
 const page = { backgroundColor: '#ffffff', color: '#222222', fontFamily: 'Arial, sans-serif', fontSize: '10pt', padding: '16px', maxWidth: '640px', border: '1px solid var(--line)', borderRadius: '4px', overflowX: 'auto' };
+const headingStyle = { fontSize: '12pt', fontWeight: 500, margin: '0 0 10px' };
 const cell = { border: '1px solid #000000', padding: '2px 6px', fontSize: '9pt', verticalAlign: 'middle', textAlign: 'left' };
 const buttonStyle = { padding: '5px 10px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: 'var(--brand)', marginRight: '6px' };
 
@@ -80,7 +81,7 @@ function SessionReportPreview({ api, reportId, stamp }) {
       </div>
       <div style={page}>
         <div ref={node}>
-          <p><strong>{shown.title}</strong></p>
+          <h3 style={headingStyle}>{shown.title}</h3>
           {shown.notes.map((text, i) => <p key={i}>{text}</p>)}
           {shown.table && (
             <table style={{ borderCollapse: 'collapse' }}>
@@ -92,13 +93,13 @@ function SessionReportPreview({ api, reportId, stamp }) {
           )}
           {shown.samples.filter(s => s.paragraphs.length || s.images.length).map(sample => (
             <div key={sample.key}>
-              <p><strong>{sample.heading}</strong></p>
-              {sample.paragraphs.map((text, i) => <p key={i}>{text}</p>)}
+              <p><u>{sample.name}</u>:{sample.paragraphs[0] ? ` ${sample.paragraphs[0]}` : ''}</p>
+              {sample.paragraphs.slice(1).map((text, i) => <p key={i}>{text}</p>)}
               {sample.images.map(image => (
                 <div key={image.id}>
                   <p><img src={pictures[image.id]} alt={image.caption} width={Math.min(560, image.width_px)}
                     height={Math.round(image.height_px * Math.min(560, image.width_px) / image.width_px)} /></p>
-                  <p><em>{image.caption}</em></p>
+                  {image.caption && <p>{image.caption}</p>}
                 </div>
               ))}
             </div>
