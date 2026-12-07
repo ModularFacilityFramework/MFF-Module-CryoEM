@@ -25,10 +25,11 @@ module.exports = function register(coreApi) {
   router.use(buildTemControlRouter(moduleApi));
   const cryosparcRouter = buildCryosparcRouter(moduleApi);
   router.use(cryosparcRouter);
-  router.use(buildRawdataRouter(moduleApi, { tab: cryosparcRouter.tab }));
+  const rawdataRouter = buildRawdataRouter(moduleApi, { tab: cryosparcRouter.tab });
+  router.use(rawdataRouter);
   router.use(buildFolderRouter(moduleApi));
   router.use(buildEpuRouter(moduleApi));
-  router.use(buildExperimentRouter(moduleApi));
+  router.use(buildExperimentRouter(moduleApi, { raw: rawdataRouter.data }));
   return {
     router,
     moduleId: manifest.id,

@@ -113,7 +113,7 @@ function facilityFrom(body) {
 const samples = n => `${n} sample${n === 1 ? '' : 's'}`;
 
 // what the Summary says is still missing, as sentences
-function missingOf(experiment, lines, facility, report, shipments = []) {
+function missingOf(experiment, lines, facility, report, shipments = [], datasets = 0) {
   const missing = [];
   if (!experiment.start_at || !experiment.end_at) missing.push('The start and end of the visit.');
   if (!experiment.microscope) missing.push('The microscope.');
@@ -132,10 +132,11 @@ function missingOf(experiment, lines, facility, report, shipments = []) {
   if (experiment.status === 'shipped' && !(facility && facility.is_own) && !shipments.some(s => s.sent_on)) {
     missing.push('When the samples were sent.');
   }
+  if (!datasets && ['collected', 'processing'].includes(experiment.status)) missing.push('The datasets.');
   return missing;
 }
 
 module.exports = {
   STATUSES, DECISIONS, GRID_FIELDS, EXPERIMENT_FIELDS, LINE_FIELDS, FACILITY_FIELDS, FIRST_FACILITIES,
-  SHIPMENT_FIELDS, experimentFrom, lineFrom, shipmentFrom, placeFrom, facilityFrom, microscopesOf, missingOf
+  SHIPMENT_FIELDS, isDay, experimentFrom, lineFrom, shipmentFrom, placeFrom, facilityFrom, microscopesOf, missingOf
 };

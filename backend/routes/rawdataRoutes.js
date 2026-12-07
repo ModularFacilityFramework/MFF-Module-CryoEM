@@ -365,6 +365,8 @@ module.exports = function buildRouter(coreApi, {
     guards: { view: [VIEW, MANAGE], directUserOnly, asSelf, tab: TAB }
   });
   router.exportRuns = exportParts.runs;
+  // what the Experiments page reads of this tab
+  router.data = { datasetEvidence: exportParts.datasetEvidence, records: async () => (await listed(theParts())).datasets };
 
   router.parts = theParts;
   return router;

@@ -23,10 +23,11 @@ const COLUMNS = {
   microscope: { value: e => e.microscope, type: 'text' },
   led: { value: e => e.led_by, type: 'text' },
   status: { value: e => wordOf(STATUSES, e.status), type: 'text' },
-  samples: { value: e => e.samples, type: 'number' }
+  samples: { value: e => e.samples, type: 'number' },
+  datasets: { value: e => e.datasets, type: 'number' }
 };
 const HEADS = [['facility', 'Facility'], ['visit', 'Visit'], ['title', 'Title'], ['dates', 'Dates'], ['microscope', 'Microscope'],
-  ['led', 'Led by'], ['status', 'Status'], ['samples', 'Samples']];
+  ['led', 'Led by'], ['status', 'Status'], ['samples', 'Samples'], ['datasets', 'Datasets']];
 const isText = v => typeof v === 'string';
 
 function ExperimentsTab({ coreApi, canManage }) {
@@ -122,6 +123,7 @@ function ExperimentsTab({ coreApi, canManage }) {
                   <td style={styles.td}>{e.led_by}</td>
                   <td style={styles.td}>{wordOf(STATUSES, e.status)}</td>
                   <td style={styles.number}>{e.samples}</td>
+                  <td style={styles.number}>{e.datasets}</td>
                   <td style={styles.td}><button type="button" style={styles.smallButton} onClick={() => setOpen(e.id)}>Open</button></td>
                 </tr>
               ))}

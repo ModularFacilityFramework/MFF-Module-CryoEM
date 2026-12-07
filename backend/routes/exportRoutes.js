@@ -787,7 +787,7 @@ function addExportRoutes(router, {
     datasetEvidence
   });
 
-  return { runs, summaries };
+  return { runs, summaries, datasetEvidence };
 }
 
 module.exports = { addExportRoutes, blockedExport, stateWords, EXPORT };

@@ -698,3 +698,31 @@ CREATE TABLE IF NOT EXISTS cryoem_experiment_shipments (
   KEY idx_experiment (experiment_id),
   FOREIGN KEY (experiment_id) REFERENCES cryoem_experiments(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- a dataset of an experiment. It points to the incoming EPU session folder, the
+-- Raw data dataset (both may be empty), and holds what a person typed
+CREATE TABLE IF NOT EXISTS cryoem_experiment_datasets (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  experiment_id BIGINT NOT NULL,
+  -- the sample's line, where the dataset is of one sample
+  line_id BIGINT NULL,
+  -- spa, tomo or screening
+  kind VARCHAR(10) NOT NULL DEFAULT 'spa',
+  label VARCHAR(200) NOT NULL DEFAULT '',
+  session_path VARCHAR(4096) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL,
+  -- cryoem_rd_datasets; found through the copy where not chosen
+  dataset_id BIGINT NULL,
+  -- days typed over what MFF recorded, 'YYYY-MM-DD'
+  downloaded_on VARCHAR(10) NOT NULL DEFAULT '',
+  copied_on VARCHAR(10) NOT NULL DEFAULT '',
+  exported_on VARCHAR(10) NOT NULL DEFAULT '',
+  -- JSON: the data collection values a person typed
+  typed MEDIUMTEXT NULL,
+  -- JSON: { at, values, problems } as last read from the files
+  read_values MEDIUMTEXT NULL,
+  -- JSON: what the other records last said, kept in case they go
+  kept MEDIUMTEXT NULL,
+  version INT NOT NULL DEFAULT 1,
+  KEY idx_experiment (experiment_id),
+  FOREIGN KEY (experiment_id) REFERENCES cryoem_experiments(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

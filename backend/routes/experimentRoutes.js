@@ -9,6 +9,7 @@ const { recordRights } = require('../utils/projects');
 const { namesOf } = require('../forms/access');
 const { addFormRoutes, formsOf } = require('../experiments/forms');
 const { addShippingRoutes, shipmentsOf } = require('../experiments/shipping');
+const { createData, addDataRoutes } = require('../experiments/data');
 
 const SEE = 'experiments';
 const MANAGE = 'experiments_manage';
@@ -28,8 +29,9 @@ const stale = what => ({
   code: 'changed'
 });
 
-module.exports = function buildRouter(coreApi) {
+module.exports = function buildRouter(coreApi, { raw = null, epuJobs } = {}) {
   const router = express.Router();
+  const data = createData(coreApi, { raw, epuJobs });
   const need = pages => (coreApi.requirePage
     ? coreApi.requirePage(pages)
     : (req, res) => res.status(403).json({ error: 'This MFF-core is too old for the Experiments page.' }));
@@ -121,7 +123,8 @@ module.exports = function buildRouter(coreApi) {
   router.get('/experiments', view, handle('list the experiments', async (req, res, conn) => {
     const known = await facilities(conn);
     const rows = await conn.query(
-      `SELECT e.*, (SELECT COUNT(*) FROM cryoem_experiment_lines l WHERE l.experiment_id = e.id) AS samples
+      `SELECT e.*, (SELECT COUNT(*) FROM cryoem_experiment_lines l WHERE l.experiment_id = e.id) AS samples,
+              (SELECT COUNT(*) FROM cryoem_experiment_datasets d WHERE d.experiment_id = e.id) AS datasets
          FROM cryoem_experiments e ORDER BY e.start_at DESC, e.id DESC`
     );
     res.json({
@@ -130,6 +133,7 @@ module.exports = function buildRouter(coreApi) {
         ...row,
         notes: row.notes || '',
         samples: Number(row.samples),
+        datasets: Number(row.datasets),
         facility_name: (known.find(f => f.id === row.facility_id) || {}).name || ''
       }))
     });
@@ -187,13 +191,14 @@ module.exports = function buildRouter(coreApi) {
     const forms = await formsOf(coreApi, conn, req.user, experiment, lines);
     const shipments = await shipmentsOf(conn, row.id);
     const names = await namesOf(coreApi);
+    const [count] = await conn.query('SELECT COUNT(*) AS n FROM cryoem_experiment_datasets WHERE experiment_id = ?', [row.id]);
     return res.status(status).json({
       experiment: { ...experiment, owner_name: names(row.owner_id) },
       facility,
       lines,
       forms,
       shipments,
-      missing: model.missingOf(experiment, lines, facility, forms.report, shipments),
+      missing: model.missingOf(experiment, lines, facility, forms.report, shipments, Number(count.n)),
       ...extra
     });
   }
@@ -236,6 +241,7 @@ module.exports = function buildRouter(coreApi) {
     if (!existing) return res.status(404).json({ error: 'That experiment is not there any more.' });
     await conn.query('DELETE FROM cryoem_experiment_lines WHERE experiment_id = ?', [existing.id]);
     await conn.query('DELETE FROM cryoem_experiment_shipments WHERE experiment_id = ?', [existing.id]);
+    await conn.query('DELETE FROM cryoem_experiment_datasets WHERE experiment_id = ?', [existing.id]);
     await conn.query('DELETE FROM cryoem_experiments WHERE id = ?', [existing.id]);
     return res.json({ deleted: true });
   }));
@@ -310,6 +316,8 @@ module.exports = function buildRouter(coreApi) {
   router.delete('/experiments/:id/lines/:lineId', manage, handle('remove the sample', async (req, res, conn) => {
     const existing = await lineOf(conn, req);
     if (!existing) return noLine(res);
+    // its datasets stay, no longer of a sample
+    await conn.query('UPDATE cryoem_experiment_datasets SET line_id = NULL WHERE line_id = ?', [existing.id]);
     await conn.query('DELETE FROM cryoem_experiment_lines WHERE id = ?', [existing.id]);
     await touch(conn, existing.experiment_id);
     return sendExperiment(req, res, conn, existing.experiment_id);
@@ -331,7 +339,8 @@ module.exports = function buildRouter(coreApi) {
     return res.status(201).json({ copied: true });
   }));
 
-  addFormRoutes(router, { coreApi, manage, need, handle, oneRow, sampleRights, linesOf, sendExperiment });
+  addFormRoutes(router, { coreApi, manage, need, handle, oneRow, sampleRights, linesOf, sendExperiment, data });
+  addDataRoutes(router, { coreApi, data, view, manage, handle, oneRow, touch, stale, linesOf });
   addShippingRoutes(router, { manage, handle, oneRow, insert, update, touch, stale, sendExperiment });
 
   return router;

@@ -8,6 +8,8 @@ export const GRID_FIELDS = [
   ['blot_time', 'Blot time (s)'], ['blot_force', 'Blot force'], ['humidity', 'Humidity (%)'], ['temperature', 'Temperature (°C)']
 ];
 
+export const KINDS = [['spa', 'Single particle'], ['tomo', 'Tomography'], ['screening', 'Screening']];
+
 export const wordOf = (list, key) => (list.find(item => item[0] === key) || list[0])[1];
 export const dayRange = e => [formatDate(e.start_at), formatDate(e.end_at)].filter(Boolean)
   .filter((day, i, all) => all.indexOf(day) === i).join(' – ');

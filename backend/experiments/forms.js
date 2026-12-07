@@ -12,6 +12,7 @@ const REPORT_ROWS = require('../forms/reportRows.json');
 const { FIELDS: REPORT_FIELDS } = require('../routes/formRoutes');
 const { fieldsFromBody, resolveApplicant, applicantRecord, ALL_KEYS } = require('../routes/proposalRoutes');
 const { namesOf, PAGE: FORMS_PAGE } = require('../forms/access');
+const { reportValues } = require('./collection');
 
 const SYMMETRY = /^(C([1-9]|[1-9]\d)|D([2-9]|[1-9]\d)|T|O|I)$/;
 
@@ -85,14 +86,21 @@ function proposalFromSample(experiment, sample, components, applicant) {
 }
 
 // a new session report, with what the experiment already holds: one column per
-// sample taken forward (all that are not ruled out, while none is)
-function reportFromExperiment(experiment, lines) {
+// dataset, with the values known of it; while there is none, one per sample taken
+// forward (all that are not ruled out, while none is). `datasets`: as the Data
+// part shows them to this person
+function reportFromExperiment(experiment, lines, datasets = []) {
   const taken = lines.filter(l => l.decision === 'taken');
-  const columns = (taken.length ? taken : lines.filter(l => l.decision !== 'not_taken')).slice(0, report.MAX_SAMPLES);
+  const wanted = datasets.length
+    ? datasets.map(d => ({ line: lines.find(l => l.id === d.line_id) || null, label: d.label, values: reportValues(d.values || {}) }))
+    : (taken.length ? taken : lines.filter(l => l.decision !== 'not_taken')).map(line => ({ line, values: {} }));
   const presets = Object.fromEntries(REPORT_ROWS.map(r => [r.key, r.preset || '']));
-  const sample = (name, ownerId, ownerName) => ({
-    key: crypto.randomBytes(5).toString('hex'), name, owner_user_id: ownerId, owner_name: ownerName,
-    values: { ...presets, microscope: experiment.microscope }
+  const column = ({ line, label, values }) => ({
+    key: crypto.randomBytes(5).toString('hex'),
+    name: (line && line.name) || label || '',
+    owner_user_id: line ? line.owner_id : null,
+    owner_name: line ? line.owner_name : '',
+    values: { ...presets, microscope: experiment.microscope, ...values }
   });
   return {
     title: experiment.title,
@@ -101,11 +109,11 @@ function reportFromExperiment(experiment, lines) {
     start_at: experiment.start_at,
     end_at: experiment.end_at,
     people: experiment.led_by,
-    samples: columns.length ? columns.map(l => sample(l.name, l.owner_id, l.owner_name)) : [sample('', null, '')]
+    samples: wanted.length ? wanted.slice(0, report.MAX_SAMPLES).map(column) : [column({ line: null, values: {} })]
   };
 }
 
-function addFormRoutes(router, { coreApi, manage, need, handle, oneRow, sampleRights, linesOf, sendExperiment }) {
+function addFormRoutes(router, { coreApi, manage, need, handle, oneRow, sampleRights, linesOf, sendExperiment, data }) {
   const withForms = [...manage, need([FORMS_PAGE])];
   const gone = res => res.status(404).json({ error: 'That experiment is not there any more.' });
 
@@ -205,7 +213,8 @@ function addFormRoutes(router, { coreApi, manage, need, handle, oneRow, sampleRi
     const target = await targetProject(coreApi, req, (req.body || {}).project_id, null);
     if (target.error) return res.status(target.status).json({ error: target.error });
     const lines = await linesOf(conn, experiment.id, req.user);
-    const made = report.reportFrom(reportFromExperiment(experiment, lines));
+    const datasets = await data.datasetsOf(conn, experiment.id, lines, req.user, true);
+    const made = report.reportFrom(reportFromExperiment(experiment, lines, datasets));
     if (made.error) return res.status(400).json({ error: made.error });
     const result = await conn.query(
       `INSERT INTO cryoem_session_reports (${REPORT_FIELDS.join(', ')}, samples, project_id, owner_id)
