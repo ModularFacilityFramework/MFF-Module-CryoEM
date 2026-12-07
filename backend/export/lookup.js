@@ -101,4 +101,19 @@ function ownerProblem(user, lists, signInEmail) {
   return NOT_FOUND;
 }
 
-module.exports = { createLookup, ownerProblem, NOT_FOUND };
+// The cryoSPARC user a person is, found as ownerProblem does: by user name, else
+// by e-mail address. { id, signedIn } where signedIn says it is the account MFF
+// itself signs in with (whose jobs are those MFF made for everybody); id '' if none
+function cryosparcUserOf(user, lists, signInEmail) {
+  const plain = value => String(value || '').trim().toLowerCase();
+  const named = plain(user && user.username);
+  const mail = plain(user && user.email);
+  if (named && named === plain(lists.me.name)) return { id: lists.me.id, signedIn: true };
+  const byName = named && lists.users.find(u => plain(u.login) === named);
+  if (byName) return { id: byName.id, signedIn: false };
+  if (mail && mail === plain(signInEmail)) return { id: lists.me.id, signedIn: true };
+  const byMail = mail && lists.users.find(u => (u.emails || []).some(e => plain(e) === mail));
+  return { id: byMail ? byMail.id : '', signedIn: false };
+}
+
+module.exports = { createLookup, ownerProblem, cryosparcUserOf, NOT_FOUND };

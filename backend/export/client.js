@@ -307,6 +307,8 @@ function jobOf(record) {
     queueStatus: textOf(record.queue_status, 60),
     queueMessage: textOf(record.queue_message, 300),
     error: textOf(errors.length ? errors[errors.length - 1] : '', 500),
+    // the cryoSPARC user the record says made it, '' where it does not say
+    createdById: typeof record.created_by_user_id === 'string' && PARTS.user.test(record.created_by_user_id) ? record.created_by_user_id : '',
     workspaces: (Array.isArray(record.workspace_uids) ? record.workspace_uids : [])
       .map(String).filter(w => PARTS.workspace.test(w)),
     queuedAt: textOf(record.queued_at, 40),
@@ -400,6 +402,8 @@ function createWriter(connection, { fetchImpl, waitMs, browseWaitMs = BROWSE_WAI
     project: uid => orNull(async () => asProject(await read('project', { parts: { project: uid } }))),
     workspaces: uid => pages('workspaces', [['project_uid', uid]], workspaceOf, 'list of workspaces'),
     jobsIn: (uid, workspace) => pages('jobs', [['project_uid', uid], ['workspace_uid', workspace]], jobOf, 'list of jobs'),
+    // every job of one project
+    jobsOfProject: uid => pages('jobs', [['project_uid', uid]], jobOf, 'list of jobs'),
     // these jobs of one project; one that is gone is simply not in the answer
     jobsNamed: (uid, jobUids) => pages('jobs', [['project_uid', uid], ...jobUids.map(j => ['uid', j])], jobOf, 'list of jobs'),
     job: (uid, job) => orNull(async () => jobOf(await read('job', { parts: { project: uid, job } }))),

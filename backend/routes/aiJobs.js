@@ -7,6 +7,7 @@
 //   POST /external/cryosparc/job-plans/:planId/start                 makes and queues one job
 //   GET  /external/cryosparc/projects/:uid/jobs/:juid/results        read only
 //   GET  /external/cryosparc/projects/:uid/jobs/:juid/details        read only
+//   GET  /external/cryosparc/my-jobs                                 read only
 //
 // What can be asked for is ../export/jobTypes.js and nothing else. A start needs
 // the person's own "Yes, queue it" click, which this module asks the AI module
@@ -16,7 +17,7 @@
 const { randomBytes } = require('crypto');
 const { readConfig } = require('../cryosparc/config');
 const { CryosparcError } = require('../cryosparc/client');
-const { ownerProblem } = require('../export/lookup');
+const { ownerProblem, cryosparcUserOf } = require('../export/lookup');
 const { readGpuLimit } = require('../export/gpuLimit');
 const { differences, dayOf } = require('../export/plan');
 const { scrub } = require('../export/scrub');
@@ -36,6 +37,11 @@ const OVER = ['completed', 'failed', 'killed'];
 const PROJECT_UID = /^P\d{1,9}$/;
 const WORKSPACE_UID = /^W\d{1,9}$/;
 const JOB_UID = /^J\d{1,9}$/;
+const JOB_STATES = ['building', 'queued', 'launched', 'started', 'running', 'waiting', 'completed', 'failed', 'killed'];
+const MY_JOBS_DEFAULT = ['queued', 'launched', 'started', 'running', 'waiting', 'failed'];
+const MY_JOBS_MAX = 100;
+// ISO times from cryoSPARC, newest first; a job without a time last
+const newest = (a, b) => (b.createdAt || '').localeCompare(a.createdAt || '') || Number(b.uid.slice(1)) - Number(a.uid.slice(1));
 
 // an answer that stops the request
 const no = (status, error, extra = {}) => ({ stop: { status, body: { error, problems: [error], ...extra } } });
@@ -389,6 +395,73 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
       lane: job.lane || null,
       gpus: job.gpus,
       problems: job.problems
+    }));
+  }));
+
+  // The asking person's jobs, newest first, in the projects MFF offers: those the AI
+  // chat made for them, and those cryoSPARC says they made themself. Read only.
+  // The account MFF signs in with made jobs for everybody, so for a person who is
+  // that account only the AI chat's jobs are theirs.
+  router.get('/external/cryosparc/my-jobs', guard, asked('ai my jobs', async (req, res) => {
+    const wanted = req.query.status === undefined ? MY_JOBS_DEFAULT
+      : String(req.query.status).split(',').map(v => v.trim()).filter(Boolean);
+    if (!wanted.length || wanted.length > JOB_STATES.length || wanted.some(v => !JOB_STATES.includes(v))) {
+      return send(res, no(400, `status is a list of: ${JOB_STATES.join(', ')}.`).stop);
+    }
+    const howMany = req.query.limit === undefined ? 20 : Number(req.query.limit);
+    if (!Number.isInteger(howMany) || howMany < 1 || howMany > MY_JOBS_MAX) {
+      return send(res, no(400, `limit is a whole number from 1 to ${MY_JOBS_MAX}.`).stop);
+    }
+    const found = await signedIn();
+    if (found.stop) return send(res, found.stop);
+    const { config, lists, client } = found;
+    const me = cryosparcUserOf(req.user, lists, (config.connection || {}).email);
+    const problems = [];
+    if (me.signedIn) problems.push('You are the account MFF signs in to cryoSPARC with, which made jobs for everybody, so only the jobs the AI chat made for you are listed.');
+    else if (!me.id) problems.push('MFF found no cryoSPARC user for you, so only the jobs the AI chat made for you are listed.');
+    const byChat = new Set((await jobStore().madeBy(req.user.id)).map(r => `${r.projectUid} ${r.jobUid}`));
+    const mine = [];
+    let noCreator = 0;
+    for (const project of lists.projects) {
+      let jobs;
+      try {
+        jobs = await client.jobsOfProject(project.uid);
+      } catch (err) {
+        if (!(err instanceof CryosparcError)) throw err;
+        problems.push(`The jobs of ${project.uid} could not be read: ${err.message}`);
+        continue;
+      }
+      for (const job of jobs) {
+        if (job.deleted || !wanted.includes(job.status)) continue;
+        const chat = byChat.has(`${project.uid} ${job.uid}`);
+        const own = !me.signedIn && me.id && job.createdById === me.id;
+        if (!job.createdById) noCreator += 1;
+        if (chat || own) mine.push({ project, job, madeBy: chat ? 'ai_chat' : 'cryosparc_user' });
+      }
+    }
+    if (!me.signedIn && me.id && noCreator) {
+      problems.push(`${noCreator} jobs do not say who made them, so any of yours among them are not listed unless the AI chat made them.`);
+    }
+    mine.sort((a, b) => newest(a.job, b.job));
+    return res.json(scrub({
+      jobs: mine.slice(0, howMany).map(({ project, job, madeBy }) => ({
+        project: project.uid,
+        workspace: job.workspaces[0] || null,
+        uid: job.uid,
+        type: job.type,
+        title: job.title,
+        status: job.status,
+        queueMessage: job.queueMessage || null,
+        madeBy,
+        createdAt: job.createdAt || null,
+        queuedAt: job.queuedAt || null,
+        startedAt: job.startedAt || null,
+        endedAt: job.endedAt || null,
+        error: (job.error || '').split('\n')[0] || null,
+        lane: job.lane || null
+      })),
+      total: mine.length,
+      problems
     }));
   }));
 }

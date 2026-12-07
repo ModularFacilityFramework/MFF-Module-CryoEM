@@ -42,6 +42,14 @@ function createAiJobStore(pool) {
       );
     },
 
+    // the jobs a person's AI chat made, newest first
+    async madeBy(userId) {
+      return (await pool.query(
+        `SELECT * FROM cryoem_cs_ai_jobs WHERE user_id = ? AND job_uid IS NOT NULL AND job_uid <> '' ORDER BY id DESC LIMIT 500`,
+        [userId]
+      )).map(toRow);
+    },
+
     // those of a person that may still be queued or running
     async openOf(userId) {
       return (await pool.query(
