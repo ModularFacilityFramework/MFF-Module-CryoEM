@@ -37,11 +37,19 @@ const KEY_SETTINGS = ['accel_kv', 'cs_mm', 'psize_A', 'total_dose_e_per_A2', 'ee
 // not how the data were processed: none leaves
 const isPlace = p => /(^|_)(path|paths|dir|file|folder)$/.test(p.name) || JSON.stringify(p.value || '').includes('(a path)');
 
+// cryoSPARC's units for these, so that a number is not read in the wrong one
+// where its title does not say
+const UNITS = {
+  accel_kv: 'kV', cs_mm: 'mm', psize_A: 'Å', total_dose_e_per_A2: 'e⁻/Å²',
+  box_size_pix: 'pixels', bin_size_pix: 'pixels', diameter: 'Å', diameter_max: 'Å', refine_res_init: 'Å'
+};
+
 function settingsOf(params) {
   return params.filter(p => !isPlace(p)).map(p => ({
     name: p.name,
     title: p.title,
     value: p.value,
+    ...(UNITS[p.name] ? { unit: UNITS[p.name] } : {}),
     // null: cryoSPARC's defaults for the type were not read
     isDefault: p.changed === null ? null : !p.changed
   }));
