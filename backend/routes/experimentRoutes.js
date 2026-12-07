@@ -8,6 +8,7 @@ const model = require('../experiments/model');
 const { recordRights } = require('../utils/projects');
 const { namesOf } = require('../forms/access');
 const { addFormRoutes, formsOf } = require('../experiments/forms');
+const { addShippingRoutes, shipmentsOf } = require('../experiments/shipping');
 
 const SEE = 'experiments';
 const MANAGE = 'experiments_manage';
@@ -156,6 +157,9 @@ module.exports = function buildRouter(coreApi) {
         owner_id: row.found ? row.sample_owner : null,
         owner_name: row.found ? names(row.sample_owner) : '',
         proposal_id: row.proposal_id,
+        shipment_id: row.shipment_id,
+        puck: row.puck,
+        slot: row.slot,
         version: row.version,
         can_see: !!r.canRead,
         project_label: r.canRead ? r.label || '' : '',
@@ -181,13 +185,15 @@ module.exports = function buildRouter(coreApi) {
     const facility = (await facilities(conn)).find(f => f.id === row.facility_id) || null;
     const lines = await linesOf(conn, row.id, req.user);
     const forms = await formsOf(coreApi, conn, req.user, experiment, lines);
+    const shipments = await shipmentsOf(conn, row.id);
     const names = await namesOf(coreApi);
     return res.status(status).json({
       experiment: { ...experiment, owner_name: names(row.owner_id) },
       facility,
       lines,
       forms,
-      missing: model.missingOf(experiment, lines, facility, forms.report),
+      shipments,
+      missing: model.missingOf(experiment, lines, facility, forms.report, shipments),
       ...extra
     });
   }
@@ -229,6 +235,7 @@ module.exports = function buildRouter(coreApi) {
     const existing = await oneRow(conn, 'cryoem_experiments', req.params.id);
     if (!existing) return res.status(404).json({ error: 'That experiment is not there any more.' });
     await conn.query('DELETE FROM cryoem_experiment_lines WHERE experiment_id = ?', [existing.id]);
+    await conn.query('DELETE FROM cryoem_experiment_shipments WHERE experiment_id = ?', [existing.id]);
     await conn.query('DELETE FROM cryoem_experiments WHERE id = ?', [existing.id]);
     return res.json({ deleted: true });
   }));
@@ -325,6 +332,7 @@ module.exports = function buildRouter(coreApi) {
   }));
 
   addFormRoutes(router, { coreApi, manage, need, handle, oneRow, sampleRights, linesOf, sendExperiment });
+  addShippingRoutes(router, { manage, handle, oneRow, insert, update, touch, stale, sendExperiment });
 
   return router;
 };

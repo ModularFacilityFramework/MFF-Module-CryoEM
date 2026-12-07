@@ -3,13 +3,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ExperimentForm, { EMPTY_EXPERIMENT, FIELD_KEYS, isDraft } from './ExperimentForm';
 import ExperimentSamples from './ExperimentSamples';
 import ExperimentForms from './ExperimentForms';
+import ExperimentShipping from './ExperimentShipping';
 import { usePageState } from '../usePageState';
 import { Help } from '../help';
 import { dayRange, experimentName, isStale, messageOf } from '../experimentFormat';
 import { formatDateTime } from '../dates';
 import { styles } from '../cryosparcFormat';
 
-const SUBS = [['summary', 'Summary'], ['samples', 'Samples'], ['forms', 'Forms']];
+const SUBS = [['summary', 'Summary'], ['samples', 'Samples'], ['forms', 'Forms'], ['shipping', 'Shipping']];
 // facility-specific parts show where the facility uses them, or where one is
 // linked already
 const hasForms = ({ facility, forms, lines }) => !!((facility && (facility.uses_proposal || facility.uses_report)) ||
@@ -44,7 +45,7 @@ function Summary({ coreApi, data, facilities, canManage, onChanged, onReload, on
       .finally(() => setBusy(false));
   }
   function remove() {
-    if (!window.confirm(`Delete the experiment "${experimentName(experiment)}"? Its list of samples and what was typed here is lost. Samples, forms and data stay.`)) return;
+    if (!window.confirm(`Delete the experiment "${experimentName(experiment)}"? Its list of samples, its shipping and what was typed here are lost. Samples, forms and data stay.`)) return;
     coreApi.api.delete(`/cryoem/experiments/${experiment.id}`)
       .then(() => { reset(); onDeleted(); })
       .catch(err => setError(messageOf(err)));
@@ -110,6 +111,7 @@ function ExperimentPage({ coreApi, id, facilities, experiments, canManage, onClo
       {shownSub === 'summary' && <Summary coreApi={coreApi} data={data} facilities={facilities} canManage={canManage} onChanged={setData} onReload={load} onDeleted={onClose} />}
       {shownSub === 'samples' && <ExperimentSamples coreApi={coreApi} data={data} experiments={experiments} canManage={canManage} onChanged={setData} onReload={load} />}
       {shownSub === 'forms' && <ExperimentForms coreApi={coreApi} data={data} canManage={canManage} onChanged={setData} onReload={load} />}
+      {shownSub === 'shipping' && <ExperimentShipping coreApi={coreApi} data={data} canManage={canManage} onChanged={setData} onReload={load} />}
     </div>
   );
 }

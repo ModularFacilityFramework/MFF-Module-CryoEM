@@ -670,6 +670,31 @@ CREATE TABLE IF NOT EXISTS cryoem_experiment_lines (
   version INT NOT NULL DEFAULT 1,
   -- the sample's eBIC sample proposal for this visit (cryoem_proposals)
   proposal_id BIGINT NULL,
+  -- where the grids are: the parcel or dewar, the puck and the slot in it
+  shipment_id BIGINT NULL,
+  puck VARCHAR(40) NOT NULL DEFAULT '',
+  slot VARCHAR(20) NOT NULL DEFAULT '',
   UNIQUE KEY uq_sample (experiment_id, sample_id),
+  FOREIGN KEY (experiment_id) REFERENCES cryoem_experiments(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- a parcel or dewar of an experiment
+CREATE TABLE IF NOT EXISTS cryoem_experiment_shipments (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  experiment_id BIGINT NOT NULL,
+  label VARCHAR(100) NOT NULL DEFAULT '',
+  -- 'YYYY-MM-DD'
+  sent_on VARCHAR(10) NOT NULL DEFAULT '',
+  arrived_on VARCHAR(10) NOT NULL DEFAULT '',
+  returned_on VARCHAR(10) NOT NULL DEFAULT '',
+  carrier VARCHAR(100) NOT NULL DEFAULT '',
+  tracking VARCHAR(100) NOT NULL DEFAULT '',
+  notes TEXT NULL,
+  -- the same shipment in another system; nothing fills these yet
+  outside_system VARCHAR(40) NOT NULL DEFAULT '',
+  outside_reference VARCHAR(100) NOT NULL DEFAULT '',
+  outside_link VARCHAR(500) NOT NULL DEFAULT '',
+  version INT NOT NULL DEFAULT 1,
+  KEY idx_experiment (experiment_id),
   FOREIGN KEY (experiment_id) REFERENCES cryoem_experiments(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
