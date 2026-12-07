@@ -642,6 +642,8 @@ CREATE TABLE IF NOT EXISTS cryoem_experiments (
   status VARCHAR(12) NOT NULL DEFAULT 'planning',
   notes TEXT NULL,
   version INT NOT NULL DEFAULT 1,
+  -- the visit's eBIC session report (cryoem_session_reports), where there is one
+  report_id BIGINT NULL,
   owner_id BIGINT NOT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -666,6 +668,8 @@ CREATE TABLE IF NOT EXISTS cryoem_experiment_lines (
   humidity VARCHAR(40) NOT NULL DEFAULT '',
   temperature VARCHAR(40) NOT NULL DEFAULT '',
   version INT NOT NULL DEFAULT 1,
+  -- the sample's eBIC sample proposal for this visit (cryoem_proposals)
+  proposal_id BIGINT NULL,
   UNIQUE KEY uq_sample (experiment_id, sample_id),
   FOREIGN KEY (experiment_id) REFERENCES cryoem_experiments(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

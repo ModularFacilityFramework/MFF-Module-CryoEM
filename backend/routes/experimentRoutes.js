@@ -7,6 +7,7 @@ const express = require('express');
 const model = require('../experiments/model');
 const { recordRights } = require('../utils/projects');
 const { namesOf } = require('../forms/access');
+const { addFormRoutes, formsOf } = require('../experiments/forms');
 
 const SEE = 'experiments';
 const MANAGE = 'experiments_manage';
@@ -152,10 +153,14 @@ module.exports = function buildRouter(coreApi) {
         sample_id: row.sample_id,
         sample_there: !!row.found,
         name: row.acronym || row.label,
+        owner_id: row.found ? row.sample_owner : null,
         owner_name: row.found ? names(row.sample_owner) : '',
+        proposal_id: row.proposal_id,
         version: row.version,
         can_see: !!r.canRead,
         project_label: r.canRead ? r.label || '' : '',
+        // a new proposal can go where the sample is
+        own_project: !!(r.canRead && r.canWrite && row.project_id && !row.in_template),
         details: r.canRead ? {
           symmetry: row.symmetry || '',
           concentration: row.concentration_amount === null || row.concentration_amount === undefined
@@ -169,18 +174,21 @@ module.exports = function buildRouter(coreApi) {
     return lines;
   }
 
-  async function sendExperiment(req, res, conn, id, status = 200) {
+  async function sendExperiment(req, res, conn, id, status = 200, extra = {}) {
     const row = await oneRow(conn, 'cryoem_experiments', id);
     if (!row) return res.status(404).json({ error: 'That experiment is not there any more.' });
     const experiment = { ...row, notes: row.notes || '' };
     const facility = (await facilities(conn)).find(f => f.id === row.facility_id) || null;
     const lines = await linesOf(conn, row.id, req.user);
+    const forms = await formsOf(coreApi, conn, req.user, experiment, lines);
     const names = await namesOf(coreApi);
     return res.status(status).json({
       experiment: { ...experiment, owner_name: names(row.owner_id) },
       facility,
       lines,
-      missing: model.missingOf(experiment, lines)
+      forms,
+      missing: model.missingOf(experiment, lines, facility, forms.report),
+      ...extra
     });
   }
 
@@ -315,6 +323,8 @@ module.exports = function buildRouter(coreApi) {
     await touch(conn, target.id);
     return res.status(201).json({ copied: true });
   }));
+
+  addFormRoutes(router, { coreApi, manage, need, handle, oneRow, sampleRights, linesOf, sendExperiment });
 
   return router;
 };

@@ -2,13 +2,18 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ExperimentForm, { EMPTY_EXPERIMENT, FIELD_KEYS, isDraft } from './ExperimentForm';
 import ExperimentSamples from './ExperimentSamples';
+import ExperimentForms from './ExperimentForms';
 import { usePageState } from '../usePageState';
 import { Help } from '../help';
 import { dayRange, experimentName, isStale, messageOf } from '../experimentFormat';
 import { formatDateTime } from '../dates';
 import { styles } from '../cryosparcFormat';
 
-const SUBS = [['summary', 'Summary'], ['samples', 'Samples']];
+const SUBS = [['summary', 'Summary'], ['samples', 'Samples'], ['forms', 'Forms']];
+// facility-specific parts show where the facility uses them, or where one is
+// linked already
+const hasForms = ({ facility, forms, lines }) => !!((facility && (facility.uses_proposal || facility.uses_report)) ||
+  forms.report || lines.some(l => l.proposal));
 const subStyle = active => ({
   ...styles.smallButton, fontSize: '13px', padding: '5px 16px',
   ...(active ? { backgroundColor: 'var(--brand)', border: '1px solid var(--brand)', color: 'var(--on-chrome)' } : {})
@@ -86,6 +91,8 @@ function ExperimentPage({ coreApi, id, facilities, experiments, canManage, onClo
 
   if (!data) return error ? <div style={styles.error} role="alert">{error}</div> : <div style={styles.hint}>Loading…</div>;
   const { experiment, facility } = data;
+  const subs = SUBS.filter(([key]) => key !== 'forms' || hasForms(data));
+  const shownSub = subs.some(s => s[0] === sub) ? sub : 'summary';
   return (
     <div>
       <div style={styles.toolbar}>
@@ -94,14 +101,15 @@ function ExperimentPage({ coreApi, id, facilities, experiments, canManage, onClo
         <span style={styles.hint}>{[facility && facility.name, experiment.microscope, dayRange(experiment)].filter(Boolean).join(' · ')}</span>
       </div>
       <div style={styles.toolbar}>
-        {SUBS.map(([key, label]) => (
-          <button key={key} type="button" style={subStyle(sub === key)} aria-pressed={sub === key} onClick={() => { setSub(key); load(); }}>{label}</button>
+        {subs.map(([key, label]) => (
+          <button key={key} type="button" style={subStyle(shownSub === key)} aria-pressed={shownSub === key} onClick={() => { setSub(key); load(); }}>{label}</button>
         ))}
-        <Help coreApi={coreApi} page="experiments" anchor={sub} label={SUBS.find(s => s[0] === sub)[1]} />
+        <Help coreApi={coreApi} page="experiments" anchor={shownSub} label={subs.find(s => s[0] === shownSub)[1]} />
       </div>
       {error && <div style={styles.error} role="alert">{error}</div>}
-      {sub === 'summary' && <Summary coreApi={coreApi} data={data} facilities={facilities} canManage={canManage} onChanged={setData} onReload={load} onDeleted={onClose} />}
-      {sub === 'samples' && <ExperimentSamples coreApi={coreApi} data={data} experiments={experiments} canManage={canManage} onChanged={setData} onReload={load} />}
+      {shownSub === 'summary' && <Summary coreApi={coreApi} data={data} facilities={facilities} canManage={canManage} onChanged={setData} onReload={load} onDeleted={onClose} />}
+      {shownSub === 'samples' && <ExperimentSamples coreApi={coreApi} data={data} experiments={experiments} canManage={canManage} onChanged={setData} onReload={load} />}
+      {shownSub === 'forms' && <ExperimentForms coreApi={coreApi} data={data} canManage={canManage} onChanged={setData} onReload={load} />}
     </div>
   );
 }

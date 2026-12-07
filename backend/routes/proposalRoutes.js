@@ -452,3 +452,6 @@ module.exports = function buildRouter(coreApi) {
 
   return router;
 };
+
+// an experiment makes a proposal from a sample under the same rules
+Object.assign(module.exports, { fieldsFromBody, resolveApplicant, applicantRecord, ALL_KEYS });

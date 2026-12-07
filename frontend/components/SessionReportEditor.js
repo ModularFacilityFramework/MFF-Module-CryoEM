@@ -114,10 +114,12 @@ function FillFromDataset({ api, sample, datasets, onFill }) {
   );
 }
 
-function SessionReportEditor({ coreApi, selection, editing, setEditing }) {
+// `stateScope`: where it is shown outside the Forms page (inside an experiment),
+// so that the draft kept there does not replace the Forms page's own
+function SessionReportEditor({ coreApi, selection, editing, setEditing, stateScope }) {
   const { api } = coreApi;
   const { UserPicker, GroupPicker } = coreApi.ui || {};
-  const scope = pageScope(selection);
+  const scope = stateScope || pageScope(selection);
   const [stored, setStored, resetStored] = usePageState(coreApi, `report.${scope}.draft`, EMPTY, isDraft);
   const [previewing, setPreviewing] = usePageState(coreApi, `report.${scope}.preview`, false, v => typeof v === 'boolean');
   const [record, setRecord] = useState(null);

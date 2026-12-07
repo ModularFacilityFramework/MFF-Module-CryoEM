@@ -178,7 +178,9 @@ function btnStyle(color) {
 
 const isDraft = v => v !== null && typeof v === 'object' && typeof v.title === 'string';
 
-function ProposalTab({ coreApi, selection, list }) {
+// `only`: a proposal opened inside an experiment (`onClose` when it is closed),
+// with its own `stateScope` for the draft kept there
+function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
   const { api } = coreApi;
   const [proposals, setProposals] = useState(null);
   const [samples, setSamples] = useState([]);
@@ -198,7 +200,7 @@ function ProposalTab({ coreApi, selection, list }) {
 
   // Kept across leaving the tab and reloading, per user and per project tab:
   // which proposal is open (null | 'new' | proposal id) and the form draft.
-  const scope = pageScope(selection);
+  const scope = stateScope || pageScope(selection);
   const [editing, setEditing, resetEditing] = usePageState(
     coreApi, `proposal.${scope}.editing`, null, v => v === null || v === 'new' || typeof v === 'number'
   );
@@ -228,7 +230,7 @@ function ProposalTab({ coreApi, selection, list }) {
   const draft = { ...EMPTY_DRAFT, ...storedDraft };
   useEarlierDraft(coreApi, {
     editingKey: 'proposal.editing', draftKey: 'proposal.draft', emptyDraft: EMPTY_DRAFT, isDraft,
-    records: proposals, selection, editing, setEditing, setDraft
+    records: only ? null : proposals, selection, editing, setEditing, setDraft
   });
   // a new proposal's draft, in a project where nothing can be created
   const newLocked = editing === 'new' && !selection.canCreate;
@@ -299,7 +301,16 @@ function ProposalTab({ coreApi, selection, list }) {
     resetEditing();
     resetDraft();
     setSampleChoice('');
+    if (only) onClose();
   }
+
+  // inside an experiment: open that one proposal, keeping what was typed in it
+  useEffect(() => {
+    if (!only || !proposals || editing === only) return;
+    const wanted = proposals.find(p => p.id === only);
+    if (wanted) startEdit(wanted); else onClose();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [only, proposals]);
 
   // Saves the draft; resolves to the saved proposal's id. The list is
   // refreshed before `editing` changes so the stale-selection check above

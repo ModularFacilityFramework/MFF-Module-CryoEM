@@ -1,0 +1,222 @@
+// The forms of an experiment: each sample's eBIC sample proposal and the visit's
+// eBIC session report. They stay ordinary forms of the Forms page, in their
+// projects; the experiment only points to them. Everyone who sees the experiment
+// sees that a form is there and its status; its title and contents need the
+// Forms right and access to its project.
+const crypto = require('crypto');
+const { recordRights, targetProject } = require('../utils/projects');
+const { syncItem } = require('../utils/projectItems');
+const { computeNomenclature } = require('../utils/nomenclature');
+const report = require('../forms/sessionReport');
+const REPORT_ROWS = require('../forms/reportRows.json');
+const { FIELDS: REPORT_FIELDS } = require('../routes/formRoutes');
+const { fieldsFromBody, resolveApplicant, applicantRecord, ALL_KEYS } = require('../routes/proposalRoutes');
+const { namesOf, PAGE: FORMS_PAGE } = require('../forms/access');
+
+const SYMMETRY = /^(C([1-9]|[1-9]\d)|D([2-9]|[1-9]\d)|T|O|I)$/;
+
+// a form from before projects is its owner's own, as on the Forms page
+const formRights = (coreApi, user) => recordRights(coreApi, user, row => {
+  const own = Number(row.owner_id) === Number(user.id);
+  return { canRead: own, canWrite: own, reason: null };
+});
+
+const mayUseForms = async (coreApi, user) => !!coreApi.hasPage && !!(await coreApi.hasPage(user, FORMS_PAGE));
+
+// what the experiment shows of a form: `title` and where it is only to those who
+// may open it
+async function shown(rights, mayOpen, row, title) {
+  if (!row) return null;
+  const r = mayOpen ? await rights(row) : { canRead: false };
+  const made = { id: row.id, status: row.status || 'draft', can_open: !!r.canRead };
+  if (!r.canRead) return made;
+  return {
+    ...made, title, project_id: row.project_id, in_template: !!row.in_template, project_label: r.label || '', can_write: !!r.canWrite
+  };
+}
+
+// puts each line's `proposal` on it, and -> { may_open, report }
+async function formsOf(coreApi, conn, user, experiment, lines) {
+  const mayOpen = await mayUseForms(coreApi, user);
+  const rights = formRights(coreApi, user);
+  for (const line of lines) {
+    const [row] = line.proposal_id
+      ? await conn.query(
+        'SELECT id, title, status, project_id, in_template, owner_id FROM cryoem_proposals WHERE id = ?', [line.proposal_id]
+      )
+      : [];
+    line.proposal = await shown(rights, mayOpen, row, row && row.title);
+  }
+  const [row] = experiment.report_id
+    ? await conn.query('SELECT * FROM cryoem_session_reports WHERE id = ?', [experiment.report_id])
+    : [];
+  const title = row && report.shownTitle({ ...row, samples: report.samplesOf(row.samples) });
+  return { may_open: mayOpen, report: await shown(rights, mayOpen, row, title) };
+}
+
+// a new sample proposal, with what the sample record already holds
+function proposalFromSample(experiment, sample, components, applicant) {
+  const masses = components.map(c => (c.kda === null ? NaN : Number(c.kda) * (c.copies || 1)));
+  const mass = masses.length && masses.every(Number.isFinite) ? Number(masses.reduce((a, b) => a + b, 0).toFixed(2)) : '';
+  const { compositionSummary, term, stoichiometryCode } = computeNomenclature(components);
+  const nature = [
+    components.length ? `${sample.acronym}: ${compositionSummary}${term ? `, ${sample.nomenclature_override || term} (${stoichiometryCode})` : ''}` : sample.acronym,
+    sample.buffer_description ? `Buffer: ${sample.buffer_description}${sample.ph ? `, pH ${Number(sample.ph)}` : ''}` : '',
+    sample.concentration_amount ? `Concentration: ${Number(sample.concentration_amount)} ${sample.concentration_unit}` : ''
+  ].filter(Boolean).join('\n');
+  const symmetry = String(sample.symmetry || '').trim().toUpperCase();
+  return {
+    title: [sample.acronym, experiment.visit || experiment.title].filter(Boolean).join(' - '),
+    nature_of_sample: nature,
+    protein_acronym: sample.acronym,
+    protein_function: components.map(c => c.function_description).filter(Boolean).join('; '),
+    particle_size_angstrom: sample.assembly_size_angstrom === null ? '' : Number(sample.assembly_size_angstrom),
+    particle_mass_kda: mass,
+    symmetry: SYMMETRY.test(symmetry) ? symmetry : '',
+    bag_session: experiment.visit,
+    ...(applicant ? {
+      applicant_user_id: sample.owner_id,
+      applicant_job_position_id: applicant.job_position_id,
+      applicant_job_position: applicant.job_position,
+      applicant_group_id: applicant.group_id,
+      applicant_group: applicant.group
+    } : {})
+  };
+}
+
+// a new session report, with what the experiment already holds: one column per
+// sample taken forward (all that are not ruled out, while none is)
+function reportFromExperiment(experiment, lines) {
+  const taken = lines.filter(l => l.decision === 'taken');
+  const columns = (taken.length ? taken : lines.filter(l => l.decision !== 'not_taken')).slice(0, report.MAX_SAMPLES);
+  const presets = Object.fromEntries(REPORT_ROWS.map(r => [r.key, r.preset || '']));
+  const sample = (name, ownerId, ownerName) => ({
+    key: crypto.randomBytes(5).toString('hex'), name, owner_user_id: ownerId, owner_name: ownerName,
+    values: { ...presets, microscope: experiment.microscope }
+  });
+  return {
+    title: experiment.title,
+    bag_session: experiment.visit,
+    microscope: experiment.microscope,
+    start_at: experiment.start_at,
+    end_at: experiment.end_at,
+    people: experiment.led_by,
+    samples: columns.length ? columns.map(l => sample(l.name, l.owner_id, l.owner_name)) : [sample('', null, '')]
+  };
+}
+
+function addFormRoutes(router, { coreApi, manage, need, handle, oneRow, sampleRights, linesOf, sendExperiment }) {
+  const withForms = [...manage, need([FORMS_PAGE])];
+  const gone = res => res.status(404).json({ error: 'That experiment is not there any more.' });
+
+  async function lineOf(conn, req) {
+    const row = await oneRow(conn, 'cryoem_experiment_lines', req.params.lineId);
+    return row && String(row.experiment_id) === String(req.params.id) ? row : null;
+  }
+
+  // a form the person may open, or null
+  async function readable(conn, req, table, id) {
+    if (!await mayUseForms(coreApi, req.user)) return null;
+    const row = await oneRow(conn, table, id);
+    return row && (await formRights(coreApi, req.user)(row)).canRead ? row : null;
+  }
+
+  // the forms that can be attached: those the person may open
+  router.get('/experiments/:id/form-choices', withForms, handle('list the forms', async (req, res, conn) => {
+    if (!await oneRow(conn, 'cryoem_experiments', req.params.id)) return gone(res);
+    const rights = formRights(coreApi, req.user);
+    const names = await namesOf(coreApi);
+    const visible = async (rows, make) => {
+      const made = [];
+      for (const row of rows) {
+        const r = await rights(row);
+        if (r.canRead) made.push({ id: row.id, status: row.status || 'draft', project_label: r.label || '', owner_name: names(row.owner_id), ...make(row) });
+      }
+      return made;
+    };
+    return res.json({
+      proposals: await visible(
+        await conn.query(`SELECT id, title, status, bag_session, protein_acronym, project_id, in_template, owner_id
+                            FROM cryoem_proposals ORDER BY updated_at DESC, id DESC`),
+        row => ({ title: row.title, bag_session: row.bag_session || '', protein_acronym: row.protein_acronym || '' })
+      ),
+      reports: await visible(
+        await conn.query('SELECT * FROM cryoem_session_reports ORDER BY updated_at DESC, id DESC'),
+        row => ({ title: report.shownTitle({ ...row, samples: report.samplesOf(row.samples) }), bag_session: row.bag_session })
+      )
+    });
+  }));
+
+  // attach (proposal_id) or detach (null) a sample's proposal: the form itself is untouched
+  router.put('/experiments/:id/lines/:lineId/proposal', manage, handle('attach the proposal', async (req, res, conn) => {
+    const line = await lineOf(conn, req);
+    if (!line) return res.status(404).json({ error: 'That sample is not in this experiment any more.' });
+    const id = (req.body || {}).proposal_id;
+    if (id !== null && !await readable(conn, req, 'cryoem_proposals', id)) return res.status(404).json({ error: 'Proposal not found' });
+    await conn.query('UPDATE cryoem_experiment_lines SET proposal_id = ? WHERE id = ?', [id === null ? null : Number(id), line.id]);
+    return sendExperiment(req, res, conn, line.experiment_id);
+  }));
+
+  // a new proposal for the sample, in the sample's project unless another is given
+  router.post('/experiments/:id/lines/:lineId/proposal', withForms, handle('make the proposal', async (req, res, conn) => {
+    const line = await lineOf(conn, req);
+    if (!line) return res.status(404).json({ error: 'That sample is not in this experiment any more.' });
+    const experiment = await oneRow(conn, 'cryoem_experiments', line.experiment_id);
+    const sample = await oneRow(conn, 'cryoem_samples', line.sample_id);
+    if (!sample || !(await sampleRights(req.user)(sample)).canRead) {
+      return res.status(403).json({ error: 'You cannot see this sample, so a form cannot be made from it.' });
+    }
+    const components = await conn.query('SELECT * FROM cryoem_sample_components WHERE sample_id = ? ORDER BY sort_order', [sample.id]);
+    const wanted = (req.body || {}).project_id || (sample.in_template ? null : sample.project_id);
+    const target = await targetProject(coreApi, req, wanted, null);
+    if (target.error) return res.status(target.status).json({ error: target.error });
+    const applicant = coreApi.listUsers ? await applicantRecord(coreApi, sample.owner_id) : null;
+    const { fields, error } = fieldsFromBody(proposalFromSample(experiment, sample, components, applicant));
+    if (error) return res.status(400).json({ error });
+    const problem = await resolveApplicant(coreApi, fields);
+    if (problem) return res.status(400).json({ error: problem });
+    const result = await conn.query(
+      `INSERT INTO cryoem_proposals (title, ${ALL_KEYS.join(', ')}, project_id, owner_id)
+       VALUES (?, ${ALL_KEYS.map(() => '?').join(', ')}, ?, ?)`,
+      [fields.title, ...ALL_KEYS.map(k => fields[k]), target.projectId, req.user.id]
+    );
+    await conn.query('UPDATE cryoem_experiment_lines SET proposal_id = ? WHERE id = ?', [Number(result.insertId), line.id]);
+    const saved = await oneRow(conn, 'cryoem_proposals', Number(result.insertId));
+    const warning = await syncItem(coreApi, conn, req.headers.authorization, 'proposal', saved);
+    return sendExperiment(req, res, conn, experiment.id, 201, { project_item_warning: warning });
+  }));
+
+  router.put('/experiments/:id/report', manage, handle('attach the report', async (req, res, conn) => {
+    const experiment = await oneRow(conn, 'cryoem_experiments', req.params.id);
+    if (!experiment) return gone(res);
+    const id = (req.body || {}).report_id;
+    if (id !== null && !await readable(conn, req, 'cryoem_session_reports', id)) return res.status(404).json({ error: 'Report not found' });
+    await conn.query('UPDATE cryoem_experiments SET report_id = ? WHERE id = ?', [id === null ? null : Number(id), experiment.id]);
+    return sendExperiment(req, res, conn, experiment.id);
+  }));
+
+  // a new session report in the chosen project, filled from the experiment
+  router.post('/experiments/:id/report', withForms, handle('make the report', async (req, res, conn) => {
+    const experiment = await oneRow(conn, 'cryoem_experiments', req.params.id);
+    if (!experiment) return gone(res);
+    if (experiment.report_id && await oneRow(conn, 'cryoem_session_reports', experiment.report_id)) {
+      return res.status(409).json({ error: 'This experiment has a session report already.' });
+    }
+    const target = await targetProject(coreApi, req, (req.body || {}).project_id, null);
+    if (target.error) return res.status(target.status).json({ error: target.error });
+    const lines = await linesOf(conn, experiment.id, req.user);
+    const made = report.reportFrom(reportFromExperiment(experiment, lines));
+    if (made.error) return res.status(400).json({ error: made.error });
+    const result = await conn.query(
+      `INSERT INTO cryoem_session_reports (${REPORT_FIELDS.join(', ')}, samples, project_id, owner_id)
+       VALUES (${REPORT_FIELDS.map(() => '?').join(', ')}, ?, ?, ?)`,
+      [...REPORT_FIELDS.map(k => made.report[k]), JSON.stringify(made.report.samples), target.projectId, req.user.id]
+    );
+    await conn.query('UPDATE cryoem_experiments SET report_id = ? WHERE id = ?', [Number(result.insertId), experiment.id]);
+    const saved = await oneRow(conn, 'cryoem_session_reports', Number(result.insertId));
+    const warning = await syncItem(coreApi, conn, req.headers.authorization, 'session_report', saved);
+    return sendExperiment(req, res, conn, experiment.id, 201, { project_item_warning: warning });
+  }));
+}
+
+module.exports = { addFormRoutes, formsOf };

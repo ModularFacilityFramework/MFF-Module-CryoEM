@@ -313,3 +313,6 @@ module.exports = function buildRouter(coreApi) {
 
   return router;
 };
+
+// an experiment makes a report with the same columns
+module.exports.FIELDS = FIELDS;

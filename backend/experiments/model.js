@@ -76,7 +76,7 @@ function facilityFrom(body) {
 const samples = n => `${n} sample${n === 1 ? '' : 's'}`;
 
 // what the Summary says is still missing, as sentences
-function missingOf(experiment, lines) {
+function missingOf(experiment, lines, facility, report) {
   const missing = [];
   if (!experiment.start_at || !experiment.end_at) missing.push('The start and end of the visit.');
   if (!experiment.microscope) missing.push('The microscope.');
@@ -86,6 +86,9 @@ function missingOf(experiment, lines) {
   if (undecided) missing.push(`A decision for ${samples(undecided)}.`);
   const unprepared = lines.filter(l => l.decision === 'taken' && GRID_FIELDS.some(k => !l[k])).length;
   if (unprepared) missing.push(`Grid preparation for ${samples(unprepared)} taken forward.`);
+  const formless = facility && facility.uses_proposal ? lines.filter(l => l.decision !== 'not_taken' && !l.proposal).length : 0;
+  if (formless) missing.push(`A sample proposal for ${samples(formless)}.`);
+  if (facility && facility.uses_report && !report && ['collected', 'processing'].includes(experiment.status)) missing.push('The session report.');
   return missing;
 }
 
