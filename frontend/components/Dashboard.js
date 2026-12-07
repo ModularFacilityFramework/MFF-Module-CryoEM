@@ -16,6 +16,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import SampleTab from './SampleTab';
 import FormsTab from './FormsTab';
+import ExperimentsTab from './ExperimentsTab';
 import PageAccessTab from './PageAccessTab';
 import TemControlTab from './TemControlTab';
 import CryosparcTab from './CryosparcTab';
@@ -36,6 +37,10 @@ const TABS = [
 // given), and the backend enforces it. It comes after Sample.
 const FORMS_TAB = { key: 'forms', label: 'Forms', component: FormsTab, byProject: true };
 
+// Experiments span projects, so the project tabs do not filter them; core's page
+// access decides who sees and who manages them. It comes after Forms.
+const EXPERIMENTS_TAB = { key: 'experiments', label: 'Experiments', component: ExperimentsTab };
+
 // TemControl can drive a microscope, so it is not in the list above (which only
 // hides tabs on screen): core's page access decides, and the backend enforces it.
 const TEMCONTROL_TAB = { key: 'temcontrol', label: 'TemControl', component: TemControlTab };
@@ -46,7 +51,7 @@ const CRYOSPARC_TAB = { key: 'cryosparc', label: 'cryoSPARC', component: Cryospa
 const RAWDATA_TAB = { key: 'rawdata', label: 'Raw data', component: RawdataTab };
 // EPU import comes before Raw data: where an EPU session arrives and is copied from
 const EPU_TAB = { key: 'epu', label: 'EPU import', component: EpuTab };
-const GUARDED = [FORMS_TAB.key, TEMCONTROL_TAB.key, CRYOSPARC_TAB.key, RAWDATA_TAB.key, EPU_TAB.key];
+const GUARDED = [FORMS_TAB.key, EXPERIMENTS_TAB.key, TEMCONTROL_TAB.key, CRYOSPARC_TAB.key, RAWDATA_TAB.key, EPU_TAB.key];
 const isRawOpen = v => v === null || (typeof v === 'object' && Number.isInteger(v.datasetId) &&
   (v.dirId === null || Number.isInteger(v.dirId)));
 
@@ -123,6 +128,8 @@ function Dashboard({ coreApi }) {
   const canRawdata = canManageRawdata || pages.includes(RAWDATA_TAB.key);
   const canExport = pages.includes('cryosparc_export');
   const canForms = pages.includes(FORMS_TAB.key);
+  const canManageExperiments = pages.includes('experiments_manage');
+  const canExperiments = canManageExperiments || pages.includes(EXPERIMENTS_TAB.key);
 
   useEffect(() => {
     api.get('/cryoem/page-access')
@@ -139,6 +146,7 @@ function Dashboard({ coreApi }) {
     tab => canManageUsers || (access[tab.key] || []).some(role => userRoles.includes(role))
   );
   if (canForms) visibleTabs.splice(visibleTabs[0] && visibleTabs[0].key === 'sample' ? 1 : 0, 0, FORMS_TAB);
+  if (canExperiments) visibleTabs.push(EXPERIMENTS_TAB);
   if (canTemControl) visibleTabs.push(TEMCONTROL_TAB);
   if (canEpu) visibleTabs.push(EPU_TAB);
   if (canRawdata) visibleTabs.push(RAWDATA_TAB);
@@ -177,7 +185,8 @@ function Dashboard({ coreApi }) {
               setActiveTab(RAWDATA_TAB.key);
             } : null} />
           )}
-          {!currentTab.byProject && currentTab.key !== CRYOSPARC_TAB.key && currentTab.key !== RAWDATA_TAB.key && currentTab.key !== EPU_TAB.key &&
+          {currentTab.key === EXPERIMENTS_TAB.key && <ExperimentsTab coreApi={coreApi} canManage={canManageExperiments} />}
+          {!currentTab.byProject && ![CRYOSPARC_TAB.key, RAWDATA_TAB.key, EPU_TAB.key, EXPERIMENTS_TAB.key].includes(currentTab.key) &&
             <ActiveComponent coreApi={coreApi} />}
           {currentTab.byProject && shown && (
             // keyed by project: each project tab has its own open record and draft

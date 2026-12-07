@@ -13,6 +13,7 @@ const buildCryosparcRouter = require('./routes/cryosparcRoutes');
 const buildRawdataRouter = require('./routes/rawdataRoutes');
 const buildFolderRouter = require('./routes/folderRoutes');
 const buildEpuRouter = require('./routes/epuRoutes');
+const buildExperimentRouter = require('./routes/experimentRoutes');
 
 module.exports = function register(coreApi) {
   const moduleApi = { ...coreApi, pool: createPool(coreApi) };
@@ -27,6 +28,7 @@ module.exports = function register(coreApi) {
   router.use(buildRawdataRouter(moduleApi, { tab: cryosparcRouter.tab }));
   router.use(buildFolderRouter(moduleApi));
   router.use(buildEpuRouter(moduleApi));
+  router.use(buildExperimentRouter(moduleApi));
   return {
     router,
     moduleId: manifest.id,

@@ -1,7 +1,7 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.111",
+  "version": "0.1.112",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "backendEntry": "backend/index.js",
@@ -117,6 +117,14 @@
     }
   ],
   "pages": [
+    {
+      "key": "experiments",
+      "label": "Experiments: see"
+    },
+    {
+      "key": "experiments_manage",
+      "label": "Experiments: manage"
+    },
     {
       "key": "forms",
       "label": "Forms"

@@ -16,7 +16,8 @@ import SessionReportPreview from './SessionReportPreview';
 import { STATUSES } from './ProposalTab';
 import { usePageState } from '../usePageState';
 import { Help, Tip } from '../help';
-import { formatDate, formatDateTime } from '../dates';
+import { formatDate } from '../dates';
+import When from './When';
 import { downloadBlob } from '../download';
 import { pairWarning, warningFor } from '../reportChecks';
 import { CreateTask, MoveField, NewRecordProject, ReadOnlyNote, WarningNote, isReadOnly, pageScope, refreshTabs } from '../projects';
@@ -68,43 +69,6 @@ const draftOf = report => ({
   ...Object.fromEntries(HEADER_KEYS.map(k => [k, report[k] || EMPTY[k]])),
   samples: report.samples.map(s => ({ ...newSample(null, ''), ...s, values: { ...s.values } }))
 });
-
-// "30/11/2026 14:05" typed on an older core, as the value the server takes
-function typedWhen(text) {
-  const found = /^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})\s*$/.exec(text);
-  if (!found) return null;
-  const two = n => String(n).padStart(2, '0');
-  return `${found[3]}-${two(found[2])}-${two(found[1])}T${two(found[4])}:${found[5]}`;
-}
-
-// core's day-and-time box, or a text box in the same format on an older core.
-// onBad(true) while what is typed is not a day and a time: it must not be saved as empty
-function When({ coreApi, id, value, disabled, onChange, onBad }) {
-  const DateTimeInput = coreApi.ui && coreApi.ui.dateInputReportsText ? coreApi.ui.DateTimeInput : null;
-  const [typed, setTyped] = useState(null);
-  if (DateTimeInput) {
-    return (
-      <DateTimeInput id={id} value={value} disabled={disabled} style={inputStyle}
-        onChange={(next, info) => {
-          const bad = !next && !!info && !!String(info.text || '').trim();
-          onBad(bad);
-          if (!bad) onChange(next);
-        }} />
-    );
-  }
-  return (
-    <input id={id} style={inputStyle} disabled={disabled} placeholder="dd/mm/yyyy hh:mm"
-      value={typed === null ? formatDateTime(value) : typed}
-      onChange={e => {
-        const text = e.target.value;
-        setTyped(text);
-        const next = text.trim() ? typedWhen(text) : '';
-        onBad(next === null);
-        if (next !== null) onChange(next);
-      }}
-      onBlur={() => { if (typed !== null && (typed.trim() === '' || typedWhen(typed))) setTyped(null); }} />
-  );
-}
 
 // Choose a dataset of the Raw data tab and put what its files say into the
 // sample's empty cells
@@ -468,7 +432,7 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing }) {
           {[['start_at', 'Start'], ['end_at', 'End']].map(([key, label]) => (
             <div key={`${editing}-${key}`} style={{ flex: '1 1 190px' }}>
               <label style={labelStyle} htmlFor={`report-${key}`}>{label}</label>
-              <When coreApi={coreApi} id={`report-${key}`} value={draft[key]} disabled={locked}
+              <When coreApi={coreApi} style={inputStyle} id={`report-${key}`} value={draft[key]} disabled={locked}
                 onChange={value => { if (value !== draft[key]) setField(key, value); }}
                 onBad={bad => setBadDates(b => (!!b[key] === bad ? b : { ...b, [key]: bad }))} />
             </div>

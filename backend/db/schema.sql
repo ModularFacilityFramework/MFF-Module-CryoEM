@@ -604,3 +604,68 @@ CREATE TABLE IF NOT EXISTS cryoem_cs_ai_jobs (
   request TEXT NULL,
   KEY idx_user (user_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Experiments: one experiment is one visit (one microscope session) at one
+-- facility. It ties together records the module already has; its own tables
+-- hold only what nothing else knows. Removing an experiment removes only these.
+
+-- The facilities staff keep. The first two are added by the module when the
+-- table is empty; a facility is retired, never deleted.
+CREATE TABLE IF NOT EXISTS cryoem_facilities (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  is_own TINYINT NOT NULL DEFAULT 0,
+  -- one microscope per line
+  microscopes TEXT NULL,
+  -- goes into the methods text as written
+  acknowledgement TEXT NULL,
+  -- which forms of one facility this one uses
+  uses_proposal TINYINT NOT NULL DEFAULT 0,
+  uses_report TINYINT NOT NULL DEFAULT 0,
+  uses_pato TINYINT NOT NULL DEFAULT 0,
+  retired TINYINT NOT NULL DEFAULT 0,
+  version INT NOT NULL DEFAULT 1,
+  UNIQUE KEY uq_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS cryoem_experiments (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  facility_id BIGINT NOT NULL,
+  -- the visit or proposal number
+  visit VARCHAR(60) NOT NULL DEFAULT '',
+  title VARCHAR(200) NOT NULL DEFAULT '',
+  -- 'YYYY-MM-DDTHH:mm', the time at the microscope
+  start_at VARCHAR(16) NOT NULL DEFAULT '',
+  end_at VARCHAR(16) NOT NULL DEFAULT '',
+  microscope VARCHAR(60) NOT NULL DEFAULT '',
+  led_by VARCHAR(500) NOT NULL DEFAULT '',
+  status VARCHAR(12) NOT NULL DEFAULT 'planning',
+  notes TEXT NULL,
+  version INT NOT NULL DEFAULT 1,
+  owner_id BIGINT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_facility (facility_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- one sample in one experiment
+CREATE TABLE IF NOT EXISTS cryoem_experiment_lines (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  experiment_id BIGINT NOT NULL,
+  sample_id BIGINT NOT NULL,
+  -- the sample's acronym when it was added, in case the sample goes
+  label VARCHAR(200) NOT NULL DEFAULT '',
+  -- '' (not decided), taken, reserve or not_taken
+  decision VARCHAR(10) NOT NULL DEFAULT '',
+  reason VARCHAR(500) NOT NULL DEFAULT '',
+  grid_type VARCHAR(100) NOT NULL DEFAULT '',
+  glow_discharge VARCHAR(100) NOT NULL DEFAULT '',
+  device VARCHAR(100) NOT NULL DEFAULT '',
+  blot_time VARCHAR(40) NOT NULL DEFAULT '',
+  blot_force VARCHAR(40) NOT NULL DEFAULT '',
+  humidity VARCHAR(40) NOT NULL DEFAULT '',
+  temperature VARCHAR(40) NOT NULL DEFAULT '',
+  version INT NOT NULL DEFAULT 1,
+  UNIQUE KEY uq_sample (experiment_id, sample_id),
+  FOREIGN KEY (experiment_id) REFERENCES cryoem_experiments(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
