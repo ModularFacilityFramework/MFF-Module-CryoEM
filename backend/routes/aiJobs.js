@@ -371,6 +371,9 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
     return res.json(scrub({
       project: uid,
       uid: job.uid,
+      // the workspace the job is in (the first one), and all of them if cryoSPARC lists more
+      workspace: job.workspaces[0] || null,
+      ...(job.workspaces.length > 1 ? { workspaces: job.workspaces } : {}),
       type: job.type,
       title: job.title,
       description: job.description || null,

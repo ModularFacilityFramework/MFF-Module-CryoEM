@@ -307,6 +307,8 @@ function jobOf(record) {
     queueStatus: textOf(record.queue_status, 60),
     queueMessage: textOf(record.queue_message, 300),
     error: textOf(errors.length ? errors[errors.length - 1] : '', 500),
+    workspaces: (Array.isArray(record.workspace_uids) ? record.workspace_uids : [])
+      .map(String).filter(w => PARTS.workspace.test(w)),
     queuedAt: textOf(record.queued_at, 40),
     lane: textOf(record.queued_to_lane, 100),
     gpus: record.spec.resource_spec && Number.isInteger(record.spec.resource_spec.gpu) ? record.spec.resource_spec.gpu : null,
