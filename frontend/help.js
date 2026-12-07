@@ -1,5 +1,5 @@
 // User help (core v0.1.303+): the "?" next to a heading and the tip on a field
-// or column name. The texts are in MFF-docs under docs/help/cryoem/ (pages, and
+// or column name. The texts are in MFF-Module-Help-Documentation under docs/help/cryoem/ (pages, and
 // tips.md for the tips). An older core has neither component: the label shows
 // as it is and the "?" is left out.
 import React from 'react';
