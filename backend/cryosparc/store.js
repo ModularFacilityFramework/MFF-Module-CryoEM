@@ -198,6 +198,15 @@ function createStore(pool) {
       );
     },
 
+    // the folders last seen on the disc mounted at `point` no longer know it;
+    // returns how many did
+    async forgetDisc(point) {
+      const result = await pool.query(
+        'UPDATE cryoem_cs_folders SET share = NULL, disc_point = NULL WHERE disc_point = ?', [point]
+      );
+      return Number(result.affectedRows);
+    },
+
     async setGroup(ids, groupId) {
       if (!ids.length) return;
       await pool.query(`UPDATE cryoem_cs_folders SET group_id = ? WHERE id IN (${marks(ids)})`, [groupId, ...ids]);

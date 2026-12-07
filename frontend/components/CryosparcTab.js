@@ -14,6 +14,7 @@ import { usePageState } from '../usePageState';
 import { useCryosparc, errorText } from '../cryosparcFeed';
 import { age, formatWhen, styles } from '../cryosparcFormat';
 import { datesInText } from '../dates';
+import { Help } from '../help';
 
 const VIEWS = [{ key: 'dashboard', label: 'Dashboard' }, { key: 'projects', label: 'Projects' }];
 
@@ -22,7 +23,14 @@ const viewStyle = active => ({
   ...(active ? { backgroundColor: 'var(--brand)', border: '1px solid var(--brand)', color: 'var(--on-chrome)' } : {})
 });
 
-function Notices({ data }) {
+const removeDiscQuestion = point => `Remove the disc at ${point} from MFF?
+
+Only for a disc that is not coming back. MFF forgets that the folders were on it, so this warning goes away. Nothing is deleted, on any disc or in cryoSPARC.
+
+Folders that cryoSPARC still has a project for stay listed as "Unknown, not available".`;
+
+// onRemoveDisc: given to managers only
+function Notices({ coreApi, data, onRemoveDisc }) {
   const added = data.addedFolders || [];
   const addedPaths = new Set(added.map(f => f.path));
   return (
@@ -38,7 +46,17 @@ function Notices({ data }) {
         </div>
       ))}
       {data.missing.filter(point => !addedPaths.has(point)).map(point => (
-        <div key={point} style={styles.warn}>The disc at {point} is not mounted.</div>
+        <div key={point} style={styles.warn} data-missing-disc={point}>
+          The disc at {point} is not mounted.
+          {onRemoveDisc && (
+            <>
+              {' '}
+              <button type="button" style={styles.smallButton} onClick={() => onRemoveDisc(point)}>Remove disc</button>
+              {' '}
+              <Help coreApi={coreApi} page="cryosparc" anchor="remove-disc" label="Remove disc" />
+            </>
+          )}
+        </div>
       ))}
       {data.stuckServers.map(server => (
         <div key={server} style={styles.warn}>A disc of {server} is not answering.</div>
@@ -59,6 +77,14 @@ function CryosparcTab({ coreApi, canManage }) {
     setMessage('Reading the folders again…');
     coreApi.api.post('/cryoem/cryosparc/recount-all', {}, { timeout: 5 * 60 * 1000 })
       .then(res => setMessage(`${res.data.queued} folder(s) queued for counting.`))
+      .catch(err => setMessage(errorText(err)))
+      .finally(reload);
+  };
+
+  const removeDisc = point => {
+    if (!window.confirm(removeDiscQuestion(point))) return;
+    coreApi.api.post('/cryoem/cryosparc/discs/forget', { point })
+      .then(() => setMessage(`The disc at ${point} has been removed.`))
       .catch(err => setMessage(errorText(err)))
       .finally(reload);
   };
@@ -90,7 +116,7 @@ function CryosparcTab({ coreApi, canManage }) {
       </div>
       {message && <div style={styles.info}>{message}</div>}
       {problem && <div style={styles.error} role="alert">{problem}</div>}
-      <Notices data={data} />
+      <Notices coreApi={coreApi} data={data} onRemoveDisc={canManage ? removeDisc : undefined} />
       <FoldersPanel coreApi={coreApi} tab="cryosparc" title="Folders searched for projects"
         added={data.addedFolders}
         canManage={canManage} reload={reload} />

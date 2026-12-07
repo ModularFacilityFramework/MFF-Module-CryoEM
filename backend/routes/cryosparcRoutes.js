@@ -276,6 +276,18 @@ module.exports = function buildRouter(coreApi, {
       return res.json({ removed: true });
     }));
 
+  // stops reporting a disc that is not coming back; touches no files
+  router.post('/cryosparc/discs/forget', manage, asSelf, express.json(),
+    handle('forget disc', async (req, res, s) => {
+      const { point } = req.body || {};
+      const folders = typeof point === 'string' ? await s.forgetDisc(point) : null;
+      if (folders === null) {
+        return res.status(409).json({ error: 'That disc is mounted, or is not reported as missing any more.' });
+      }
+      s.refreshAfter().catch(err => console.error(`[cryoem] cryosparc refresh: ${err.stack || err.message}`));
+      return res.json({ folders });
+    }));
+
   // Actions left unresolved by a restart are watched without waiting for
   // someone to open the page. Where the page is not set up this does nothing.
   const started = setTimeout(() => {

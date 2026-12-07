@@ -398,6 +398,30 @@ function createService({
     await refresh({ force: true });
   }
 
+  // Staff remove a disc that is not coming back: the folders seen on it forget
+  // it, so it is no longer reported as not mounted. Only MFF's memory changes;
+  // figures, groups and counted links stay. null if the disc is not one reported
+  // missing, or is mounted now
+  async function forgetDisc(point) {
+    // a reading under way would store the list it started from
+    if (refreshing) await refreshing.catch(() => {});
+    await loadSnapshot();
+    await readAdded();
+    if (!snapshot || !(snapshot.lostDiscs || []).includes(point)) return null;
+    if (mountsReader().some(mount => mount.point === point)) return null;
+    const folders = await store.forgetDisc(point);
+    const other = value => value !== point;
+    snapshot = {
+      ...snapshot,
+      lostDiscs: snapshot.lostDiscs.filter(other),
+      // an added folder at that place stays missing: it has its own removal
+      missing: snapshot.missing.filter(value => other(value) || addedPaths().includes(value)),
+      discs: snapshot.discs.filter(d => other(d.point))
+    };
+    await store.setValue('snapshot', snapshot);
+    return folders;
+  }
+
   // whether a folder is there, under which real name, and still holds cs.lock;
   // checked false if it cannot be told. Without cryoSPARC's files in it, that
   // can be told only while the disc they were seen on is mounted there
@@ -810,6 +834,7 @@ function createService({
     setGroup: (ids, groupId) => store.setGroup(ids, groupId),
     projectAreas,
     refreshAfter,
+    forgetDisc,
     folderAt,
     resolvePaths,
     surroundings,
