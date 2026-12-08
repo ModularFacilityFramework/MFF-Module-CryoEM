@@ -14,8 +14,10 @@ const buildFolderRouter = require('./routes/folderRoutes');
 const buildEpuRouter = require('./routes/epuRoutes');
 const buildExperimentRouter = require('./routes/experimentRoutes');
 const { usernameChange } = require('./utils/usernameChange');
+const { stopWithServer } = require('./cryosparc/runWorker');
 
 module.exports = function register(coreApi) {
+  stopWithServer(coreApi);
   const moduleApi = { ...coreApi, pool: createPool(coreApi) };
   const router = express.Router();
   router.use(buildSampleRouter(moduleApi));

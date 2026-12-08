@@ -116,6 +116,8 @@ function createExportRuns({
     try {
       answer = await run(discRequest, { timeoutMs: discTimeoutMs });
     } catch (err) {
+      // cut short by a restart: the export is left as it is, for the next start
+      if (err.stopped) await new Promise(() => {});
       throw new Stop(`The movies could not be looked at again: ${err.message}.`);
     }
     if (!answer.dataset.ok) throw new Stop(`The dataset folder cannot be used: ${answer.dataset.why}.`);

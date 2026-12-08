@@ -8,6 +8,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path').posix;
+const { Worker: Thread } = require('worker_threads');
 const { isWithin } = require('./paths');
 const { makeResolver } = require('./resolve');
 const folders = require('../folders/check');
@@ -301,7 +302,21 @@ function run(input) {
   return task(input);
 }
 
+// The server may go away without stopping this process (killed, crashed). The
+// tasks read the discs synchronously, so a thread of its own does the watching.
+function endWithParent(parentPid) {
+  const watch = new Thread(
+    `const { workerData } = require('worker_threads');
+    setInterval(() => { if (process.ppid !== workerData) process.kill(process.pid, 'SIGKILL'); }, 1000);`,
+    { eval: true, workerData: parentPid }
+  );
+  watch.on('error', () => {});
+  watch.unref();
+}
+
 if (require.main === module) {
+  const parentPid = Number(process.env.MFF_PARENT_PID);
+  if (parentPid) endWithParent(parentPid);
   try { os.setPriority(0, 10); } catch (e) { /* the normal priority then */ }
   let text = '';
   process.stdin.setEncoding('utf8');

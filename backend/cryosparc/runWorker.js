@@ -1,4 +1,6 @@
 // Runs one disc task (see worker.js) in its own process, with a time limit.
+// Once MFF is stopping no process is started and those running are killed:
+// one left over would hold up the restart of MFF's service.
 const { spawn } = require('child_process');
 const path = require('path');
 
@@ -7,22 +9,63 @@ const MAX_ANSWER = 64 * 1024 * 1024;
 const KILL_WAIT_MS = 10000;
 
 class WorkerError extends Error {
-  constructor(message, { timedOut = false, stuck = null } = {}) {
+  constructor(message, { timedOut = false, stuck = null, stopped = false } = {}) {
     super(message);
     this.timedOut = timedOut;
+    // MFF is stopping: the task says nothing about the disc
+    this.stopped = stopped;
     // set when the process could not even be killed (a hung disc): a promise
     // that settles when it finally goes
     this.stuck = stuck;
   }
 }
 
+const live = new Set();
+let stopped = false;
+let coreSaysStopping = () => false;
+
+const isStopping = () => stopped || coreSaysStopping();
+const stoppedError = () => new WorkerError('MFF is restarting', { stopped: true });
+
+function refuseWhenStopping() {
+  if (isStopping()) throw stoppedError();
+}
+
+function stopWorkers() {
+  stopped = true;
+  for (const child of live) child.kill('SIGKILL');
+}
+
+// Called once, when the module loads. core 0.1.343 and later tells modules that
+// it is stopping; an earlier one is signalled, or just exits.
+function stopWithServer(coreApi, proc = process) {
+  if (typeof coreApi.isShuttingDown === 'function') coreSaysStopping = () => !!coreApi.isShuttingDown();
+  if (typeof coreApi.onShutdown === 'function') coreApi.onShutdown(async () => stopWorkers());
+  proc.on('exit', stopWorkers);
+  for (const signal of ['SIGTERM', 'SIGINT']) {
+    proc.prependOnceListener(signal, () => {
+      stopWorkers();
+      // listening takes away Node's own exit on the signal: with nobody else
+      // listening, it is sent again
+      if (!proc.listenerCount(signal)) proc.kill(proc.pid, signal);
+    });
+  }
+}
+
 function runWorker(input, { timeoutMs }) {
   return new Promise((resolve, reject) => {
+    if (isStopping()) {
+      reject(stoppedError());
+      return;
+    }
     const child = spawn(process.execPath, [WORKER], {
       stdio: ['pipe', 'pipe', 'ignore'],
-      // the worker needs nothing from the server's environment, secrets included
-      env: { LANG: 'C.UTF-8' }
+      // the worker needs nothing from the server's environment, secrets
+      // included; the parent's number lets it end when the server has gone
+      env: { LANG: 'C.UTF-8', MFF_PARENT_PID: String(process.pid) }
     });
+    live.add(child);
+    child.once('close', () => live.delete(child));
     const chunks = [];
     let length = 0;
     let settled = false;
@@ -60,7 +103,7 @@ function runWorker(input, { timeoutMs }) {
       try {
         answer = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       } catch (e) {
-        finish(new WorkerError('the disc task ended without an answer'));
+        finish(isStopping() ? stoppedError() : new WorkerError('the disc task ended without an answer'));
         return;
       }
       if (answer.failure) finish(new WorkerError(`the disc task failed: ${answer.failure}`));
@@ -71,4 +114,4 @@ function runWorker(input, { timeoutMs }) {
   });
 }
 
-module.exports = { runWorker, WorkerError };
+module.exports = { runWorker, WorkerError, stopWithServer, isStopping, refuseWhenStopping };

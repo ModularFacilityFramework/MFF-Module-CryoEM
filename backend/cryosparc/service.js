@@ -8,7 +8,7 @@
 // counted over or forgotten.
 const path = require('path').posix;
 const { layout, readMounts, sameDisc } = require('./mounts');
-const { runWorker } = require('./runWorker');
+const { runWorker, isStopping, refuseWhenStopping } = require('./runWorker');
 const { buildRows, normaliseRecord, COUNT_RULES } = require('./inventory');
 const { isWithin, isStrictlyWithin } = require('./paths');
 const { awayReason, blockedReason } = require('../folders/folders');
@@ -292,6 +292,8 @@ function createService({
     const stored = await store.listFolders();
     const found = new Set(search.folders.map(f => f.path));
     const looks = await lookAt(lay, [...new Set(recorded)].filter(p => !found.has(p)), search.unread);
+    // a reading cut short by a restart is not kept
+    refuseWhenStopping();
     // a folder found by the search needs no second look
     for (const folder of search.folders) {
       if (!looks[folder.path]) {
@@ -374,6 +376,7 @@ function createService({
       unsearched: search.unsearched,
       searchProblems: search.problems
     };
+    refuseWhenStopping();
     await store.setValue('snapshot', snapshot);
   }
 
@@ -532,6 +535,8 @@ function createService({
         deadline: Date.now() + COUNT_TIMEOUT_MS - 60 * 1000
       }, COUNT_TIMEOUT_MS);
     } catch (err) {
+      // cut short by a restart: the earlier figures stay
+      if (err.stopped) return;
       answer = { ok: false, error: err.message };
     }
     // a disc that left during the count: what was read proves nothing
@@ -577,7 +582,7 @@ function createService({
     .filter(point => !lay.points.includes(point));
 
   function pump() {
-    while (counting.size < COUNTS_AT_ONCE) {
+    while (!isStopping() && counting.size < COUNTS_AT_ONCE) {
       const busy = {};
       for (const job of counting.values()) busy[job.server] = (busy[job.server] || 0) + 1;
       let next = null;
