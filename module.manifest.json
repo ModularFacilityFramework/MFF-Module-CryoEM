@@ -1,9 +1,28 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.124",
+  "version": "0.1.125",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
+  "accessLevels": true,
+  "readRoutes": [
+    {
+      "method": "POST",
+      "path": "/cryosparc/refresh"
+    },
+    {
+      "method": "POST",
+      "path": "/cryosparc/rows/:id/recount"
+    },
+    {
+      "method": "POST",
+      "path": "/rawdata/datasets/:id/export/values"
+    },
+    {
+      "method": "POST",
+      "path": "/rawdata/datasets/:id/export/gains"
+    }
+  ],
   "backendEntry": "backend/index.js",
   "actsAsUsers": true,
   "requires": [
@@ -119,51 +138,63 @@
   "pages": [
     {
       "key": "sample",
-      "label": "Sample"
+      "label": "Sample",
+      "admin": true
     },
     {
       "key": "experiments",
-      "label": "Experiments: see"
+      "label": "Experiments: see",
+      "admin": true
     },
     {
       "key": "experiments_manage",
-      "label": "Experiments: manage"
+      "label": "Experiments: manage",
+      "admin": true
     },
     {
       "key": "forms",
-      "label": "Forms"
+      "label": "Forms",
+      "admin": true
     },
     {
       "key": "temcontrol",
-      "label": "TemControl"
+      "label": "TemControl",
+      "admin": true
     },
     {
       "key": "cryosparc",
-      "label": "cryoSPARC: see"
+      "label": "cryoSPARC: see",
+      "admin": true
     },
     {
       "key": "cryosparc_manage",
-      "label": "cryoSPARC: manage"
+      "label": "cryoSPARC: manage",
+      "admin": true
     },
     {
       "key": "rawdata",
-      "label": "Raw data: see"
+      "label": "Raw data: see",
+      "admin": true
     },
     {
       "key": "rawdata_manage",
-      "label": "Raw data: manage"
+      "label": "Raw data: manage",
+      "admin": true
     },
     {
       "key": "cryosparc_export",
-      "label": "Export to cryoSPARC"
+      "label": "Export to cryoSPARC",
+      "admin": true
     },
     {
       "key": "epu",
-      "label": "EPU import: see"
+      "label": "EPU import: see",
+      "admin": true
     },
     {
       "key": "epu_run",
-      "label": "EPU import: run"
+      "label": "EPU import: run",
+      "admin": true
     }
   ]
 }

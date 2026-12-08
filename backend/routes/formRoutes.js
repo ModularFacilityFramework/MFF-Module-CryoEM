@@ -8,6 +8,7 @@ const report = require('../forms/sessionReport');
 const { buildReportDocx } = require('../forms/reportDocx');
 const { imageInfo } = require('../utils/imageInfo');
 const { recordRights, withRights, targetProject } = require('../utils/projects');
+const { onlyReading } = require('../utils/access');
 const { syncItem, removeItem } = require('../utils/projectItems');
 const { formsGuard, namesOf } = require('../forms/access');
 
@@ -30,10 +31,10 @@ module.exports = function buildRouter(coreApi) {
   const may = formsGuard(coreApi);
 
   // a report from before projects does not exist, but the rule is the same as a proposal's
-  const rightsFor = user => recordRights(coreApi, user, row => {
+  const rightsFor = user => onlyReading(coreApi, user, 'forms', recordRights(coreApi, user, row => {
     const own = Number(row.owner_id) === Number(user.id);
     return { canRead: own, canWrite: own, reason: null };
-  });
+  }));
 
   // one the caller cannot see answers 404, the same as one that does not exist
   async function reportFor(conn, id, user, { write = false } = {}) {

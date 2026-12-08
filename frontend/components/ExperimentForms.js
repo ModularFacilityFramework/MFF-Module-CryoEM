@@ -38,7 +38,7 @@ function ExperimentForms({ coreApi, data, canManage, onChanged, onReload }) {
   const [error, setError] = useState('');
   const [warning, setWarning] = useState('');
   const [busy, setBusy] = useState(false);
-  const mayMake = canManage && forms.may_open;
+  const mayMake = canManage && forms.may_make;
   const ProjectPicker = coreApi.ui && coreApi.ui.ProjectPicker;
   const table = useTableSort(coreApi, lines, COLUMNS, 'cryoem.experiments.forms');
 
@@ -100,7 +100,9 @@ function ExperimentForms({ coreApi, data, canManage, onChanged, onReload }) {
     <div>
       {error && <div style={styles.error} role="alert">{error}</div>}
       {warning && <div style={styles.warn}>{warning}</div>}
-      {canManage && !forms.may_open && <div style={styles.info}>Making and opening forms needs the Forms right.</div>}
+      {canManage && !forms.may_make && (
+        <div style={styles.info}>{forms.may_open ? 'Making forms needs write access to Forms.' : 'Making and opening forms needs the Forms right.'}</div>
+      )}
       {mayMake && ProjectPicker && (
         <div style={styles.toolbar}>
           <span>Project for new forms:</span>

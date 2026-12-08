@@ -12,6 +12,7 @@ const express = require('express');
 const { SECTIONS, IMAGE_SECTIONS, GRID_OPTIONS, buildProposalDocx } = require('../utils/proposalDocx');
 const { imageInfo } = require('../utils/imageInfo');
 const { recordRights, withRights, targetProject } = require('../utils/projects');
+const { onlyReading } = require('../utils/access');
 const { syncItem, removeItem, moveOldRecords } = require('../utils/projectItems');
 const { formsGuard, namesOf } = require('../forms/access');
 const { STATUSES } = require('../forms/sessionReport');
@@ -192,10 +193,10 @@ module.exports = function buildRouter(coreApi) {
   const may = formsGuard(coreApi);
 
   // A proposal from before projects stays private to its owner.
-  const rightsFor = user => recordRights(coreApi, user, row => {
+  const rightsFor = user => onlyReading(coreApi, user, 'forms', recordRights(coreApi, user, row => {
     const own = Number(row.owner_id) === Number(user.id);
     return { canRead: own, canWrite: own, reason: null };
-  });
+  }));
 
   // The proposal when the caller may see it (and, with `write`, change it):
   // -> { row, rights } or { status, error }. One the caller cannot see answers

@@ -8,6 +8,7 @@ const express = require('express');
 const { computeNomenclature } = require('../utils/nomenclature');
 const { recordRights, withRights, targetProject } = require('../utils/projects');
 const { syncItem, moveOldRecords } = require('../utils/projectItems');
+const { onlyReading } = require('../utils/access');
 
 async function fetchComponentsBySampleId(conn, sampleIds) {
   if (sampleIds.length === 0) return new Map();
@@ -85,7 +86,8 @@ module.exports = function buildRouter(coreApi) {
 
   // A sample from before projects stays as it was: any signed-in user may see
   // and edit it, and may move it into a project they can write to.
-  const rightsFor = user => recordRights(coreApi, user, () => ({ canRead: true, canWrite: true, reason: null }));
+  const rightsFor = user => onlyReading(coreApi, user, 'sample',
+    recordRights(coreApi, user, () => ({ canRead: true, canWrite: true, reason: null })));
 
   // Lists the saved sample on its project's page and answers with it.
   async function sendSaved(req, res, conn, id, status) {

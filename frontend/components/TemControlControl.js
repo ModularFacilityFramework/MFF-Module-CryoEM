@@ -166,7 +166,7 @@ function headline(control, lease) {
   return 'Who has control is not known.';
 }
 
-export function ControlPanel({ coreApi, state, controls }) {
+export function ControlPanel({ coreApi, state, controls, canWrite = true }) {
   const { control, busy, problem, ended, paused, take, release } = controls;
   const lease = state && state.lease;
   const online = !!(state && state.status && state.status.online);
@@ -185,7 +185,7 @@ export function ControlPanel({ coreApi, state, controls }) {
             {busy === 'release' ? 'Releasing…' : 'Release control'}
           </button>
         ) : (
-          control !== 'unknown' && (
+          canWrite && control !== 'unknown' && (
             <button type="button" disabled={control !== 'free' || !!busy} onClick={take}
               style={control !== 'free' || busy ? offButtonStyle : buttonStyle}>
               {busy === 'take' ? 'Taking…' : 'Take control'}

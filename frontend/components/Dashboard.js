@@ -103,18 +103,22 @@ function Dashboard({ coreApi }) {
   const temcontrolModule = coreApi.useModuleAccess ? coreApi.useModuleAccess('temcontrol') : null;
   const partUnknown = !!temcontrolModule && temcontrolModule.loading;
   const ownTemControl = !(temcontrolModule && (temcontrolModule.loading || temcontrolModule.visible));
-  const canTemControl = ownTemControl && pages.includes(TEMCONTROL_TAB.key);
-  const canManageCryosparc = pages.includes('cryosparc_manage');
-  const canCryosparc = canManageCryosparc || pages.includes(CRYOSPARC_TAB.key);
-  const canRunEpu = pages.includes('epu_run');
-  const canEpu = canRunEpu || pages.includes(EPU_TAB.key);
-  const canManageRawdata = pages.includes('rawdata_manage');
-  const canRawdata = canManageRawdata || pages.includes(RAWDATA_TAB.key);
-  const canExport = pages.includes('cryosparc_export');
-  const canSample = pages.includes(SAMPLE_TAB.key);
-  const canForms = pages.includes(FORMS_TAB.key);
-  const canManageExperiments = pages.includes('experiments_manage');
-  const canExperiments = canManageExperiments || pages.includes(EXPERIMENTS_TAB.key);
+  // Read shows a page, write changes it (core v0.1.328; an older core has no
+  // levels). `has` decides which tabs there are, `writes` what can be pressed.
+  const has = key => pages.includes(key);
+  const writes = key => has(key) && (!moduleAccess.canWrite || moduleAccess.canWrite(key));
+  const canTemControl = ownTemControl && has(TEMCONTROL_TAB.key);
+  const canManageCryosparc = writes('cryosparc_manage');
+  const canCryosparc = has('cryosparc_manage') || has(CRYOSPARC_TAB.key);
+  const canRunEpu = writes('epu_run');
+  const canEpu = has('epu_run') || has(EPU_TAB.key);
+  const canManageRawdata = writes('rawdata_manage');
+  const canRawdata = has('rawdata_manage') || has(RAWDATA_TAB.key);
+  const canExport = writes('cryosparc_export');
+  const canSample = has(SAMPLE_TAB.key);
+  const canForms = has(FORMS_TAB.key);
+  const canManageExperiments = writes('experiments_manage');
+  const canExperiments = has('experiments_manage') || has(EXPERIMENTS_TAB.key);
 
   // wait for core's answer instead of falling back to another tab, or to none
   const awaitingPages = (!!moduleAccess && moduleAccess.loading) ||
@@ -137,7 +141,11 @@ function Dashboard({ coreApi }) {
 
   function page(selection) {
     if (selection.ready) lastSelection.current = selection;
-    const shown = selection.ready ? selection : (selection.error ? null : lastSelection.current);
+    let shown = selection.ready ? selection : (selection.error ? null : lastSelection.current);
+    // nothing new can be made on a page that may only be read
+    if (shown && currentTab.byProject && !writes(currentTab.key)) {
+      shown = { ...shown, canWrite: false, canCreate: false, reason: 'You can only read this page.' };
+    }
     return (
       <div>
         <div style={tabBarStyle}>
@@ -164,8 +172,7 @@ function Dashboard({ coreApi }) {
             } : null} />
           )}
           {currentTab.key === EXPERIMENTS_TAB.key && <ExperimentsTab coreApi={coreApi} canManage={canManageExperiments} />}
-          {!currentTab.byProject && ![CRYOSPARC_TAB.key, RAWDATA_TAB.key, EPU_TAB.key, EXPERIMENTS_TAB.key].includes(currentTab.key) &&
-            <ActiveComponent coreApi={coreApi} />}
+          {currentTab.key === TEMCONTROL_TAB.key && <TemControlTab coreApi={coreApi} canWrite={writes(TEMCONTROL_TAB.key)} />}
           {currentTab.byProject && shown && (
             // keyed by project: each project tab has its own open record and draft
             <ActiveComponent key={`${currentTab.key}:${pageScope(shown)}`} coreApi={coreApi} selection={shown} />

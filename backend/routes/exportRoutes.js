@@ -34,6 +34,7 @@ const { cleanPath } = require('../cryosparc/paths');
 const { addBrowserRoute, coreCheck } = require('../folders/browser');
 const { outsideGainProblem } = require('../export/gainFiles');
 const { withGroups } = require('../export/links');
+const { holding } = require('../utils/access');
 const { coreDirectory } = require('../cryosparc/coreDirectory');
 const { createStore: createCsStore } = require('../cryosparc/store');
 const { shownRows } = require('../cryosparc/service');
@@ -103,7 +104,9 @@ function addExportRoutes(router, {
   coreApi, need, guards, handle, theParts, oneDataset, showing, toId, checks: givenChecks, mountsReader, exporting = {},
   listed, tab = null
 }) {
-  const guard = [coreApi.authenticateToken, need(guards.view), need(EXPORT), guards.directUserOnly, guards.asSelf];
+  // seeing the dataset needs read only; need(EXPORT) asks for write to change
+  const see = coreApi.pageLevels === true ? holding(coreApi, guards.view) : need(guards.view);
+  const guard = [coreApi.authenticateToken, see, need(EXPORT), guards.directUserOnly, guards.asSelf];
   let records = null;
   const read = () => {
     if (!records) records = createExportRecords(coreApi.pool);

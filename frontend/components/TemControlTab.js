@@ -135,7 +135,7 @@ function readArgs(text) {
   return { args: value };
 }
 
-function CommandForm({ coreApi, state, onSent }) {
+function CommandForm({ coreApi, state, onSent, canWrite }) {
   const [command, setCommand] = usePageState(coreApi, 'temcontrol.command', '', isString);
   const [drafts, setDrafts] = usePageState(coreApi, 'temcontrol.argDrafts', {}, isDrafts);
   const [sending, setSending] = useState(false);
@@ -161,7 +161,8 @@ function CommandForm({ coreApi, state, onSent }) {
   let blocked = '';
   // only a command the instrument publishes with "control": false is a read
   const needsControl = !!info && info.control !== false;
-  if (!state || state.link !== 'ok') blocked = 'No connection to Nucleo.';
+  if (!canWrite) blocked = 'You can only read this page.';
+  else if (!state || state.link !== 'ok') blocked = 'No connection to Nucleo.';
   else if (!status.online) blocked = 'The instrument is offline.';
   else if (!selected) blocked = 'Choose a command.';
   else if (needsControl && controlBlock(state)) blocked = controlBlock(state);
@@ -420,7 +421,7 @@ function StreamList({ coreApi, feed }) {
   );
 }
 
-function TemControlTab({ coreApi }) {
+function TemControlTab({ coreApi, canWrite = true }) {
   const [state, refresh] = useStatus(coreApi.api);
   const feed = useStream(coreApi.api);
   const controls = useControl(coreApi.api, state, refresh);
@@ -428,8 +429,8 @@ function TemControlTab({ coreApi }) {
     // fills the viewer page: full height, scrolls inside, no padding of its own
     <div style={{ height: '100%', overflowY: 'auto', boxSizing: 'border-box' }}>
       <ConnectionStatus state={state} />
-      <ControlPanel coreApi={coreApi} state={state} controls={controls} />
-      <CommandForm coreApi={coreApi} state={state} onSent={refresh} />
+      <ControlPanel canWrite={canWrite} coreApi={coreApi} state={state} controls={controls} />
+      <CommandForm coreApi={coreApi} state={state} onSent={refresh} canWrite={canWrite} />
       <StreamList coreApi={coreApi} feed={feed} />
     </div>
   );

@@ -64,7 +64,9 @@ function addAiRoutes(router, {
     try {
       if (typeof coreApi.hasPage !== 'function') throw new Error('this MFF-core cannot check the pages');
       for (const group of groups) {
-        const has = await Promise.all(group.map(page => coreApi.hasPage(req.user, page)));
+        // anything but a look needs write on the export page
+        const level = req.method !== 'GET' && group === EXPORT ? [{ level: 'write' }] : [];
+        const has = await Promise.all(group.map(page => coreApi.hasPage(req.user, page, ...level)));
         if (!has.some(answer => answer === true)) {
           return res.status(403).json({ error: 'You do not have the right to use that.', code: 'no_page_right' });
         }

@@ -5,6 +5,7 @@
 // Forms right and access to its project.
 const crypto = require('crypto');
 const { recordRights, targetProject } = require('../utils/projects');
+const { writes, onlyReading } = require('../utils/access');
 const { syncItem } = require('../utils/projectItems');
 const { computeNomenclature } = require('../utils/nomenclature');
 const report = require('../forms/sessionReport');
@@ -17,10 +18,10 @@ const { reportValues } = require('./collection');
 const SYMMETRY = /^(C([1-9]|[1-9]\d)|D([2-9]|[1-9]\d)|T|O|I)$/;
 
 // a form from before projects is its owner's own, as on the Forms page
-const formRights = (coreApi, user) => recordRights(coreApi, user, row => {
+const formRights = (coreApi, user) => onlyReading(coreApi, user, 'forms', recordRights(coreApi, user, row => {
   const own = Number(row.owner_id) === Number(user.id);
   return { canRead: own, canWrite: own, reason: null };
-});
+}));
 
 const mayUseForms = async (coreApi, user) => !!coreApi.hasPage && !!(await coreApi.hasPage(user, FORMS_PAGE));
 
@@ -36,7 +37,7 @@ async function shown(rights, mayOpen, row, title) {
   };
 }
 
-// puts each line's `proposal` on it, and -> { may_open, report }
+// puts each line's `proposal` on it, and -> { may_open, may_make, report }
 async function formsOf(coreApi, conn, user, experiment, lines) {
   const mayOpen = await mayUseForms(coreApi, user);
   const rights = formRights(coreApi, user);
@@ -52,7 +53,8 @@ async function formsOf(coreApi, conn, user, experiment, lines) {
     ? await conn.query('SELECT * FROM cryoem_session_reports WHERE id = ?', [experiment.report_id])
     : [];
   const title = row && report.shownTitle({ ...row, samples: report.samplesOf(row.samples) });
-  return { may_open: mayOpen, report: await shown(rights, mayOpen, row, title) };
+  const mayMake = mayOpen && await writes(coreApi, user, FORMS_PAGE);
+  return { may_open: mayOpen, may_make: mayMake, report: await shown(rights, mayOpen, row, title) };
 }
 
 // a new sample proposal, with what the sample record already holds

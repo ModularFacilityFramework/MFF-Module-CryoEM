@@ -10,6 +10,7 @@
 const collection = require('./collection');
 const { chainOf, chainView } = require('./chain');
 const { CryosparcError } = require('../cryosparc/client');
+const { writes } = require('../utils/access');
 
 const AI = 'ai';
 const CALL_MS = 20000;
@@ -82,7 +83,8 @@ function addMethodRoutes(router, { coreApi, data, results, view, manage, handle,
     const manager = await manages(req.user);
     const concerned = await about(conn, experiment.id, lines, lineId);
     const mayRead = concerned.length ? concerned.every(l => l.can_see || !l.sample_there) : manager;
-    return { experiment, lines, lineId, concerned, mayRead, mayWrite: mayRead && manager, manager };
+    const mayWrite = mayRead && manager && await writes(coreApi, req.user, 'experiments_manage');
+    return { experiment, lines, lineId, concerned, mayRead, mayWrite, manager };
   }
 
   const textRow = async (conn, s) => (await conn.query(
