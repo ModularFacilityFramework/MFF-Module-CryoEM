@@ -10,14 +10,14 @@
 // Core's project tabs (coreApi.ui.ProjectTabs) sit at the top. The tabs marked
 // byProject show the records of the selected project and get its `selection`.
 //
-// Add a new tab here for every real page/section this module grows -
-// PageAccessTab gates this module's own tabs by role - keep it as new tabs
-// get added. A saved tab that is gone (or not the user's) opens the first one.
-import React, { useEffect, useRef, useState } from 'react';
+// Add a new tab here for every real page/section this module grows, with a page
+// in module.manifest.json: core's Access page decides who sees each one, and the
+// backend enforces it. A saved tab that is gone (or not the user's) opens the
+// first one.
+import React, { useRef } from 'react';
 import SampleTab from './SampleTab';
 import FormsTab from './FormsTab';
 import ExperimentsTab from './ExperimentsTab';
-import PageAccessTab from './PageAccessTab';
 import TemControlTab from './TemControlTab';
 import CryosparcTab from './CryosparcTab';
 import RawdataTab from './RawdataTab';
@@ -26,32 +26,24 @@ import { usePageState } from '../usePageState';
 import { NO_PROJECT_TABS, pageScope } from '../projects';
 import { Help } from '../help';
 
-// 'page-access' is deliberately not in here - it's staff-only by the same
-// canManageUsers check that gates editing it in PageAccessTab.js, not
-// something the access list itself can grant/revoke.
-const TABS = [
-  { key: 'sample', label: 'Sample', component: SampleTab, byProject: true }
-];
+const SAMPLE_TAB = { key: 'sample', label: 'Sample', component: SampleTab, byProject: true };
 
-// The forms hold people's reports: core's page access decides (closed until
-// given), and the backend enforces it. It comes after Sample.
+// The forms hold people's reports. It comes after Sample.
 const FORMS_TAB = { key: 'forms', label: 'Forms', component: FormsTab, byProject: true };
 
-// Experiments span projects, so the project tabs do not filter them; core's page
-// access decides who sees and who manages them. It comes after Forms.
+// Experiments span projects, so the project tabs do not filter them. It comes
+// after Forms.
 const EXPERIMENTS_TAB = { key: 'experiments', label: 'Experiments', component: ExperimentsTab };
 
-// TemControl can drive a microscope, so it is not in the list above (which only
-// hides tabs on screen): core's page access decides, and the backend enforces it.
+// TemControl can drive a microscope.
 const TEMCONTROL_TAB = { key: 'temcontrol', label: 'TemControl', component: TemControlTab };
-// cryoSPARC can delete projects: the same applies. Either permission shows the
-// tab; "cryosparc_manage" also allows changing things.
+// cryoSPARC can delete projects. Either permission shows the tab;
+// "cryosparc_manage" also allows changing things.
 const CRYOSPARC_TAB = { key: 'cryosparc', label: 'cryoSPARC', component: CryosparcTab };
-// Raw data lists the facility's discs: core's page access decides here too.
+// Raw data lists the facility's discs.
 const RAWDATA_TAB = { key: 'rawdata', label: 'Raw data', component: RawdataTab };
 // EPU import comes before Raw data: where an EPU session arrives and is copied from
 const EPU_TAB = { key: 'epu', label: 'EPU import', component: EpuTab };
-const GUARDED = [FORMS_TAB.key, EXPERIMENTS_TAB.key, TEMCONTROL_TAB.key, CRYOSPARC_TAB.key, RAWDATA_TAB.key, EPU_TAB.key];
 const isRawOpen = v => v === null || (typeof v === 'object' && Number.isInteger(v.datasetId) &&
   (v.dirId === null || Number.isInteger(v.dirId)));
 
@@ -87,14 +79,6 @@ const loadingStyle = { textAlign: 'center', padding: '20px' };
 const oldCoreStyle = { fontSize: '12px', color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-warn) 18%, var(--surface))', border: '1px solid var(--status-warn)', borderRadius: '4px', padding: '8px 12px', marginBottom: '12px' };
 
 function Dashboard({ coreApi }) {
-  const { api, useAuth, useRoles } = coreApi;
-  const { userData } = useAuth();
-  const { canManageUsers, roles: userRoles } = useRoles(userData);
-
-  // PageAccessTab.js writes this same config - staff always see every tab
-  // (same as elsewhere in this module), everyone else only sees a tab once
-  // one of their roles has been explicitly granted it there.
-  const [access, setAccess] = useState(null);
   const [savedTab, setActiveTab] = usePageState(
     coreApi, 'dashboard.activeTab', null, v => v === null || typeof v === 'string'
   );
@@ -127,31 +111,25 @@ function Dashboard({ coreApi }) {
   const canManageRawdata = pages.includes('rawdata_manage');
   const canRawdata = canManageRawdata || pages.includes(RAWDATA_TAB.key);
   const canExport = pages.includes('cryosparc_export');
+  const canSample = pages.includes(SAMPLE_TAB.key);
   const canForms = pages.includes(FORMS_TAB.key);
   const canManageExperiments = pages.includes('experiments_manage');
   const canExperiments = canManageExperiments || pages.includes(EXPERIMENTS_TAB.key);
 
-  useEffect(() => {
-    api.get('/cryoem/page-access')
-      .then(res => setAccess(res.data.access))
-      .catch(() => setAccess({}));
-  }, [api]);
+  // wait for core's answer instead of falling back to another tab, or to none
+  const awaitingPages = (!!moduleAccess && moduleAccess.loading) ||
+    (activeTab === TEMCONTROL_TAB.key && partUnknown);
+  if (awaitingPages) return <div style={loadingStyle}>Loading...</div>;
 
-  // a saved guarded tab waits for core's answer instead of falling back
-  const awaitingPages = GUARDED.includes(activeTab) &&
-    ((!!moduleAccess && moduleAccess.loading) || (activeTab === TEMCONTROL_TAB.key && partUnknown));
-  if (access === null || awaitingPages) return <div style={loadingStyle}>Loading...</div>;
-
-  const visibleTabs = TABS.filter(
-    tab => canManageUsers || (access[tab.key] || []).some(role => userRoles.includes(role))
-  );
-  if (canForms) visibleTabs.splice(visibleTabs[0] && visibleTabs[0].key === 'sample' ? 1 : 0, 0, FORMS_TAB);
-  if (canExperiments) visibleTabs.push(EXPERIMENTS_TAB);
-  if (canTemControl) visibleTabs.push(TEMCONTROL_TAB);
-  if (canEpu) visibleTabs.push(EPU_TAB);
-  if (canRawdata) visibleTabs.push(RAWDATA_TAB);
-  if (canCryosparc) visibleTabs.push(CRYOSPARC_TAB);
-  if (canManageUsers) visibleTabs.push({ key: 'page-access', label: 'Page Access', component: PageAccessTab });
+  const visibleTabs = [
+    [canSample, SAMPLE_TAB],
+    [canForms, FORMS_TAB],
+    [canExperiments, EXPERIMENTS_TAB],
+    [canTemControl, TEMCONTROL_TAB],
+    [canEpu, EPU_TAB],
+    [canRawdata, RAWDATA_TAB],
+    [canCryosparc, CRYOSPARC_TAB]
+  ].filter(([may]) => may).map(([, tab]) => tab);
 
   const currentTab = visibleTabs.find(t => t.key === activeTab) || visibleTabs[0];
   if (!currentTab) return <div style={loadingStyle}>You don't have access to any tab in this module.</div>;

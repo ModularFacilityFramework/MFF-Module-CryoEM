@@ -4,7 +4,6 @@
 const express = require('express');
 const manifest = require('../module.manifest.json');
 const createPool = require('./config/database');
-const buildPageAccessRouter = require('./routes/pageAccessRoutes');
 const buildSampleRouter = require('./routes/sampleRoutes');
 const buildProposalRouter = require('./routes/proposalRoutes');
 const buildFormRouter = require('./routes/formRoutes');
@@ -18,7 +17,6 @@ const buildExperimentRouter = require('./routes/experimentRoutes');
 module.exports = function register(coreApi) {
   const moduleApi = { ...coreApi, pool: createPool(coreApi) };
   const router = express.Router();
-  router.use(buildPageAccessRouter(moduleApi));
   router.use(buildSampleRouter(moduleApi));
   router.use(buildProposalRouter(moduleApi));
   router.use(buildFormRouter(moduleApi));

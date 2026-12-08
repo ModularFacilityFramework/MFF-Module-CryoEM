@@ -1,6 +1,7 @@
 // Sample intake: scientists record their own submissions (not a staff-only
-// action). Each sample belongs to
-// a project: read access shows it, write access creates or changes it (see
+// action). Core's page access decides who has the Sample page ("sample"); the
+// forms page reads the samples too, to fill a form from one. Each sample belongs
+// to a project: read access shows it, write access creates or changes it (see
 // ../utils/projects.js). Everything this module needs from core comes through
 // coreApi - see docs/MFF-Core_module-core-api.md.
 const express = require('express');
@@ -76,6 +77,12 @@ function sampleFieldsFromBody(body) {
 module.exports = function buildRouter(coreApi) {
   const router = express.Router();
 
+  const need = pages => (coreApi.requirePage
+    ? coreApi.requirePage(pages)
+    : (req, res) => res.status(403).json({ error: 'This MFF-core is too old for the Sample page.' }));
+  const read = [coreApi.authenticateToken, need(['sample', 'forms'])];
+  const write = [coreApi.authenticateToken, need(['sample'])];
+
   // A sample from before projects stays as it was: any signed-in user may see
   // and edit it, and may move it into a project they can write to.
   const rightsFor = user => recordRights(coreApi, user, () => ({ canRead: true, canWrite: true, reason: null }));
@@ -94,7 +101,7 @@ module.exports = function buildRouter(coreApi) {
   }
 
   // GET /api/cryoem/samples - every sample the caller may see
-  router.get('/samples', coreApi.authenticateToken, async (req, res) => {
+  router.get('/samples', read, async (req, res) => {
     const conn = await coreApi.pool.getConnection();
     try {
       await moveOldRecords(coreApi, conn, req.headers.authorization);
@@ -115,7 +122,7 @@ module.exports = function buildRouter(coreApi) {
   });
 
   // POST /api/cryoem/samples - in a project the caller may write to
-  router.post('/samples', coreApi.authenticateToken, async (req, res) => {
+  router.post('/samples', write, async (req, res) => {
     const fields = sampleFieldsFromBody(req.body);
     if (!fields.acronym) return res.status(400).json({ error: 'acronym is required' });
     const components = Array.isArray(req.body.components) ? req.body.components : [];
@@ -152,7 +159,7 @@ module.exports = function buildRouter(coreApi) {
 
   // PUT /api/cryoem/samples/:id - needs write access to its project (and to the
   // new one when it is moved)
-  router.put('/samples/:id', coreApi.authenticateToken, async (req, res) => {
+  router.put('/samples/:id', write, async (req, res) => {
     const fields = sampleFieldsFromBody(req.body);
     if (!fields.acronym) return res.status(400).json({ error: 'acronym is required' });
     const components = Array.isArray(req.body.components) ? req.body.components : [];

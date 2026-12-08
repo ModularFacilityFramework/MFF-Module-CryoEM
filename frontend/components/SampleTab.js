@@ -4,8 +4,7 @@
 // backend/utils/nomenclature.js computes them server-side, purely so the
 // form can preview them live as components are added - the saved/listed
 // values always come from the server response, never from this local copy.
-// Styling matches docs/MFF-Core_module-ui-guide.md (same table/panel/button
-// patterns as PageAccessTab.js).
+// Styling matches docs/MFF-Core_module-ui-guide.md (table/panel/button patterns).
 import React, { useEffect, useState } from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
