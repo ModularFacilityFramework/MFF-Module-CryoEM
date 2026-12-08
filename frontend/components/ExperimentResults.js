@@ -117,7 +117,7 @@ function ExperimentResults({ coreApi, data, canManage }) {
           <div>
             <div style={styles.toolbar}>
               <span><strong>{where(d)}</strong> {c.title}</span>
-              {c.link && <a href={c.link} target="_blank" rel="noreferrer">Open in cryoSPARC</a>}
+              {c.link && <a href={c.link}>Open in cryoSPARC</a>}
             </div>
             <div style={gridStyle}>
               {FIGURES.map(([key, label]) => (
