@@ -59,13 +59,11 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, reload, sc
   const [open, setOpen] = usePageState(coreApi, `${tab}.folders.open`, null, v => v === null || typeof v === 'boolean');
   const [picking, setPicking] = usePageState(coreApi, `${tab}.folders.picking`, false, [true, false]);
   const [message, setMessage] = useState(null);
-  const [removing, setRemoving] = useState(null);
   const [working, setWorking] = useState(false);
   const Picker = coreApi.ui && coreApi.ui.ServerFolderPicker;
 
   const rows = added.map(f => ({ ...f, state: f.away ? `Not available: ${f.away}` : 'Added here' }));
   const table = useTableSort(coreApi, rows, COLUMNS, `cryoem.${tab}.folders`);
-  const asked = added.find(f => f.id === removing);
   // until the user chooses: open while none is added, and always
   // where the list tells how the scans went
   const shown = open === null ? !!scans || rows.length === 0 : open;
@@ -111,7 +109,6 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, reload, sc
   };
 
   const remove = folder => send(`/cryoem/${tab}/folders/${folder.id}/remove`, {}, res => {
-    setRemoving(null);
     const done = `${folder.path} is off the list.`;
     const { scan } = res.data;
     if (scan && scan.problem) {
@@ -161,39 +158,24 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, reload, sc
                     <td style={styles.td}>{f.addedAt ? formatWhen(f.addedAt) : ''}</td>
                     {canManage && (
                       <td style={styles.td}>
-                        {removing !== f.id && (
-                          <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '6px' }}>
-                            {scans && (
-                              <button type="button" style={styles.smallButton} onClick={() => rescan(f)}
-                                disabled={working || !!f.away || !scans.ready || (jobUnderWay(f.job) && !f.job.stale)}
-                                title={rescanTitle(f)}>
-                                Rescan
-                              </button>
-                            )}
-                            <button type="button" style={styles.smallButton} onClick={() => setRemoving(f.id)}>
-                              Remove folder
+                        <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '6px' }}>
+                          {scans && (
+                            <button type="button" style={styles.smallButton} onClick={() => rescan(f)}
+                              disabled={working || !!f.away || !scans.ready || (jobUnderWay(f.job) && !f.job.stale)}
+                              title={rescanTitle(f)}>
+                              Rescan
                             </button>
-                          </span>
-                        )}
+                          )}
+                          <button type="button" style={styles.smallButton} disabled={working} onClick={() => remove(f)}>
+                            Remove folder
+                          </button>
+                        </span>
                       </td>
                     )}
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
-        )}
-        {/* below the table, so that a narrow screen does not squeeze it into a column */}
-        {shown && canManage && asked && (
-          <div role="alertdialog" aria-label={`Remove ${asked.path}`}
-            style={{ ...styles.warn, marginTop: '8px', overflowWrap: 'anywhere' }}>
-            Remove <strong>{asked.path}</strong>?
-            <div style={{ marginTop: '6px', display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-              <button type="button" style={styles.smallButton} disabled={working} onClick={() => remove(asked)}>
-                Remove from the list
-              </button>
-              <button type="button" style={styles.smallButton} onClick={() => setRemoving(null)}>Keep it</button>
-            </div>
           </div>
         )}
         {canManage && (

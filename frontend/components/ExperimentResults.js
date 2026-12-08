@@ -139,7 +139,7 @@ function ExperimentResults({ coreApi, data, canManage }) {
             <button type="button" style={styles.smallButton} aria-expanded={changing} onClick={() => setChanging(!changing)}>Choose another job</button>
             <span style={{ flex: 1 }} />
             <button type="button" style={{ ...styles.smallButton, color: 'var(--danger)' }} disabled={busy}
-              onClick={() => { if (window.confirm('Remove the choice of the final job? Nothing in cryoSPARC is touched.')) act(coreApi.api.delete(`${url}/final`)); }}>
+              onClick={() => act(coreApi.api.delete(`${url}/final`))}>
               Remove choice
             </button>
           </div>

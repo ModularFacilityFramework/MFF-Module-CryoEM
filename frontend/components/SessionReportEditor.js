@@ -249,7 +249,6 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
   }
 
   function loadSaved() {
-    if (!window.confirm('Replace what you have typed with the saved report?')) return;
     api.get(`/cryoem/session-reports/${editing}`)
       .then(res => { setRecord(res.data); put(draftOf(res.data)); setError(''); loadImages(editing); })
       .catch(err => setError(message(err)));
@@ -263,8 +262,6 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
   function sameForAll(row) {
     const first = latest.current.samples.map(s => s.values[row.key]).find(v => String(v || '').trim());
     if (!first) { setError(`Fill "${row.label}" for one sample first.`); return; }
-    const others = latest.current.samples.some(s => String(s.values[row.key] || '').trim() && s.values[row.key] !== first);
-    if (others && !window.confirm(`Replace the other values of "${row.label}" with "${first}"?`)) return;
     setError('');
     change(d => ({ ...d, samples: d.samples.map(s => ({ ...s, values: { ...s.values, [row.key]: first } })) }));
   }
@@ -273,9 +270,6 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
   function copyToOthers(from, index) {
     const rows = ROWS.map(r => r.key).filter(k => k !== 'micrographs' && String(from.values[k] || '').trim());
     if (!rows.length) { setError(`Fill the column of ${from.name || `dataset ${index + 1}`} first.`); return; }
-    const differs = latest.current.samples.some(s => s.key !== from.key &&
-      rows.some(k => String(s.values[k] || '').trim() && s.values[k] !== from.values[k]));
-    if (differs && !window.confirm(`Replace what differs in the other columns with the values of ${from.name || `dataset ${index + 1}`}?`)) return;
     setError('');
     change(d => ({
       ...d,
@@ -569,7 +563,7 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
         <button type="button" style={btnStyle('var(--status-ok)')} onClick={togglePreview} disabled={busy || newLocked}>{previewing ? 'Hide preview' : 'Preview'}</button>
         <button type="button" style={btnStyle('var(--status-ok)')} onClick={exportDocx} disabled={busy || newLocked}>{readOnly ? 'Export .docx' : 'Save and export .docx'}</button>
         <button type="button" style={btnStyle('var(--ink-muted)')} disabled={busy}
-          onClick={() => { if (!draft.dirty || window.confirm('Close without saving what you changed?')) close(); }}>Close</button>
+          onClick={close}>{draft.dirty && !readOnly ? 'Close without saving' : 'Close'}</button>
         {saved && !draft.dirty && <span style={savedChipStyle}>Saved</span>}
         {draft.dirty && <span style={hintStyle}> Not saved yet. What you typed is kept here until you save or close.</span>}
       </div>

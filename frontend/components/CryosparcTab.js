@@ -5,11 +5,11 @@
 // Who may use it is core's page access ("cryosparc" to see, "cryosparc_manage"
 // to change things): Dashboard.js shows the tab and the backend checks it on
 // every call.
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import CryosparcDashboard from './CryosparcDashboard';
 import CryosparcProjects from './CryosparcProjects';
 import FoldersPanel from './FoldersPanel';
-import { ActionButtons, ConfirmAction, GreyReasons, UnresolvedActions } from './CryosparcActions';
+import { ActionButtons, ConfirmAction, GreyReasons, UnresolvedActions, sendNow, NEEDS_DIALOG } from './CryosparcActions';
 import { usePageState } from '../usePageState';
 import { useCryosparc, errorText } from '../cryosparcFeed';
 import { age, formatWhen, styles } from '../cryosparcFormat';
@@ -22,12 +22,6 @@ const viewStyle = active => ({
   ...styles.smallButton, fontSize: '13px', padding: '5px 16px',
   ...(active ? { backgroundColor: 'var(--brand)', border: '1px solid var(--brand)', color: 'var(--on-chrome)' } : {})
 });
-
-const removeDiscQuestion = point => `Remove the disc at ${point} from MFF?
-
-Only for a disc that is not coming back. MFF forgets that the folders were on it, so this warning goes away. Nothing is deleted, on any disc or in cryoSPARC.
-
-Folders that cryoSPARC still has a project for stay listed as "Unknown, not available".`;
 
 // onRemoveDisc: given to managers only
 function Notices({ coreApi, data, onRemoveDisc }) {
@@ -72,6 +66,9 @@ function CryosparcTab({ coreApi, canManage }) {
   const [message, setMessage] = useState('');
   // { row, kind } of the open confirmation; not kept, on purpose
   const [confirming, setConfirming] = useState(null);
+  // why an action sent on its click was not done
+  const [refused, setRefused] = useState('');
+  const sending = useRef(new Set());
 
   const recountAll = () => {
     setMessage('Reading the folders again…');
@@ -82,11 +79,29 @@ function CryosparcTab({ coreApi, canManage }) {
   };
 
   const removeDisc = point => {
-    if (!window.confirm(removeDiscQuestion(point))) return;
     coreApi.api.post('/cryoem/cryosparc/discs/forget', { point })
       .then(() => setMessage(`The disc at ${point} has been removed.`))
       .catch(err => setMessage(errorText(err)))
       .finally(reload);
+  };
+
+  // only what deletes asks first; the rest is sent on the click
+  const startAction = (row, kind) => {
+    if (NEEDS_DIALOG.includes(kind)) {
+      setConfirming({ row, kind });
+      return;
+    }
+    if (sending.current.has(row.id)) return;
+    sending.current.add(row.id);
+    setRefused('');
+    setMessage(`${row.uid || row.path}: asking cryoSPARC…`);
+    sendNow(coreApi.api, row, kind).then(({ done, text }) => {
+      setMessage(done ? text : '');
+      setRefused(done ? '' : text);
+    }).finally(() => {
+      sending.current.delete(row.id);
+      reload();
+    });
   };
 
   if (!data) {
@@ -115,6 +130,7 @@ function CryosparcTab({ coreApi, canManage }) {
         )}
       </div>
       {message && <div style={styles.info}>{message}</div>}
+      {refused && <div style={styles.error} role="alert">{refused}</div>}
       {problem && <div style={styles.error} role="alert">{problem}</div>}
       <Notices coreApi={coreApi} data={data} onRemoveDisc={canManage ? removeDisc : undefined} />
       <FoldersPanel coreApi={coreApi} tab="cryosparc" title="Folders searched for projects"
@@ -126,7 +142,7 @@ function CryosparcTab({ coreApi, canManage }) {
         : (
           <CryosparcProjects coreApi={coreApi} data={data} reload={reload} canManage={canManage}
             renderActions={canManage ? row => (
-              <ActionButtons row={row} onStart={(r, kind) => setConfirming({ row: r, kind })} />
+              <ActionButtons row={row} onStart={startAction} />
             ) : undefined}
             renderDetailActions={canManage ? row => <GreyReasons row={row} /> : undefined} />
         )}

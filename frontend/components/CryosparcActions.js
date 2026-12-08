@@ -14,8 +14,7 @@ const SLOW = { timeout: 5 * 60 * 1000 };
 
 const KINDS = {
   detach: {
-    label: 'Detach',
-    effect: 'The files stay where they are. Queued jobs go back to "building".'
+    label: 'Detach'
   },
   clear: {
     label: 'Remove intermediate files',
@@ -33,6 +32,8 @@ const KINDS = {
   }
 };
 const REMOVES_FILES = ['clear', 'delete'];
+// the actions that delete something for good: only these ask before they are sent
+export const NEEDS_DIALOG = ['clear', 'delete', 'records'];
 export const kindLabel = kind => (KINDS[kind] ? KINDS[kind].label : kind);
 
 const STATUS = {
@@ -198,6 +199,33 @@ const box = {
   backgroundColor: 'var(--surface)', color: 'var(--ink)', borderRadius: '6px', padding: '18px 20px', width: '100%', maxWidth: '640px',
   boxShadow: '0 8px 30px color-mix(in srgb, var(--chrome) 30%, transparent)', fontSize: '13px', boxSizing: 'border-box'
 };
+
+// An action that deletes nothing is sent on the click, with no dialog.
+// -> { done, text }; done false: why it was not done
+export async function sendNow(api, row, kind) {
+  const about = `${kindLabel(kind)} ${row.uid || row.path}`;
+  const why = err => (err.response && err.response.data && err.response.data.problems) || [errorText(err)];
+  let ticket;
+  try {
+    ticket = (await api.post(`/cryoem/cryosparc/rows/${row.id}/actions/${kind}/prepare`, {}, SLOW)).data;
+  } catch (err) {
+    return { done: false, text: `${about}: it cannot be done now. ${datesInText(why(err).join(' '))}` };
+  }
+  try {
+    const { action } = (await api.post('/cryoem/cryosparc/actions/confirm', { ticket: ticket.ticket, typed: '' }, SLOW)).data;
+    return {
+      done: action.status === 'running' || action.status === 'done',
+      text: `${about}: ${statusLabel(action.status)}. ${datesInText(action.detail || '')}`.trim()
+    };
+  } catch (err) {
+    const problems = err.response && err.response.data && err.response.data.problems;
+    return {
+      done: false,
+      text: `${about}: ${problems ? datesInText(problems.join(' '))
+        : `MFF gave no answer (${errorText(err)}): it is not known whether anything was sent. See this folder's log.`}`
+    };
+  }
+}
 
 export function ConfirmAction({ api, row, kind, groups, onClose }) {
   // checking -> refused | confirm -> sending -> result

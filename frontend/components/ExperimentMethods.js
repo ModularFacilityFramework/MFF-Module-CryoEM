@@ -118,7 +118,6 @@ function ExperimentMethods({ coreApi, data }) {
   const save = () => act(coreApi.api.put(base, { line_id: lineId, text: draft.text, version: draft.version }), drop);
   const askAi = () => act(coreApi.api.post(`${base}/draft`, { line_id: lineId }, { timeout: 60000 }));
   const useDraft = () => {
-    if ((current.text || draft) && !window.confirm('Replace the text with the AI draft? What is in the box now is lost.')) return;
     act(coreApi.api.post(`${base}/take`, { line_id: lineId, version: current.version }), drop);
   };
   const discard = () => {
