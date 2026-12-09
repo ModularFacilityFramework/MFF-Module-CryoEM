@@ -522,7 +522,7 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
             <ExportSettings coreApi={coreApi} form={form} set={set} values={values} lists={lists} eer={eer}
               gain={gainPath} defects={options.defects.length}
               folder={folder} folded={folded} toggle={toggle} group={group} ownProject={ownProject}
-              gpu={(options || {}).gpu} />
+              gpu={(options || {}).gpu} parent={parent} adopt={setLists} />
             <div style={{ ...row, alignItems: 'center', marginBottom: '10px' }}>
               {draft.form && (
                 <button type="button" style={styles.smallButton}

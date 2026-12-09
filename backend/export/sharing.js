@@ -5,7 +5,8 @@
 // or is gone, MFF does not share by itself: a person can, with "Share now".
 // Sharing only ever adds access, to a project the export made, and a call whose
 // answer was lost is never sent again by itself. A project that was there
-// already is never shared by an export.
+// already is never shared by the export itself: from the export screen a person
+// can share it at once (shareProjectNow, below).
 const { CryosparcError } = require('../cryosparc/client');
 const { TESTED_VERSIONS } = require('./checks');
 const { shareDue, shareMoment, STEPS, SHARE_CURATION_AT } = require('./plan');
@@ -229,4 +230,45 @@ function createSharing({
   };
 }
 
-module.exports = { createSharing, LOST };
+// Gives one cryoSPARC user access to a project that is there already, from the
+// export screen: now, and only ever adding. The project must be one MFF's own
+// account owns. { project, result } where result says what was done
+//   client  the signed-in-able cryoSPARC client (signIn() is done here)
+async function shareProjectNow({ client, config, uid, userId, level }) {
+  const refuse = (text, status = 409) => Object.assign(new Refused(text), { status });
+  if (!['read', 'full'].includes(level)) throw refuse('Say how the person is to have access.', 400);
+  const version = await client.version();
+  if (!TESTED_VERSIONS.includes(version)) {
+    throw refuse(`cryoSPARC reports version ${version}. Sharing was worked out on ${TESTED_VERSIONS.join(', ')} only.`);
+  }
+  await client.signIn();
+  const me = await client.me();
+  if (!me.admin || !me.id) throw refuse(`MFF is signed in to cryoSPARC as "${me.name}", which is not a cryoSPARC administrator.`);
+  if (config.exportAccount && me.name !== config.exportAccount) {
+    throw refuse(`MFF is signed in to cryoSPARC as "${me.name}", but exports are to belong to "${config.exportAccount}".`);
+  }
+  const project = await client.project(uid);
+  if (!project) throw refuse(`cryoSPARC has no project ${uid}.`, 404);
+  if (project.ownerId !== me.id) throw refuse(`${uid} does not belong to the account MFF signs in with, so MFF cannot share it.`);
+  if (project.unusable) throw refuse(`Nothing can be changed in ${uid} now: ${project.unusable}.`);
+  const user = (await client.users()).find(u => u.id === userId);
+  if (!user) throw refuse('That person is not a cryoSPARC user.', 404);
+  if (user.id === me.id) throw refuse(`${user.login} owns the project already.`);
+  if (level === 'read' && !(await client.hasReadOnlySharing())) {
+    throw refuse('This cryoSPARC cannot share read-only at the moment. MFF does not give full access instead.');
+  }
+  const has = accessOf(project, user.id);
+  if (has === level || has === 'full') {
+    return { result: has === level ? 'had it already' : 'had full access already, which was left as it is', login: user.login };
+  }
+  await (level === 'full' ? client.addFullAccess(uid, user.id) : client.addReadOnly(uid, user.id));
+  const after = await client.project(uid);
+  const got = after ? accessOf(after, user.id) : '';
+  if (got !== level) {
+    throw refuse(`After sharing, cryoSPARC lists ${user.login} with ${got ? `${got} access` : 'no access'}, ` +
+      `not ${level === 'read' ? 'read-only' : 'full'}. Look at the project's sharing in cryoSPARC.`);
+  }
+  return { result: 'added', login: user.login };
+}
+
+module.exports = { createSharing, shareProjectNow, LOST };

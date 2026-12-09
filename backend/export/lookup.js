@@ -31,11 +31,18 @@ function createLookup({ clientFor = createWriter, now = Date.now } = {}) {
     const lanes = [...new Set((await client.targets()).filter(t => t.cluster && t.asCreator).map(t => t.lane))];
     const users = await client.users();
     // an export goes only into a project that this account owns
+    const userOf = id => users.find(u => u.id === id) || { id, login: '', name: '' };
     const projects = (await client.projectsOf(me.id)).filter(p => p.ownerId === me.id && !p.unusable).map(p => ({
       id: p.id,
       uid: p.uid,
       title: p.title,
-      dir: p.dir
+      dir: p.dir,
+      // who has access now, as cryoSPARC says (the owner, MFF's own account, is not listed)
+      shared: [
+        ...p.fullAccess.filter(id => id !== me.id).map(id => ({ userId: id, login: userOf(id).login, name: userOf(id).name, level: 'full' })),
+        ...p.readOnly.filter(id => id !== me.id && !p.fullAccess.includes(id))
+          .map(id => ({ userId: id, login: userOf(id).login, name: userOf(id).name, level: 'read' }))
+      ]
     }));
     // projects an export made that are not among those listed now: what cryoSPARC says of each
     const listed = new Set(projects.map(p => p.uid));

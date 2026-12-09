@@ -37,10 +37,22 @@ const NO_ADDRESS = 'No MFF account matches this cryoSPARC user, and cryoSPARC ha
 const OLD_NO_ACCOUNT = 'No MFF account matches this cryoSPARC user.';
 const MAX_EXTRA = 20;
 const TOO_MANY = 'No MFF account matches this cryoSPARC user, and an e-mail can go to at most 20 addresses of people with no account.';
+const NOT_SENT_TO_ADDRESSES = 'This MFF-core cannot e-mail an address that has no account, so the addresses named for the end of the export were not e-mailed.';
 const NO_SENDING = 'No MFF account matches this cryoSPARC user, and this MFF-core cannot e-mail an address that has no account.';
 // the row of someone who was given access: "access <cryoSPARC user name>"
 const ACCESS = 'access ';
 const accessMark = login => `${ACCESS}${login}`.slice(0, 60);
+const NOTIFY_MARK = 'addresses named by the person who asked';
+
+// whom the person who asked named to be e-mailed when the export ends: their
+// MFF accounts and plain addresses
+function namedFor(row) {
+  const named = ((row.request || {}).settings || {}).notify || {};
+  return {
+    ids: (Array.isArray(named.users) ? named.users : []).map(u => Number(u.id)).filter(Boolean),
+    emails: (Array.isArray(named.emails) ? named.emails : []).filter(e => typeof e === 'string' && ADDRESS.test(e))
+  };
+}
 
 // the address cryoSPARC's web pages are at ('' when it is not known): the e-mail
 // links to the project or workspace there
@@ -89,6 +101,7 @@ function placeLines(row) {
   const settings = (row.request || {}).settings || {};
   const named = (uid, title) => (title ? `${uid} "${title}"` : uid);
   const lines = [`${project.made ? 'New project' : 'Project'}: ${named(project.uid, project.title)}`];
+  if (project.dir) lines.push(`Project folder: ${project.dir}`);
   const workspace = workspaceOf(row);
   if (workspace) {
     lines.push(`${project.made ? 'Workspace' : 'New workspace'}: ${named(workspace.uid, settings.workspaceTitle)}`);
@@ -248,6 +261,21 @@ function createExportMail({
     }
   }
 
+  // the people named for the end of the export: { ids, emails }. Addresses are
+  // used only where core can send to them; otherwise that is written down
+  async function namedPeople(row, text) {
+    const named = namedFor(row);
+    const canSend = notifyCc && (typeof notifyExtra === 'function' ? notifyExtra() : notifyExtra);
+    if (named.emails.length && !canSend) {
+      await store().addMail({ exportId: row.id, mark: NOTIFY_MARK, toUser: 0, at: now() });
+      if (await store().moveMail(row.id, NOTIFY_MARK, 'pending', {
+        state: 'failed', title: text.title.slice(0, 200), message: text.message, error: NOT_SENT_TO_ADDRESSES, updatedAt: now()
+      })) log.log(`[cryoem] export ${row.id}: e-mail to the addresses named not sent: ${NOT_SENT_TO_ADDRESSES}`);
+      named.emails = [];
+    }
+    return named;
+  }
+
   // who an e-mail is for: whoever clicked, `others`, and the copy
   async function writePeople(exportId, mark, clicked, others = [], extra = []) {
     const to = [...new Set([Number(clicked), ...others.map(Number)])].filter(Boolean);
@@ -301,11 +329,13 @@ function createExportMail({
 
     // one of the others: written down and sent. `mark` says which, so that the
     // same one is not sent twice
-    async tell(row, mark, text) {
+    // `withNamed`: also to the people named for the end of the export (a failure)
+    async tell(row, mark, text, withNamed = false) {
       if (!notify) return;
       try {
         await store().addMail({ exportId: row.id, mark, toUser: row.createdBy, at: now() });
-        await writePeople(row.id, mark, row.createdBy);
+        const named = withNamed ? await namedPeople(row, text) : { ids: [], emails: [] };
+        await writePeople(row.id, mark, row.createdBy, named.ids, named.emails.slice(0, MAX_EXTRA));
         await deliver(row.id, mark, text);
       } catch (err) {
         log.error(`[cryoem] export ${row.id} e-mail: ${err.message}`);
@@ -330,8 +360,11 @@ function createExportMail({
         // of it is looked at again after a restart
         if (withAddresses && share) share = await withAddresses(share);
         const access = await accessUsers(row, share);
-        await writePeople(row.id, FINISHED, row.createdBy, access.ids, access.extra);
-        await deliver(row.id, FINISHED, mails.finished(row, share));
+        const text = mails.finished(row, share);
+        const named = await namedPeople(row, text);
+        await writePeople(row.id, FINISHED, row.createdBy, [...access.ids, ...named.ids],
+          [...new Set([...access.extra, ...named.emails])].slice(0, MAX_EXTRA));
+        await deliver(row.id, FINISHED, text);
       } catch (err) {
         log.error(`[cryoem] export ${row.id} e-mail: ${err.message}`);
       }
@@ -381,8 +414,11 @@ function createExportMail({
       const mark = `${AGAIN}${now()}`;
       await store().addMail({ exportId: row.id, mark, toUser: row.createdBy, at: now() });
       const access = await accessUsers(row, share);
-      await writePeople(row.id, mark, row.createdBy, access.ids, access.extra);
-      await deliver(row.id, mark, mails.finished(row, share));
+      const text = mails.finished(row, share);
+      const named = await namedPeople(row, text);
+      await writePeople(row.id, mark, row.createdBy, [...access.ids, ...named.ids],
+        [...new Set([...access.extra, ...named.emails])].slice(0, MAX_EXTRA));
+      await deliver(row.id, mark, text);
       return { mark };
     },
 

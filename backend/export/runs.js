@@ -265,7 +265,7 @@ function createExportRuns({
     (progress.jobs || []).some(j => j.uid));
 
   // whoever asked is told how an export ended, as they need not have waited for it
-  const tellEnd = (row, detail, progress) => mail.tell(row, `ended ${now()}`, mails.ended({ ...row, progress }, detail));
+  const tellEnd = (row, detail, progress) => mail.tell(row, `ended ${now()}`, mails.ended({ ...row, progress }, detail), true);
 
   // ends one for which nothing was made: another can be asked for at once
   async function failed(row, step, detail, progress) {
@@ -479,7 +479,7 @@ function createExportRuns({
     const mark = `${total.state}:${total.job}`;
     if (TOLD.includes(total.state) && row.notified !== mark) {
       changes.notified = mark;
-      await mail.tell(row, `jobs ${mark}`, mails.jobs(row, total, share));
+      await mail.tell(row, `jobs ${mark}`, mails.jobs(row, total, share), true);
     }
     await store().save(row.id, changes);
   }

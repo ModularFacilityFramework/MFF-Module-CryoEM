@@ -34,6 +34,11 @@ const OTHER_LIMITS = ['auto_threshold_df_avg', 'auto_threshold_ice_thickness_rel
 const SHARE_CURATION_AT = 'completed';
 const MAX_SHARES = 30;
 const LEVELS = ['read', 'full'];
+// who is e-mailed when an export ends, besides whoever asked: MFF people and
+// plain addresses (core takes at most 20 addresses of people with no account)
+const MAX_NOTIFY_PEOPLE = 50;
+const MAX_NOTIFY_ADDRESSES = 10;
+const ADDRESS = /^[^\s@<>,;"]{1,64}@[^\s@<>,;"]{1,190}\.[^\s@<>,;"]{2,60}$/;
 
 const isText = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max &&
   !/\p{Cc}/u.test(value);
@@ -49,7 +54,8 @@ function numberIn(value, min, max, { whole = false } = {}) {
 //   body     what the form sent
 //   facts    { eer, frames (or null), gain ('' for none), defect ('' for none),
 //              gpu: what readGpuLimit() answered (gpuLimit.js), or null }
-//   offered  { lanes: [..], projects: [{ id, uid, title }], users: [{ id, login, name }], ownerId, readOnly }
+//   offered  { lanes: [..], projects: [{ id, uid, title }], users: [{ id, login, name }], ownerId, readOnly,
+//              accounts: the MFF users (core's listUsers) }
 // Returns { settings } or { problems: [..] }
 function readSettings(body, facts, offered) {
   const problems = [];
@@ -148,8 +154,35 @@ function readSettings(body, facts, offered) {
   if (settings.share.some(s => s.level === 'read') && !offered.readOnly) {
     say('cryoSPARC cannot share read-only at the moment.');
   }
+  settings.notify = readNotify(form.notify, offered.accounts || [], say);
 
   return problems.length ? { problems } : { settings };
+}
+
+// who is e-mailed when the export ends: { users: [{ id, name }], emails: [] }. A
+// person must be an MFF account that can log in; an address, a plain one
+function readNotify(given, accounts, say) {
+  const data = given && typeof given === 'object' ? given : {};
+  const wanted = Array.isArray(data.users) ? data.users : [];
+  const typed = Array.isArray(data.emails) ? data.emails : [];
+  if (wanted.length > MAX_NOTIFY_PEOPLE) say(`E-mail at most ${MAX_NOTIFY_PEOPLE} people when the export ends.`);
+  if (typed.length > MAX_NOTIFY_ADDRESSES) say(`E-mail at most ${MAX_NOTIFY_ADDRESSES} addresses when the export ends.`);
+  const users = [];
+  for (const id of wanted.slice(0, MAX_NOTIFY_PEOPLE)) {
+    const account = accounts.find(a => Number(a.id) === Number(id));
+    const canLogin = account && !account.registration_pending && account.status !== 'inactive' && account.account_type !== 'no_login';
+    if (!canLogin) say('Someone chosen to be e-mailed is not an MFF user who can sign in any more. Choose again.');
+    else if (!users.some(u => u.id === Number(account.id))) {
+      users.push({ id: Number(account.id), name: [account.first_name, account.last_name].filter(Boolean).join(' ') || account.username });
+    }
+  }
+  const emails = [];
+  for (const text of typed.slice(0, MAX_NOTIFY_ADDRESSES)) {
+    const address = typeof text === 'string' ? text.trim() : '';
+    if (!ADDRESS.test(address)) say(`"${String(text).slice(0, 80)}" is not an e-mail address.`);
+    else if (!emails.some(e => e.toLowerCase() === address.toLowerCase())) emails.push(address);
+  }
+  return { users, emails };
 }
 
 // the settings of each job that is to be made: [{ key, type, label, input, from,
@@ -284,5 +317,5 @@ const settled = state => ['done', 'gone', 'built'].includes(state);
 
 module.exports = {
   STEPS, readSettings, jobPlan, differences, markerOf, hasMarker, descriptionOf, jobTitle,
-  stateOf, settled, dayOf, numberIn, shareDue, shareMoment, SHARE_CURATION_AT
+  stateOf, settled, dayOf, numberIn, shareDue, shareMoment, SHARE_CURATION_AT, readNotify, MAX_NOTIFY_PEOPLE, MAX_NOTIFY_ADDRESSES
 };

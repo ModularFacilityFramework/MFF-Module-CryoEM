@@ -8,18 +8,13 @@ import { useTableSort } from '../tableSort';
 import { jobsOn } from '../exportForm';
 import { Section, Head, row, column, tick, input, styles, datesInText, exportHelp } from './ExportParts';
 import { Tip } from '../help';
+import { Destination, NotifyWhenDone } from './ExportPeople';
 
 const PROJECT_COLUMNS = {
   uid: { value: p => p.uid, type: 'text' },
   title: { value: p => p.title, type: 'text' },
   group: { value: p => p.groupName || '', type: 'text' },
   folder: { value: p => p.dir, type: 'text' }
-};
-const USER_COLUMNS = {
-  name: { value: u => u.name, type: 'text' },
-  login: { value: u => u.login, type: 'text' },
-  member: { value: u => u.member, type: 'text' },
-  access: { value: u => u.access, type: 'text' }
 };
 const isText = v => typeof v === 'string';
 
@@ -88,70 +83,6 @@ function Projects({ coreApi, projects, others = [], chosen, choose }) {
   );
 }
 
-// only for a new project: one that is there already is set up and shared
-function Sharing({ coreApi, lists, form, set, group }) {
-  const [search, setSearch] = usePageState(coreApi, 'rawdata.export.userSearch', '', isText);
-  const [onlyChosen, setOnlyChosen] = usePageState(coreApi, 'rawdata.export.onlyChosen', false, [true, false]);
-  const levelOf = id => (form.share.find(s => s.userId === id) || {}).level || '';
-  const words = search.trim().toLowerCase();
-  const memberOf = u => (group ? ((u.groups || []).includes(group.id) ? 'Yes' : 'No') : '');
-  const rows = lists.users.map(u => ({ ...u, access: levelOf(u.id), member: memberOf(u) })).filter(u =>
-    (!onlyChosen || u.access) && (!words || [u.name, u.login].some(t => t.toLowerCase().includes(words))));
-  const table = useTableSort(coreApi, rows, USER_COLUMNS, 'cryoem.rawdata.export.users');
-  const choose = (userId, level) => set('share', [
-    ...form.share.filter(s => s.userId !== userId), ...(level ? [{ userId, level }] : [])
-  ]);
-  const heads = [['access', 'Access to give'], ['name', 'Name'], ['login', 'cryoSPARC user'],
-    ...(group ? [['member', `In ${group.name}`]] : [])];
-  return (
-    <div>
-      {lists.groupsProblem && <div style={styles.warn}>MFF&apos;s groups could not be read: {lists.groupsProblem}</div>}
-      {!lists.readOnly && <div style={styles.warn}>cryoSPARC cannot share read-only now.</div>}
-      <div style={{ ...row, alignItems: 'center', marginBottom: '6px' }}>
-        <input type="search" aria-label="Search cryoSPARC users" placeholder="Search name or login" value={search}
-          onChange={e => setSearch(e.target.value)} style={{ ...input, flex: '1 1 180px', width: 'auto' }} />
-        <Tick label="Only those chosen" checked={onlyChosen} onChange={setOnlyChosen} />
-        {form.share.some(s => s.level === 'read') && (
-          <button type="button" style={styles.smallButton}
-            onClick={() => set('share', form.share.map(s => ({ ...s, level: 'full' })))}>
-            Give all chosen full access
-          </button>
-        )}
-        {form.share.length > 0 && (
-          <button type="button" style={styles.smallButton} onClick={() => set('share', [])}>Share with nobody</button>
-        )}
-      </div>
-      <div style={{ ...styles.scroll, maxHeight: '260px', overflowY: 'auto' }}>
-        <table style={{ ...styles.table, minWidth: '320px' }}>
-          <thead>
-            <tr>
-              <Head coreApi={coreApi} table={table} heads={heads} />
-            </tr>
-          </thead>
-          <tbody>
-            {table.rows.map(u => (
-              <tr key={u.id} data-user={u.login}>
-                <td style={styles.td}>
-                  <select aria-label={`Access for ${u.login}`} value={u.access} style={{ ...styles.input, fontSize: '12px' }}
-                    onChange={e => choose(u.id, e.target.value)}>
-                    <option value="">None</option>
-                    <option value="read" disabled={!lists.readOnly}>Read-only</option>
-                    <option value="full">Full</option>
-                  </select>
-                </td>
-                <td style={styles.td}>{u.name}</td>
-                <td style={styles.td}>{u.login}</td>
-                {group && <td style={styles.td}>{u.member}</td>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {!rows.length && <div style={styles.hint}>Nobody matches.</div>}
-    </div>
-  );
-}
-
 //   form      as shown (formOf)
 //   set       set(key, value) or set(key, value, part)
 //   values    what was read from the files
@@ -159,10 +90,12 @@ function Sharing({ coreApi, lists, form, set, group }) {
 //   gain      the gain file, '' for none, null while not chosen
 //   folder    the control that chooses a new project's parent folder
 //   group     the MFF group the work goes to, or null
+//   parent    the folder a new project is made in
+//   adopt     takes a list read afresh from cryoSPARC
 //   ownProject  the project that is this dataset's already
 //   gpu       the server's { gpus } or { problem }, or undefined while unread
 function ExportSettings({
-  coreApi, form, set, values, lists, eer, gain, defects, folder, folded, toggle, group, ownProject, gpu
+  coreApi, form, set, values, lists, eer, gain, defects, folder, folded, toggle, group, ownProject, gpu, parent, adopt
 }) {
   const read = key => values.find(v => v.key === key);
   const tip = (tipKey, words) => <Tip coreApi={coreApi} tab="cryosparc_export" tipKey={tipKey}>{words}</Tip>;
@@ -313,16 +246,18 @@ function ExportSettings({
         </div>
       </Section>
 
-      {form.mode === 'new' && (
-        <Section name="sharing" title="Sharing" folded={folded} toggle={toggle}
-          help={<>
-            <Tip coreApi={coreApi} tab="cryosparc_export" tipKey="sharing" anchor="export-sharing" />{' '}
-            {exportHelp(coreApi, 'export-sharing', 'Sharing')}
-          </>}>
-          {lists ? <Sharing coreApi={coreApi} lists={lists} form={form} set={set} group={group} />
-            : <div style={styles.hint}>Users not read yet.</div>}
-        </Section>
-      )}
+      <Section name="sharing" title="Destination and sharing" folded={folded} toggle={toggle}
+        help={<>
+          <Tip coreApi={coreApi} tab="cryosparc_export" tipKey="sharing" anchor="export-sharing" />{' '}
+          {exportHelp(coreApi, 'export-sharing', 'Destination and sharing')}
+        </>}>
+        <Destination coreApi={coreApi} lists={lists} form={form} set={set} group={group} parent={parent} adopt={adopt} />
+      </Section>
+
+      <Section name="notify" title="E-mail when it ends" folded={folded} toggle={toggle}
+        help={exportHelp(coreApi, 'export-notify', 'E-mail when it ends')}>
+        <NotifyWhenDone coreApi={coreApi} notify={form.notify} set={set} />
+      </Section>
     </>
   );
 }

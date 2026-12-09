@@ -156,7 +156,9 @@ async function withGroups(lists, {
       id: person.id,
       login: person.login,
       name: person.name,
-      groups: groups.filter(member).map(g => Number(g.id))
+      groups: groups.filter(member).map(g => Number(g.id)),
+      // the MFF account of this cryoSPARC user, for the sharing screen: null if none
+      mffUserId: active ? Number(active.id) : null
     };
   });
 

@@ -41,7 +41,9 @@ export function defaultsOf({ names, values, lanes, projectId = '' }) {
     queue: true,
     lane: (lanes && lanes[0]) || '',
     // nobody, until the person picks
-    share: []
+    share: [],
+    // who is e-mailed when the export ends, besides whoever asked
+    notify: { users: [], emails: [] }
   };
 }
 
@@ -58,6 +60,11 @@ export function formOf(defaults, changes, offered) {
   delete form.sharePicked;
   for (const part of PARTS) form[part] = { ...defaults[part], ...(mine[part] || {}) };
   form.share = mine.sharePicked === true && Array.isArray(mine.share) ? mine.share : [];
+  const told = mine.notify && typeof mine.notify === 'object' ? mine.notify : {};
+  form.notify = {
+    users: (Array.isArray(told.users) ? told.users : []).filter(Number.isInteger),
+    emails: (Array.isArray(told.emails) ? told.emails : []).filter(e => typeof e === 'string')
+  };
   if (offered) {
     if (!offered.lanes.includes(form.lane)) form.lane = defaults.lane;
     if (!offered.projects.some(p => p.id === form.projectId)) form.projectId = defaults.projectId;
@@ -221,4 +228,46 @@ export function missingIn(form, { eer, parent, readOnly = true, movies = true, g
   }
   if (!form.lane) missing.push('Choose the cluster lane.');
   return missing;
+}
+
+// ---- where the work goes, and who has access to it ----
+
+// "Name (login)", or the login alone
+export const personOf = person => (person.name && person.name !== person.login ? `${person.name} (${person.login})` : person.login);
+
+export const ACCESS_WORDS = { read: 'Read-only', full: 'Full access' };
+
+// the project the export goes into: the one chosen among those that are there, or
+// null for a new project
+export function destinationOf(lists, form) {
+  if (!lists || form.mode !== 'existing') return null;
+  return lists.projects.find(p => p.id === form.projectId) || null;
+}
+
+// the people who have access to a project now, or are to be given it once the new
+// project's jobs are finished: { userId, login, name, level, mffUserId, waiting }
+export function accessList(lists, form, project) {
+  if (!lists) return [];
+  const mffOf = id => (lists.users.find(u => u.id === id) || {}).mffUserId || null;
+  if (project) return project.shared.map(s => ({ ...s, mffUserId: mffOf(s.userId), waiting: false }));
+  return form.share.map(s => ({ ...s, mffUserId: mffOf(s.userId), waiting: true }));
+}
+
+// the entries of core's sharing panel. A cryoSPARC user MFF has no account for
+// is listed too, under a made-up id; they cannot be chosen from the panel
+export function grantsOf(list) {
+  return list.map(s => ({
+    type: 'user', id: s.mffUserId || `cryosparc:${s.userId}`, label: personOf(s), level: s.level
+  }));
+}
+
+// the cryoSPARC user of an MFF person, or null
+export const cryosparcUserOf = (lists, mffUserId) =>
+  (lists ? lists.users.find(u => u.mffUserId === Number(mffUserId)) : null) || null;
+
+// how many MFF people could still be given access: they have a cryoSPARC user
+// that is not on the list already
+export function canStillBeShared(lists, list) {
+  if (!lists) return 0;
+  return lists.users.filter(u => u.mffUserId && !list.some(s => s.userId === u.id)).length;
 }
