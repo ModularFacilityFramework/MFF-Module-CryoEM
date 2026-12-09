@@ -14,6 +14,7 @@ import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
 import { Tip, headTip } from '../help';
 import { formatDate, formatDateTime } from '../dates';
+import { mergeForms } from '../formsList';
 import { CreateTask, InfoNote, WarningNote, WriteButton, inSelectedProject, isReadOnly, pageScope, refreshTabs } from '../projects';
 
 const TYPES = {
@@ -57,10 +58,7 @@ function FormsList({ coreApi, selection, proposals, reports, reportsError, propo
   const [search, setSearch] = usePageState(coreApi, `forms.${scope}.search`, '', v => typeof v === 'string');
   const [choosing, setChoosing] = useState(false);
 
-  const all = [
-    ...proposals.map(p => ({ type: 'proposal', record: p, key: `p${p.id}`, title: p.title, session: p.bag_session || '', start: '', end: '', owner: p.owner_name || '', edited: p.updated_at, status: p.status || 'draft' })),
-    ...(reports || []).map(r => ({ type: 'report', record: r, key: `r${r.id}`, title: r.shown_title, session: r.bag_session, start: r.start_at, end: r.end_at, owner: r.owner_name || '', edited: r.updated_at, status: r.status }))
-  ].filter(f => inSelectedProject(f.record, selection));
+  const all = mergeForms(proposals, reports).filter(f => inSelectedProject(f.record, selection));
   const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const shown = all.filter(f => (typeFilter === 'all' || f.type === typeFilter) &&
     words.every(w => [TYPES[f.type].label, f.title, f.session, f.owner, statusLabel(f.status), dates(f)].join(' ').toLowerCase().includes(w)));

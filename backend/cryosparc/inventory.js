@@ -6,6 +6,7 @@
 const path = require('path').posix;
 const { cleanPath, closest } = require('./paths');
 const { sameDisc } = require('./mounts');
+const { compareDates } = require('../utils/sortDates');
 
 // put in front of what a count was made for: a count made by earlier rules
 // (before 0.1.59 places could be left out of it) is made again
@@ -99,7 +100,7 @@ const signature = (state, r) => COUNT_RULES + (r ? [state, r.id, r.sizeUpdatedAt
 // the live record before any detached one; among equals the newest
 function newestFirst(a, b) {
   if (a.detached !== b.detached) return a.detached ? 1 : -1;
-  return b.createdAt.localeCompare(a.createdAt) || b.uid.localeCompare(a.uid, 'en', { numeric: true });
+  return compareDates(a.createdAt, b.createdAt, 'desc') || b.uid.localeCompare(a.uid, 'en', { numeric: true });
 }
 
 // input:
@@ -274,4 +275,4 @@ function buildRows({ records, folders, looks, stored, gone, layout, unread, inst
   return rows;
 }
 
-module.exports = { buildRows, normaliseRecord, recordState, COUNT_RULES };
+module.exports = { buildRows, normaliseRecord, recordState, newestFirst, COUNT_RULES };

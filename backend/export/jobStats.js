@@ -6,6 +6,7 @@
 // is estimated from its bins (named so in `from`): the exposures themselves are
 // in the job's output files, which MFF does not read.
 const { hideServer } = require('./scrub');
+const { compareDates } = require('../utils/sortDates');
 
 const finite = value => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 const isRecord = value => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -365,7 +366,7 @@ function registerOf(register, type) {
 function eventsOf(events) {
   const rows = (Array.isArray(events) ? events : []).filter(e => isRecord(e) && ['text', 'warning', 'error'].includes(e.type)
     && typeof e.text === 'string' && e.text.trim());
-  rows.sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
+  rows.sort((a, b) => compareDates(a.created_at, b.created_at));
   return rows.slice(-MAX_EVENTS).map(e => ({
     at: typeof e.created_at === 'string' ? e.created_at.slice(0, 40) : null,
     type: e.type,

@@ -92,7 +92,7 @@ function createExportStore(pool) {
     }
   };
   const many = async (where, values = []) =>
-    (await pool.query(`SELECT * FROM cryoem_cs_exports ${where} ORDER BY id DESC`, values)).map(toExport);
+    (await pool.query(`SELECT * FROM cryoem_cs_exports ${where} ORDER BY created_at DESC, id DESC`, values)).map(toExport);
 
   return {
     async createShare(exportId, at) {

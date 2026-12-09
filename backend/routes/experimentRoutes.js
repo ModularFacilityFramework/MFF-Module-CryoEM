@@ -128,11 +128,11 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor 
     const rows = await conn.query(
       `SELECT e.*, (SELECT COUNT(*) FROM cryoem_experiment_lines l WHERE l.experiment_id = e.id) AS samples,
               (SELECT COUNT(*) FROM cryoem_experiment_datasets d WHERE d.experiment_id = e.id) AS datasets
-         FROM cryoem_experiments e ORDER BY e.start_at DESC, e.id DESC`
+         FROM cryoem_experiments e`
     );
     res.json({
       facilities: known,
-      experiments: rows.map(row => ({
+      experiments: model.newestVisitFirst(rows).map(row => ({
         ...row,
         notes: row.notes || '',
         samples: Number(row.samples),

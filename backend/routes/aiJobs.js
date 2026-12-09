@@ -21,6 +21,7 @@ const { ownerProblem, cryosparcUserOf } = require('../export/lookup');
 const { readGpuLimit } = require('../export/gpuLimit');
 const { differences, dayOf } = require('../export/plan');
 const { scrub } = require('../export/scrub');
+const { compareDates } = require('../utils/sortDates');
 const { ACTIVE, MAX_AI_JOBS, offeredTypes, readRequest, connectionsOf, paramsOf } = require('../export/jobTypes');
 
 const PLAN_KEEP_MS = 15 * 60 * 1000;
@@ -41,7 +42,7 @@ const JOB_STATES = ['building', 'queued', 'launched', 'started', 'running', 'wai
 const MY_JOBS_DEFAULT = ['queued', 'launched', 'started', 'running', 'waiting', 'failed'];
 const MY_JOBS_MAX = 100;
 // ISO times from cryoSPARC, newest first; a job without a time last
-const newest = (a, b) => (b.createdAt || '').localeCompare(a.createdAt || '') || Number(b.uid.slice(1)) - Number(a.uid.slice(1));
+const newest = (a, b) => compareDates(a.createdAt, b.createdAt, 'desc') || Number(b.uid.slice(1)) - Number(a.uid.slice(1));
 
 // an answer that stops the request
 const no = (status, error, extra = {}) => ({ stop: { status, body: { error, problems: [error], ...extra } } });
@@ -466,4 +467,4 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
   }));
 }
 
-module.exports = { addAiJobRoutes, CLICK_WORDS };
+module.exports = { addAiJobRoutes, CLICK_WORDS, newest };

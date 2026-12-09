@@ -13,6 +13,7 @@ const { createEpuJobs } = require('../epu/jobs');
 const { createFolderStore } = require('../folders/store');
 const { fieldsOf } = require('../rawdata/fields');
 const { readConfig } = require('../cryosparc/config');
+const { compareDates } = require('../utils/sortDates');
 
 const EPU_PAGES = ['epu', 'epu_run'];
 const RAW_PAGES = ['rawdata', 'rawdata_manage'];
@@ -132,8 +133,7 @@ function createData(coreApi, { raw = null, epuJobs = createEpuJobs(coreApi) } = 
   async function choices(conn, experiment, user) {
     const start = experiment.start_at.slice(0, 10);
     const result = { may: { sessions: await holds(coreApi, user, EPU_PAGES), datasets: await holds(coreApi, user, RAW_PAGES) }, sessions: [], datasets: [] };
-    const order = list => list.sort((a, b) => Number(b.suggested) - Number(a.suggested) || String(b.date).localeCompare(String(a.date)))
-      .slice(0, MAX_CHOICES);
+    const order = list => list.sort(choiceOrder).slice(0, MAX_CHOICES);
     if (result.may.sessions) {
       const folders = await createFolderStore(coreApi.pool).list('epu');
       const sessions = await theRecords().sessions(folders.map(f => f.id));
@@ -297,4 +297,7 @@ function addDataRoutes(router, { coreApi, data, view, manage, handle, oneRow, to
   }));
 }
 
-module.exports = { createData, addDataRoutes };
+// those dated from the visit's start first, then the newest
+const choiceOrder = (a, b) => Number(b.suggested) - Number(a.suggested) || compareDates(a.date, b.date, 'desc');
+
+module.exports = { createData, addDataRoutes, choiceOrder };

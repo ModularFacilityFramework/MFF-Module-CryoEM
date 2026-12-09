@@ -135,7 +135,7 @@ function createStore(pool) {
     // a folder's own log, newest first
     async actionsFor(path) {
       const rows = await pool.query(
-        'SELECT * FROM cryoem_cs_actions WHERE path_hash = ? ORDER BY id DESC LIMIT 50', [hash(path)]
+        'SELECT * FROM cryoem_cs_actions WHERE path_hash = ? ORDER BY requested_at DESC, id DESC LIMIT 50', [hash(path)]
       );
       return rows.map(toAction);
     },

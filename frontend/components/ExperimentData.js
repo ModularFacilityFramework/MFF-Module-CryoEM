@@ -7,7 +7,7 @@ import { Day } from './When';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
 import { Tip, headTip } from '../help';
-import { formatDate, formatDateTime } from '../dates';
+import { formatDate, formatDateTime, timeOf } from '../dates';
 import { KINDS, wordOf, isStale, messageOf } from '../experimentFormat';
 import { styles } from '../cryosparcFormat';
 
@@ -17,9 +17,10 @@ const COLUMNS = {
   label: { value: d => d.label, type: 'text' },
   sample: { value: d => d.sample, type: 'text' },
   kind: { value: d => wordOf(KINDS, d.kind), type: 'text' },
-  downloaded: { value: d => when(d, 'downloaded_on', 'downloaded'), type: 'date' },
-  copied: { value: d => when(d, 'copied_on', 'copied'), type: 'date' },
-  exported: { value: d => when(d, 'exported_on', 'exported'), type: 'date' }
+  // a typed day and one MFF recorded (a time) in one column: both as the moment they stand for
+  downloaded: { value: d => timeOf(when(d, 'downloaded_on', 'downloaded')), type: 'date' },
+  copied: { value: d => timeOf(when(d, 'copied_on', 'copied')), type: 'date' },
+  exported: { value: d => timeOf(when(d, 'exported_on', 'exported')), type: 'date' }
 };
 const HEADS = [['label', 'Dataset'], ['sample', 'Sample'], ['kind', 'Kind'], ['downloaded', 'Downloaded'], ['copied', 'Copied'], ['exported', 'In cryoSPARC']];
 const TIPS = { downloaded: 'downloaded' };

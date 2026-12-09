@@ -1,6 +1,7 @@
 // What is saved of an experiment, of a sample's line in it and of a facility,
 // and what an experiment still misses. Pure functions.
 const { when } = require('../forms/sessionReport');
+const { sortByDate } = require('../utils/sortDates');
 
 const STATUSES = ['planning', 'shipped', 'collected', 'processing', 'closed'];
 const DECISIONS = ['', 'taken', 'reserve', 'not_taken'];
@@ -136,7 +137,11 @@ function missingOf(experiment, lines, facility, report, shipments = [], datasets
   return missing;
 }
 
+// the newest visit first, by its real start; one with no start last
+const newestVisitFirst = rows => sortByDate(rows, e => e.start_at, 'desc', (a, b) => b.id - a.id);
+
 module.exports = {
+  newestVisitFirst,
   STATUSES, DECISIONS, GRID_FIELDS, EXPERIMENT_FIELDS, LINE_FIELDS, FACILITY_FIELDS, FIRST_FACILITIES,
   SHIPMENT_FIELDS, isDay, experimentFrom, lineFrom, shipmentFrom, placeFrom, facilityFrom, microscopesOf, missingOf
 };

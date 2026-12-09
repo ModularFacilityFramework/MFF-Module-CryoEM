@@ -11,6 +11,7 @@ const collection = require('./collection');
 const { chainOf, chainView } = require('./chain');
 const { CryosparcError } = require('../cryosparc/client');
 const { writes } = require('../utils/access');
+const { newestVisitFirst } = require('./model');
 
 const AI = 'ai';
 const CALL_MS = 20000;
@@ -238,10 +239,10 @@ function addMethodRoutes(router, { coreApi, data, results, view, manage, handle,
   router.get('/external/experiments', external, handle('list for the AI', async (req, res, conn) => {
     const rows = await conn.query(
       `SELECT e.id, e.title, e.visit, e.start_at, e.status, f.name AS facility FROM cryoem_experiments e
-         LEFT JOIN cryoem_facilities f ON f.id = e.facility_id ORDER BY e.start_at DESC, e.id DESC LIMIT 200`
+         LEFT JOIN cryoem_facilities f ON f.id = e.facility_id`
     );
     res.json({
-      experiments: rows.map(r => ({
+      experiments: newestVisitFirst(rows).slice(0, 200).map(r => ({
         id: r.id, title: r.title, visit: r.visit, facility: r.facility || '', startDate: r.start_at.slice(0, 10), status: r.status
       }))
     });
