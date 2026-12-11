@@ -284,8 +284,71 @@ function resolveAll({ paths, away }) {
   return { results };
 }
 
+// What is left of each job's folder in one project: its size, how many files and
+// how many .mrc files it holds, and which of the result files its record names
+// are missing. Links are counted, never followed. Read only.
+//   dir   the project's folder; jobs [{ uid, files: ['J16/x.cs', ...] }]
+function jobFiles({ dir, jobs, timeoutMs }) {
+  const deadline = Date.now() + (timeoutMs || 60000);
+  const results = {};
+  for (const job of jobs) {
+    if (!/^J\d{1,9}$/.test(job.uid)) continue;
+    const folder = path.join(dir, job.uid);
+    let stat;
+    try {
+      stat = fs.lstatSync(folder);
+    } catch (err) {
+      results[job.uid] = err.code === 'ENOENT' ? { exists: false } : { error: errorText(err) };
+      continue;
+    }
+    if (!stat.isDirectory()) {
+      results[job.uid] = { exists: false };
+      continue;
+    }
+    const answer = { exists: true, bytes: 0, files: 0, mrc: 0, missing: [], complete: true };
+    for (const file of job.files || []) {
+      if (!file.startsWith(`${job.uid}/`) || file.split('/').includes('..')) continue;
+      try {
+        fs.lstatSync(path.join(dir, file));
+      } catch (err) {
+        answer.missing.push(file);
+      }
+    }
+    const stack = [folder];
+    while (stack.length) {
+      if (Date.now() > deadline) { answer.complete = false; break; }
+      const at = stack.pop();
+      let names;
+      try {
+        names = fs.readdirSync(at);
+      } catch (err) {
+        answer.complete = false;
+        continue;
+      }
+      for (const name of names) {
+        const file = path.join(at, name);
+        let s;
+        try {
+          s = fs.lstatSync(file);
+        } catch (err) {
+          answer.complete = false;
+          continue;
+        }
+        if (s.isDirectory()) stack.push(file);
+        else {
+          answer.files += 1;
+          answer.bytes += s.blocks * 512;
+          if (s.isFile() && name.toLowerCase().endsWith('.mrc')) answer.mrc += 1;
+        }
+      }
+    }
+    results[job.uid] = answer;
+  }
+  return { results };
+}
+
 const TASKS = {
-  discover, look, count, discs, resolve: resolveAll,
+  discover, look, count, discs, resolve: resolveAll, jobFiles,
   // the Raw data tab's and Add folder's: names, sizes and dates only
   checkFolder: folders.checkFolder,
   // the export check's: follows a dataset's links and opens three files' headers

@@ -8,6 +8,7 @@
 import React, { useState, useRef } from 'react';
 import CryosparcDashboard from './CryosparcDashboard';
 import CryosparcProjects from './CryosparcProjects';
+import CryosparcClassification from './CryosparcClassification';
 import FoldersPanel from './FoldersPanel';
 import { ActionButtons, ConfirmAction, GreyReasons, UnresolvedActions, sendNow, NEEDS_DIALOG } from './CryosparcActions';
 import { usePageState } from '../usePageState';
@@ -16,7 +17,8 @@ import { age, formatWhen, styles } from '../cryosparcFormat';
 import { datesInText } from '../dates';
 import { Help } from '../help';
 
-const VIEWS = [{ key: 'dashboard', label: 'Dashboard' }, { key: 'projects', label: 'Projects' }];
+const VIEWS = [{ key: 'dashboard', label: 'Dashboard' }, { key: 'projects', label: 'Projects' },
+  { key: 'classification', label: 'Classification' }];
 
 const viewStyle = active => ({
   ...styles.smallButton, fontSize: '13px', padding: '5px 16px',
@@ -137,9 +139,9 @@ function CryosparcTab({ coreApi, canManage }) {
         added={data.addedFolders}
         canManage={canManage} reload={reload} />
       <UnresolvedActions api={coreApi.api} actions={data.unresolved || []} canManage={canManage} reload={reload} />
-      {view === 'dashboard'
-        ? <CryosparcDashboard coreApi={coreApi} data={data} onRemoveDisc={canManage ? removeDisc : undefined} />
-        : (
+      {view === 'classification' && <CryosparcClassification coreApi={coreApi} />}
+      {view === 'dashboard' && <CryosparcDashboard coreApi={coreApi} data={data} onRemoveDisc={canManage ? removeDisc : undefined} />}
+      {view === 'projects' && (
           <CryosparcProjects coreApi={coreApi} data={data} reload={reload} canManage={canManage}
             renderActions={canManage ? row => (
               <ActionButtons row={row} onStart={startAction} />

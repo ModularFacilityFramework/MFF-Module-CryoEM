@@ -14,6 +14,7 @@
 const { CryosparcError } = require('../cryosparc/client');
 const { resultsOf, localResolutionOf } = require('./jobResults');
 const { statsOf, paramsOf, registerOf, eventsOf, errorOf } = require('./jobStats');
+const { trimJob } = require('./workspaceSummary');
 
 const REGISTER_KEPT = new Map();
 const REGISTER_KEEP_MS = 30 * 60 * 1000;
@@ -266,6 +267,8 @@ function projectOf(record, readOnlyName) {
     // 'deleted' or 'detached' when cryoSPARC says so, else ''
     removed: record.deleted === true || record.deleting === true ? 'deleted'
       : (record.detached === true || record.detaching === true ? 'detached' : ''),
+    archived: record.archived === true,
+    createdAt: textOf(record.created_at, 40),
     // why nothing can be added to it now: '' if it can
     unusable: busy.length ? `it is ${busy[0].replace('is_cleanup_in_progress', 'being cleared').replace(/_/g, ' ')}` : ''
   };
@@ -323,6 +326,20 @@ function jobOf(record) {
     params: record.spec.params || {},
     connections,
     items
+  };
+}
+
+const IMPORT_TYPES = ['import_movies', 'import_micrographs'];
+// an import job and the path it names ('' where it names none)
+function importOf(record) {
+  if (!record || typeof record.uid !== 'string' || typeof record.project_uid !== 'string') unreadable('job record');
+  const params = (record.spec && record.spec.params) || {};
+  return {
+    project: record.project_uid,
+    uid: record.uid,
+    type: textOf(record.spec && record.spec.type, 100),
+    workspaces: listOf(record.workspace_uids),
+    path: textOf(params.blob_paths, 4096)
   };
 }
 
@@ -403,6 +420,26 @@ function createWriter(connection, { fetchImpl, waitMs, browseWaitMs = BROWSE_WAI
     // every project cryoSPARC lists, whatever its state: one call, to see which of an
     // export's projects are still there
     allProjects: () => pages('projects', [], asProject, 'list of projects'),
+    // every project that is not deleted: attached, detached and archived (each
+    // list is asked for by itself, as cryoSPARC leaves out the last two unless asked)
+    async everyProject() {
+      const byId = new Map();
+      for (const archived of [false, true]) {
+        for (const detached of [false, true]) {
+          for (const p of await pages('projects', [['archived', archived], ['detached', detached]], asProject, 'list of projects')) {
+            byId.set(p.id, p);
+          }
+        }
+      }
+      return [...byId.values()];
+    },
+    // the import jobs of every project, with the path each names
+    importJobs: () => pages('jobs', IMPORT_TYPES.map(type => ['type', type]), importOf, 'list of import jobs'),
+    // the jobs of one workspace, with only what a summary uses (workspaceSummary.js)
+    workspaceRecords: (uid, workspace) => pages('jobs', [['project_uid', uid], ['workspace_uid', workspace]],
+      record => trimJob(record) || unreadable('job record'), 'list of jobs'),
+    // the titles and defaults of one job type's parameters, or null
+    registerOf: registerFor,
     // null only when cryoSPARC says there is none
     project: uid => orNull(async () => asProject(await read('project', { parts: { project: uid } }))),
     workspaces: uid => pages('workspaces', [['project_uid', uid]], workspaceOf, 'list of workspaces'),

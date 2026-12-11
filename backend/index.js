@@ -13,6 +13,7 @@ const buildRawdataRouter = require('./routes/rawdataRoutes');
 const buildFolderRouter = require('./routes/folderRoutes');
 const buildEpuRouter = require('./routes/epuRoutes');
 const buildExperimentRouter = require('./routes/experimentRoutes');
+const { buildClassifyRouter } = require('./routes/classifyRoutes');
 const { usernameChange } = require('./utils/usernameChange');
 const { stopWithServer } = require('./cryosparc/runWorker');
 
@@ -31,6 +32,7 @@ module.exports = function register(coreApi) {
   router.use(buildFolderRouter(moduleApi));
   router.use(buildEpuRouter(moduleApi));
   router.use(buildExperimentRouter(moduleApi, { raw: rawdataRouter.data }));
+  router.use(buildClassifyRouter(moduleApi, { datasets: rawdataRouter.data.records }));
   if (coreApi.onUsernameChange) coreApi.onUsernameChange(usernameChange(coreApi));
   return {
     router,
