@@ -15,6 +15,7 @@ const LEVEL = 0.143;
 const JOB_UID = /^J\d{1,9}$/;
 // a result file named inside the project: "J16/extracted_particles.cs"
 const IN_PROJECT = /^J\d{1,9}\/[^/]/;
+const PASSTHROUGH = /_passthrough_/;
 
 // The part of a job's record the summary uses: the rest (the cluster script,
 // every result's fields) stays where it was read
@@ -58,16 +59,13 @@ function trimJob(record) {
   };
 }
 
-// Where a curve first falls below 0.143: the shell's resolution, box × pixel /
-// shell. { A, aboveToNyquist } — A null and aboveToNyquist true when it never
-// falls below; both null when there is no such curve
-function crossing(curve, shells, size) {
+// Where a curve first falls below 0.143: box × pixel / the point's index, no
+// interpolation. { A, aboveToNyquist } — A null and aboveToNyquist true when it
+// never falls below; both null when there is no such curve
+function crossing(curve, size) {
   if (!Array.isArray(curve) || curve.length < 2) return { A: null, aboveToNyquist: null };
   for (let i = 1; i < curve.length; i += 1) {
-    if (typeof curve[i] === 'number' && curve[i] < LEVEL) {
-      const shell = Array.isArray(shells) && finite(shells[i]) ? shells[i] : i;
-      return { A: shell > 0 ? round(size / shell) : null, aboveToNyquist: false };
-    }
+    if (typeof curve[i] === 'number' && curve[i] < LEVEL) return { A: round(size / i), aboveToNyquist: false };
   }
   return { A: null, aboveToNyquist: true };
 }
@@ -80,8 +78,8 @@ function fscOf(output) {
   const box = finite(info.N);
   const pixel = finite(info.psize);
   if (!box || !pixel) return null;
-  const loose = crossing(info.fsc_loosemask, info.radwns, box * pixel);
-  const noMask = crossing(info.fsc_nomask, info.radwns, box * pixel);
+  const loose = crossing(info.fsc_loosemask, box * pixel);
+  const noMask = crossing(info.fsc_nomask, box * pixel);
   return {
     looseA: loose.A,
     looseAboveToNyquist: loose.aboveToNyquist,
@@ -104,15 +102,24 @@ function filesOf(job, found) {
   if (found.error) return { checked: false, why: found.error };
   if (!found.exists) return { checked: true, folder: false, outputsPresent: false, bytes: 0 };
   const missing = new Set(found.missing || []);
+  const there = list => list.every(f => !missing.has(f));
   const byOutput = Object.entries(job.outputs)
-    .filter(([, o]) => o.metafiles.some(f => IN_PROJECT.test(f)))
-    .map(([name, o]) => ({ name, present: o.metafiles.every(f => !missing.has(f)) }));
+    .map(([name, o]) => {
+      const files = o.metafiles.filter(f => IN_PROJECT.test(f));
+      const main = files.filter(f => !PASSTHROUGH.test(f));
+      return { name, files, present: there(main.length ? main : files), passthrough: there(files.filter(f => PASSTHROUGH.test(f))) };
+    })
+    .filter(o => o.files.length);
   return {
     checked: true,
     folder: true,
-    // every result file the job's outputs name is there
-    outputsPresent: byOutput.every(o => o.present),
+    // every output's own result files are there; false for a job that records
+    // none (never run, or cleared)
+    outputsPresent: byOutput.length > 0 && byOutput.every(o => o.present),
+    ...(byOutput.length ? {} : { noResultFiles: true }),
     outputsGone: byOutput.filter(o => !o.present).map(o => o.name),
+    // the files that carry fields over from the inputs
+    passthroughGone: byOutput.filter(o => !o.passthrough).map(o => o.name),
     bytes: found.bytes,
     files: found.files,
     // particle stacks and maps: what a cleared job loses
