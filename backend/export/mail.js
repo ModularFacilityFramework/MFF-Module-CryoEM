@@ -65,9 +65,9 @@ const LEVEL_WORDS = { full: 'full access', read: 'read-only' };
 //               mffUser?, email? }] (`email`: the address cryoSPARC holds)
 //   named       { users, emails } named for the end of the export (namedOf)
 //   canExtra    whether core can send to an address that has no account
-// An MFF account that can sign in is sent to by its id; a no-login account and a
-// person with no MFF account, at their address (core e-mails only accounts that
-// can sign in). Each address once.
+// Every active MFF account with an address is sent to by its id, whatever its
+// account type (core >= 0.1.351 e-mails no-login accounts too); a person with no
+// MFF account, at the address cryoSPARC holds. Each address once.
 // { ids, extra, shown: [{ name, address, as }], missing: [{ login, name, why }] }
 function recipientsOf({ accounts = [], clickerId = 0, copyName = '', people = [], named = { users: [], emails: [] }, canExtra = true }) {
   const live = accounts.filter(a => !a.registration_pending && a.status !== 'inactive');
@@ -94,14 +94,11 @@ function recipientsOf({ accounts = [], clickerId = 0, copyName = '', people = []
     } else extra.push(address);
     shown.push({ name, address, as });
   };
-  // true when the account was used
+  // true when the account was used: it has an address to send to
   const byAccount = (account, as) => {
-    if (!account) return false;
-    const address = addressOf(account.email);
-    if (account.account_type === 'no_login') {
-      if (!address) return false;
-      put(accountName(account), address, as);
-    } else put(accountName(account), address, as, account.id);
+    const address = account ? addressOf(account.email) : '';
+    if (!address) return false;
+    put(accountName(account), address, as, account.id);
     return true;
   };
   byAccount(byId(clickerId), 'Asked for the export');

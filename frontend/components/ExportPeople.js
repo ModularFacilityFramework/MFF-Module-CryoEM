@@ -186,8 +186,8 @@ function Recipients({ coreApi, form }) {
 }
 
 // Who is told by e-mail when the export ends, as well as whoever clicked Export:
-// MFF people from core's picker (no-login accounts too: they still get e-mail),
-// and any address typed. The list is kept with the export. Below it, everyone
+// MFF people from core's picker (every active account with an address, no-login
+// ones included, core >= 0.1.351), and any address typed. The list is kept with the export. Below it, everyone
 // who will get that e-mail.
 export function NotifyWhenDone({ coreApi, form, set }) {
   const PeopleAndEmails = coreApi.ui && coreApi.ui.PeopleAndEmails;
@@ -196,7 +196,7 @@ export function NotifyWhenDone({ coreApi, form, set }) {
     <div data-notify>
       {PeopleAndEmails
         ? (
-          <PeopleAndEmails includeNoLogin value={{ userIds: notify.users, emails: notify.emails }} maxEmails={MAX_ADDRESSES}
+          <PeopleAndEmails value={{ userIds: notify.users, emails: notify.emails }} maxEmails={MAX_ADDRESSES}
             onChange={v => set('notify', { users: v.userIds || [], emails: v.emails || [] })} />
         )
         : <div style={styles.hint}>Needs MFF-core 0.1.349.</div>}
