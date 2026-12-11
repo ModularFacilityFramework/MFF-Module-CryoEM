@@ -8,6 +8,8 @@
 //   GET /cryosparc/classification                                the cryoSPARC tab's Classification view
 //   PUT /cryosparc/classification/projects/:uid                  correct a project's datasets or owner, mark it validated
 //   PUT /cryosparc/classification/accounts/:csId                 set the MFF account a cryoSPARC user is
+//   PUT /cryosparc/classification/projects                       the same for many projects at once
+//   PUT /cryosparc/classification/accounts                       the same for many cryoSPARC users at once
 //   GET /external/cryosparc/classification                       the same, for the AI module, without paths
 //   GET /external/cryosparc/projects/:uid/workspaces/:wuid/summary   for the AI module
 //
@@ -150,42 +152,143 @@ function buildClassifyRouter(coreApi, {
     }));
 
   const userIdOf = value => (Number.isInteger(value) && value > 0 ? value : undefined);
+  const MAX_BULK = 1000;
+
+  // { change } or { error }: what a request asks to change on a project
+  function projectChange(body) {
+    const change = {};
+    if ('datasetIds' in body) {
+      const list = body.datasetIds;
+      if (list !== null && (!Array.isArray(list) || list.length > 50 || !list.every(id => userIdOf(id)))) {
+        return { error: 'The datasets must be a list of dataset numbers.' };
+      }
+      change.datasetIds = list === null ? null : [...new Set(list)];
+    }
+    if ('ownerUserId' in body) {
+      if (body.ownerUserId !== null && !userIdOf(body.ownerUserId)) return { error: 'The owner must be an MFF account.' };
+      change.ownerUserId = body.ownerUserId;
+    }
+    if ('validated' in body) {
+      if (typeof body.validated !== 'boolean') return { error: 'Validated is yes or no.' };
+      change.validated = body.validated;
+    }
+    if (!Object.keys(change).length) return { error: 'Nothing to change was sent.' };
+    return { change };
+  }
+
+  // why the change cannot be made with what MFF has, or ''
+  async function badReference(change, all) {
+    if (change.datasetIds) {
+      const known = new Set(choosable(all.datasets).map(d => Number(d.id)));
+      const unknown = change.datasetIds.filter(id => !known.has(id));
+      if (unknown.length) return `There is no dataset ${unknown.join(', ')} on the Raw data tab.`;
+    }
+    if (change.ownerUserId && !(await listUsers()).some(a => Number(a.id) === change.ownerUserId)) {
+      return `MFF has no account ${change.ownerUserId}.`;
+    }
+    return '';
+  }
+
+  // What "Accept proposals" sets on one project, from what is shown now: the
+  // datasets of its import jobs where each import has one, and the proposed owner.
+  //   { change, why }  change is null when there is nothing to accept
+  function acceptedFor(p) {
+    const change = {};
+    const why = [];
+    if (!p.fix || !p.fix.datasets) {
+      const open = p.imports.filter(i => !i.dataset);
+      if (!p.imports.length) why.push('no import job');
+      else if (open.length) why.push(`${open.length} import job(s) with no single dataset`);
+      else if (p.imports.some(i => i.match === 'proposal')) change.datasetIds = [...new Set(p.imports.map(i => Number(i.dataset.id)))];
+    }
+    if (!p.fix || !p.fix.owner) {
+      if (p.autoOwner && !p.autoOwner.missing) change.ownerUserId = p.autoOwner.id;
+      else why.push(p.proposedOwner ? 'the proposed owner has no MFF account' : 'no proposed owner');
+    }
+    return { change: Object.keys(change).length ? change : null, why: why.join('; ') };
+  }
 
   router.put('/cryosparc/classification/projects/:uid', coreApi.authenticateToken, need, directUserOnly, editorOnly, express.json(),
     handle('correct a project', async (req, res) => {
       const { uid } = req.params;
-      const body = req.body || {};
       if (!PROJECT_UID.test(uid)) return res.status(400).json({ error: 'That is not a cryoSPARC project.' });
-      const change = {};
-      if ('datasetIds' in body) {
-        const list = body.datasetIds;
-        if (list !== null && (!Array.isArray(list) || list.length > 50 || !list.every(id => userIdOf(id)))) {
-          return res.status(400).json({ error: 'The datasets must be a list of dataset numbers.' });
-        }
-        change.datasetIds = list === null ? null : [...new Set(list)];
-      }
-      if ('ownerUserId' in body) {
-        if (body.ownerUserId !== null && !userIdOf(body.ownerUserId)) return res.status(400).json({ error: 'The owner must be an MFF account.' });
-        change.ownerUserId = body.ownerUserId;
-      }
-      if ('validated' in body) {
-        if (typeof body.validated !== 'boolean') return res.status(400).json({ error: 'Validated is yes or no.' });
-        change.validated = body.validated;
-      }
-      if (!Object.keys(change).length) return res.status(400).json({ error: 'Nothing to change was sent.' });
+      const asked = projectChange(req.body || {});
+      if (asked.error) return res.status(400).json({ error: asked.error });
       const all = await everything(false);
       if (all.problem) return res.status(503).json({ error: all.problem });
       if (!all.result.projects.some(p => p.uid === uid)) return res.status(404).json({ error: `cryoSPARC has no project ${uid}.` });
-      if (change.datasetIds) {
-        const known = new Set(choosable(all.datasets).map(d => Number(d.id)));
-        const unknown = change.datasetIds.filter(id => !known.has(id));
-        if (unknown.length) return res.status(400).json({ error: `There is no dataset ${unknown.join(', ')} on the Raw data tab.` });
-      }
-      if (change.ownerUserId && !(await listUsers()).some(a => Number(a.id) === change.ownerUserId)) {
-        return res.status(400).json({ error: `MFF has no account ${change.ownerUserId}.` });
-      }
-      const fix = await fixes().setProject(uid, change, byOf(req.user), now());
+      const bad = await badReference(asked.change, all);
+      if (bad) return res.status(400).json({ error: bad });
+      const fix = await fixes().setProject(uid, asked.change, byOf(req.user), now());
       return res.json({ fix });
+    }));
+
+  // Many projects at once: { uids, accept: true } accepts the proposals of
+  // each; otherwise the same change as above for every one.
+  router.put('/cryosparc/classification/projects', coreApi.authenticateToken, need, directUserOnly, editorOnly, express.json(),
+    handle('correct projects', async (req, res) => {
+      const body = req.body || {};
+      const uids = Array.isArray(body.uids) ? [...new Set(body.uids)] : [];
+      if (!uids.length || uids.length > MAX_BULK || !uids.every(u => typeof u === 'string' && PROJECT_UID.test(u))) {
+        return res.status(400).json({ error: 'Choose the projects first.' });
+      }
+      const accept = body.accept === true;
+      let asked = null;
+      if (!accept) {
+        const { uids: _, ...rest } = body;
+        asked = projectChange(rest);
+        if (asked.error) return res.status(400).json({ error: asked.error });
+      }
+      const all = await everything(false);
+      if (all.problem) return res.status(503).json({ error: all.problem });
+      if (asked) {
+        const bad = await badReference(asked.change, all);
+        if (bad) return res.status(400).json({ error: bad });
+      }
+      const shown = new Map((await corrected(all)).projects.map(p => [p.uid, p]));
+      const by = byOf(req.user);
+      const at = now();
+      const changed = [];
+      const skipped = [];
+      for (const uid of uids) {
+        const p = shown.get(uid);
+        if (!p) { skipped.push({ uid, why: 'cryoSPARC has no such project' }); continue; }
+        const plan = accept ? acceptedFor(p) : { change: asked.change, why: '' };
+        if (plan.change) {
+          await fixes().setProject(uid, plan.change, by, at);
+          changed.push(uid);
+        }
+        if (plan.why) skipped.push({ uid, why: plan.why });
+      }
+      return res.json({ changed: changed.length, skipped });
+    }));
+
+  // Many cryoSPARC users at once: { csIds, accept: true } keeps the automatic
+  // match of each as set by hand
+  router.put('/cryosparc/classification/accounts', coreApi.authenticateToken, need, directUserOnly, editorOnly, express.json(),
+    handle('set accounts', async (req, res) => {
+      const body = req.body || {};
+      const csIds = Array.isArray(body.csIds) ? [...new Set(body.csIds)] : [];
+      if (!csIds.length || csIds.length > MAX_BULK || !csIds.every(id => typeof id === 'string')) {
+        return res.status(400).json({ error: 'Choose the cryoSPARC users first.' });
+      }
+      if (body.accept !== true) return res.status(400).json({ error: 'Nothing to change was sent.' });
+      const all = await everything(false);
+      if (all.problem) return res.status(503).json({ error: all.problem });
+      const shown = new Map((await corrected(all)).accounts.map(a => [a.csId, a]));
+      const by = byOf(req.user);
+      const at = now();
+      let changed = 0;
+      const skipped = [];
+      for (const csId of csIds) {
+        const a = shown.get(csId);
+        if (!a) { skipped.push({ csId, why: 'cryoSPARC has no such user' }); continue; }
+        if (a.mffFix) { skipped.push({ csId, login: a.login, why: 'already set by hand' }); continue; }
+        if (!a.autoMff) { skipped.push({ csId, login: a.login, why: 'no match found' }); continue; }
+        await fixes().setAccount(csId, a.login, { mffUserId: a.autoMff.id }, by, at);
+        changed += 1;
+      }
+      return res.json({ changed, skipped });
     }));
 
   router.put('/cryosparc/classification/accounts/:csId', coreApi.authenticateToken, need, directUserOnly, editorOnly, express.json(),

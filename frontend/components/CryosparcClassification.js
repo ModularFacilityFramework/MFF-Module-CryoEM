@@ -1,11 +1,11 @@
 // The cryoSPARC tab's Classification view: every cryoSPARC project the person may
 // see, with the datasets its import jobs used, its folder, who has access and a
 // proposed owner, and which MFF account each cryoSPARC user is. Administrators
-// and developers correct it here: a project's datasets and owner, the MFF
-// account of a cryoSPARC user, and a project marked validated. A correction is
-// kept by cryoEM and shown over the automatic match, which stays shown next to
-// it. Nothing in cryoSPARC is changed and no MFF project is made from it. From
-// backend/routes/classifyRoutes.js.
+// and developers correct it here, many rows at once or one cell at a time: a
+// project's datasets and owner, the MFF account of a cryoSPARC user, and a
+// project marked validated. A correction is kept by cryoEM and shown over the
+// automatic match, which stays shown next to it. Nothing in cryoSPARC is changed
+// and no MFF project is made from it. From backend/routes/classifyRoutes.js.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
@@ -20,19 +20,36 @@ const SHOW = [
   { key: 'classified', label: 'Classified' },
   { key: 'proposal', label: 'Proposals' },
   { key: 'unclassified', label: 'Unclassified' },
+  { key: 'toDecide', label: 'Owner to decide' },
   { key: 'validated', label: 'Validated' },
   { key: 'notValidated', label: 'Not validated' }
 ];
-const shownBy = (p, show) => (show === 'all' || (show === 'validated' ? !!p.validated
-  : show === 'notValidated' ? !p.validated : p.classification === show));
+const shownBy = (p, show) => {
+  if (show === 'all') return true;
+  if (show === 'toDecide') return !p.owner;
+  if (show === 'validated') return !!p.validated;
+  if (show === 'notValidated') return !p.validated;
+  return p.classification === show;
+};
+const SHOW_ACCOUNTS = [
+  { key: 'all', label: 'All' },
+  { key: 'matched', label: 'With an MFF account' },
+  { key: 'unmatched', label: 'No MFF account' },
+  { key: 'byHand', label: 'Set by hand' }
+];
+const accountShownBy = (a, show) => (show === 'all' || (show === 'matched' ? !!a.mff
+  : show === 'unmatched' ? !a.mff : !!a.mffFix));
 const CLASSES = { classified: 'Classified', proposal: 'Proposal', unclassified: 'Unclassified' };
 const MATCHES = { exact: 'same name', proposal: 'proposal', unclassified: 'not found' };
 const LEVELS = { owner: 'owner', full: 'full access', read: 'read-only' };
+const isList = v => Array.isArray(v) && v.every(x => typeof x === 'string');
+const isText = v => typeof v === 'string';
 
 const partStyle = active => ({
   ...styles.smallButton, fontSize: '12px', padding: '4px 12px',
   ...(active ? { backgroundColor: 'var(--brand)', border: '1px solid var(--brand)', color: 'var(--on-chrome)' } : {})
 });
+const linkStyle = { ...styles.smallButton, fontSize: '11px', padding: '1px 6px', marginTop: '2px' };
 
 const who = x => (x.name && x.name !== x.login ? `${x.name} (${x.login})` : x.login || x.csId);
 const mffOf = x => (x.mff ? `${x.mff.username}${x.mff.inactive ? ' (inactive)' : ''}` : 'no MFF account');
@@ -50,9 +67,9 @@ const PROJECT_COLUMNS = {
   folder: { value: p => (p.folder ? p.folder.id : null), type: 'number' },
   datasets: { value: datasetText, type: 'text' },
   classification: { value: p => CLASSES[p.classification], type: 'text' },
+  chosen: { value: chosenText, type: 'text' },
   people: { value: peopleText, type: 'text' },
   owner: { value: p => (p.proposedOwner ? who(p.proposedOwner) : ''), type: 'text' },
-  chosen: { value: chosenText, type: 'text' },
   mffOwner: { value: p => ownerText(p.owner), type: 'text' },
   validated: { value: p => (p.validated ? p.validated.at : null), type: 'date' }
 };
@@ -60,80 +77,27 @@ const ACCOUNT_COLUMNS = {
   login: { value: a => a.login, type: 'text' },
   name: { value: a => a.name, type: 'text' },
   mff: { value: a => (a.mff ? a.mff.username : ''), type: 'text' },
-  how: { value: a => (a.mff ? a.mff.how : ''), type: 'text' },
+  how: { value: a => (a.mff ? a.mff.how : (a.mffFix ? 'set by hand' : '')), type: 'text' },
   auto: { value: a => (a.autoMff ? a.autoMff.username : ''), type: 'text' }
 };
 
-// Adds and removes datasets of a project: each change is saved at once
-function DatasetChooser({ coreApi, project, choices, save, busy }) {
-  const [find, setFind] = usePageState(coreApi, 'cryosparc.classify.datasetFind', '', v => typeof v === 'string');
-  const chosen = project.datasets.map(d => Number(d.id));
+// A searchable list of the Raw data tab's datasets; picking one calls onPick
+function DatasetFinder({ coreApi, stateKey, choices, exclude = [], onPick, busy, placeholder }) {
+  const [find, setFind] = usePageState(coreApi, stateKey, '', isText);
   const words = find.toLowerCase().split(/\s+/).filter(Boolean);
-  const found = words.length ? choices.filter(d => !chosen.includes(Number(d.id)) &&
+  const found = words.length ? choices.filter(d => !exclude.includes(Number(d.id)) &&
     words.every(w => `${d.id} ${d.name} ${d.path}`.toLowerCase().includes(w))).slice(0, 30) : [];
-  const set = list => save({ datasetIds: list });
   return (
-    <div data-datasets-chooser>
-      {project.datasets.length ? project.datasets.map(d => (
-        <div key={d.id}>
-          {d.name} (#{d.id}){d.missing ? <span style={styles.hint}> no longer on the Raw data tab</span> : null}
-          {' '}
-          <button type="button" style={styles.smallButton} disabled={busy}
-            onClick={() => set(chosen.filter(id => id !== Number(d.id)))}>Remove</button>
-        </div>
-      )) : <div style={styles.hint}>No dataset.</div>}
-      <input style={{ ...styles.input, minWidth: '240px', marginTop: '6px' }} type="search" value={find}
-        placeholder="Find a dataset to add" aria-label="Find a dataset to add" onChange={e => setFind(e.target.value)} />
+    <div>
+      <input style={{ ...styles.input, minWidth: '220px' }} type="search" value={find} placeholder={placeholder}
+        aria-label={placeholder} onChange={e => setFind(e.target.value)} />
       {found.map(d => (
         <div key={d.id}>
-          <button type="button" style={styles.smallButton} disabled={busy}
-            onClick={() => { set([...chosen, Number(d.id)]); setFind(''); }}>Add</button>
+          <button type="button" style={linkStyle} disabled={busy} onClick={() => { onPick(Number(d.id)); setFind(''); }}>Pick</button>
           {' '}{d.name} (#{d.id})<div style={styles.path}>{d.path}</div>
         </div>
       ))}
       {words.length > 0 && !found.length && <div style={styles.hint}>No other dataset has these words.</div>}
-    </div>
-  );
-}
-
-// The corrections of one project, under its row
-function ProjectEditor({ coreApi, project, choices, save, busy }) {
-  const { UserPicker } = coreApi.ui || {};
-  const fix = project.fix || {};
-  return (
-    <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap', padding: '8px 0' }} data-project-editor={project.uid}>
-      <div style={{ flex: '1 1 320px' }}>
-        <strong>Datasets</strong>
-        <div style={styles.hint}>
-          {fix.datasets ? 'Set by hand.' : 'From the import jobs.'}
-          {' '}Found automatically: {datasetText(project) || 'none'}.
-        </div>
-        <DatasetChooser coreApi={coreApi} project={project} choices={choices} save={save} busy={busy} />
-        {fix.datasets && (
-          <button type="button" style={{ ...styles.smallButton, marginTop: '6px' }} disabled={busy}
-            onClick={() => save({ datasetIds: null })}>Use the datasets found automatically</button>
-        )}
-      </div>
-      <div style={{ flex: '1 1 260px' }}>
-        <strong>Owner</strong>
-        <div style={styles.hint}>
-          Proposed automatically: {project.autoOwner ? ownerText(project.autoOwner) : (project.proposedOwner ? `${who(project.proposedOwner)}, no MFF account` : project.ownerWhy)}
-        </div>
-        {UserPicker ? (
-          <UserPicker mode="single" label="Owner set by hand" placeholder="Choose an MFF account…" disabled={busy}
-            value={fix.owner && project.owner ? project.owner.id : null}
-            onChange={id => save({ ownerUserId: id || null })} />
-        ) : <div style={styles.warn}>This MFF-core has no person picker.</div>}
-        <div style={styles.hint}>Clear the choice to use the proposed owner again.</div>
-      </div>
-      <div style={{ flex: '0 1 220px' }}>
-        <label>
-          <input type="checkbox" checked={!!project.validated} disabled={busy}
-            onChange={e => save({ validated: e.target.checked })} /> Validated
-        </label>
-        {project.validated && <div style={styles.hint}>by {project.validated.byName}, {formatDateTime(project.validated.at)}</div>}
-        {project.fix && <div style={styles.hint}>Last change {byLine(project.fix)}.</div>}
-      </div>
     </div>
   );
 }
@@ -157,7 +121,73 @@ function Imports({ project }) {
   );
 }
 
-function Projects({ coreApi, projects, canEdit, choices, saveProject, busy, open, setOpen }) {
+// The Datasets cell: what counts, and when it is being edited, its pick list
+function DatasetsCell({ coreApi, p, editing, setEditing, canEdit, choices, save, busy }) {
+  const fixed = p.fix && p.fix.datasets;
+  const chosen = p.datasets.map(d => Number(d.id));
+  return (
+    <>
+      {p.datasets.length ? p.datasets.map(d => (
+        <div key={d.id}>
+          {d.name} (#{d.id}){d.missing ? <span style={styles.hint}> no longer on the Raw data tab</span> : null}
+          {editing && (
+            <button type="button" style={{ ...linkStyle, marginLeft: '4px' }} disabled={busy}
+              onClick={() => save({ datasetIds: chosen.filter(id => id !== Number(d.id)) })}>Remove</button>
+          )}
+        </div>
+      )) : <span style={styles.hint}>none</span>}
+      <div style={styles.hint}>{fixed ? 'set by hand' : 'automatic'}</div>
+      {editing ? (
+        <div data-datasets-editor={p.uid}>
+          <DatasetFinder coreApi={coreApi} stateKey="cryosparc.classify.cellFind" choices={choices} exclude={chosen} busy={busy}
+            placeholder="Find a dataset to add" onPick={id => save({ datasetIds: [...chosen, id] })} />
+          {fixed && (
+            <button type="button" style={linkStyle} disabled={busy} onClick={() => save({ datasetIds: null })}>Use the automatic ones</button>
+          )}
+          {' '}<button type="button" style={linkStyle} onClick={() => setEditing('')}>Done</button>
+        </div>
+      ) : canEdit && <button type="button" style={linkStyle} onClick={() => setEditing(`${p.uid}:datasets`)}>Change</button>}
+    </>
+  );
+}
+
+// The MFF owner cell
+function OwnerCell({ coreApi, p, editing, setEditing, canEdit, save, busy }) {
+  const { UserPicker } = coreApi.ui || {};
+  const fixed = p.fix && p.fix.owner;
+  return (
+    <>
+      {p.owner ? ownerText(p.owner) : <strong>to decide</strong>}
+      {p.owner && <div style={styles.hint}>{p.owner.how}</div>}
+      {editing ? (
+        <div data-owner-editor={p.uid} style={{ minWidth: '220px' }}>
+          {UserPicker && (
+            <UserPicker mode="single" placeholder="Choose an MFF account…" disabled={busy}
+              value={fixed && p.owner ? p.owner.id : null} onChange={id => save({ ownerUserId: id || null })} />
+          )}
+          {fixed && (
+            <button type="button" style={linkStyle} disabled={busy} onClick={() => save({ ownerUserId: null })}>Use the proposed owner</button>
+          )}
+          {' '}<button type="button" style={linkStyle} onClick={() => setEditing('')}>Done</button>
+        </div>
+      ) : canEdit && <button type="button" style={linkStyle} onClick={() => setEditing(`${p.uid}:owner`)}>Change</button>}
+    </>
+  );
+}
+
+// The tick box at the head of a table: all rows shown, or none of them
+function SelectAll({ rows, keyOf, selected, setSelected, label }) {
+  const keys = rows.map(keyOf);
+  const all = keys.length > 0 && keys.every(k => selected.includes(k));
+  return (
+    <input type="checkbox" aria-label={label} title={label} checked={all} disabled={!keys.length}
+      onChange={() => setSelected(all ? selected.filter(k => !keys.includes(k)) : [...new Set([...selected, ...keys])])} />
+  );
+}
+
+const toggle = (selected, key) => (selected.includes(key) ? selected.filter(k => k !== key) : [...selected, key]);
+
+function Projects({ coreApi, projects, canEdit, choices, saveProject, busy, selected, setSelected, editing, setEditing }) {
   const table = useTableSort(coreApi, projects, PROJECT_COLUMNS, 'cryoem.cryosparc.classify.projects');
   const heads = [['uid', 'Project'], ['title', 'Title'], ['created', 'Created'], ['state', 'State'], ['folder', 'Folder'],
     ['datasets', 'Import jobs (automatic)'], ['classification', 'Classification'], ['chosen', 'Datasets'], ['people', 'Access'],
@@ -167,16 +197,25 @@ function Projects({ coreApi, projects, canEdit, choices, saveProject, busy, open
       <table style={{ ...styles.table, minWidth: '1400px' }}>
         <thead>
           <tr>
+            {canEdit && (
+              <th style={styles.th}>
+                <SelectAll rows={table.rows} keyOf={p => p.uid} selected={selected} setSelected={setSelected} label="Select all shown" />
+              </th>
+            )}
             {heads.map(([column, label]) => (
               <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={styles.th}>{label}</SortTh>
             ))}
-            {canEdit && <th style={styles.th}>Correct</th>}
           </tr>
         </thead>
         <tbody>
           {table.rows.map(p => (
-            <React.Fragment key={p.uid}>
-            <tr data-project={p.uid}>
+            <tr key={p.uid} data-project={p.uid}>
+              {canEdit && (
+                <td style={styles.td}>
+                  <input type="checkbox" aria-label={`Select ${p.uid}`} checked={selected.includes(p.uid)}
+                    onChange={() => setSelected(toggle(selected, p.uid))} />
+                </td>
+              )}
               <td style={styles.td}>{p.uid}</td>
               <td style={styles.td}>{p.title}</td>
               <td style={styles.td}>{p.createdAt ? formatDate(p.createdAt) : ''}</td>
@@ -187,6 +226,10 @@ function Projects({ coreApi, projects, canEdit, choices, saveProject, busy, open
               </td>
               <td style={{ ...styles.td, minWidth: '280px' }}><Imports project={p} /></td>
               <td style={styles.td}>{CLASSES[p.classification]}</td>
+              <td style={{ ...styles.td, minWidth: '180px' }}>
+                <DatasetsCell coreApi={coreApi} p={p} editing={canEdit && editing === `${p.uid}:datasets`} setEditing={setEditing}
+                  canEdit={canEdit} choices={choices} busy={busy} save={change => saveProject(p.uid, change)} />
+              </td>
               <td style={{ ...styles.td, minWidth: '200px' }}>
                 {p.people.map(x => (
                   <div key={x.csId}>
@@ -200,32 +243,18 @@ function Projects({ coreApi, projects, canEdit, choices, saveProject, busy, open
                   : <span style={styles.hint}>{p.ownerWhy}</span>}
               </td>
               <td style={{ ...styles.td, minWidth: '160px' }}>
-                {p.datasets.length ? p.datasets.map(d => <div key={d.id}>{d.name} (#{d.id})</div>) : <span style={styles.hint}>none</span>}
-                <div style={styles.hint}>{p.fix && p.fix.datasets ? 'set by hand' : 'automatic'}</div>
+                <OwnerCell coreApi={coreApi} p={p} editing={canEdit && editing === `${p.uid}:owner`} setEditing={setEditing}
+                  canEdit={canEdit} busy={busy} save={change => saveProject(p.uid, change)} />
               </td>
               <td style={styles.td}>
-                {p.owner ? ownerText(p.owner) : <span style={styles.hint}>to decide</span>}
-                {p.owner && <div style={styles.hint}>{p.owner.how}</div>}
+                {canEdit && (
+                  <input type="checkbox" aria-label={`${p.uid} validated`} checked={!!p.validated} disabled={busy}
+                    onChange={e => saveProject(p.uid, { validated: e.target.checked })} />
+                )}
+                {p.validated ? <> {formatDate(p.validated.at)}<div style={styles.hint}>{p.validated.byName}</div></>
+                  : !canEdit && <span style={styles.hint}>no</span>}
               </td>
-              <td style={styles.td}>
-                {p.validated ? <>{formatDate(p.validated.at)}<div style={styles.hint}>{p.validated.byName}</div></> : <span style={styles.hint}>no</span>}
-              </td>
-              {canEdit && (
-                <td style={styles.td}>
-                  <button type="button" style={partStyle(open === p.uid)} aria-expanded={open === p.uid}
-                    onClick={() => setOpen(open === p.uid ? '' : p.uid)}>{open === p.uid ? 'Close' : 'Correct'}</button>
-                </td>
-              )}
             </tr>
-            {canEdit && open === p.uid && (
-              <tr>
-                <td style={styles.td} colSpan={heads.length + 1}>
-                  <ProjectEditor coreApi={coreApi} project={p} choices={choices} busy={busy}
-                    save={change => saveProject(p.uid, change)} />
-                </td>
-              </tr>
-            )}
-            </React.Fragment>
           ))}
         </tbody>
       </table>
@@ -233,28 +262,65 @@ function Projects({ coreApi, projects, canEdit, choices, saveProject, busy, open
   );
 }
 
-function Accounts({ coreApi, accounts, canEdit, saveAccount, busy }) {
+function AccountCell({ coreApi, a, editing, setEditing, canEdit, saveAccount, busy }) {
   const { UserPicker } = coreApi.ui || {};
+  return (
+    <>
+      {a.mff ? `${a.mff.username}${a.mff.inactive ? ' (inactive)' : ''}` : <strong>No MFF account</strong>}
+      {editing ? (
+        <div data-account-editor={a.login} style={{ minWidth: '220px' }}>
+          {UserPicker && (
+            <UserPicker mode="single" placeholder="Choose an MFF account…" disabled={busy}
+              value={a.mffFix && !a.mffFix.none && a.mff ? a.mff.id : null}
+              onChange={id => saveAccount(a.csId, id ? { mffUserId: id } : { automatic: true })} />
+          )}
+          {!(a.mffFix && a.mffFix.none) && (
+            <button type="button" style={linkStyle} disabled={busy} onClick={() => saveAccount(a.csId, { mffUserId: null })}>No MFF account</button>
+          )}
+          {a.mffFix && (
+            <button type="button" style={linkStyle} disabled={busy} onClick={() => saveAccount(a.csId, { automatic: true })}>Use the automatic match</button>
+          )}
+          {' '}<button type="button" style={linkStyle} onClick={() => setEditing('')}>Done</button>
+        </div>
+      ) : canEdit && <div><button type="button" style={linkStyle} onClick={() => setEditing(`account:${a.csId}`)}>Change</button></div>}
+    </>
+  );
+}
+
+function Accounts({ coreApi, accounts, canEdit, saveAccount, busy, selected, setSelected, editing, setEditing }) {
   const table = useTableSort(coreApi, accounts, ACCOUNT_COLUMNS, 'cryoem.cryosparc.classify.accounts');
   const heads = [['login', 'cryoSPARC user'], ['name', 'Name'], ['mff', 'MFF account'], ['how', 'Matched by'],
     ['auto', 'Automatic match']];
   return (
     <div style={styles.scroll}>
-      <table style={{ ...styles.table, minWidth: '600px' }}>
+      <table style={{ ...styles.table, minWidth: '700px' }}>
         <thead>
           <tr>
+            {canEdit && (
+              <th style={styles.th}>
+                <SelectAll rows={table.rows} keyOf={a => a.csId} selected={selected} setSelected={setSelected} label="Select all shown" />
+              </th>
+            )}
             {heads.map(([column, label]) => (
               <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={styles.th}>{label}</SortTh>
             ))}
-            {canEdit && <th style={styles.th}>Set by hand</th>}
           </tr>
         </thead>
         <tbody>
           {table.rows.map(a => (
             <tr key={a.csId} data-account={a.login}>
+              {canEdit && (
+                <td style={styles.td}>
+                  <input type="checkbox" aria-label={`Select ${a.login}`} checked={selected.includes(a.csId)}
+                    onChange={() => setSelected(toggle(selected, a.csId))} />
+                </td>
+              )}
               <td style={styles.td}>{a.login}{a.signIn ? ' (MFF\'s account)' : ''}</td>
               <td style={styles.td}>{a.name}</td>
-              <td style={styles.td}>{a.mff ? `${a.mff.username}${a.mff.inactive ? ' (inactive)' : ''}` : <strong>No MFF account</strong>}</td>
+              <td style={styles.td}>
+                <AccountCell coreApi={coreApi} a={a} editing={canEdit && editing === `account:${a.csId}`} setEditing={setEditing}
+                  canEdit={canEdit} saveAccount={saveAccount} busy={busy} />
+              </td>
               <td style={styles.td}>
                 {a.mff ? a.mff.how : (a.mffFix ? 'set by hand' : '')}
                 {a.mffFix && <div style={styles.hint}>{byLine(a.mffFix)}</div>}
@@ -262,25 +328,6 @@ function Accounts({ coreApi, accounts, canEdit, saveAccount, busy }) {
               <td style={styles.td}>
                 {a.autoMff ? `${a.autoMff.username} (by ${a.autoMff.how})` : <span style={styles.hint}>none found</span>}
               </td>
-              {canEdit && (
-                <td style={{ ...styles.td, minWidth: '260px' }} data-account-editor={a.login}>
-                  {UserPicker && (
-                    <UserPicker mode="single" placeholder="Choose an MFF account…" disabled={busy}
-                      value={a.mffFix && !a.mffFix.none && a.mff ? a.mff.id : null}
-                      onChange={id => saveAccount(a.csId, id ? { mffUserId: id } : { automatic: true })} />
-                  )}
-                  <div style={{ display: 'flex', gap: '6px', marginTop: '4px', flexWrap: 'wrap' }}>
-                    {!(a.mffFix && a.mffFix.none) && (
-                      <button type="button" style={styles.smallButton} disabled={busy}
-                        onClick={() => saveAccount(a.csId, { mffUserId: null })}>No MFF account</button>
-                    )}
-                    {a.mffFix && (
-                      <button type="button" style={styles.smallButton} disabled={busy}
-                        onClick={() => saveAccount(a.csId, { automatic: true })}>Use the automatic match</button>
-                    )}
-                  </div>
-                </td>
-              )}
             </tr>
           ))}
         </tbody>
@@ -289,16 +336,30 @@ function Accounts({ coreApi, accounts, canEdit, saveAccount, busy }) {
   );
 }
 
+// What a change to many rows did
+const doneText = (answer, noun, keyOf) => {
+  const skipped = answer.skipped || [];
+  const head = `Changed ${answer.changed} ${noun}.`;
+  if (!skipped.length) return head;
+  return `${head} Not changed or only in part: ${skipped.map(s => `${keyOf(s)} (${s.why})`).join(', ')}.`;
+};
+
 function CryosparcClassification({ coreApi }) {
+  const { UserPicker } = coreApi.ui || {};
   const [data, setData] = useState(null);
   const [problem, setProblem] = useState('');
   const [reading, setReading] = useState(false);
-  const [part, setPart] = usePageState(coreApi, 'cryosparc.classify.part', 'projects', PARTS.map(p => p.key));
-  const [show, setShow] = usePageState(coreApi, 'cryosparc.classify.show', 'all', SHOW.map(s => s.key));
-  const [search, setSearch] = usePageState(coreApi, 'cryosparc.classify.search', '', v => typeof v === 'string');
-  const [open, setOpen] = usePageState(coreApi, 'cryosparc.classify.open', '', v => typeof v === 'string');
   const [busy, setBusy] = useState(false);
   const [saveProblem, setSaveProblem] = useState('');
+  const [done, setDone] = useState('');
+  const [part, setPart] = usePageState(coreApi, 'cryosparc.classify.part', 'projects', PARTS.map(p => p.key));
+  const [show, setShow] = usePageState(coreApi, 'cryosparc.classify.show', 'all', SHOW.map(s => s.key));
+  const [showAccounts, setShowAccounts] = usePageState(coreApi, 'cryosparc.classify.showAccounts', 'all', SHOW_ACCOUNTS.map(s => s.key));
+  const [search, setSearch] = usePageState(coreApi, 'cryosparc.classify.search', '', isText);
+  const [picked, setPicked] = usePageState(coreApi, 'cryosparc.classify.selected', [], isList);
+  const [pickedAccounts, setPickedAccounts] = usePageState(coreApi, 'cryosparc.classify.selectedAccounts', [], isList);
+  const [editing, setEditing] = usePageState(coreApi, 'cryosparc.classify.editing', '', isText);
+  const [bulk, setBulk] = usePageState(coreApi, 'cryosparc.classify.bulk', '', ['', 'owner', 'dataset']);
 
   const load = useCallback(fresh => {
     setReading(true);
@@ -310,10 +371,11 @@ function CryosparcClassification({ coreApi }) {
   useEffect(() => { load(false); }, [load]);
 
   // a correction is saved at once; the list is read again after it
-  const put = (url, body) => {
+  const put = (url, body, after) => {
     setBusy(true);
+    setDone('');
     coreApi.api.put(url, body)
-      .then(() => { setSaveProblem(''); load(false); })
+      .then(res => { setSaveProblem(''); if (after) after(res.data); load(false); })
       .catch(err => setSaveProblem(errorText(err)))
       .finally(() => setBusy(false));
   };
@@ -324,13 +386,21 @@ function CryosparcClassification({ coreApi }) {
   const projects = useMemo(() => (data ? data.projects : []).filter(p => shownBy(p, show) &&
     words.every(w => `${p.uid} ${p.title} ${p.dir} ${datasetText(p)} ${chosenText(p)} ${ownerText(p.owner)} ${peopleText(p)} ${p.imports.map(i => i.folderName).join(' ')}`
       .toLowerCase().includes(w))), [data, show, search]); // eslint-disable-line react-hooks/exhaustive-deps
-  const accounts = useMemo(() => (data ? data.accounts : []).filter(a => words.every(w =>
-    `${a.login} ${a.name} ${a.mff ? a.mff.username : ''}`.toLowerCase().includes(w))), [data, search]); // eslint-disable-line react-hooks/exhaustive-deps
+  const accounts = useMemo(() => (data ? data.accounts : []).filter(a => accountShownBy(a, showAccounts) && words.every(w =>
+    `${a.login} ${a.name} ${a.mff ? a.mff.username : ''}`.toLowerCase().includes(w))), [data, showAccounts, search]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // only what is still there counts as selected
+  const selected = data ? picked.filter(uid => data.projects.some(p => p.uid === uid)) : [];
+  const selectedAccounts = data ? pickedAccounts.filter(id => data.accounts.some(a => a.csId === id)) : [];
+  const many = (body, after) => put('/cryoem/cryosparc/classification/projects', { uids: selected, ...body },
+    answer => { setDone(doneText(answer, 'project(s)', s => s.uid)); if (after) after(); });
 
   const counts = data ? Object.fromEntries(Object.keys(CLASSES).map(k => [k, data.projects.filter(p => p.classification === k).length])) : {};
   const unmatched = data ? data.accounts.filter(a => !a.mff).length : 0;
   const validated = data ? data.projects.filter(p => p.validated).length : 0;
+  const toDecide = data ? data.projects.filter(p => !p.owner).length : 0;
   const canEdit = !!(data && data.canEdit);
+  const none = !selected.length || busy;
   return (
     <div style={styles.section} data-classification>
       <h3 style={styles.heading}>
@@ -341,9 +411,13 @@ function CryosparcClassification({ coreApi }) {
           <button key={p.key} type="button" aria-pressed={part === p.key} style={partStyle(part === p.key)}
             onClick={() => setPart(p.key)}>{p.label}</button>
         ))}
-        {part === 'projects' && (
+        {part === 'projects' ? (
           <select style={styles.input} value={show} onChange={e => setShow(e.target.value)} aria-label="Show">
             {SHOW.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
+          </select>
+        ) : (
+          <select style={styles.input} value={showAccounts} onChange={e => setShowAccounts(e.target.value)} aria-label="Show">
+            {SHOW_ACCOUNTS.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
         )}
         <input style={{ ...styles.input, minWidth: '220px' }} type="search" value={search} placeholder="Search"
@@ -354,19 +428,56 @@ function CryosparcClassification({ coreApi }) {
         </span>
         <button type="button" style={styles.smallButton} disabled={reading} onClick={() => load(true)}>Read again</button>
       </div>
+      {canEdit && part === 'projects' && (
+        <div style={{ ...styles.toolbar, alignItems: 'flex-start' }} data-bulk="projects">
+          <span style={styles.hint}>{selected.length} selected:</span>
+          <button type="button" style={styles.smallButton} disabled={none} onClick={() => many({ accept: true })}>Accept proposals</button>
+          <button type="button" style={partStyle(bulk === 'owner')} disabled={!selected.length}
+            onClick={() => setBulk(bulk === 'owner' ? '' : 'owner')}>Set owner…</button>
+          <button type="button" style={partStyle(bulk === 'dataset')} disabled={!selected.length}
+            onClick={() => setBulk(bulk === 'dataset' ? '' : 'dataset')}>Set dataset…</button>
+          <button type="button" style={styles.smallButton} disabled={none} onClick={() => many({ validated: true })}>Mark validated</button>
+          <button type="button" style={styles.smallButton} disabled={!selected.length} onClick={() => setPicked([])}>Clear selection</button>
+          {bulk === 'owner' && selected.length > 0 && UserPicker && (
+            <div style={{ minWidth: '260px' }} data-bulk-owner>
+              <UserPicker mode="single" placeholder={`Owner of the ${selected.length} selected…`} disabled={busy} value={null}
+                onChange={id => { if (id) many({ ownerUserId: id }, () => setBulk('')); }} />
+            </div>
+          )}
+          {bulk === 'dataset' && selected.length > 0 && (
+            <div data-bulk-dataset>
+              <DatasetFinder coreApi={coreApi} stateKey="cryosparc.classify.bulkFind" choices={data.datasetChoices || []} busy={busy}
+                placeholder={`Dataset of the ${selected.length} selected`} onPick={id => many({ datasetIds: [id] }, () => setBulk(''))} />
+            </div>
+          )}
+        </div>
+      )}
+      {canEdit && part === 'accounts' && (
+        <div style={styles.toolbar} data-bulk="accounts">
+          <span style={styles.hint}>{selectedAccounts.length} selected:</span>
+          <button type="button" style={styles.smallButton} disabled={!selectedAccounts.length || busy}
+            onClick={() => put('/cryoem/cryosparc/classification/accounts', { csIds: selectedAccounts, accept: true },
+              answer => setDone(doneText(answer, 'account(s)', s => s.login || s.csId)))}>Accept matches</button>
+          <button type="button" style={styles.smallButton} disabled={!selectedAccounts.length}
+            onClick={() => setPickedAccounts([])}>Clear selection</button>
+        </div>
+      )}
       {problem && <div style={styles.error} role="alert">{problem}</div>}
       {saveProblem && <div style={styles.error} role="alert">{saveProblem}</div>}
+      {done && <div style={styles.hint} role="status" data-done>{done}</div>}
       {data && data.why && <div style={styles.warn}>{data.why}</div>}
       {data && (
         <p style={styles.hint}>
           {data.projects.length} projects: {counts.classified} classified, {counts.proposal} with proposals,
-          {' '}{counts.unclassified} unclassified; {validated} validated. {data.accounts.length} cryoSPARC users, {unmatched} with no MFF account.
+          {' '}{counts.unclassified} unclassified; {toDecide} with the owner to decide; {validated} validated.
+          {' '}{data.accounts.length} cryoSPARC users, {unmatched} with no MFF account.
         </p>
       )}
       {data && (part === 'projects'
         ? <Projects coreApi={coreApi} projects={projects} canEdit={canEdit} choices={data.datasetChoices || []}
-          saveProject={saveProject} busy={busy} open={open} setOpen={setOpen} />
-        : <Accounts coreApi={coreApi} accounts={accounts} canEdit={canEdit} saveAccount={saveAccount} busy={busy} />)}
+          saveProject={saveProject} busy={busy} selected={selected} setSelected={setPicked} editing={editing} setEditing={setEditing} />
+        : <Accounts coreApi={coreApi} accounts={accounts} canEdit={canEdit} saveAccount={saveAccount} busy={busy}
+          selected={selectedAccounts} setSelected={setPickedAccounts} editing={editing} setEditing={setEditing} />)}
     </div>
   );
 }
