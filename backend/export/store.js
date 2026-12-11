@@ -66,7 +66,9 @@ const toMail = r => ({
   emailed: Number(r.emailed),
   error: r.error || '',
   createdAt: Number(r.created_at),
-  updatedAt: Number(r.updated_at)
+  updatedAt: Number(r.updated_at),
+  // who it was for, [{ name, address, as }]; [] where not written down
+  recipients: json(r.recipients, []) || []
 });
 const MAIL_SAVED = {
   state: 'state', title: 'title', message: 'message', tries: 'tries', notified: 'notified', emailed: 'emailed',
@@ -125,6 +127,30 @@ function createExportStore(pool) {
         [...names.map(n => (n === 'results' ? JSON.stringify(fields[n]) : fields[n])), exportId, from]
       );
       return result.affectedRows > 0;
+    },
+
+    // An export into a project that was there already is to share it again: its
+    // row waits from now, with nothing done yet. One being shared is left as it is.
+    // Resolves false then
+    async resetShare(exportId, at) {
+      await pool.query('INSERT IGNORE INTO cryoem_cs_export_shares (export_id, updated_at) VALUES (?, ?)', [exportId, at]);
+      const result = await pool.query(
+        `UPDATE cryoem_cs_export_shares SET state = 'pending', why = '', detail = '', results = '[]', shared_by = NULL,
+         shared_by_name = '', shared_at = NULL, updated_at = ? WHERE export_id = ? AND state <> 'sharing'`,
+        [at, exportId]
+      );
+      return result.affectedRows > 0;
+    },
+
+    // who an e-mail was for, as it is shown. Before the schema has the column
+    // (Apply Schema) it is not kept, and nothing else changes
+    async setMailRecipients(exportId, mark, list) {
+      try {
+        await pool.query('UPDATE cryoem_cs_export_mails SET recipients = ? WHERE export_id = ? AND mark = ?',
+          [JSON.stringify(list), exportId, mark]);
+      } catch (err) {
+        if (err.errno !== 1054) throw err;
+      }
     },
 
     // one that is there already is left as it is

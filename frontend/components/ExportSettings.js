@@ -256,7 +256,7 @@ function ExportSettings({
 
       <Section name="notify" title="E-mail when it ends" folded={folded} toggle={toggle}
         help={exportHelp(coreApi, 'export-notify', 'E-mail when it ends')}>
-        <NotifyWhenDone coreApi={coreApi} notify={form.notify} set={set} />
+        <NotifyWhenDone coreApi={coreApi} form={form} set={set} />
       </Section>
     </>
   );

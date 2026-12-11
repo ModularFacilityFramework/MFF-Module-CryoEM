@@ -3,20 +3,23 @@
 // the jobs queued, in that order; then what the jobs do is followed. A new
 // project is shared only once the last job is finished (sharing.js), and whoever
 // asked, and whoever was given access, is e-mailed once all of it is done
-// (mail.js).
+// (mail.js). A project that was there already is shared with nobody while the
+// export runs in it (unshare, below): whoever had access is written down first,
+// and given it back at the end, or at once if the export stops or fails.
 //
 // cryoSPARC has no call that is safe to send twice, and a repeated project title
 // silently makes a second folder. So: each number is saved as soon as it comes
 // back; before anything is made, MFF looks for it by that number or by the mark
 // in its description; a call that writes is never repeated; and when an answer is
 // lost, the export stops as "outcome unknown" until a person asks it to go on.
-// Nothing is ever deleted, cleared, killed or queued a second time.
+// Nothing is ever deleted, cleared, killed or queued a second time; the only thing
+// taken away is people's access, while the export runs.
 const { CryosparcError } = require('../cryosparc/client');
 const { runWorker } = require('../cryosparc/runWorker');
 const { createWriter } = require('./client');
 const { NO_SUCH_TABLE } = require('../cryosparc/config');
 const { TESTED_VERSIONS } = require('./checks');
-const { STEPS, jobPlan, differences, hasMarker, descriptionOf, jobTitle, stateOf } = require('./plan');
+const { STEPS, jobPlan, differences, hasMarker, descriptionOf, jobTitle, stateOf, unsharedBy, firstAddress } = require('./plan');
 const { createSharing } = require('./sharing');
 const { createExportMail, mails, FINISHED, ADDRESS } = require('./mail');
 const { datesInText } = require('../utils/dates');
@@ -64,10 +67,10 @@ function createExportRuns({
   const mail = createExportMail({
     store, notify, listUsers, now, log, notifyCc, notifyExtra, webBase, copyTo, ...(curationAt ? { curationAt } : {})
   });
-  const sharing = createSharing({
-    store, mail, listUsers, now, log, unknownWaitMs, ...(curationAt ? { curationAt } : {})
-  });
   const active = new Map();
+  const sharing = createSharing({
+    store, mail, listUsers, now, log, unknownWaitMs, ...(curationAt ? { curationAt } : {}), isRunning: id => active.has(id)
+  });
   let follower = null;
   let following = null;
   let followedAt = 0;
@@ -162,6 +165,48 @@ function createExportRuns({
       throw new Stop(`cryoSPARC says ${project.uid} belongs to someone other than "${me.name}".`);
     }
     if (project.unusable) throw new Stop(`Nothing can be added to ${project.uid}: ${project.unusable}.`);
+  }
+
+  // A project that was there already: everyone who has access to it (full and
+  // read-only, never the owner) is written down, and then has it taken away while
+  // the export runs. sharing.js gives it back. Going on with an export whose access
+  // was not given back yet keeps what was written down, with anyone added since
+  async function unshare(ctx) {
+    const { client, settings, progress, me, row } = ctx;
+    if (settings.mode !== 'existing') return;
+    const { uid } = progress.project;
+    const project = await client.project(uid);
+    if (!project || project.id !== progress.project.id) throw new Stop(`cryoSPARC no longer has the project ${uid} that was chosen.`);
+    const users = await client.users();
+    const userOf = id => users.find(u => u.id === id) || { id, login: '', name: '', emails: [] };
+    const has = [
+      ...project.fullAccess.filter(id => id !== me.id).map(id => ({ id, level: 'full' })),
+      ...project.readOnly.filter(id => id !== me.id && !project.fullAccess.includes(id)).map(id => ({ id, level: 'read' }))
+    ].map(({ id, level }) => {
+      const user = userOf(id);
+      return { userId: id, login: user.login || id, name: user.name || '', level, email: firstAddress(user.emails) };
+    });
+    const share = await store().shareOf(row.id);
+    const open = !!progress.unshare && !!share && share.state !== 'shared';
+    const kept = open ? progress.unshare.snapshot || [] : [];
+    progress.unshare = { snapshot: [...kept, ...has.filter(h => !kept.some(k => k.userId === h.userId))], at: now() };
+    // written down before anything is taken away
+    await ctx.keep();
+    if (!(await store().resetShare(row.id, now()))) {
+      throw new Stop(`${uid} is being shared again at this moment. Try again in a minute.`);
+    }
+    for (const person of has) {
+      await ctx.write(() => (person.level === 'full'
+        ? client.removeFullAccess(uid, person.userId) : client.removeReadOnly(uid, person.userId)));
+    }
+    const after = await client.project(uid);
+    const left = after ? [...after.fullAccess, ...after.readOnly].filter(id => id !== me.id) : [];
+    if (left.length) {
+      throw new Stop(`After taking access away, cryoSPARC still lists ${left.map(id => userOf(id).login || id).join(', ')} on ${uid}.`);
+    }
+    const named = progress.unshare.snapshot.map(p => `${p.login} (${p.level})`).join(', ') || 'nobody';
+    log.log(`[cryoem] export ${row.id}: ${uid} shared with nobody while the export runs; ` +
+      `taken away now from ${has.map(p => `${p.login} (${p.level})`).join(', ') || 'nobody'}; written down to give back: ${named}`);
   }
 
   async function theWorkspace(ctx) {
@@ -267,12 +312,15 @@ function createExportRuns({
   // whoever asked is told how an export ended, as they need not have waited for it
   const tellEnd = (row, detail, progress) => mail.tell(row, `ended ${now()}`, mails.ended({ ...row, progress }, detail), true);
 
-  // ends one for which nothing was made: another can be asked for at once
-  async function failed(row, step, detail, progress) {
+  // ends one for which nothing was made: another can be asked for at once. Access
+  // taken away from a project that was there already is given back
+  async function failed(row, step, detail, progress, ctx = null) {
     log.log(`[cryoem] export ${row.id} failed at ${step}, nothing was made: ${detail}`);
-    await store().dropShare(row.id);
+    const taken = unsharedBy({ ...row, progress });
+    if (!taken) await store().dropShare(row.id);
     await mail.forget(row.id);
     await store().save(row.id, { status: 'failed', step, detail, progress, updatedAt: now() });
+    if (taken && ctx) await sharing.giveBack({ client: ctx.client, config: ctx.config, row: { ...row, status: 'failed', progress } });
     await tellEnd(row, detail, progress);
   }
 
@@ -336,6 +384,7 @@ function createExportRuns({
       await ctx.keep();
       await ctx.at('project');
       await theProject(ctx);
+      await unshare(ctx);
       await ctx.at('workspace');
       await theWorkspace(ctx);
       await makeJobs(ctx);
@@ -358,13 +407,14 @@ function createExportRuns({
       let detail = known ? datesInText(err.message) : 'The export failed on the server.';
       if (open) detail += ' It is not known whether cryoSPARC did it.';
       if (fresh && !open && !madeSomething(progress)) {
-        await failed(row, step, detail, progress);
+        await failed(row, step, detail, progress, ctx);
         return;
       }
       log.log(`[cryoem] export ${row.id} ${open ? 'outcome unknown' : 'stopped'} at ${step}: ${detail}`);
-      await store().save(row.id, {
-        status: open ? 'unknown' : 'stopped', step, detail, progress, updatedAt: now()
-      });
+      const status = open ? 'unknown' : 'stopped';
+      await store().save(row.id, { status, step, detail, progress, updatedAt: now() });
+      // nobody is left without their access
+      if (unsharedBy({ ...row, progress })) await sharing.giveBack({ client: ctx.client, config, row: { ...row, status, progress } });
       await tellEnd(row, detail, progress);
     }
   }
@@ -622,10 +672,18 @@ function createExportRuns({
       begin(await store().get(row.id), config, discRequest);
     },
 
-    // one left unfinished is not shared by MFF; "Share now" still can
-    async close(row) {
+    // one left unfinished is not shared by MFF; "Share now" still can. Access taken
+    // away from a project that was there already is given back
+    async close(row, config = null) {
       await store().save(row.id, { status: 'closed', updatedAt: now() });
       await mail.forget(row.id);
+      if (unsharedBy(row)) {
+        // if it cannot be done now, the timer does it
+        if (config && config.connection) {
+          await sharing.giveBack({ client: clientFor(config.connection), config, row: { ...row, status: 'closed' } });
+        }
+        return;
+      }
       await sharing.hold(row.id, 'closed', 'The export was left unfinished, so MFF has not shared the project.');
     },
 

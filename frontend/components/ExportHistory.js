@@ -26,6 +26,13 @@ const SHARE_COLUMNS = {
   access: { value: p => p.access, type: 'text' },
   result: { value: p => p.result, type: 'text' }
 };
+const MAIL_COLUMNS = {
+  at: { value: m => m.at, type: 'date' },
+  what: { value: m => m.label, type: 'text' },
+  state: { value: m => m.state, type: 'text' },
+  to: { value: m => m.to, type: 'text' }
+};
+const MAIL_STATES = { sent: 'Sent', failed: 'Not sent', pending: 'To be sent', sending: 'Being sent' };
 const ITEMS = {
   imported_movies: 'movies imported', micrographs: 'micrographs', micrographs_incomplete: 'incomplete',
   exposures: 'exposures', exposures_incomplete: 'incomplete', exposures_accepted: 'accepted',
@@ -80,15 +87,17 @@ function Sharing({ coreApi, item, working, shareNow }) {
     <div data-sharing={sharing.state} style={{ margin: '8px 0' }}>
       {sharing.state === 'pending' && (
         <div style={styles.info} role="status">
-          Not shared yet: to be shared {sharing.moment}.
+          {sharing.again
+            ? `Shared with nobody while the export runs: given back ${sharing.moment}, or as soon as the export stops.`
+            : `Not shared yet: to be shared ${sharing.moment}.`}
           {sharing.detail ? ` ${datesInText(sharing.detail)}` : ''}
         </div>
       )}
       {sharing.state === 'sharing' && <div style={styles.info} role="status">The project is being shared.</div>}
       {sharing.state === 'shared' && (
         <p style={styles.hint}>
-          Shared {formatWhen(sharing.sharedAt)}{' '}
-          {sharing.sharedByName ? `by ${sharing.sharedByName}, with "Share now".` : 'by MFF, when the jobs had finished.'}
+          {sharing.again ? 'Shared again' : 'Shared'} {formatWhen(sharing.sharedAt)}{' '}
+          {sharing.sharedByName ? `by ${sharing.sharedByName}, with "Share now".` : 'by MFF.'}
         </p>
       )}
       {sharing.state === 'held' && <div style={styles.error} role="alert">Not shared. {datesInText(sharing.detail)}</div>}
@@ -97,7 +106,7 @@ function Sharing({ coreApi, item, working, shareNow }) {
           <thead>
             <tr>
               <Head coreApi={coreApi} table={table}
-                heads={[['person', 'Share with'], ['access', 'Access'], ['result', 'Done']]} />
+                heads={[['person', sharing.again ? 'Give back to' : 'Share with'], ['access', 'Access'], ['result', 'Done']]} />
             </tr>
           </thead>
           <tbody>
@@ -119,6 +128,36 @@ function Sharing({ coreApi, item, working, shareNow }) {
           {sharing.waitSeconds > 0 && <p style={styles.hint}>Wait about {Math.ceil(sharing.waitSeconds / 60)} min.</p>}
         </>
       )}
+    </div>
+  );
+}
+
+// each e-mail the export sent, and who it went to: one e-mail, everyone in To
+function Mails({ coreApi, mails }) {
+  const rows = mails.map(m => ({
+    ...m, to: m.recipients.map(r => (r.name ? `${r.name} <${r.address}>` : r.address)).join(', ')
+  }));
+  const table = useTableSort(coreApi, rows, MAIL_COLUMNS, 'cryoem.rawdata.export.mails');
+  return (
+    <div style={styles.scroll} data-mails>
+      <table style={{ ...styles.table, minWidth: '460px' }}>
+        <thead>
+          <tr>
+            <Head coreApi={coreApi} table={table}
+              heads={[['at', 'When'], ['what', 'E-mail'], ['state', 'State'], ['to', 'Sent to, all in To']]} />
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map(m => (
+            <tr key={m.mark} data-mail-row={m.mark}>
+              <td style={styles.td}>{formatWhen(m.at)}</td>
+              <td style={styles.td}>{m.label}</td>
+              <td style={styles.td}>{MAIL_STATES[m.state] || m.state}</td>
+              <td style={{ ...styles.td, minWidth: '220px', overflowWrap: 'anywhere' }}>{m.to}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -156,6 +195,7 @@ function One({ coreApi, item, onChanged }) {
       {item.sharing && (
         <Sharing coreApi={coreApi} item={item} working={working} shareNow={() => post('share')} />
       )}
+      {(item.mails || []).length > 0 && <Mails coreApi={coreApi} mails={item.mails} />}
       {item.mailProblem && (
         <div style={styles.error} role="alert" data-mail-problem>E-mail not sent: {datesInText(item.mailProblem)}</div>
       )}

@@ -463,6 +463,8 @@ CREATE TABLE IF NOT EXISTS cryoem_cs_export_mails (
   error VARCHAR(500) NOT NULL DEFAULT '',
   created_at BIGINT NOT NULL,
   updated_at BIGINT NOT NULL,
+  -- JSON: who it was sent to, all in To, as [{ name, address, as }]
+  recipients TEXT NULL,
   PRIMARY KEY (export_id, mark),
   KEY idx_state (state)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

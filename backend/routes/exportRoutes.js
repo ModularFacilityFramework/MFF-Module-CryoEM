@@ -18,7 +18,7 @@ const { createExportRecords } = require('../export/records');
 const { createExportChecks, checkProblem } = require('../export/checks');
 const { createExportStore } = require('../export/store');
 const { createExportRuns, stepLabel } = require('../export/runs');
-const { ACCESS, AGAIN } = require('../export/mail');
+const { ACCESS, AGAIN, FINISHED, recipientsOf } = require('../export/mail');
 const { createLookup, ownerProblem, cryosparcUserOf } = require('../export/lookup');
 const { shareProjectNow } = require('../export/sharing');
 const { CryosparcError } = require('../cryosparc/client');
@@ -29,7 +29,7 @@ const { prefill } = require('../export/prefill');
 const { addReportPrefillRoutes } = require('./reportPrefillRoutes');
 const evidenceOf = require('../export/microscopeEvidence');
 const { suggested, extensionOf } = require('../export/pattern');
-const { readSettings, jobPlan, STEPS } = require('../export/plan');
+const { readSettings, jobPlan, STEPS, readNotify, firstAddress, unsharedBy } = require('../export/plan');
 const { runWorker } = require('../cryosparc/runWorker');
 const { readConfig, NO_SUCH_TABLE } = require('../cryosparc/config');
 const { cleanPath } = require('../cryosparc/paths');
@@ -195,6 +195,9 @@ function addExportRoutes(router, {
       moment: runs.sharing.moment(jobPlan(settings, row.request.files || {})),
       sharedAt: at.sharedAt,
       sharedByName: at.sharedByName,
+      // a project that was there already: shared with nobody while the export ran,
+      // and shared again
+      again: unsharedBy(row),
       waitSeconds: runs.sharing.waitLeft(at),
       canShareNow: at.state === 'held' && !!project && row.status !== 'creating' && !(row.progress || {}).projectGone
     };
@@ -204,6 +207,16 @@ function addExportRoutes(router, {
   // why e-mails of this export did not go, or ''
   const mailProblem = (mails, id) => mails.filter(m => m.exportId === id && m.state === 'failed')
     .map(m => (m.mark.startsWith(ACCESS) ? `To ${m.mark.slice(ACCESS.length)}: ${m.error}` : m.error)).join(' ');
+
+  // which e-mail it is, in words
+  const mailLabel = mark => {
+    if (mark === FINISHED) return 'Finished';
+    if (mark.startsWith(AGAIN)) return 'Finished, sent again';
+    if (mark.startsWith('ended ')) return 'Export failed';
+    if (mark.startsWith('jobs ')) return 'A job failed';
+    if (mark.startsWith('not shared ')) return 'Not shared';
+    return '';
+  };
 
   function detail(row, shares, mails) {
     const settled = runs.settle(row);
@@ -239,7 +252,11 @@ function addExportRoutes(router, {
       mailProblem: mailProblem(mails, settled.id),
       // the finished e-mail sent again by hand: when, and how it went
       resent: mails.filter(m => m.exportId === settled.id && m.mark.startsWith(AGAIN))
-        .map(m => ({ at: m.createdAt, state: m.state })).sort((a, b) => b.at - a.at)
+        .map(m => ({ at: m.createdAt, state: m.state })).sort((a, b) => b.at - a.at),
+      // each e-mail it sent, and who it went to (all in To), newest first
+      mails: mails.filter(m => m.exportId === settled.id && mailLabel(m.mark) && m.recipients.length)
+        .map(m => ({ mark: m.mark, label: mailLabel(m.mark), at: m.updatedAt, state: m.state, recipients: m.recipients }))
+        .sort((a, b) => b.at - a.at)
     };
   }
 
@@ -532,6 +549,33 @@ function addExportRoutes(router, {
   const exportLists = async (req, res) => res.json(await listsFor(req.user, req.query.fresh === '1'));
   router.get('/rawdata/export/cryosparc', guard, handle('export cryoSPARC lists', exportLists));
 
+  // Who will get the e-mail when the export ends, as the form stands: whoever asks,
+  // the account copied on every export e-mail, everyone the project is (to be)
+  // shared with and everyone named. The same rule the e-mail itself follows
+  // (mail.js, recipientsOf). { recipients: [{ name, address, as }], missing: [{ name, why }] }
+  router.post('/rawdata/export/recipients', guard, express.json(), handle('export recipients', async (req, res) => {
+    const config = readConfig(coreApi);
+    const lists = await lookUp(config);
+    if (lists.problem) return res.status(409).json({ error: lists.problem });
+    const form = (req.body || {}).form && typeof req.body.form === 'object' ? req.body.form : {};
+    const accounts = listUsers ? await listUsers() : [];
+    const pick = list => (Array.isArray(list) ? list : []).map(s => {
+      const user = lists.users.find(u => u.id === (s && s.userId));
+      return user ? { login: user.login, name: user.name, level: s.level, email: firstAddress(user.emails) } : null;
+    }).filter(Boolean);
+    let people;
+    if (form.mode === 'existing') {
+      const project = lists.projects.find(p => p.id === form.projectId);
+      people = form.shareChanged === true ? pick(form.share) : pick(project ? project.shared : []);
+    } else people = pick(form.share);
+    const named = readNotify(form.notify, accounts, () => {});
+    const found = recipientsOf({
+      accounts, clickerId: req.user.id, copyName: config.mailCopy, people, named,
+      canExtra: coreApi.notifyCc === true && coreApi.notifyExtraTo === true
+    });
+    return res.json({ recipients: found.shown, missing: found.missing.map(m => ({ name: m.name, why: m.why })) });
+  }));
+
   // an export asked for: it is recorded and answered at once, and then checked
   // and made. Everything but the parent folder is chosen from what the records
   // offer: no path or pattern is taken as typed
@@ -721,7 +765,7 @@ function addExportRoutes(router, {
   router.post('/rawdata/exports/:exportId/close', guard, handle('export close', async (req, res) => {
     const row = await unfinishedOne(req, res);
     if (!row) return undefined;
-    await runs.close(row);
+    await runs.close(row, readConfig(coreApi));
     console.log(`[cryoem] export ${row.id}: closed by user ${req.user.id}`);
     return res.json({ export: await oneDetail(row.id, req.user) });
   }));

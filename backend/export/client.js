@@ -4,9 +4,10 @@
 //   createProbeClient  the check: reads only, besides the sign-in
 //   createWriter       an export: those and the reads it needs, and the few calls
 //                      that create, connect, share and queue (WRITES)
-// There is no DELETE in either list, nothing that kills, clears, restarts,
-// detaches or moves, nothing that changes an owner or a user, and no way to send
-// any other request. A call that writes is never sent twice.
+// The only DELETEs take a person's access to a project away, while an export
+// runs in it (it is given back at the end). Nothing kills, clears, restarts,
+// detaches or moves, nothing changes an owner or a user, and no other request can
+// be sent. A call that writes is never sent twice.
 //
 // The token stays in memory. Neither it nor the password hash is ever logged,
 // returned or put into an error message, and no part of a reply is either.
@@ -47,12 +48,16 @@ const WRITES = Object.freeze({
   createJob: ['POST', '/projects/{project}/workspaces/{workspace}/jobs'],
   connect: ['POST', '/projects/{project}/jobs/{job}/inputs/{input}'],
   enqueue: ['POST', '/projects/{project}/jobs/{job}:enqueue'],
-  addFullAccess: ['POST', '/projects/{project}/users_with_access/{user}']
+  addFullAccess: ['POST', '/projects/{project}/users_with_access/{user}'],
+  removeFullAccess: ['DELETE', '/projects/{project}/users_with_access/{user}']
 });
 // read-only sharing, where a site's cryoSPARC has it: its name is a setting
 // (connection.readOnlyName, ../cryosparc/config.js), used in the call's path and
 // as the field of a project's record
-const readOnlyWrite = name => (name ? { addReadOnly: ['POST', `/projects/{project}/${name}/{user}`] } : {});
+const readOnlyWrite = name => (name ? {
+  addReadOnly: ['POST', `/projects/{project}/${name}/{user}`],
+  removeReadOnly: ['DELETE', `/projects/{project}/${name}/{user}`]
+} : {});
 // what each part of a path may look like. All come from cryoSPARC's own replies
 const PARTS = {
   project: /^P\d{1,9}$/,
@@ -480,7 +485,13 @@ function createWriter(connection, { fetchImpl, waitMs, browseWaitMs = BROWSE_WAI
       await write('enqueue', { parts: { project, job }, query: lane ? [['lane', lane]] : [] });
     },
     addFullAccess: async (project, user) => { await write('addFullAccess', { parts: { project, user } }); },
-    addReadOnly: async (project, user) => { await write('addReadOnly', { parts: { project, user } }); }
+    addReadOnly: async (project, user) => { await write('addReadOnly', { parts: { project, user } }); },
+    // while an export runs in a project that is there already (runs.js)
+    removeFullAccess: async (project, user) => { await write('removeFullAccess', { parts: { project, user } }); },
+    removeReadOnly: async (project, user) => {
+      if (!readOnlyName) throw Object.assign(new CryosparcError('This cryoSPARC has no read-only sharing.'), { refused: true });
+      await write('removeReadOnly', { parts: { project, user } });
+    }
   };
 }
 

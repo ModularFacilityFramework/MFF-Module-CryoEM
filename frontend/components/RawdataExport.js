@@ -356,7 +356,11 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   const set = (key, value, part) => {
     changes.current = changed(changes.current, key, value, part);
     // the list is the person's own picking
-    if (key === 'share') changes.current = changed(changes.current, 'sharePicked', true);
+    if (key === 'share') {
+      changes.current = changed(changes.current, 'sharePicked', true);
+      // a list changed for a project that is there already is that project's only
+      changes.current = changed(changes.current, 'shareFor', form.mode === 'existing' ? form.projectId : '');
+    }
     save.current({ form: changes.current });
   };
   const changedExports = () => {
@@ -368,12 +372,12 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
     setExporting(true);
     setRefused('');
     api.post(`/cryoem/rawdata/datasets/${dataset.id}/export`,
-      // sharing is chosen for a new project only: with an existing one none is sent
+      // for a project that is there already, the list goes only if it was changed
       {
         candidate: chosen.key,
         gain,
         parent: newProject ? parent : '',
-        form: { ...form, share: newProject ? form.share : [] }
+        form: { ...form, share: newProject || form.shareChanged ? form.share : [] }
       },
       { timeout: 3 * 60 * 1000 })
       .then(res => {

@@ -3,13 +3,17 @@
 // (cryoem_cs_export_shares, and the people in the export's request), so a
 // restart loses nothing; runs.js looks every minute. If a job fails, is killed
 // or is gone, MFF does not share by itself: a person can, with "Share now".
-// Sharing only ever adds access, to a project the export made, and a call whose
-// answer was lost is never sent again by itself. A project that was there
-// already is never shared by the export itself: from the export screen a person
-// can share it at once (shareProjectNow, below).
+// Sharing only ever adds access, and a call whose answer was lost is never sent
+// again by itself.
+// A project that was there already is shared with nobody while an export runs in
+// it (runs.js), and shared AGAIN here: with whoever had access when it began, or
+// the list the person changed in the form (plan.js, sharePeopleOf). That is done
+// when the last job is finished, or at once when a job fails or the export stops,
+// fails or is closed: nobody is left without their access. While another export
+// is still running in the same project, it waits for that one.
 const { CryosparcError } = require('../cryosparc/client');
 const { TESTED_VERSIONS } = require('./checks');
-const { shareDue, shareMoment, STEPS, SHARE_CURATION_AT } = require('./plan');
+const { shareDue, shareMoment, STEPS, SHARE_CURATION_AT, sharePeopleOf, unsharedBy } = require('./plan');
 const { mails, ADDRESS } = require('./mail');
 const { accountFinder } = require('../cryosparc/groupLinks');
 const { datesInText } = require('../utils/dates');
@@ -27,10 +31,13 @@ const accessOf = (project, userId) => {
   return project.readOnly.includes(userId) ? 'read' : '';
 };
 
-const peopleOf = row => ((row.request || {}).settings || {}).share || [];
+const peopleOf = sharePeopleOf;
+const GONE_USER = 'not a cryoSPARC user any more';
 
+//   isRunning  (exportId) => whether that export is being made at this moment
 function createSharing({
-  store, mail, listUsers = null, now = Date.now, log = console, unknownWaitMs, curationAt = SHARE_CURATION_AT
+  store, mail, listUsers = null, now = Date.now, log = console, unknownWaitMs, curationAt = SHARE_CURATION_AT,
+  isRunning = () => false
 }) {
   const active = new Set();
 
@@ -86,18 +93,20 @@ function createSharing({
     if (config.exportAccount && me.name !== config.exportAccount) {
       throw new Refused(`MFF is signed in to cryoSPARC as "${me.name}", but exports are to belong to "${config.exportAccount}".`);
     }
-    const people = peopleOf(row);
+    const all = peopleOf(row);
     const users = await client.users();
-    const missing = people.filter(s => !users.some(u => u.id === s.userId && u.login === s.login));
-    if (missing.length) throw new Refused(`Not a cryoSPARC user any more: ${missing.map(s => s.login).join(', ')}.`);
+    const missing = all.filter(s => !users.some(u => u.id === s.userId && u.login === s.login));
+    // giving access back leaves nobody else out for one who is gone
+    if (missing.length && !unsharedBy(row)) throw new Refused(`Not a cryoSPARC user any more: ${missing.map(s => s.login).join(', ')}.`);
+    const people = all.filter(s => !missing.includes(s));
     if (people.some(s => s.level === 'read') && !(await client.hasReadOnlySharing())) {
       throw new Refused('This cryoSPARC cannot share read-only at the moment. MFF does not give full access instead.');
     }
-    return { me, people, users, project: progress.project };
+    return { me, people, missing, users, project: progress.project };
   }
 
   // only ever adds. A person who has more than was asked keeps it, and is named
-  async function give({ client, row, results, wrote }, { me, people, users, project: made }) {
+  async function give({ client, row, results, wrote }, { me, people, missing = [], users, project: made }) {
     const uid = made.uid;
     const accountOf = await accountsOf(users);
     const read = async () => {
@@ -138,6 +147,11 @@ function createSharing({
       else results.push(entry);
       await store().moveShare(row.id, 'sharing', { results });
     }
+    for (const gone of missing) {
+      if (!results.some(r => r.login === gone.login)) {
+        results.push({ login: gone.login, name: gone.name, level: gone.level, result: GONE_USER, mffUser: null, email: gone.email || '' });
+      }
+    }
   }
 
   // shares now. `share` is the row as it is; `by` the person who asked, or null.
@@ -161,7 +175,9 @@ function createSharing({
           state: 'shared', why: '', detail: '', results, sharedBy: by ? by.id : null,
           sharedByName: by ? String(by.name || by.username || '').slice(0, 200) : '', sharedAt: now(), updatedAt: now()
         });
-        log.log(`[cryoem] export ${row.id}: shared ${by ? `by user ${by.id}` : 'when its jobs had finished'}`);
+        const who = results.map(r => `${r.login} (${r.level}): ${r.result}`).join(', ') || 'nobody';
+        log.log(`[cryoem] export ${row.id}: ${unsharedBy(row) ? 'shared again' : 'shared'} ` +
+          `${by ? `by user ${by.id}` : 'by MFF'}, with ${who}`);
       } catch (err) {
         // a refusal says nothing was done; anything else during a write is open
         const open = wrote.open && err.refused !== true;
@@ -209,6 +225,22 @@ function createSharing({
     if (share.state !== 'pending') return;
     const jobs = (row.progress || {}).jobs || [];
     const when = shareDue(jobs, curationAt);
+    if (unsharedBy(row)) {
+      // given back once the jobs are finished, or at once when it will not get there
+      const settings = row.request.settings || {};
+      if (row.status === 'created' && !when.due && !when.failed && settings.queue) return;
+      const other = await runningAlongside(row);
+      if (other) {
+        const detail = `Export ${other} is running in the same project: shared again once that one ends.`;
+        if (share.detail !== detail) {
+          await store().moveShare(row.id, 'pending', { detail, updatedAt: now() });
+          log.log(`[cryoem] export ${row.id}: ${detail}`);
+        }
+        return;
+      }
+      await attempt({ client, config, row, share });
+      return;
+    }
     if (when.failed) {
       const { key, uid, status } = when.failed;
       const label = (STEPS.find(s => s.key === key) || {}).label || key;
@@ -222,8 +254,42 @@ function createSharing({
     }
   }
 
+  // whether its own jobs are still to run: an export into the same project waits for it
+  const stillRunning = other => {
+    if (isRunning(other.id)) return true;
+    if (other.status !== 'created' || (other.progress || {}).projectGone) return false;
+    const when = shareDue((other.progress || {}).jobs || [], curationAt);
+    return !when.due && !when.failed && !!(other.request.settings || {}).queue;
+  };
+
+  // another export running in the same project, with the project still kept from
+  // its people: its number, or 0. Each shares again only when the other is done, so
+  // nobody gets access back while one of them runs
+  async function runningAlongside(row) {
+    const project = (row.progress || {}).project;
+    if (!project) return 0;
+    const shares = await store().shares();
+    const other = (await store().all()).find(o => o.id !== row.id && unsharedBy(o) &&
+      ((o.progress || {}).project || {}).id === project.id &&
+      ['pending', 'sharing'].includes((shares.get(o.id) || {}).state) && stillRunning(o));
+    return other ? other.id : 0;
+  }
+
+  // An export into a project that was there already gives the access back now,
+  // when the export stopped, failed or was closed: unless another export is running
+  // in that project (then the timer does it later). Never throws
+  async function giveBack({ client, config, row }) {
+    try {
+      const share = await store().shareOf(row.id);
+      if (!share || share.state !== 'pending' || await runningAlongside(row)) return;
+      await attempt({ client, config, row, share });
+    } catch (err) {
+      log.error(`[cryoem] export ${row.id} sharing again: ${err.stack || err.message}`);
+    }
+  }
+
   return {
-    attempt, consider, settle, waitLeft, hold, peopleOf,
+    attempt, consider, settle, waitLeft, hold, peopleOf, giveBack,
     moment: jobs => shareMoment(jobs, curationAt),
     curationAt,
     isActive: id => active.has(id)

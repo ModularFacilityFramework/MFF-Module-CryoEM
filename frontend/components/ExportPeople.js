@@ -2,19 +2,23 @@
 // to it and who it can be shared with, and who is e-mailed when the export ends.
 // Both use core's own people pickers and sharing dialog (coreApi.ui), the ones
 // the rest of MFF uses.
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { errorText } from '../cryosparcFeed';
 import {
   ACCESS_WORDS, accessList, canStillBeShared, cryosparcUserOf, destinationOf, grantsOf
 } from '../exportForm';
-import { styles } from './ExportParts';
+import { useTableSort } from '../tableSort';
+import { Head, styles } from './ExportParts';
 
 // core takes at most 20 addresses; some may be for those given access
 const MAX_ADDRESSES = 10;
 const LEVELS = [{ value: 'read', label: ACCESS_WORDS.read }, { value: 'full', label: ACCESS_WORDS.full }];
 
-// The destination: the project the export goes into (or is to make), who has
-// access to it, who can be given it, and core's sharing panel to add people.
+// The destination: the project the export goes into (or is to make), and who it is
+// shared with when the export ends. A project that is there already is shared
+// with nobody while the export runs in it, then again with this list: who has
+// access now, as the person may change it here. Nothing is changed in cryoSPARC
+// from the form itself.
 //   lists      cryoSPARC's, with each project's `shared` and each user's `mffUserId`
 //   form, set  the export form
 //   group      the MFF group the work goes to, or null
@@ -26,44 +30,59 @@ export function Destination({ coreApi, lists, form, set, group, parent, adopt })
   // core 0.1.349 has the panel inside the page and takes who is offered
   const inline = !!ShareDialog && typeof coreApi.ui.PeopleAndEmails === 'function';
   const project = destinationOf(lists, form);
-  const list = accessList(lists, form, project);
+  // the panel may ask again before the page has the change: what was just changed
+  // here, until another project is chosen
+  const edited = useRef(null);
+  const editedFor = useRef('');
+  const target = project ? project.id : 'new';
+  if (editedFor.current !== target) {
+    edited.current = null;
+    editedFor.current = target;
+  }
+  const now = useRef({ lists, form });
+  now.current = { lists, form };
+  const list = accessList(lists, form, project, edited.current);
   const more = canStillBeShared(lists, list);
   const levels = lists && !lists.readOnly ? LEVELS.filter(l => l.value !== 'read') : LEVELS;
 
-  // what the panel lists: read afresh, so that what someone else did in cryoSPARC shows
+  // what the panel lists: for a project whose list is not changed, read afresh,
+  // so that what someone else did in cryoSPARC shows
   const loadGrants = async () => {
-    let now = lists;
-    if (project) {
+    let { lists: at } = now.current;
+    const { form: f } = now.current;
+    if (edited.current) return grantsOf(accessList(at, f, destinationOf(at, f), edited.current));
+    if (destinationOf(at, f) && !f.shareChanged) {
       const res = await api.get('/cryoem/rawdata/export/cryosparc?fresh=1', { timeout: 2 * 60 * 1000 });
       if (!res.data.problem) {
-        now = res.data;
+        at = res.data;
         adopt(res.data);
       }
     }
-    return grantsOf(accessList(now, form, destinationOf(now, form)));
+    return grantsOf(accessList(at, f, destinationOf(at, f)));
+  };
+
+  const change = next => {
+    edited.current = next;
+    set('share', next);
+  };
+  const current = () => {
+    const { lists: at, form: f } = now.current;
+    return (edited.current || accessList(at, f, destinationOf(at, f)))
+      .map(({ userId, login, name, level }) => ({ userId, login, name, level }));
   };
 
   const onGrant = async ({ type, id, level }) => {
     if (type !== 'user') throw new Error('A cryoSPARC project is shared with people. Choose a person.');
-    if (project) {
-      try {
-        await api.post(`/cryoem/rawdata/export/projects/${project.uid}/share`, { mffUserId: id, level }, { timeout: 3 * 60 * 1000 });
-        const res = await api.get('/cryoem/rawdata/export/cryosparc?fresh=1', { timeout: 2 * 60 * 1000 });
-        if (!res.data.problem) adopt(res.data);
-      } catch (err) {
-        throw new Error(errorText(err));
-      }
-      return;
-    }
-    const person = cryosparcUserOf(lists, id);
+    const person = cryosparcUserOf(now.current.lists, id);
     if (!person) throw new Error('That person has no cryoSPARC user MFF can match: it needs the same user name or the same e-mail address.');
-    set('share', [...form.share.filter(s => s.userId !== person.id), { userId: person.id, login: person.login, name: person.name, level }]);
+    change([...current().filter(s => s.userId !== person.id), { userId: person.id, login: person.login, name: person.name, level }]);
   };
 
   const onRevoke = async ({ id }) => {
-    if (project) throw new Error('MFF only adds access to a cryoSPARC project. Remove it in cryoSPARC.');
-    const person = cryosparcUserOf(lists, id);
-    set('share', form.share.filter(s => !person || s.userId !== person.id));
+    const text = String(id);
+    const person = text.startsWith('cryosparc:') ? { id: text.slice('cryosparc:'.length) } : cryosparcUserOf(now.current.lists, id);
+    if (!person) return;
+    change(current().filter(s => s.userId !== person.id));
   };
 
   // only people who have a cryoSPARC user can be given access
@@ -89,7 +108,8 @@ export function Destination({ coreApi, lists, form, set, group, parent, adopt })
       {lists && (
         <>
           <div style={{ fontWeight: 'bold', marginTop: '8px' }}>
-            {project ? 'Shared with, and who it can be shared with' : 'To be shared with when the jobs have finished'}
+            {project ? 'Shared with: nobody while the export runs, then again with these people'
+              : 'To be shared with when the jobs have finished'}
           </div>
           {!lists.readOnly && <div style={styles.warn}>cryoSPARC cannot share read-only now.</div>}
           <div style={styles.hint} data-can-share>
@@ -108,17 +128,79 @@ export function Destination({ coreApi, lists, form, set, group, parent, adopt })
   );
 }
 
+const RECIPIENT_COLUMNS = {
+  name: { value: r => r.name, type: 'text' },
+  address: { value: r => r.address, type: 'text' },
+  as: { value: r => r.as, type: 'text' }
+};
+
+// Who will get the e-mail when the export ends: ONE e-mail, everyone in To. The
+// server works it out with the rule the e-mail itself follows
+function Recipients({ coreApi, form }) {
+  const [answer, setAnswer] = useState(null);
+  const [problem, setProblem] = useState('');
+  const asked = JSON.stringify({
+    mode: form.mode, projectId: form.projectId, share: form.share, shareChanged: !!form.shareChanged, notify: form.notify
+  });
+  useEffect(() => {
+    let stopped = false;
+    const timer = setTimeout(() => {
+      coreApi.api.post('/cryoem/rawdata/export/recipients', { form: JSON.parse(asked) }, { timeout: 2 * 60 * 1000 })
+        .then(res => { if (!stopped) { setAnswer(res.data); setProblem(''); } })
+        .catch(err => { if (!stopped) setProblem(errorText(err)); });
+    }, 400);
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [coreApi.api, asked]);
+  const rows = (answer && answer.recipients) || [];
+  const table = useTableSort(coreApi, rows, RECIPIENT_COLUMNS, 'cryoem.rawdata.export.recipients');
+  return (
+    <div data-recipients style={{ marginTop: '8px' }}>
+      <div style={{ fontWeight: 'bold' }}>Who gets the e-mail when the export ends: one e-mail, everyone in To</div>
+      {problem && <div style={styles.error} role="alert">{problem}</div>}
+      {!answer && !problem && <div style={styles.hint}>Working out who gets it…</div>}
+      {answer && (
+        <div style={styles.scroll}>
+          <table style={{ ...styles.table, minWidth: '420px' }}>
+            <thead>
+              <tr>
+                <Head coreApi={coreApi} table={table} heads={[['name', 'Name'], ['address', 'Address'], ['as', 'Why']]} />
+              </tr>
+            </thead>
+            <tbody>
+              {table.rows.map(r => (
+                <tr key={r.address} data-recipient={r.address}>
+                  <td style={styles.td}>{r.name}</td>
+                  <td style={{ ...styles.td, overflowWrap: 'anywhere' }}>{r.address}</td>
+                  <td style={styles.td}>{r.as}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {answer && (answer.missing || []).map(m => (
+        <div key={`${m.name} ${m.why}`} style={styles.warn} data-not-emailed>Not e-mailed: {m.name}. {m.why}</div>
+      ))}
+    </div>
+  );
+}
+
 // Who is told by e-mail when the export ends, as well as whoever clicked Export:
 // MFF people from core's picker (no-login accounts too: they still get e-mail),
-// and any address typed. The list is kept with the
-// export.
-export function NotifyWhenDone({ coreApi, notify, set }) {
+// and any address typed. The list is kept with the export. Below it, everyone
+// who will get that e-mail.
+export function NotifyWhenDone({ coreApi, form, set }) {
   const PeopleAndEmails = coreApi.ui && coreApi.ui.PeopleAndEmails;
-  if (!PeopleAndEmails) return <div style={styles.hint}>Needs MFF-core 0.1.349.</div>;
+  const { notify } = form;
   return (
     <div data-notify>
-      <PeopleAndEmails includeNoLogin value={{ userIds: notify.users, emails: notify.emails }} maxEmails={MAX_ADDRESSES}
-        onChange={v => set('notify', { users: v.userIds || [], emails: v.emails || [] })} />
+      {PeopleAndEmails
+        ? (
+          <PeopleAndEmails includeNoLogin value={{ userIds: notify.users, emails: notify.emails }} maxEmails={MAX_ADDRESSES}
+            onChange={v => set('notify', { users: v.userIds || [], emails: v.emails || [] })} />
+        )
+        : <div style={styles.hint}>Needs MFF-core 0.1.349.</div>}
+      <Recipients coreApi={coreApi} form={form} />
     </div>
   );
 }

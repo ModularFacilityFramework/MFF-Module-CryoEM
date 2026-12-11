@@ -51,7 +51,10 @@ const PARTS = ['import', 'motion', 'ctf', 'curate', 'denoise', 'junk'];
 
 // the form as shown: the defaults with the person's changes over them. A saved
 // choice of something no longer offered falls back without a word. Only a list
-// the person picked is kept: one saved while MFF still proposed people is not
+// the person picked is kept: one saved while MFF still proposed people is not.
+// For a project that is there already the list is who has access now, until the
+// person changes it for that project (shareFor): then `shareChanged`, and the
+// export gives access back to that list instead
 //   offered  { lanes, projects, users } from cryoSPARC, or null while unread
 export function formOf(defaults, changes, offered) {
   const mine = changes || {};
@@ -59,7 +62,9 @@ export function formOf(defaults, changes, offered) {
   delete form.shareFor;
   delete form.sharePicked;
   for (const part of PARTS) form[part] = { ...defaults[part], ...(mine[part] || {}) };
-  form.share = mine.sharePicked === true && Array.isArray(mine.share) ? mine.share : [];
+  const picked = mine.sharePicked === true && Array.isArray(mine.share);
+  form.share = picked && !mine.shareFor ? mine.share : [];
+  form.shareChanged = false;
   const told = mine.notify && typeof mine.notify === 'object' ? mine.notify : {};
   form.notify = {
     users: (Array.isArray(told.users) ? told.users : []).filter(Number.isInteger),
@@ -68,8 +73,14 @@ export function formOf(defaults, changes, offered) {
   if (offered) {
     if (!offered.lanes.includes(form.lane)) form.lane = defaults.lane;
     if (!offered.projects.some(p => p.id === form.projectId)) form.projectId = defaults.projectId;
-    form.share = form.share.filter(s => offered.users.some(u => u.id === s.userId));
   }
+  if (form.mode === 'existing') {
+    form.shareChanged = picked && !!mine.shareFor && mine.shareFor === form.projectId;
+    const project = offered ? offered.projects.find(p => p.id === form.projectId) : null;
+    form.share = form.shareChanged ? mine.share
+      : ((project && project.shared) || []).map(({ userId, login, name, level }) => ({ userId, login, name, level }));
+  }
+  if (offered) form.share = form.share.filter(s => offered.users.some(u => u.id === s.userId));
   return form;
 }
 
@@ -215,7 +226,7 @@ export function missingIn(form, { eer, parent, readOnly = true, movies = true, g
   if (jobsOn(form).motion && gpu && gpu.problem) missing.push(gpu.problem);
   if (form.mode === 'new' && blank(form.projectTitle)) missing.push('Give the new project a title.');
   if (form.mode === 'new' && blank(parent)) missing.push('Choose the folder for the new project.');
-  if (form.mode === 'new' && !readOnly && form.share.some(s => s.level === 'read')) {
+  if ((form.mode === 'new' || form.shareChanged) && !readOnly && form.share.some(s => s.level === 'read')) {
     missing.push('cryoSPARC cannot share read-only: change or remove read-only sharing.');
   }
   if (form.mode === 'existing' && !form.projectId) missing.push('Choose the project.');
@@ -244,13 +255,16 @@ export function destinationOf(lists, form) {
   return lists.projects.find(p => p.id === form.projectId) || null;
 }
 
-// the people who have access to a project now, or are to be given it once the new
-// project's jobs are finished: { userId, login, name, level, mffUserId, waiting }
-export function accessList(lists, form, project) {
+// the people the project is to be shared with when the export ends: for one that
+// is there already, who has access now unless the list was changed; for a new
+// project, those chosen. { userId, login, name, level, mffUserId }
+//   list  the list as just changed, before the form has it; else the form's
+export function accessList(lists, form, project, list = null) {
   if (!lists) return [];
   const mffOf = id => (lists.users.find(u => u.id === id) || {}).mffUserId || null;
-  if (project) return project.shared.map(s => ({ ...s, mffUserId: mffOf(s.userId), waiting: false }));
-  return form.share.map(s => ({ ...s, mffUserId: mffOf(s.userId), waiting: true }));
+  let people = list || form.share;
+  if (!list && project && !form.shareChanged) people = project.shared;
+  return people.map(s => ({ ...s, mffUserId: mffOf(s.userId) }));
 }
 
 // the entries of core's sharing panel. A cryoSPARC user MFF has no account for

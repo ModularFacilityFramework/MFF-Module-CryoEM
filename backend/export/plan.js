@@ -42,6 +42,24 @@ const MAX_NOTIFY_ADDRESSES = 10;
 const MAX_EXTRA_ADDRESSES = 20;
 const ADDRESS = /^[^\s@<>,;"]{1,64}@[^\s@<>,;"]{1,190}\.[^\s@<>,;"]{2,60}$/;
 
+// the first plain address of a cryoSPARC user's, or ''
+const firstAddress = emails => (Array.isArray(emails) ? emails : []).map(e => String(e).trim()).find(e => ADDRESS.test(e)) || '';
+
+// who the project of an export is to be shared with when it is shared: for a new
+// project, the people chosen; for one that was there already, those who had access
+// when the export began (progress.unshare), or the list the person changed
+//   [{ userId, login, name, level, email }]
+function sharePeopleOf(row) {
+  const settings = ((row && row.request) || {}).settings || {};
+  if (settings.mode !== 'existing') return settings.share || [];
+  if (settings.shareChanged) return settings.share || [];
+  return (((row.progress || {}).unshare || {}).snapshot) || [];
+}
+
+// an export whose project was there already, and was shared with nobody while it ran
+const unsharedBy = row => (((row || {}).request || {}).settings || {}).mode === 'existing' &&
+  !!((row.progress || {}).unshare);
+
 const isText = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max &&
   !/\p{Cc}/u.test(value);
 
@@ -134,12 +152,12 @@ function readSettings(body, facts, offered) {
   settings.queue = flag(form.queue);
   settings.lane = offered.lanes.includes(form.lane) ? form.lane : say('Choose the cluster lane.');
 
-  let shares = Array.isArray(form.share) ? form.share : [];
-  // a project that is there already is set up and shared: an export leaves that alone
-  if (settings.mode === 'existing' && shares.length) {
-    say('Sharing is set up only for a new project. Load the page again.');
-    shares = [];
-  }
+  // A project that is there already is shared with nobody while the export runs,
+  // and then again with whoever had access (runs.js). Only a list the person
+  // changed is sent: that list is used instead
+  const existing = settings.mode === 'existing';
+  if (existing) settings.shareChanged = form.shareChanged === true;
+  const shares = Array.isArray(form.share) && (!existing || settings.shareChanged) ? form.share : [];
   if (shares.length > MAX_SHARES) say(`Share with at most ${MAX_SHARES} people.`);
   const seen = new Set();
   settings.share = [];
@@ -150,7 +168,7 @@ function readSettings(body, facts, offered) {
     else if (user.id === offered.ownerId) say(`${user.login} owns the project already.`);
     else if (!seen.has(user.id)) {
       seen.add(user.id);
-      settings.share.push({ userId: user.id, login: user.login, name: user.name, level: share.level });
+      settings.share.push({ userId: user.id, login: user.login, name: user.name, level: share.level, email: firstAddress(user.emails) });
     }
   }
   if (settings.share.some(s => s.level === 'read') && !offered.readOnly) {
@@ -332,5 +350,6 @@ const settled = state => ['done', 'gone', 'built'].includes(state);
 
 module.exports = {
   STEPS, readSettings, jobPlan, differences, markerOf, hasMarker, descriptionOf, jobTitle,
-  stateOf, settled, dayOf, numberIn, shareDue, shareMoment, SHARE_CURATION_AT, readNotify, MAX_NOTIFY_PEOPLE, MAX_NOTIFY_ADDRESSES
+  stateOf, settled, dayOf, numberIn, shareDue, shareMoment, SHARE_CURATION_AT, readNotify, MAX_NOTIFY_PEOPLE, MAX_NOTIFY_ADDRESSES,
+  sharePeopleOf, unsharedBy, firstAddress, ADDRESS
 };
