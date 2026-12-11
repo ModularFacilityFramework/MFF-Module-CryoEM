@@ -48,7 +48,8 @@ function createFixStore(pool) {
   return {
     // { projects: Map uid -> row, accounts: Map csId -> row }
     async list() {
-      const [[projects], [accounts]] = await Promise.all([
+      // core's pool is the mariadb driver: a SELECT gives the rows themselves
+      const [projects, accounts] = await Promise.all([
         pool.query('SELECT * FROM cryoem_cs_project_fixes'),
         pool.query('SELECT * FROM cryoem_cs_account_fixes')
       ]);
@@ -63,7 +64,7 @@ function createFixStore(pool) {
     // where null puts the automatic value back. by: { id, name }. The row, or null
     // when nothing is corrected any more.
     async setProject(uid, change, by, at) {
-      const [[found]] = await pool.query('SELECT * FROM cryoem_cs_project_fixes WHERE project_uid = ?', [uid]);
+      const [found] = await pool.query('SELECT * FROM cryoem_cs_project_fixes WHERE project_uid = ?', [uid]);
       const row = found ? projectRow(found)
         : { uid, datasetIds: null, ownerUserId: null, validatedAt: null, validatedByName: '', projectName: null, projectNameAt: null, projectNameByName: '' };
       let validatedBy = found ? found.validated_by : null;
