@@ -38,6 +38,8 @@ const LEVELS = ['read', 'full'];
 // plain addresses (core takes at most 20 addresses of people with no account)
 const MAX_NOTIFY_PEOPLE = 50;
 const MAX_NOTIFY_ADDRESSES = 10;
+// core's notify() takes at most 20 plain addresses (extraTo) in one e-mail
+const MAX_EXTRA_ADDRESSES = 20;
 const ADDRESS = /^[^\s@<>,;"]{1,64}@[^\s@<>,;"]{1,190}\.[^\s@<>,;"]{2,60}$/;
 
 const isText = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max &&
@@ -159,8 +161,11 @@ function readSettings(body, facts, offered) {
   return problems.length ? { problems } : { settings };
 }
 
-// who is e-mailed when the export ends: { users: [{ id, name }], emails: [] }. A
-// person must be an MFF account that can log in; an address, a plain one
+// who is e-mailed when the export ends: { users: [{ id, name, email? }], emails: [] }.
+// A person is any active MFF account with an e-mail address, whatever its
+// account_type. Core's notify() e-mails only accounts that can log in, so a
+// no-login account keeps its address here (`email`) and is sent to by address;
+// an address, a plain one. Core takes at most MAX_EXTRA_ADDRESSES addresses in one e-mail
 function readNotify(given, accounts, say) {
   const data = given && typeof given === 'object' ? given : {};
   const wanted = Array.isArray(data.users) ? data.users : [];
@@ -170,10 +175,16 @@ function readNotify(given, accounts, say) {
   const users = [];
   for (const id of wanted.slice(0, MAX_NOTIFY_PEOPLE)) {
     const account = accounts.find(a => Number(a.id) === Number(id));
-    const canLogin = account && !account.registration_pending && account.status !== 'inactive' && account.account_type !== 'no_login';
-    if (!canLogin) say('Someone chosen to be e-mailed is not an MFF user who can sign in any more. Choose again.');
-    else if (!users.some(u => u.id === Number(account.id))) {
-      users.push({ id: Number(account.id), name: [account.first_name, account.last_name].filter(Boolean).join(' ') || account.username });
+    const active = account && !account.registration_pending && account.status !== 'inactive';
+    const email = active && typeof account.email === 'string' ? account.email.trim() : '';
+    if (!active) say('Someone chosen to be e-mailed is not an active MFF account any more. Choose again.');
+    else if (!ADDRESS.test(email)) {
+      const name = [account.first_name, account.last_name].filter(Boolean).join(' ') || account.username;
+      say(`${name} has no e-mail address in MFF, so cannot be e-mailed.`);
+    } else if (!users.some(u => u.id === Number(account.id))) {
+      const person = { id: Number(account.id), name: [account.first_name, account.last_name].filter(Boolean).join(' ') || account.username };
+      if (account.account_type === 'no_login') person.email = email;
+      users.push(person);
     }
   }
   const emails = [];
@@ -181,6 +192,10 @@ function readNotify(given, accounts, say) {
     const address = typeof text === 'string' ? text.trim() : '';
     if (!ADDRESS.test(address)) say(`"${String(text).slice(0, 80)}" is not an e-mail address.`);
     else if (!emails.some(e => e.toLowerCase() === address.toLowerCase())) emails.push(address);
+  }
+  const byAddress = new Set([...emails, ...users.filter(u => u.email).map(u => u.email)].map(e => e.toLowerCase()));
+  if (byAddress.size > MAX_EXTRA_ADDRESSES) {
+    say(`At most ${MAX_EXTRA_ADDRESSES} addresses and people who cannot sign in to MFF together can be e-mailed when the export ends.`);
   }
   return { users, emails };
 }

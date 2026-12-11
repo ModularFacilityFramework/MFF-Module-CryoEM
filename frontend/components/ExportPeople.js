@@ -109,14 +109,15 @@ export function Destination({ coreApi, lists, form, set, group, parent, adopt })
 }
 
 // Who is told by e-mail when the export ends, as well as whoever clicked Export:
-// MFF people from core's picker, and any address typed. The list is kept with the
+// MFF people from core's picker (no-login accounts too: they still get e-mail),
+// and any address typed. The list is kept with the
 // export.
 export function NotifyWhenDone({ coreApi, notify, set }) {
   const PeopleAndEmails = coreApi.ui && coreApi.ui.PeopleAndEmails;
   if (!PeopleAndEmails) return <div style={styles.hint}>Needs MFF-core 0.1.349.</div>;
   return (
     <div data-notify>
-      <PeopleAndEmails value={{ userIds: notify.users, emails: notify.emails }} maxEmails={MAX_ADDRESSES}
+      <PeopleAndEmails includeNoLogin value={{ userIds: notify.users, emails: notify.emails }} maxEmails={MAX_ADDRESSES}
         onChange={v => set('notify', { users: v.userIds || [], emails: v.emails || [] })} />
     </div>
   );

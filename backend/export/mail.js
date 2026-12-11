@@ -45,12 +45,20 @@ const accessMark = login => `${ACCESS}${login}`.slice(0, 60);
 const NOTIFY_MARK = 'addresses named by the person who asked';
 
 // whom the person who asked named to be e-mailed when the export ends: their
-// MFF accounts and plain addresses
+// MFF accounts and plain addresses. Core's notify() e-mails only accounts that
+// can log in, so a no-login account (one kept with its `email`) is sent to by address
 function namedFor(row) {
   const named = ((row.request || {}).settings || {}).notify || {};
+  const users = Array.isArray(named.users) ? named.users : [];
+  const isAddress = e => typeof e === 'string' && ADDRESS.test(e);
+  const typed = (Array.isArray(named.emails) ? named.emails : []).filter(isAddress);
+  const emails = [];
+  for (const e of [...typed, ...users.map(u => u && u.email).filter(isAddress)]) {
+    if (!emails.some(k => k.toLowerCase() === e.toLowerCase())) emails.push(e);
+  }
   return {
-    ids: (Array.isArray(named.users) ? named.users : []).map(u => Number(u.id)).filter(Boolean),
-    emails: (Array.isArray(named.emails) ? named.emails : []).filter(e => typeof e === 'string' && ADDRESS.test(e))
+    ids: users.filter(u => u && !isAddress(u.email)).map(u => Number(u.id)).filter(Boolean),
+    emails
   };
 }
 
