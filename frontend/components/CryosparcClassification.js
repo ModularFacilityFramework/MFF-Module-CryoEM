@@ -16,7 +16,14 @@ import { formatDate, formatDateTime } from '../dates';
 import { Help } from '../help';
 
 const PARTS = [{ key: 'projects', label: 'Projects' }, { key: 'accounts', label: 'Accounts' }];
+// A project is done when it has an MFF owner, an MFF project name, and a
+// dataset or the Validated mark; until then it is to do
+const isDone = p => !!p.owner && !!p.mffProject && (p.datasets.length > 0 || !!p.validated);
+// A cryoSPARC user is done when it has an MFF account, or is set to have none
+const accountDone = a => !!a.mff || !!(a.mffFix && a.mffFix.none);
 const SHOW = [
+  { key: 'todo', label: 'To do' },
+  { key: 'done', label: 'Done' },
   { key: 'all', label: 'All' },
   { key: 'classified', label: 'Classified' },
   { key: 'proposal', label: 'Proposals' },
@@ -28,6 +35,8 @@ const SHOW = [
 ];
 const shownBy = (p, show) => {
   if (show === 'all') return true;
+  if (show === 'todo') return !isDone(p);
+  if (show === 'done') return isDone(p);
   if (show === 'toDecide') return !p.owner;
   if (show === 'noName') return !p.mffProject;
   if (show === 'validated') return !!p.validated;
@@ -35,13 +44,21 @@ const shownBy = (p, show) => {
   return p.classification === show;
 };
 const SHOW_ACCOUNTS = [
+  { key: 'todo', label: 'To do' },
+  { key: 'done', label: 'Done' },
   { key: 'all', label: 'All' },
   { key: 'matched', label: 'With an MFF account' },
   { key: 'unmatched', label: 'No MFF account' },
   { key: 'byHand', label: 'Set by hand' }
 ];
-const accountShownBy = (a, show) => (show === 'all' || (show === 'matched' ? !!a.mff
-  : show === 'unmatched' ? !a.mff : !!a.mffFix));
+const accountShownBy = (a, show) => {
+  if (show === 'all') return true;
+  if (show === 'todo') return !accountDone(a);
+  if (show === 'done') return accountDone(a);
+  if (show === 'matched') return !!a.mff;
+  if (show === 'unmatched') return !a.mff;
+  return !!a.mffFix;
+};
 const CLASSES = { classified: 'Classified', proposal: 'Proposal', unclassified: 'Unclassified' };
 const MATCHES = { exact: 'same name', proposal: 'proposal', unclassified: 'not found' };
 const LEVELS = { owner: 'owner', full: 'full access', read: 'read-only' };
@@ -411,8 +428,8 @@ function CryosparcClassification({ coreApi }) {
   const [saveProblem, setSaveProblem] = useState('');
   const [done, setDone] = useState('');
   const [part, setPart] = usePageState(coreApi, 'cryosparc.classify.part', 'projects', PARTS.map(p => p.key));
-  const [show, setShow] = usePageState(coreApi, 'cryosparc.classify.show', 'all', SHOW.map(s => s.key));
-  const [showAccounts, setShowAccounts] = usePageState(coreApi, 'cryosparc.classify.showAccounts', 'all', SHOW_ACCOUNTS.map(s => s.key));
+  const [show, setShow] = usePageState(coreApi, 'cryosparc.classify.show', 'todo', SHOW.map(s => s.key));
+  const [showAccounts, setShowAccounts] = usePageState(coreApi, 'cryosparc.classify.showAccounts', 'todo', SHOW_ACCOUNTS.map(s => s.key));
   const [search, setSearch] = usePageState(coreApi, 'cryosparc.classify.search', '', isText);
   const [picked, setPicked] = usePageState(coreApi, 'cryosparc.classify.selected', [], isList);
   const [pickedAccounts, setPickedAccounts] = usePageState(coreApi, 'cryosparc.classify.selectedAccounts', [], isList);
@@ -448,8 +465,10 @@ function CryosparcClassification({ coreApi }) {
     `${a.login} ${a.name} ${a.mff ? a.mff.username : ''}`.toLowerCase().includes(w))), [data, showAccounts, search]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // only what is still there counts as selected
-  const selected = data ? picked.filter(uid => data.projects.some(p => p.uid === uid)) : [];
-  const selectedAccounts = data ? pickedAccounts.filter(id => data.accounts.some(a => a.csId === id)) : [];
+  // only the selected rows shown now count: a row that has left the list (done,
+  // filtered or searched out) is not acted on
+  const selected = picked.filter(uid => projects.some(p => p.uid === uid));
+  const selectedAccounts = pickedAccounts.filter(id => accounts.some(a => a.csId === id));
   const many = (body, after) => put('/cryoem/cryosparc/classification/projects', { uids: selected, ...body },
     answer => { setDone(doneText(answer, 'project(s)', s => s.uid)); if (after) after(); });
 
@@ -462,6 +481,8 @@ function CryosparcClassification({ coreApi }) {
   const validated = data ? data.projects.filter(p => p.validated).length : 0;
   const toDecide = data ? data.projects.filter(p => !p.owner).length : 0;
   const unnamed = data ? data.projects.filter(p => !p.mffProject).length : 0;
+  const projectsDone = data ? data.projects.filter(isDone).length : 0;
+  const accountsDone = data ? data.accounts.filter(accountDone).length : 0;
   const canEdit = !!(data && data.canEdit);
   const none = !selected.length || busy;
   return (
@@ -540,7 +561,12 @@ function CryosparcClassification({ coreApi }) {
       {data && data.why && <div style={styles.warn}>{data.why}</div>}
       {data && (
         <p style={styles.hint}>
-          {data.projects.length} projects: {counts.classified} classified, {counts.proposal} with proposals,
+          <strong data-todo>
+            {part === 'projects'
+              ? `${data.projects.length - projectsDone} to do · ${projectsDone} done`
+              : `${data.accounts.length - accountsDone} to do · ${accountsDone} done`}
+          </strong>
+          {'. '}{data.projects.length} projects: {counts.classified} classified, {counts.proposal} with proposals,
           {' '}{counts.unclassified} unclassified; {toDecide} with the owner to decide; {unnamed} with no MFF project name; {validated} validated.
           {' '}{data.accounts.length} cryoSPARC users, {unmatched} with no MFF account.
         </p>
