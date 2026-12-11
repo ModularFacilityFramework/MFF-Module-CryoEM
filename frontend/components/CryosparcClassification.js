@@ -173,7 +173,7 @@ function CryosparcClassification({ coreApi }) {
   return (
     <div style={styles.section} data-classification>
       <h3 style={styles.heading}>
-        Classification <Help coreApi={coreApi} page="cryosparc_classification" label="Classification" />
+        Classification <Help coreApi={coreApi} page="cryosparc" anchor="classification" label="Classification" />
       </h3>
       <div style={styles.toolbar}>
         {PARTS.map(p => (
