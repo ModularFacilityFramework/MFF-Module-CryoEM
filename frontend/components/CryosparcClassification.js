@@ -179,7 +179,7 @@ function OwnerCell({ coreApi, p, editing, setEditing, canEdit, save, busy }) {
       {editing ? (
         <div data-owner-editor={p.uid} style={{ minWidth: '220px' }}>
           {UserPicker && (
-            <UserPicker mode="single" placeholder="Choose an MFF account…" disabled={busy}
+            <UserPicker mode="single" includeNoLogin placeholder="Choose an MFF account…" disabled={busy}
               value={fixed && p.owner ? p.owner.id : null} onChange={id => save({ ownerUserId: id || null })} />
           )}
           {fixed && (
@@ -328,7 +328,7 @@ function AccountCell({ coreApi, a, editing, setEditing, canEdit, saveAccount, bu
       {editing ? (
         <div data-account-editor={a.login} style={{ minWidth: '220px' }}>
           {UserPicker && (
-            <UserPicker mode="single" placeholder="Choose an MFF account…" disabled={busy}
+            <UserPicker mode="single" includeNoLogin placeholder="Choose an MFF account…" disabled={busy}
               value={a.mffFix && !a.mffFix.none && a.mff ? a.mff.id : null}
               onChange={id => saveAccount(a.csId, id ? { mffUserId: id } : { automatic: true })} />
           )}
@@ -505,7 +505,7 @@ function CryosparcClassification({ coreApi }) {
           <button type="button" style={styles.smallButton} disabled={!selected.length} onClick={() => setPicked([])}>Clear selection</button>
           {bulk === 'owner' && selected.length > 0 && UserPicker && (
             <div style={{ minWidth: '260px' }} data-bulk-owner>
-              <UserPicker mode="single" placeholder={`Owner of the ${selected.length} selected…`} disabled={busy} value={null}
+              <UserPicker mode="single" includeNoLogin placeholder={`Owner of the ${selected.length} selected…`} disabled={busy} value={null}
                 onChange={id => { if (id) many({ ownerUserId: id }, () => setBulk('')); }} />
             </div>
           )}
