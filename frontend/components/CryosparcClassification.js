@@ -16,9 +16,9 @@ import { formatDate, formatDateTime } from '../dates';
 import { Help } from '../help';
 
 const PARTS = [{ key: 'projects', label: 'Projects' }, { key: 'accounts', label: 'Accounts' }];
-// A project is done when it has an MFF owner, an MFF project name, and a
-// dataset or the Validated mark; until then it is to do
-const isDone = p => !!p.owner && !!p.mffProject && (p.datasets.length > 0 || !!p.validated);
+// A project is done when it has an MFF owner and an MFF project name; until
+// then it is to do
+const isDone = p => !!p.owner && !!p.mffProject;
 // A cryoSPARC user is done when it has an MFF account, or is set to have none
 const accountDone = a => !!a.mff || !!(a.mffFix && a.mffFix.none);
 const SHOW = [
