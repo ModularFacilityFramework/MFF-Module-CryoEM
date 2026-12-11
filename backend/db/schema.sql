@@ -597,6 +597,35 @@ CREATE TABLE IF NOT EXISTS cryoem_cs_ai_jobs (
   KEY idx_user (user_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- The Classification view's corrections (backend/cryosparc/fixes.js), made by
+-- administrators and developers. They are put over what MFF matched by itself,
+-- which stays shown beside them. Nothing in cryoSPARC is changed by them.
+-- One row per cryoSPARC project, by its number. A NULL column is not corrected:
+-- dataset_ids is a JSON list of cryoem_rd_datasets ids, owner_user_id an MFF
+-- account.
+CREATE TABLE IF NOT EXISTS cryoem_cs_project_fixes (
+  project_uid VARCHAR(20) NOT NULL PRIMARY KEY,
+  dataset_ids TEXT NULL,
+  owner_user_id BIGINT NULL,
+  validated_at BIGINT NULL,
+  validated_by BIGINT NULL,
+  validated_by_name VARCHAR(200) NOT NULL DEFAULT '',
+  updated_at BIGINT NOT NULL,
+  updated_by BIGINT NOT NULL,
+  updated_by_name VARCHAR(200) NOT NULL DEFAULT ''
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- The MFF account a cryoSPARC user is, where it was set by hand. A row with
+-- mff_user_id NULL says the user has no MFF account.
+CREATE TABLE IF NOT EXISTS cryoem_cs_account_fixes (
+  cs_user_id CHAR(24) NOT NULL PRIMARY KEY,
+  cs_login VARCHAR(120) NOT NULL DEFAULT '',
+  mff_user_id BIGINT NULL,
+  updated_at BIGINT NOT NULL,
+  updated_by BIGINT NOT NULL,
+  updated_by_name VARCHAR(200) NOT NULL DEFAULT ''
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Experiments: one experiment is one visit (one microscope session) at one
 -- facility. It ties together records the module already has; its own tables
 -- hold only what nothing else knows. Removing an experiment removes only these.

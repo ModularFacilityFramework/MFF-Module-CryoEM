@@ -1,8 +1,13 @@
 // cryoSPARC's projects, classified for a person to check (../cryosparc/classify.js),
 // and a workspace's jobs summed up for the AI module (../export/workspaceSummary.js).
-// Reads only: nothing in cryoSPARC, on the discs or in MFF is changed.
+// Nothing in cryoSPARC or on the discs is changed. The two PUTs, for
+// administrators and developers only, write the corrections into the module's
+// own tables (../cryosparc/fixes.js); they are put over the automatic match,
+// which stays shown next to them. No MFF project is made.
 //
 //   GET /cryosparc/classification                                the cryoSPARC tab's Classification view
+//   PUT /cryosparc/classification/projects/:uid                  correct a project's datasets or owner, mark it validated
+//   PUT /cryosparc/classification/accounts/:csId                 set the MFF account a cryoSPARC user is
 //   GET /external/cryosparc/classification                       the same, for the AI module, without paths
 //   GET /external/cryosparc/projects/:uid/workspaces/:wuid/summary   for the AI module
 //
@@ -16,7 +21,8 @@ const { createWriter } = require('../export/client');
 const { createStore } = require('../cryosparc/store');
 const { cryosparcUserOf } = require('../export/lookup');
 const { TESTED_VERSIONS } = require('../export/checks');
-const { classify, visibleTo } = require('../cryosparc/classify');
+const { classify, visibleTo, applyFixes } = require('../cryosparc/classify');
+const { createFixStore } = require('../cryosparc/fixes');
 const { summariseJob, filesToCheck } = require('../export/workspaceSummary');
 const { runWorker } = require('../cryosparc/runWorker');
 const { readMounts, sameDisc } = require('../cryosparc/mounts');
@@ -54,6 +60,12 @@ function buildClassifyRouter(coreApi, {
     if (!folderStore) folderStore = createStore(coreApi.pool);
     return folderStore;
   };
+  let fixStore = null;
+  const fixes = () => {
+    if (!fixStore) fixStore = createFixStore(coreApi.pool);
+    return fixStore;
+  };
+  const listUsers = async () => (typeof coreApi.listUsers === 'function' ? coreApi.listUsers() : []);
 
   const handle = (name, act) => async (req, res) => {
     try {
@@ -92,13 +104,12 @@ function buildClassifyRouter(coreApi, {
     if (found.problem) return found;
     const { client, me, users } = found;
     const [projects, imports, sets, places, accounts] = await Promise.all([
-      client.everyProject(), client.importJobs(), datasets(), folders().listFolders(),
-      typeof coreApi.listUsers === 'function' ? coreApi.listUsers() : []
+      client.everyProject(), client.importJobs(), datasets(), folders().listFolders(), listUsers()
     ]);
     const result = classify({
       projects, imports, users, selfId: me.id, datasets: sets, folders: places.map(f => ({ id: f.id, path: f.path })), accounts
     });
-    const answer = { readAt: now(), me, users, signInEmail: found.config.connection.email, result };
+    const answer = { readAt: now(), me, users, signInEmail: found.config.connection.email, result, datasets: sets };
     kept = { at: now(), answer };
     return answer;
   }
@@ -111,6 +122,18 @@ function buildClassifyRouter(coreApi, {
     return { csId: cs.id, why: cs.id ? '' : 'MFF found no cryoSPARC user for you, so no project is shown.' };
   }
 
+  // what was found, with the corrections made by hand over it, read each time
+  async function corrected(all) {
+    const [found, accounts] = await Promise.all([fixes().list(), listUsers()]);
+    return applyFixes(all.result, found, { datasets: all.datasets, accounts });
+  }
+
+  const mayEdit = user => !user.viewAs && (user.roles || []).some(r => ALL_ROLES.includes(String(r).toLowerCase()));
+  const editorOnly = (req, res, next) => (mayEdit(req.user) ? next()
+    : res.status(403).json({ error: 'Only administrators and developers can correct the classification.' }));
+  const byOf = user => ({ id: user.id, name: user.username || String(user.id) });
+  const choosable = sets => sets.filter(d => !d.loose).map(d => ({ id: d.id, name: d.name, path: d.path }));
+
   const need = coreApi.requirePage ? coreApi.requirePage(PAGES)
     : (req, res) => res.status(403).json({ error: 'This MFF-core is too old for this page.' });
   router.get('/cryosparc/classification', coreApi.authenticateToken, need, directUserOnly,
@@ -118,8 +141,71 @@ function buildClassifyRouter(coreApi, {
       const all = await everything(req.query.fresh === '1');
       if (all.problem) return res.status(503).json({ error: all.problem });
       const viewer = viewerOf(req.user, all);
-      const shown = visibleTo(all.result, viewer);
-      return res.json({ readAt: all.readAt, seesAll: !!viewer.all, why: viewer.why || '', ...shown });
+      const shown = visibleTo(await corrected(all), viewer);
+      const canEdit = mayEdit(req.user);
+      return res.json({
+        readAt: all.readAt, seesAll: !!viewer.all, why: viewer.why || '', canEdit, ...shown,
+        ...(canEdit ? { datasetChoices: choosable(all.datasets) } : {})
+      });
+    }));
+
+  const userIdOf = value => (Number.isInteger(value) && value > 0 ? value : undefined);
+
+  router.put('/cryosparc/classification/projects/:uid', coreApi.authenticateToken, need, directUserOnly, editorOnly, express.json(),
+    handle('correct a project', async (req, res) => {
+      const { uid } = req.params;
+      const body = req.body || {};
+      if (!PROJECT_UID.test(uid)) return res.status(400).json({ error: 'That is not a cryoSPARC project.' });
+      const change = {};
+      if ('datasetIds' in body) {
+        const list = body.datasetIds;
+        if (list !== null && (!Array.isArray(list) || list.length > 50 || !list.every(id => userIdOf(id)))) {
+          return res.status(400).json({ error: 'The datasets must be a list of dataset numbers.' });
+        }
+        change.datasetIds = list === null ? null : [...new Set(list)];
+      }
+      if ('ownerUserId' in body) {
+        if (body.ownerUserId !== null && !userIdOf(body.ownerUserId)) return res.status(400).json({ error: 'The owner must be an MFF account.' });
+        change.ownerUserId = body.ownerUserId;
+      }
+      if ('validated' in body) {
+        if (typeof body.validated !== 'boolean') return res.status(400).json({ error: 'Validated is yes or no.' });
+        change.validated = body.validated;
+      }
+      if (!Object.keys(change).length) return res.status(400).json({ error: 'Nothing to change was sent.' });
+      const all = await everything(false);
+      if (all.problem) return res.status(503).json({ error: all.problem });
+      if (!all.result.projects.some(p => p.uid === uid)) return res.status(404).json({ error: `cryoSPARC has no project ${uid}.` });
+      if (change.datasetIds) {
+        const known = new Set(choosable(all.datasets).map(d => Number(d.id)));
+        const unknown = change.datasetIds.filter(id => !known.has(id));
+        if (unknown.length) return res.status(400).json({ error: `There is no dataset ${unknown.join(', ')} on the Raw data tab.` });
+      }
+      if (change.ownerUserId && !(await listUsers()).some(a => Number(a.id) === change.ownerUserId)) {
+        return res.status(400).json({ error: `MFF has no account ${change.ownerUserId}.` });
+      }
+      const fix = await fixes().setProject(uid, change, byOf(req.user), now());
+      return res.json({ fix });
+    }));
+
+  router.put('/cryosparc/classification/accounts/:csId', coreApi.authenticateToken, need, directUserOnly, editorOnly, express.json(),
+    handle('set an account', async (req, res) => {
+      const { csId } = req.params;
+      const body = req.body || {};
+      const automatic = body.automatic === true;
+      if (!automatic && !(body.mffUserId === null || userIdOf(body.mffUserId))) {
+        return res.status(400).json({ error: 'Choose an MFF account, no account, or the automatic match.' });
+      }
+      const all = await everything(false);
+      if (all.problem) return res.status(503).json({ error: all.problem });
+      const csUser = all.users.find(u => u.id === csId);
+      if (!csUser) return res.status(404).json({ error: 'cryoSPARC has no such user.' });
+      if (!automatic && body.mffUserId && !(await listUsers()).some(a => Number(a.id) === body.mffUserId)) {
+        return res.status(400).json({ error: `MFF has no account ${body.mffUserId}.` });
+      }
+      const fix = await fixes().setAccount(csId, csUser.login, { mffUserId: automatic ? null : body.mffUserId, automatic },
+        byOf(req.user), now());
+      return res.json({ fix });
     }));
 
   const forAi = [coreApi.authenticateToken, onlyAi, asSelf, holding(coreApi, AI_PAGES)];
@@ -132,6 +218,7 @@ function buildClassifyRouter(coreApi, {
     createdAt: p.createdAt,
     folderId: p.folder ? p.folder.id : null,
     classification: p.classification,
+    validated: !!p.validated,
     datasets: p.datasets.map(d => ({ id: d.id, name: d.name, match: d.match })),
     imports: p.imports.map(i => ({
       job: i.job, workspaces: i.workspaces, folderName: i.folderName, match: i.match,
@@ -140,14 +227,15 @@ function buildClassifyRouter(coreApi, {
     })),
     people: p.people.map(x => ({ login: x.login, name: x.name, level: x.level, mffUsername: x.mff ? x.mff.username : null })),
     proposedOwner: p.proposedOwner ? { login: p.proposedOwner.login, mffUsername: p.proposedOwner.mff ? p.proposedOwner.mff.username : null } : null,
-    ownerWhy: p.ownerWhy
+    ownerWhy: p.ownerWhy,
+    owner: p.owner ? { mffUsername: p.owner.username || null, how: p.owner.how } : null
   });
 
   router.get('/external/cryosparc/classification', ...forAi, handle('AI classification', async (req, res) => {
     const all = await everything(false);
     if (all.problem) return res.status(503).json({ error: all.problem });
     const viewer = viewerOf(req.user, all);
-    const shown = visibleTo(all.result, viewer);
+    const shown = visibleTo(await corrected(all), viewer);
     const wanted = typeof req.query.project === 'string' && PROJECT_UID.test(req.query.project) ? req.query.project : '';
     return res.json(scrub({
       readAt: new Date(all.readAt).toISOString(),

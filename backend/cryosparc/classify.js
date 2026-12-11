@@ -217,4 +217,61 @@ function visibleTo(result, viewer) {
   return { projects, accounts: result.accounts.filter(a => seen.has(a.csId)) };
 }
 
-module.exports = { classify, visibleTo, sampleFolderOf, matchFolder, datasetIndex, accountOf, distance };
+// An MFF account as shown, by its id; one no longer in MFF is still shown by its id
+function accountById(id, accounts, how) {
+  const found = accounts.find(a => Number(a.id) === Number(id));
+  if (!found) return { id, username: '', name: `account ${id}`, how, missing: true };
+  return {
+    id: found.id,
+    username: found.username,
+    name: [found.first_name, found.last_name].filter(Boolean).join(' ') || found.username,
+    how,
+    ...(found.status && found.status !== 'active' ? { inactive: true } : {})
+  };
+}
+
+// The corrections made by hand put over what classify() found. What was found
+// stays next to them: autoMff, autoDatasets, autoOwner.
+//   fixes     { projects: Map uid -> row, accounts: Map csId -> row } (./fixes.js)
+//   datasets  the Raw data tab's datasets; accounts  core's listUsers()
+function applyFixes(result, fixes, { datasets, accounts }) {
+  const datasetAt = new Map(datasets.map(d => [Number(d.id), d]));
+  const withAccount = x => {
+    const fix = fixes.accounts.get(x.csId);
+    if (!fix) return { ...x, autoMff: x.mff, mffFix: null };
+    return {
+      ...x,
+      autoMff: x.mff,
+      mff: fix.mffUserId === null ? null : accountById(fix.mffUserId, accounts, 'set by hand'),
+      mffFix: { none: fix.mffUserId === null, updatedAt: fix.updatedAt, updatedByName: fix.updatedByName }
+    };
+  };
+  const projects = result.projects.map(p => {
+    const fix = fixes.projects.get(p.uid) || null;
+    const people = p.people.map(withAccount);
+    const proposedOwner = p.proposedOwner ? people.find(x => x.csId === p.proposedOwner.csId) : null;
+    const autoOwner = proposedOwner && proposedOwner.mff ? { ...proposedOwner.mff, how: 'proposed' } : null;
+    const fixedDatasets = fix && fix.datasetIds !== null;
+    const fixedOwner = fix && fix.ownerUserId !== null;
+    return {
+      ...p,
+      people,
+      proposedOwner,
+      autoDatasets: p.datasets,
+      datasets: fixedDatasets
+        ? fix.datasetIds.map(id => {
+          const d = datasetAt.get(Number(id));
+          return d ? { id: d.id, name: d.name, path: d.path, match: 'set by hand' }
+            : { id, name: `dataset ${id}`, path: '', match: 'set by hand', missing: true };
+        })
+        : p.datasets,
+      autoOwner,
+      owner: fixedOwner ? accountById(fix.ownerUserId, accounts, 'set by hand') : autoOwner,
+      validated: fix && fix.validatedAt ? { at: fix.validatedAt, byName: fix.validatedByName } : null,
+      fix: fix ? { datasets: !!fixedDatasets, owner: !!fixedOwner, updatedAt: fix.updatedAt, updatedByName: fix.updatedByName } : null
+    };
+  });
+  return { projects, accounts: result.accounts.map(withAccount) };
+}
+
+module.exports = { classify, visibleTo, applyFixes, sampleFolderOf, matchFolder, datasetIndex, accountOf, distance };
