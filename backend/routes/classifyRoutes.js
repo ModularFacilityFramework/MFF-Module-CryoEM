@@ -153,6 +153,7 @@ function buildClassifyRouter(coreApi, {
 
   const userIdOf = value => (Number.isInteger(value) && value > 0 ? value : undefined);
   const MAX_BULK = 1000;
+  const NAME_MAX = 120;
 
   // { change } or { error }: what a request asks to change on a project
   function projectChange(body) {
@@ -172,9 +173,25 @@ function buildClassifyRouter(coreApi, {
       if (typeof body.validated !== 'boolean') return { error: 'Validated is yes or no.' };
       change.validated = body.validated;
     }
+    if ('projectName' in body) {
+      if (body.projectName !== null && typeof body.projectName !== 'string') return { error: 'The MFF project name is text.' };
+      const name = [...String(body.projectName || '')].map(c => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? ' ' : c)).join('').replace(/\s+/g, ' ').trim();
+      if (name.length > NAME_MAX) return { error: `The MFF project name is longer than ${NAME_MAX} characters.` };
+      change.projectName = name || null;
+    }
     if (!Object.keys(change).length) return { error: 'Nothing to change was sent.' };
     return { change };
   }
+
+  // The MFF project name as already written for that owner, if it was written
+  // with other capitals: the same owner and name are one MFF project
+  const spelled = (name, ownerId, projects) => {
+    const same = projects.find(p => p.mffProject && p.fix && p.fix.owner && p.owner && p.owner.id === ownerId &&
+      p.mffProject.name.toLowerCase() === name.toLowerCase());
+    return same ? same.mffProject.name : name;
+  };
+  // the owner set by hand a project will have after the change, or null
+  const ownerAfter = (p, change) => ('ownerUserId' in change ? change.ownerUserId : (p.fix && p.fix.owner && p.owner ? p.owner.id : null));
 
   // why the change cannot be made with what MFF has, or ''
   async function badReference(change, all) {
@@ -219,7 +236,14 @@ function buildClassifyRouter(coreApi, {
       if (!all.result.projects.some(p => p.uid === uid)) return res.status(404).json({ error: `cryoSPARC has no project ${uid}.` });
       const bad = await badReference(asked.change, all);
       if (bad) return res.status(400).json({ error: bad });
-      const fix = await fixes().setProject(uid, asked.change, byOf(req.user), now());
+      const change = { ...asked.change };
+      if (change.projectName) {
+        const shown = (await corrected(all)).projects;
+        const owner = ownerAfter(shown.find(p => p.uid === uid), change);
+        if (!owner) return res.status(400).json({ error: 'Set or accept the MFF owner first, then the MFF project name.' });
+        change.projectName = spelled(change.projectName, owner, shown.filter(p => p.uid !== uid));
+      }
+      const fix = await fixes().setProject(uid, change, byOf(req.user), now());
       return res.json({ fix });
     }));
 
@@ -245,15 +269,38 @@ function buildClassifyRouter(coreApi, {
         const bad = await badReference(asked.change, all);
         if (bad) return res.status(400).json({ error: bad });
       }
-      const shown = new Map((await corrected(all)).projects.map(p => [p.uid, p]));
+      const list = (await corrected(all)).projects;
+      const shown = new Map(list.map(p => [p.uid, p]));
       const by = byOf(req.user);
       const at = now();
       const changed = [];
       const skipped = [];
+      // a name goes to the selected projects of one owner: the owner most of them have
+      let nameOwner = null;
+      if (asked && asked.change.projectName) {
+        const tally = new Map();
+        for (const uid of [...uids].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)))) {
+          const p = shown.get(uid);
+          const owner = p ? ownerAfter(p, asked.change) : null;
+          if (owner) tally.set(owner, (tally.get(owner) || 0) + 1);
+        }
+        nameOwner = [...tally].reduce((best, next) => (!best || next[1] > best[1] ? next : best), null);
+        nameOwner = nameOwner ? nameOwner[0] : null;
+      }
+      const nameOf = id => {
+        const p = list.find(x => x.owner && x.owner.id === id);
+        return p ? p.owner.username || `account ${id}` : `account ${id}`;
+      };
       for (const uid of uids) {
         const p = shown.get(uid);
         if (!p) { skipped.push({ uid, why: 'cryoSPARC has no such project' }); continue; }
-        const plan = accept ? acceptedFor(p) : { change: asked.change, why: '' };
+        let plan = accept ? acceptedFor(p) : { change: asked.change, why: '' };
+        if (!accept && asked.change.projectName) {
+          const owner = ownerAfter(p, asked.change);
+          if (!owner) plan = { change: null, why: 'no MFF owner set yet' };
+          else if (owner !== nameOwner) plan = { change: null, why: `owner ${nameOf(owner)}, not ${nameOf(nameOwner)}` };
+          else plan = { change: { ...asked.change, projectName: spelled(asked.change.projectName, owner, list.filter(x => !uids.includes(x.uid))) }, why: '' };
+        }
         if (plan.change) {
           await fixes().setProject(uid, plan.change, by, at);
           changed.push(uid);
@@ -322,6 +369,7 @@ function buildClassifyRouter(coreApi, {
     folderId: p.folder ? p.folder.id : null,
     classification: p.classification,
     validated: !!p.validated,
+    mffProject: p.mffProject ? p.mffProject.name : null,
     datasets: p.datasets.map(d => ({ id: d.id, name: d.name, match: d.match })),
     imports: p.imports.map(i => ({
       job: i.job, workspaces: i.workspaces, folderName: i.folderName, match: i.match,

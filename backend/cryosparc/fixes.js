@@ -6,7 +6,9 @@
 //
 // A project's row: datasetIds (a list of dataset ids, [] for none) or null when
 // the datasets are not corrected; ownerUserId (an MFF account) or null when the
-// owner is not corrected; validatedAt when the project was marked validated.
+// owner is not corrected; validatedAt when the project was marked validated;
+// projectName, the MFF project it will go into (with its owner), or null.
+// Taking the owner set by hand away takes the name away too.
 // An account's row: mffUserId, or null for "no MFF account". Without a row the
 // automatic match stands.
 
@@ -27,7 +29,10 @@ const projectRow = r => ({
   validatedAt: r.validated_at === null ? null : Number(r.validated_at),
   validatedByName: r.validated_by_name || '',
   updatedAt: Number(r.updated_at),
-  updatedByName: r.updated_by_name || ''
+  updatedByName: r.updated_by_name || '',
+  projectName: r.project_name || null,
+  projectNameAt: r.project_name_at === null || r.project_name_at === undefined ? null : Number(r.project_name_at),
+  projectNameByName: r.project_name_by_name || ''
 });
 
 const accountRow = r => ({
@@ -37,7 +42,7 @@ const accountRow = r => ({
   updatedByName: r.updated_by_name || ''
 });
 
-const empty = row => row.datasetIds === null && row.ownerUserId === null && row.validatedAt === null;
+const empty = row => row.datasetIds === null && row.ownerUserId === null && row.validatedAt === null && !row.projectName;
 
 function createFixStore(pool) {
   return {
@@ -53,15 +58,23 @@ function createFixStore(pool) {
       };
     },
 
-    // change: any of { datasetIds: [ids] | null, ownerUserId: id | null, validated: boolean }
+    // change: any of { datasetIds: [ids] | null, ownerUserId: id | null, validated: boolean,
+    // projectName: text | null }
     // where null puts the automatic value back. by: { id, name }. The row, or null
     // when nothing is corrected any more.
     async setProject(uid, change, by, at) {
       const [[found]] = await pool.query('SELECT * FROM cryoem_cs_project_fixes WHERE project_uid = ?', [uid]);
-      const row = found ? projectRow(found) : { uid, datasetIds: null, ownerUserId: null, validatedAt: null, validatedByName: '' };
+      const row = found ? projectRow(found)
+        : { uid, datasetIds: null, ownerUserId: null, validatedAt: null, validatedByName: '', projectName: null, projectNameAt: null, projectNameByName: '' };
       let validatedBy = found ? found.validated_by : null;
       if ('datasetIds' in change) row.datasetIds = change.datasetIds;
       if ('ownerUserId' in change) row.ownerUserId = change.ownerUserId;
+      const name = 'projectName' in change ? change.projectName : (row.ownerUserId === null ? null : row.projectName);
+      if (name !== row.projectName) {
+        row.projectName = name || null;
+        row.projectNameAt = name ? at : null;
+        row.projectNameByName = name ? by.name : '';
+      }
       if ('validated' in change) {
         row.validatedAt = change.validated ? at : null;
         row.validatedByName = change.validated ? by.name : '';
@@ -73,13 +86,15 @@ function createFixStore(pool) {
       }
       await pool.query(
         `INSERT INTO cryoem_cs_project_fixes (project_uid, dataset_ids, owner_user_id, validated_at, validated_by,
-           validated_by_name, updated_at, updated_by, updated_by_name)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           validated_by_name, updated_at, updated_by, updated_by_name, project_name, project_name_at, project_name_by_name)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE dataset_ids = VALUES(dataset_ids), owner_user_id = VALUES(owner_user_id),
            validated_at = VALUES(validated_at), validated_by = VALUES(validated_by), validated_by_name = VALUES(validated_by_name),
-           updated_at = VALUES(updated_at), updated_by = VALUES(updated_by), updated_by_name = VALUES(updated_by_name)`,
+           updated_at = VALUES(updated_at), updated_by = VALUES(updated_by), updated_by_name = VALUES(updated_by_name),
+           project_name = VALUES(project_name), project_name_at = VALUES(project_name_at), project_name_by_name = VALUES(project_name_by_name)`,
         [uid, row.datasetIds === null ? null : JSON.stringify(row.datasetIds), row.ownerUserId, row.validatedAt, validatedBy,
-          String(row.validatedByName).slice(0, 200), at, by.id, String(by.name).slice(0, 200)]
+          String(row.validatedByName).slice(0, 200), at, by.id, String(by.name).slice(0, 200),
+          row.projectName, row.projectNameAt, String(row.projectNameByName).slice(0, 200)]
       );
       return { ...row, updatedAt: at, updatedByName: by.name };
     },

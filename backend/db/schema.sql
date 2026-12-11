@@ -602,7 +602,9 @@ CREATE TABLE IF NOT EXISTS cryoem_cs_ai_jobs (
 -- which stays shown beside them. Nothing in cryoSPARC is changed by them.
 -- One row per cryoSPARC project, by its number. A NULL column is not corrected:
 -- dataset_ids is a JSON list of cryoem_rd_datasets ids, owner_user_id an MFF
--- account.
+-- account. project_name names the MFF project the cryoSPARC project will go
+-- into: projects with the same owner and the same name are one MFF project. It
+-- is set only once an owner is set by hand. No MFF project is made from it yet.
 CREATE TABLE IF NOT EXISTS cryoem_cs_project_fixes (
   project_uid VARCHAR(20) NOT NULL PRIMARY KEY,
   dataset_ids TEXT NULL,
@@ -612,7 +614,10 @@ CREATE TABLE IF NOT EXISTS cryoem_cs_project_fixes (
   validated_by_name VARCHAR(200) NOT NULL DEFAULT '',
   updated_at BIGINT NOT NULL,
   updated_by BIGINT NOT NULL,
-  updated_by_name VARCHAR(200) NOT NULL DEFAULT ''
+  updated_by_name VARCHAR(200) NOT NULL DEFAULT '',
+  project_name VARCHAR(120) NULL,
+  project_name_at BIGINT NULL,
+  project_name_by_name VARCHAR(200) NOT NULL DEFAULT ''
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- The MFF account a cryoSPARC user is, where it was set by hand. A row with

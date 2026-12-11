@@ -3,7 +3,8 @@
 // proposed owner, and which MFF account each cryoSPARC user is. Administrators
 // and developers correct it here, many rows at once or one cell at a time: a
 // project's datasets and owner, the MFF account of a cryoSPARC user, and a
-// project marked validated. A correction is kept by cryoEM and shown over the
+// project marked validated, and once its owner is set, the name of the MFF
+// project it will go into (the same owner and name make one). A correction is kept by cryoEM and shown over the
 // automatic match, which stays shown next to it. Nothing in cryoSPARC is changed
 // and no MFF project is made from it. From backend/routes/classifyRoutes.js.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -21,12 +22,14 @@ const SHOW = [
   { key: 'proposal', label: 'Proposals' },
   { key: 'unclassified', label: 'Unclassified' },
   { key: 'toDecide', label: 'Owner to decide' },
+  { key: 'noName', label: 'No MFF project name' },
   { key: 'validated', label: 'Validated' },
   { key: 'notValidated', label: 'Not validated' }
 ];
 const shownBy = (p, show) => {
   if (show === 'all') return true;
   if (show === 'toDecide') return !p.owner;
+  if (show === 'noName') return !p.mffProject;
   if (show === 'validated') return !!p.validated;
   if (show === 'notValidated') return !p.validated;
   return p.classification === show;
@@ -57,6 +60,19 @@ const datasetText = p => (p.autoDatasets || p.datasets).map(d => d.name).join(',
 const chosenText = p => p.datasets.map(d => d.name).join(', ');
 const ownerText = o => (o ? `${o.name}${o.username ? ` (${o.username})` : ''}${o.inactive ? ' (inactive)' : ''}` : '');
 const byLine = fix => (fix ? `set by ${fix.updatedByName}, ${formatDateTime(fix.updatedAt)}` : '');
+const nameText = p => (p.mffProject ? p.mffProject.name : '');
+const ownerSet = p => (p.fix && p.fix.owner && p.owner ? p.owner.id : null);
+// the MFF project names already given, by the owner set by hand
+const namesByOwner = projects => {
+  const names = new Map();
+  for (const p of projects) {
+    const owner = ownerSet(p);
+    if (!owner || !p.mffProject) continue;
+    if (!names.has(owner)) names.set(owner, new Set());
+    names.get(owner).add(p.mffProject.name);
+  }
+  return names;
+};
 const peopleText = p => p.people.map(x => `${who(x)} ${LEVELS[x.level]}`).join(', ');
 
 const PROJECT_COLUMNS = {
@@ -71,6 +87,7 @@ const PROJECT_COLUMNS = {
   people: { value: peopleText, type: 'text' },
   owner: { value: p => (p.proposedOwner ? who(p.proposedOwner) : ''), type: 'text' },
   mffOwner: { value: p => ownerText(p.owner), type: 'text' },
+  mffProject: { value: nameText, type: 'text' },
   validated: { value: p => (p.validated ? p.validated.at : null), type: 'date' }
 };
 const ACCOUNT_COLUMNS = {
@@ -175,6 +192,43 @@ function OwnerCell({ coreApi, p, editing, setEditing, canEdit, save, busy }) {
   );
 }
 
+// A text box for an MFF project name, suggesting the names the owner has already
+function NameInput({ coreApi, stateKey, names, listId, onSave, busy, placeholder }) {
+  const [text, setText] = usePageState(coreApi, stateKey, '', isText);
+  const save = () => { if (text.trim()) onSave(text.trim(), () => setText('')); };
+  return (
+    <span>
+      <input style={{ ...styles.input, minWidth: '200px' }} type="text" value={text} list={listId} maxLength={120}
+        placeholder={placeholder} aria-label={placeholder} disabled={busy}
+        onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') save(); }} />
+      <datalist id={listId}>{[...names].sort((a, b) => a.localeCompare(b)).map(n => <option key={n} value={n} />)}</datalist>
+      {' '}<button type="button" style={linkStyle} disabled={busy || !text.trim()} onClick={save}>Save</button>
+    </span>
+  );
+}
+
+// The MFF project cell: a name only once the owner is set by hand
+function ProjectNameCell({ coreApi, p, names, editing, setEditing, canEdit, save, busy }) {
+  const owner = ownerSet(p);
+  return (
+    <>
+      {p.mffProject ? <>{p.mffProject.name}<div style={styles.hint}>by {p.mffProject.byName}, {formatDateTime(p.mffProject.at)}</div></>
+        : <span style={styles.hint}>none</span>}
+      {canEdit && !owner && <div style={styles.hint}>Set the MFF owner first.</div>}
+      {editing && owner ? (
+        <div data-name-editor={p.uid} style={{ minWidth: '240px' }}>
+          <NameInput coreApi={coreApi} stateKey="cryosparc.classify.nameDraft" names={names.get(owner) || []} listId={`cryoem-names-${p.uid}`}
+            busy={busy} placeholder="MFF project name" onSave={(name, clear) => { save({ projectName: name }); clear(); }} />
+          {p.mffProject && (
+            <button type="button" style={linkStyle} disabled={busy} onClick={() => save({ projectName: null })}>Remove the name</button>
+          )}
+          {' '}<button type="button" style={linkStyle} onClick={() => setEditing('')}>Done</button>
+        </div>
+      ) : canEdit && owner && <div><button type="button" style={linkStyle} onClick={() => setEditing(`${p.uid}:name`)}>Change</button></div>}
+    </>
+  );
+}
+
 // The tick box at the head of a table: all rows shown, or none of them
 function SelectAll({ rows, keyOf, selected, setSelected, label }) {
   const keys = rows.map(keyOf);
@@ -187,14 +241,14 @@ function SelectAll({ rows, keyOf, selected, setSelected, label }) {
 
 const toggle = (selected, key) => (selected.includes(key) ? selected.filter(k => k !== key) : [...selected, key]);
 
-function Projects({ coreApi, projects, canEdit, choices, saveProject, busy, selected, setSelected, editing, setEditing }) {
+function Projects({ coreApi, projects, names, canEdit, choices, saveProject, busy, selected, setSelected, editing, setEditing }) {
   const table = useTableSort(coreApi, projects, PROJECT_COLUMNS, 'cryoem.cryosparc.classify.projects');
   const heads = [['uid', 'Project'], ['title', 'Title'], ['created', 'Created'], ['state', 'State'], ['folder', 'Folder'],
     ['datasets', 'Import jobs (automatic)'], ['classification', 'Classification'], ['chosen', 'Datasets'], ['people', 'Access'],
-    ['owner', 'Proposed owner (automatic)'], ['mffOwner', 'MFF owner'], ['validated', 'Validated']];
+    ['owner', 'Proposed owner (automatic)'], ['mffOwner', 'MFF owner'], ['mffProject', 'MFF project'], ['validated', 'Validated']];
   return (
     <div style={styles.scroll}>
-      <table style={{ ...styles.table, minWidth: '1400px' }}>
+      <table style={{ ...styles.table, minWidth: '1550px' }}>
         <thead>
           <tr>
             {canEdit && (
@@ -244,6 +298,10 @@ function Projects({ coreApi, projects, canEdit, choices, saveProject, busy, sele
               </td>
               <td style={{ ...styles.td, minWidth: '160px' }}>
                 <OwnerCell coreApi={coreApi} p={p} editing={canEdit && editing === `${p.uid}:owner`} setEditing={setEditing}
+                  canEdit={canEdit} busy={busy} save={change => saveProject(p.uid, change)} />
+              </td>
+              <td style={{ ...styles.td, minWidth: '160px' }}>
+                <ProjectNameCell coreApi={coreApi} p={p} names={names} editing={canEdit && editing === `${p.uid}:name`} setEditing={setEditing}
                   canEdit={canEdit} busy={busy} save={change => saveProject(p.uid, change)} />
               </td>
               <td style={styles.td}>
@@ -359,7 +417,7 @@ function CryosparcClassification({ coreApi }) {
   const [picked, setPicked] = usePageState(coreApi, 'cryosparc.classify.selected', [], isList);
   const [pickedAccounts, setPickedAccounts] = usePageState(coreApi, 'cryosparc.classify.selectedAccounts', [], isList);
   const [editing, setEditing] = usePageState(coreApi, 'cryosparc.classify.editing', '', isText);
-  const [bulk, setBulk] = usePageState(coreApi, 'cryosparc.classify.bulk', '', ['', 'owner', 'dataset']);
+  const [bulk, setBulk] = usePageState(coreApi, 'cryosparc.classify.bulk', '', ['', 'owner', 'dataset', 'name']);
 
   const load = useCallback(fresh => {
     setReading(true);
@@ -384,7 +442,7 @@ function CryosparcClassification({ coreApi }) {
 
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const projects = useMemo(() => (data ? data.projects : []).filter(p => shownBy(p, show) &&
-    words.every(w => `${p.uid} ${p.title} ${p.dir} ${datasetText(p)} ${chosenText(p)} ${ownerText(p.owner)} ${peopleText(p)} ${p.imports.map(i => i.folderName).join(' ')}`
+    words.every(w => `${p.uid} ${p.title} ${p.dir} ${datasetText(p)} ${chosenText(p)} ${ownerText(p.owner)} ${nameText(p)} ${peopleText(p)} ${p.imports.map(i => i.folderName).join(' ')}`
       .toLowerCase().includes(w))), [data, show, search]); // eslint-disable-line react-hooks/exhaustive-deps
   const accounts = useMemo(() => (data ? data.accounts : []).filter(a => accountShownBy(a, showAccounts) && words.every(w =>
     `${a.login} ${a.name} ${a.mff ? a.mff.username : ''}`.toLowerCase().includes(w))), [data, showAccounts, search]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -395,10 +453,15 @@ function CryosparcClassification({ coreApi }) {
   const many = (body, after) => put('/cryoem/cryosparc/classification/projects', { uids: selected, ...body },
     answer => { setDone(doneText(answer, 'project(s)', s => s.uid)); if (after) after(); });
 
+  const names = useMemo(() => namesByOwner(data ? data.projects : []), [data]);
+  // names to suggest for the selection: those of the owners it has
+  const selectedNames = new Set(data ? data.projects.filter(p => selected.includes(p.uid))
+    .flatMap(p => [...(names.get(ownerSet(p)) || [])]) : []);
   const counts = data ? Object.fromEntries(Object.keys(CLASSES).map(k => [k, data.projects.filter(p => p.classification === k).length])) : {};
   const unmatched = data ? data.accounts.filter(a => !a.mff).length : 0;
   const validated = data ? data.projects.filter(p => p.validated).length : 0;
   const toDecide = data ? data.projects.filter(p => !p.owner).length : 0;
+  const unnamed = data ? data.projects.filter(p => !p.mffProject).length : 0;
   const canEdit = !!(data && data.canEdit);
   const none = !selected.length || busy;
   return (
@@ -436,12 +499,21 @@ function CryosparcClassification({ coreApi }) {
             onClick={() => setBulk(bulk === 'owner' ? '' : 'owner')}>Set owner…</button>
           <button type="button" style={partStyle(bulk === 'dataset')} disabled={!selected.length}
             onClick={() => setBulk(bulk === 'dataset' ? '' : 'dataset')}>Set dataset…</button>
+          <button type="button" style={partStyle(bulk === 'name')} disabled={!selected.length}
+            onClick={() => setBulk(bulk === 'name' ? '' : 'name')}>Set MFF project…</button>
           <button type="button" style={styles.smallButton} disabled={none} onClick={() => many({ validated: true })}>Mark validated</button>
           <button type="button" style={styles.smallButton} disabled={!selected.length} onClick={() => setPicked([])}>Clear selection</button>
           {bulk === 'owner' && selected.length > 0 && UserPicker && (
             <div style={{ minWidth: '260px' }} data-bulk-owner>
               <UserPicker mode="single" placeholder={`Owner of the ${selected.length} selected…`} disabled={busy} value={null}
                 onChange={id => { if (id) many({ ownerUserId: id }, () => setBulk('')); }} />
+            </div>
+          )}
+          {bulk === 'name' && selected.length > 0 && (
+            <div data-bulk-name>
+              <NameInput coreApi={coreApi} stateKey="cryosparc.classify.bulkName" names={selectedNames} listId="cryoem-names-selected"
+                busy={busy} placeholder={`MFF project of the ${selected.length} selected`}
+                onSave={(name, clear) => many({ projectName: name }, () => { clear(); setBulk(''); })} />
             </div>
           )}
           {bulk === 'dataset' && selected.length > 0 && (
@@ -469,12 +541,12 @@ function CryosparcClassification({ coreApi }) {
       {data && (
         <p style={styles.hint}>
           {data.projects.length} projects: {counts.classified} classified, {counts.proposal} with proposals,
-          {' '}{counts.unclassified} unclassified; {toDecide} with the owner to decide; {validated} validated.
+          {' '}{counts.unclassified} unclassified; {toDecide} with the owner to decide; {unnamed} with no MFF project name; {validated} validated.
           {' '}{data.accounts.length} cryoSPARC users, {unmatched} with no MFF account.
         </p>
       )}
       {data && (part === 'projects'
-        ? <Projects coreApi={coreApi} projects={projects} canEdit={canEdit} choices={data.datasetChoices || []}
+        ? <Projects coreApi={coreApi} projects={projects} names={names} canEdit={canEdit} choices={data.datasetChoices || []}
           saveProject={saveProject} busy={busy} selected={selected} setSelected={setPicked} editing={editing} setEditing={setEditing} />
         : <Accounts coreApi={coreApi} accounts={accounts} canEdit={canEdit} saveAccount={saveAccount} busy={busy}
           selected={selectedAccounts} setSelected={setPickedAccounts} editing={editing} setEditing={setEditing} />)}
