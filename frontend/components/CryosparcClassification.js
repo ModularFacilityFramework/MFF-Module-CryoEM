@@ -26,7 +26,10 @@ import { Help } from '../help';
 
 const PARTS = [{ key: 'projects', label: 'cryoSPARC projects' }, { key: 'accounts', label: 'cryoSPARC users' }];
 // A project is done when it has an MFF owner and an MFF project name
-const isDone = p => !!p.owner && !!p.mffProject;
+// done: an MFF owner and a real MFF project linked (a saved name that is not
+// an MFF project yet is still to do)
+const linked = p => !!(p.mffProject && p.mffProject.projectId);
+const isDone = p => !!p.owner && linked(p);
 // A cryoSPARC user is done when it has an MFF account, or is set to have none
 const accountDone = a => !!a.mff || !!(a.mffFix && a.mffFix.none);
 const VIEWS = ['todo', 'done', 'all'];
@@ -35,7 +38,7 @@ const inView = (done, view) => view === 'all' || (view === 'done' ? done : !done
 const NARROW = [
   { key: 'noOwner', label: 'No owner', test: p => !p.owner },
   { key: 'proposedOwner', label: 'Owner only proposed', test: p => !!p.owner && !(p.fix && p.fix.owner) },
-  { key: 'noName', label: 'No MFF project', test: p => !p.mffProject },
+  { key: 'noName', label: 'No MFF project', test: p => !linked(p) },
   { key: 'classified', label: 'Datasets found', test: p => p.classification === 'classified' },
   { key: 'proposal', label: 'Datasets proposed', test: p => p.classification === 'proposal' },
   { key: 'unclassified', label: 'No dataset found', test: p => p.classification === 'unclassified' },
@@ -684,11 +687,13 @@ function CryosparcClassification({ coreApi }) {
     return coreApi.api.put(`/cryoem/cryosparc/classification/projects/${p.uid}`, change)
       .then(res => {
         setRow(p.uid, { state: 'saved', col });
-        const made = res && res.data && res.data.project && res.data.project.made ? res.data.project : null;
+        const got = res && res.data && res.data.project ? res.data.project : null;
+        const made = got && got.made ? got : null;
+        if (got && next.mffProject) next.mffProject = { ...next.mffProject, projectId: got.id, name: got.title, creating: false };
         const createdText = made ? `MFF project ${projectLabel(made)} created, owned by ${personText(next.owner)}. ` : '';
         if (made && typeof coreApi.notifyProjectsChanged === 'function') coreApi.notifyProjectsChanged();
         if (!was && isDone(next)) {
-          const name = made ? projectLabel(made) : next.mffProject.name;
+          const name = got ? projectLabel(got) : next.mffProject.name;
           setMessage(`${createdText}${p.uid} is done: ${personText(next.owner)}, “${name}”.${view === 'todo' ? ' It has left the To do list.' : ''}`);
         } else if (createdText) setMessage(createdText.trim());
       })
