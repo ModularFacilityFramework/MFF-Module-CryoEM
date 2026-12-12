@@ -69,6 +69,8 @@ const notFor = (user, lists, config) => ownerProblem(user, lists, (config.connec
 
 // the pop-up waits at most this long for cryoSPARC's answer about its exports
 const REFRESH_WAIT_MS = 6000;
+// longer for closing lost exports, which also gives access back
+const CLOSE_WAIT_MS = 30000;
 
 // the jobs of an export that cryoSPARC no longer has, by name
 const deletedJobs = row => ((row.progress || {}).jobs || []).filter(j => j.uid && j.status === 'gone')
@@ -80,7 +82,10 @@ function stateWords(row) {
   if (row.status === 'creating') return { key: 'creating', label: `Creating: ${at}`, tone: 'busy' };
   if (row.status === 'stopped') return { key: 'stopped', label: `Stopped at ${at}`, tone: 'bad' };
   if (row.status === 'unknown') return { key: 'unknown', label: `Stopped at ${at}: not known if done`, tone: 'bad' };
-  if (row.status === 'closed') return { key: 'closed', label: 'Left unfinished', tone: 'plain' };
+  if (row.status === 'closed') {
+    const lost = ((row.progress || {}).lost || {}).what;
+    return { key: 'closed', label: lost ? `Closed: ${lost} not in cryoSPARC` : 'Left unfinished', tone: 'plain' };
+  }
   if (row.status === 'failed') return { key: 'not_made', label: 'Failed', tone: 'bad' };
   const job = row.stateJob ? labelOf(row.stateJob) : '';
   const words = {
@@ -242,7 +247,7 @@ function addExportRoutes(router, {
       // what MFF did that was not asked for, e.g. a new workspace on "Continue"
       note: progress.note || '',
       ...uidsOf(settled),
-      workspaceMissing: !!checked && !!progress.workspace && !checked.workspace,
+      workspaceMissing: (!!checked && !!progress.workspace && !checked.workspace) || !!(progress.lost || {}).workspace,
       projectTitle: (progress.project && progress.project.title) || settings.projectTitle ||
         (settings.project && settings.project.title) || '',
       projectDir: (progress.project && progress.project.dir) || '',
@@ -334,6 +339,9 @@ function addExportRoutes(router, {
     if (!found) return { status: 404, json: { error: 'That dataset is not listed any more.' } };
     const settings = readConfig(coreApi);
     const { candidates, unusable, capped } = found.movies;
+    // first: one left unfinished whose workspace or jobs are not in cryoSPARC any
+    // more is closed, so that the window never shows it as waiting for somebody
+    await Promise.race([runs.closeLost(settings, found.dataset.id), new Promise(done => setTimeout(done, CLOSE_WAIT_MS).unref())]);
     // what is in cryoSPARC now, asked for the exports shown (cryoSPARC not answering in time leaves them as they were)
     await Promise.race([runs.refresh(settings, found.dataset.id), new Promise(done => setTimeout(done, REFRESH_WAIT_MS).unref())]);
     const rows = await store().ofDataset(found.dataset.id);
