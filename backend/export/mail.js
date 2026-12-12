@@ -218,7 +218,7 @@ function body(row, first, more = []) {
   const jobs = (row.progress || {}).jobs || [];
   const link = webLink(row);
   return cut([
-    cut(first, 1000), '', `Exported by: ${row.createdByName || 'an MFF user'}`, `Dataset: ${row.datasetPath}`, ...placeLines(row),
+    cut(first, 2000), '', `Exported by: ${row.createdByName || 'an MFF user'}`, `Dataset: ${row.datasetPath}`, ...placeLines(row),
     ...(link ? [`Open in cryoSPARC: ${link}`] : []),
     // the jobs come before what may be long, so that a cut never loses them
     ...(jobs.length ? ['', 'Jobs:', ...jobLines(jobs)] : []),
@@ -259,9 +259,12 @@ const mails = {
       message: body(row, `A job of your export to cryoSPARC failed${at}.`, [...unshared, ...accessLines(row, share)])
     };
   },
-  // the export itself ended while it was being made
-  ended(row, detail) {
-    return { title: title('failed', row), message: body(row, `Your export to cryoSPARC failed. ${detail}`) };
+  // the export itself ended while it was being made: `at`, the step it was at, and
+  // `todo`, what to do about it (runs.js, whatToDo)
+  ended(row, detail, at = '', todo = '') {
+    const how = row.status === 'stopped' || row.status === 'unknown' ? 'stopped' : 'failed';
+    const first = [`Your export to cryoSPARC ${how}${at ? ` at ${at}` : ''}.`, detail, ...(todo ? ['', `What to do: ${todo}`] : [])];
+    return { title: title(how, row), message: body(row, first.join('\n')) };
   },
   notShared(row, why, finished, share) {
     return {

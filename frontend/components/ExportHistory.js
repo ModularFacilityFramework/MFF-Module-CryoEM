@@ -193,6 +193,9 @@ function One({ coreApi, item, onChanged }) {
           {datesInText(item.detail)}
         </div>
       )}
+      {item.todo && (
+        <div style={styles.info} data-todo><b>What to do:</b> {datesInText(item.todo)}</div>
+      )}
       <p style={{ ...styles.hint, marginTop: 0 }}>
         {item.projectTitle && <>Project &quot;{item.projectTitle}&quot;. </>}
         {item.projectDir && <>Folder <span style={styles.path}>{item.projectDir}</span>. </>}

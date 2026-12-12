@@ -65,7 +65,8 @@ const PARTS = {
   workspace: /^W\d{1,9}$/,
   job: /^J\d{1,9}$/,
   user: /^[0-9a-f]{24}$/,
-  input: /^[a-z][a-z0-9_]{0,60}$/
+  // cryoSPARC's own names: Exposure Sets takes "exposures_A"
+  input: /^[A-Za-z][A-Za-z0-9_]{0,60}$/
 };
 const readOnlyPath = name => `/projects/{project_uid}/${name}/{user_id}`;
 const TOKEN_SECONDS = 3600;
@@ -84,7 +85,10 @@ const unreadable = what => { throw new CryosparcError(`cryoSPARC's ${what} could
 function pathOf(template, parts) {
   return template.replace(/\{([a-z]+)\}/g, (all, name) => {
     const value = String(parts[name] === undefined ? '' : parts[name]);
-    if (!PARTS[name] || !PARTS[name].test(value)) throw new CryosparcError(`MFF will not send an unusable ${name} number.`);
+    if (!PARTS[name] || !PARTS[name].test(value)) {
+      const what = name === 'input' ? 'name of a job input' : `${name} number`;
+      throw Object.assign(new CryosparcError(`MFF will not send an unusable ${what}.`), { unsent: true });
+    }
     return value;
   });
 }
@@ -188,7 +192,8 @@ function createSession(connection, routes, { fetchImpl = fetch, waitMs = WAIT_MS
         detail: true
       });
     } catch (err) {
-      err.refused = REFUSALS.includes(err.status);
+      // what MFF itself would not send was not done either
+      err.refused = !!err.unsent || REFUSALS.includes(err.status);
       throw err;
     }
   }

@@ -49,6 +49,35 @@ const stepLabel = key => ({
   preflight: 'the checks', project: 'the project', workspace: 'the workspace', share: 'sharing'
 }[key] || labelOf(key));
 
+// What to do about an export that ended early, in plain words; '' for any other.
+// The e-mail and the history both say it
+function whatToDo(row, waitMs = UNKNOWN_WAIT_MS) {
+  if (row.status === 'failed') {
+    return 'Nothing was made in cryoSPARC. Correct what the message says, then press Export to cryoSPARC again.';
+  }
+  if (row.status !== 'stopped' && row.status !== 'unknown') return '';
+  const progress = row.progress || {};
+  const project = progress.project || {};
+  const jobs = (progress.jobs || []).filter(j => j.uid);
+  const queued = jobs.filter(j => j.queued).length;
+  let where = '';
+  if (progress.workspace) where = `workspace ${progress.workspace.uid} of ${project.uid}`;
+  else if (project.made) where = `the new project ${project.uid}`;
+  const made = where ? `cryoSPARC has ${where}${jobs.length
+    ? `, with ${jobs.length} job${jobs.length > 1 ? 's' : ''} made and ${queued || 'none'} queued` : ''}. ` : '';
+  const history = 'under "Exports of this dataset" (press Export to cryoSPARC on the dataset to see it)';
+  // the tries of a tuned one gave nothing to go on with: going on would not help
+  if (row.step === 'pick' && progress.tune && !Number.isInteger(progress.tune.chosen)) {
+    return `${made}Look at the 2D classes of the tries. Then press Close export ${history} and export again with the diameter typed.`;
+  }
+  if (row.status === 'unknown') {
+    return `${made}MFF does not know whether cryoSPARC did the last step. Press Continue ${history}, from ` +
+      `${Math.ceil(waitMs / 60000)} minutes after it stopped: MFF looks first and makes only what is missing.`;
+  }
+  return `${made}Correct what the message says, then press Continue ${history}: only what is missing is made. ` +
+    'If it cannot be corrected, press Close export and export again.';
+}
+
 // what the jobs add up to: an export whose diameter is still to be chosen is not
 // done when the tries are
 const totalOf = (row, jobs) => {
@@ -320,7 +349,11 @@ function createExportRuns({
     (progress.jobs || []).some(j => j.uid));
 
   // whoever asked is told how an export ended, as they need not have waited for it
-  const tellEnd = (row, detail, progress) => mail.tell(row, `ended ${now()}`, mails.ended({ ...row, progress }, detail), true);
+  const tellEnd = (row, detail, progress, status, step) => {
+    const ended = { ...row, progress, status, step };
+    return mail.tell(row, `ended ${now()}`,
+      mails.ended(ended, detail, step ? stepLabel(step) : '', whatToDo(ended, unknownWaitMs)), true);
+  };
 
   // ends one for which nothing was made: another can be asked for at once. Access
   // taken away from a project that was there already is given back
@@ -331,7 +364,7 @@ function createExportRuns({
     await mail.forget(row.id);
     await store().save(row.id, { status: 'failed', step, detail, progress, updatedAt: now() });
     if (taken && ctx) await sharing.giveBack({ client: ctx.client, config: ctx.config, row: { ...row, status: 'failed', progress } });
-    await tellEnd(row, detail, progress);
+    await tellEnd(row, detail, progress, 'failed', step);
   }
 
   // The first part of a new export: what is asked for is looked at, and what is
@@ -427,7 +460,7 @@ function createExportRuns({
       await store().save(row.id, { status, step, detail, progress, updatedAt: now() });
       // nobody is left without their access
       if (unsharedBy({ ...row, progress })) await sharing.giveBack({ client: ctx.client, config, row: { ...row, status, progress } });
-      await tellEnd(row, detail, progress);
+      await tellEnd(row, detail, progress, status, step);
     }
   }
 
@@ -583,13 +616,12 @@ function createExportRuns({
     const chosen = picking.bestWindow(scores);
     progress.tune = { scores, at: now(), ...(chosen === null ? {} : { chosen }) };
     if (chosen === null) {
-      const detail = `No window tried gave a 2D class better than ${picking.GOOD_CLASS_A} Å. ` +
-        'Look at the 2D classes in cryoSPARC, then export again with the diameter typed.';
+      const detail = `No window tried gave a 2D class better than ${picking.GOOD_CLASS_A} Å.`;
       const status = 'stopped';
       await store().save(row.id, { status, step: 'pick', detail, progress, updatedAt: now() });
       log.log(`[cryoem] export ${row.id} stopped: ${detail}`);
       if (unsharedBy(row)) await sharing.giveBack({ client, config, row: { ...row, status, progress } });
-      await tellEnd(row, detail, progress);
+      await tellEnd(row, detail, progress, status, 'pick');
       return;
     }
     const window = scores[chosen];
@@ -816,4 +848,4 @@ function createExportRuns({
   };
 }
 
-module.exports = { createExportRuns, stepLabel, UNKNOWN_WAIT_MS, UNFINISHED, SHARE_EVERY_MS, Stop };
+module.exports = { createExportRuns, stepLabel, whatToDo, UNKNOWN_WAIT_MS, UNFINISHED, SHARE_EVERY_MS, Stop };

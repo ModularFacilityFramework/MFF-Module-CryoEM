@@ -17,7 +17,7 @@ const path = require('path').posix;
 const { createExportRecords } = require('../export/records');
 const { createExportChecks, checkProblem } = require('../export/checks');
 const { createExportStore } = require('../export/store');
-const { createExportRuns, stepLabel } = require('../export/runs');
+const { createExportRuns, stepLabel, whatToDo } = require('../export/runs');
 const { ACCESS, AGAIN, FINISHED, recipientsOf } = require('../export/mail');
 const { createLookup, ownerProblem, cryosparcUserOf } = require('../export/lookup');
 const { shareProjectNow } = require('../export/sharing');
@@ -79,7 +79,7 @@ function stateWords(row) {
   const at = stepLabel(row.step);
   if (row.status === 'creating') return { key: 'creating', label: `Creating: ${at}`, tone: 'busy' };
   if (row.status === 'stopped') return { key: 'stopped', label: `Stopped at ${at}`, tone: 'bad' };
-  if (row.status === 'unknown') return { key: 'unknown', label: `Outcome unknown at ${at}`, tone: 'bad' };
+  if (row.status === 'unknown') return { key: 'unknown', label: `Stopped at ${at}: not known if done`, tone: 'bad' };
   if (row.status === 'closed') return { key: 'closed', label: 'Left unfinished', tone: 'plain' };
   if (row.status === 'failed') return { key: 'not_made', label: 'Failed', tone: 'bad' };
   const job = row.stateJob ? labelOf(row.stateJob) : '';
@@ -211,7 +211,7 @@ function addExportRoutes(router, {
   const mailLabel = mark => {
     if (mark === FINISHED) return 'Finished';
     if (mark.startsWith(AGAIN)) return 'Finished, sent again';
-    if (mark.startsWith('ended ')) return 'Export failed';
+    if (mark.startsWith('ended ')) return 'Export stopped or failed';
     if (mark.startsWith('jobs ')) return 'A job failed';
     if (mark.startsWith('not shared ')) return 'Not shared';
     return '';
@@ -231,6 +231,8 @@ function addExportRoutes(router, {
       stateAt: settled.stateAt,
       detail: settled.detail,
       waitSeconds: runs.waitLeft(settled),
+      // for one that ended early: what to do about it
+      todo: whatToDo(settled, (exporting.runOptions || {}).unknownWaitMs),
       ...uidsOf(settled),
       projectTitle: (progress.project && progress.project.title) || settings.projectTitle ||
         (settings.project && settings.project.title) || '',
