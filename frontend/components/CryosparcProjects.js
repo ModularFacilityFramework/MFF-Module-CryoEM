@@ -1,7 +1,12 @@
-// The cryoSPARC page's Projects view: one table per research group, "Not
-// assigned" first, one row per project folder. Filters, folded tables, open and
-// ticked rows are page state; each table keeps its own sort (core's).
-import React, { useEffect, useState } from 'react';
+// The cryoSPARC page's Projects view: figures at the top, filters as buttons
+// with their counts, then one table per research group, "Not assigned" first,
+// one row per project folder. Everything is shown: the tables are as wide as
+// the page, long text wraps, the head row stays in view while the page
+// scrolls. A group chosen in a row is saved at once; ticked rows (Shift-click
+// ticks a range) get a group together from the bar at the bottom of the
+// window. Filters, folded tables, open and ticked rows are page state; each
+// table keeps its own sort (core's).
+import React, { useEffect, useRef, useState } from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
 import { headTip } from '../help';
@@ -62,7 +67,7 @@ function GroupSelect({ groups, value, onChange, label, disabled }) {
     .sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true, sensitivity: 'base' }));
   const known = value === null || choices.some(g => g.id === value);
   return (
-    <select aria-label={label} style={{ ...styles.input, fontSize: '12px', padding: '2px 4px', maxWidth: '170px' }}
+    <select aria-label={label} style={{ ...styles.input, fontSize: '12px', padding: '3px 4px', width: '100%' }}
       value={known && value !== null ? String(value) : ''} disabled={disabled}
       onChange={e => onChange(e.target.value ? Number(e.target.value) : null)}>
       <option value="">Not assigned</option>
@@ -243,117 +248,202 @@ function RowDetail({ coreApi, row, groups, canManage, actions, onRemove, now, lo
   );
 }
 
-function GroupTable({ coreApi, section, groups, canManage, selected, onSelect, open, onOpen, onAssign, onRemove, now, logStamp, renderActions, renderDetailActions }) {
+// The page's look: the table is as wide as the page, long text wraps, the head
+// row stays in view while the page scrolls
+const cell = { padding: '8px 10px', verticalAlign: 'top', borderBottom: '1px solid var(--line)', fontSize: '13px', overflowWrap: 'break-word', lineHeight: 1.4 };
+const numberCell = { ...cell, textAlign: 'right', whiteSpace: 'nowrap' };
+const head = {
+  padding: '8px 10px', textAlign: 'left', fontSize: '12px', fontWeight: 600, whiteSpace: 'normal',
+  position: 'sticky', top: 0, zIndex: 2, backgroundColor: 'var(--surface-alt)', borderBottom: '2px solid var(--line)'
+};
+const tableStyle = { width: '100%', tableLayout: 'fixed', borderCollapse: 'separate', borderSpacing: 0, border: '1px solid var(--line)', borderRadius: '6px' };
+const small = { fontSize: '12px', color: 'var(--ink-muted)' };
+const button = { ...styles.smallButton, fontSize: '12px', padding: '3px 10px' };
+const tileStyle = (active, clickable) => ({
+  minWidth: '130px', padding: '10px 18px', textAlign: 'left', borderRadius: '8px', color: 'var(--ink)',
+  cursor: clickable ? 'pointer' : 'default', border: active ? '2px solid var(--brand)' : '1px solid var(--line)',
+  backgroundColor: active ? 'color-mix(in srgb, var(--brand) 10%, var(--surface))' : 'var(--surface)'
+});
+const chipStyle = active => ({
+  padding: '4px 12px', borderRadius: '14px', fontSize: '12px', cursor: 'pointer',
+  border: active ? '1px solid var(--brand)' : '1px solid var(--line)',
+  backgroundColor: active ? 'var(--brand)' : 'var(--surface)', color: active ? 'var(--on-chrome)' : 'var(--ink)'
+});
+
+function Tile({ value, label, note, active, onClick, name }) {
+  const inside = (
+    <>
+      <div style={{ fontSize: '24px', fontWeight: 700, lineHeight: 1.1 }}>{value}</div>
+      <div style={{ fontSize: '13px' }}>{label}</div>
+      {note && <div style={small}>{note}</div>}
+    </>
+  );
+  if (!onClick) return <div style={tileStyle(false, false)} data-tile={name}>{inside}</div>;
+  return <button type="button" aria-pressed={active} style={tileStyle(active, true)} onClick={onClick} data-tile={name}>{inside}</button>;
+}
+
+function Chips({ label, choices, value, onChange }) {
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }} role="group" aria-label={label}>
+      <span style={small}>{label}:</span>
+      {choices.map(c => (
+        <button key={c.key} type="button" aria-pressed={value === c.key} style={chipStyle(value === c.key)}
+          onClick={() => onChange(c.key)}>{c.label} ({c.count})</button>
+      ))}
+    </div>
+  );
+}
+
+// "Saving…", "Saved" or what went wrong, under the group that was changed
+function SaveState({ state }) {
+  if (!state) return null;
+  if (state.state === 'saving') return <div style={small} role="status">Saving…</div>;
+  if (state.state === 'saved') return <div style={{ ...small, color: 'var(--ink)' }} role="status">✓ Saved</div>;
+  return <div style={{ fontSize: '12px', color: 'var(--danger)' }} role="alert" data-save-error>Not saved: {state.text}</div>;
+}
+
+function GroupTable({ coreApi, section, groups, canManage, selected, onTick, open, onOpen, onAssign, onRemove, now, logStamp,
+  renderActions, renderDetailActions, rowStates }) {
   const table = useTableSort(coreApi, section.rows, COLUMNS, `cryoem.cryosparc.group.${section.key}`);
-  const th = (column, text, extra) => (
-    <SortTh coreApi={coreApi} table={table} column={column} label={text} style={{ ...styles.th, ...extra }}>
+  const last = useRef(null);
+  const th = (column, text) => (
+    <SortTh coreApi={coreApi} table={table} column={column} label={text} style={head}>
       {headTip(coreApi, 'cryosparc', TIPS, column, text)}
     </SortTh>
   );
   const columns = 9 + (canManage ? 2 : 0) + (renderActions ? 1 : 0);
   const allTicked = section.rows.every(r => selected.includes(r.id));
+  // Shift-click ticks (or unticks) every row between the last one and this one
+  const tick = (row, e) => {
+    const on = !selected.includes(row.id);
+    let ids = [row.id];
+    if (e.shiftKey && last.current !== null) {
+      const at = table.rows.findIndex(r => r.id === row.id);
+      const from = table.rows.findIndex(r => r.id === last.current);
+      if (at >= 0 && from >= 0) ids = table.rows.slice(Math.min(at, from), Math.max(at, from) + 1).map(r => r.id);
+    }
+    last.current = row.id;
+    onTick(ids, on);
+  };
   return (
-    <div style={styles.scroll}>
-      <table style={styles.table}>
-        <thead>
-          <tr>
-            {canManage && (
-              <th style={styles.th}>
-                <input type="checkbox" aria-label={`Tick all in ${section.name}`} checked={allTicked}
-                  onChange={() => onSelect(section.rows.map(r => r.id), !allTicked)} />
-              </th>
-            )}
-            <th style={styles.th}><span aria-hidden="true" /></th>
-            {th('project', 'Project', { width: '100%' })}
-            {th('number', 'Number')}
-            {th('state', 'State')}
-            {th('files', 'Files')}
-            {th('links', 'Links')}
-            {th('size', 'Size')}
-            {th('counted', 'Counted')}
-            {th('sharing', 'Shared with')}
-            {canManage && <th style={styles.th}>Group</th>}
-            {renderActions && <th style={styles.th}>Actions</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {table.rows.map(row => {
-            const isOpen = open.includes(row.id);
-            return (
-              <React.Fragment key={row.id}>
-                <tr data-row={row.id}>
-                  {canManage && (
-                    <td style={styles.td}>
-                      <input type="checkbox" aria-label={`Tick ${row.path}`} checked={selected.includes(row.id)}
-                        onChange={e => onSelect([row.id], e.target.checked)} />
-                    </td>
-                  )}
-                  <td style={styles.td}>
-                    <button type="button" style={styles.smallButton} aria-expanded={isOpen}
-                      aria-label={`${isOpen ? 'Close' : 'Open'} ${row.path}`} onClick={() => onOpen(row.id)}>
-                      {isOpen ? '▾' : '▸'}
-                    </button>
+    <table style={tableStyle}>
+      <colgroup>
+        {canManage && <col style={{ width: '36px' }} />}
+        <col style={{ width: '42px' }} />
+        <col />
+        <col style={{ width: '70px' }} />
+        <col style={{ width: '112px' }} />
+        <col style={{ width: '74px' }} />
+        <col style={{ width: '66px' }} />
+        <col style={{ width: '80px' }} />
+        <col style={{ width: '92px' }} />
+        <col style={{ width: '20%' }} />
+        {canManage && <col style={{ width: '160px' }} />}
+        {renderActions && <col style={{ width: '104px' }} />}
+      </colgroup>
+      <thead>
+        <tr>
+          {canManage && (
+            <th style={head}>
+              <input type="checkbox" aria-label={`Tick all in ${section.name}`} checked={allTicked} style={{ width: '16px', height: '16px' }}
+                onChange={() => onTick(section.rows.map(r => r.id), !allTicked)} />
+            </th>
+          )}
+          <th style={head}><span aria-hidden="true" /></th>
+          {th('project', 'Project')}
+          {th('number', 'Number')}
+          {th('state', 'State')}
+          {th('files', 'Files')}
+          {th('links', 'Links')}
+          {th('size', 'Size')}
+          {th('counted', 'Counted')}
+          {th('sharing', 'Shared with')}
+          {canManage && <th style={head}>Group</th>}
+          {renderActions && <th style={head}>Actions</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {table.rows.map(row => {
+          const isOpen = open.includes(row.id);
+          const ticked = selected.includes(row.id);
+          const shared = sharingOf(row);
+          const outside = !!shared && shared.outside.length > 0;
+          return (
+            <React.Fragment key={row.id}>
+              <tr data-row={row.id} style={{ backgroundColor: ticked ? 'color-mix(in srgb, var(--brand) 9%, var(--surface))' : undefined }}>
+                {canManage && (
+                  <td style={cell}>
+                    <input type="checkbox" aria-label={`Tick ${row.path}`} title="Shift-click ticks every row between" checked={ticked}
+                      style={{ width: '16px', height: '16px', cursor: 'pointer' }} onChange={() => {}} onClick={e => tick(row, e)} />
                   </td>
-                  <td style={{ ...styles.td, minWidth: '220px' }}>
-                    <div>{rowName(row)}</div>
-                    <div style={styles.path}>{row.path}</div>
-                    <HandDiffers row={row} groups={groups} canManage={canManage} onAssign={onAssign} />
-                    {row.groupSuggestion && canManage && groups.some(g => g.id === row.groupSuggestion.groupId && !g.archived) && (
-                      <div style={styles.hint}>
-                        This looks like the folder that was at {row.groupSuggestion.fromPath}.{' '}
-                        <button type="button" style={styles.smallButton}
-                          onClick={() => onAssign([row.id], row.groupSuggestion.groupId)}>
-                          Keep its group: {groups.find(g => g.id === row.groupSuggestion.groupId).name}
-                        </button>
-                      </div>
-                    )}
-                  </td>
-                  <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>
-                    {row.uid || (row.uidInFolder && (
-                      <span style={{ color: 'var(--ink-muted)' }}>
-                        {row.uidInFolder}<br /><small>from the folder</small>
-                      </span>
-                    ))}
-                  </td>
-                  <td style={styles.td}>
-                    <span style={stateStyle(row.state)} title={datesInText(row.notes.join(' '))}>{stateLabel(row.state)}</span>
-                    {!row.searched && <div style={styles.hint}>outside /home</div>}
-                  </td>
-                  <td style={styles.number}>{atLeast(row, formatNumber(row.files))}</td>
-                  <td style={styles.number}>
-                    {atLeast(row, formatNumber(row.links))}
-                    {row.brokenLinks > 0 && <div style={{ color: 'var(--danger)' }}>{formatNumber(row.brokenLinks)} broken</div>}
-                  </td>
-                  <td style={styles.number}>{atLeast(row, formatBytes(row.bytes))}</td>
-                  <td style={styles.td}>{counted(row, now)}</td>
-                  <td style={{ ...styles.td, minWidth: '130px' }}><SharingCell row={row} /></td>
-                  {canManage && (
-                    <td style={{ ...styles.td, minWidth: '150px' }}>
-                      {['name', 'pi'].includes((row.groupLink || {}).how) ? (
-                        <div>{groupName(groups, row.groupId)}</div>
-                      ) : (
-                        <GroupSelect groups={groups} value={row.handGroupId} label={`Group of ${row.path}`}
-                          onChange={groupId => onAssign([row.id], groupId)} />
-                      )}
-                      <div style={{ ...styles.hint, maxWidth: '190px' }}>{groupSource(row, groups)}</div>
-                    </td>
-                  )}
-                  {renderActions && <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>{renderActions(row)}</td>}
-                </tr>
-                {isOpen && (
-                  <tr>
-                    <td colSpan={columns} style={{ padding: 0, borderBottom: '1px solid var(--line)' }}>
-                      <RowDetail coreApi={coreApi} row={row} groups={groups} canManage={canManage} onRemove={onRemove}
-                        now={now} logStamp={logStamp} actions={renderDetailActions ? renderDetailActions(row) : null} />
-                    </td>
-                  </tr>
                 )}
-              </React.Fragment>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+                <td style={cell}>
+                  <button type="button" style={button} aria-expanded={isOpen}
+                    aria-label={`${isOpen ? 'Close' : 'Open'} ${row.path}`} onClick={() => onOpen(row.id)}>
+                    {isOpen ? '▾' : '▸'}
+                  </button>
+                </td>
+                <td style={cell}>
+                  <div><strong>{rowName(row)}</strong></div>
+                  <div style={styles.path}>{row.path}</div>
+                  <HandDiffers row={row} groups={groups} canManage={canManage} onAssign={onAssign} />
+                  {row.groupSuggestion && canManage && groups.some(g => g.id === row.groupSuggestion.groupId && !g.archived) && (
+                    <div style={small}>
+                      This looks like the folder that was at {row.groupSuggestion.fromPath}.{' '}
+                      <button type="button" style={button}
+                        onClick={() => onAssign([row.id], row.groupSuggestion.groupId)}>
+                        Keep its group: {groups.find(g => g.id === row.groupSuggestion.groupId).name}
+                      </button>
+                    </div>
+                  )}
+                </td>
+                <td style={cell}>
+                  {row.uid || (row.uidInFolder && (
+                    <span style={{ color: 'var(--ink-muted)' }}>{row.uidInFolder}<br /><small>from the folder</small></span>
+                  ))}
+                </td>
+                <td style={cell}>
+                  <span style={{ ...stateStyle(row.state), whiteSpace: 'normal' }}>{stateLabel(row.state)}</span>
+                  {!row.searched && <div style={small}>outside /home</div>}
+                  {row.notes.map(note => <div key={note} style={small}>{datesInText(note)}</div>)}
+                </td>
+                <td style={numberCell}>{atLeast(row, formatNumber(row.files))}</td>
+                <td style={numberCell}>
+                  {atLeast(row, formatNumber(row.links))}
+                  {row.brokenLinks > 0 && <div style={{ color: 'var(--danger)' }}>{formatNumber(row.brokenLinks)} broken</div>}
+                </td>
+                <td style={numberCell}>{atLeast(row, formatBytes(row.bytes))}</td>
+                <td style={cell}>{counted(row, now)}</td>
+                <td style={{ ...cell, ...(outside ? { backgroundColor: 'color-mix(in srgb, var(--status-warn) 14%, transparent)' } : {}) }}>
+                  <SharingCell row={row} />
+                </td>
+                {canManage && (
+                  <td style={cell}>
+                    {['name', 'pi'].includes((row.groupLink || {}).how) ? (
+                      <div>{groupName(groups, row.groupId)}</div>
+                    ) : (
+                      <GroupSelect groups={groups} value={row.handGroupId} label={`Group of ${row.path}`}
+                        onChange={groupId => onAssign([row.id], groupId)} />
+                    )}
+                    <div style={small}>{groupSource(row, groups)}</div>
+                    <SaveState state={rowStates[row.id]} />
+                  </td>
+                )}
+                {renderActions && <td style={cell}>{renderActions(row)}</td>}
+              </tr>
+              {isOpen && (
+                <tr>
+                  <td colSpan={columns} style={{ padding: 0, borderBottom: '1px solid var(--line)' }}>
+                    <RowDetail coreApi={coreApi} row={row} groups={groups} canManage={canManage} onRemove={onRemove}
+                      now={now} logStamp={logStamp} actions={renderDetailActions ? renderDetailActions(row) : null} />
+                  </td>
+                </tr>
+              )}
+            </React.Fragment>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 
@@ -364,6 +454,8 @@ function CryosparcProjects({ coreApi, data, reload, canManage, renderActions, re
   const [selected, setSelected] = usePageState(coreApi, 'cryosparc.selected', [], isIds);
   const [bulkGroup, setBulkGroup] = useState(null);
   const [problem, setProblem] = useState('');
+  const [message, setMessage] = useState('');
+  const [rowStates, setRowStates] = useState({});
 
   const states = [...new Set(data.rows.map(r => r.state))].sort((a, b) => stateLabel(a).localeCompare(stateLabel(b)));
   const mounts = [...new Set(data.rows.map(r => r.mount).filter(Boolean))].sort();
@@ -374,95 +466,123 @@ function CryosparcProjects({ coreApi, data, reload, canManage, renderActions, re
   const mismatched = data.rows.filter(r => { const s = sharingOf(r); return !!s && s.outside.length > 0; });
   // a saved "only these" filters nothing once there are none
   const onlyMismatched = filters.mismatched === true && mismatched.length > 0;
-  const shown = data.rows.filter(r => (!state || r.state === state) && (!mount || r.mount === mount) &&
-    (!onlyMismatched || mismatched.includes(r)) &&
-    (!search || [r.title, r.path, r.uid, r.uidInFolder, r.owner].some(v => v && v.toLowerCase().includes(search))));
+  const searched = data.rows.filter(r => !search || [r.title, r.path, r.uid, r.uidInFolder, r.owner].some(v => v && v.toLowerCase().includes(search)));
+  const keep = (r, skip) => (skip === 'state' || !state || r.state === state) && (skip === 'mount' || !mount || r.mount === mount) &&
+    (!onlyMismatched || mismatched.includes(r));
+  const shown = searched.filter(r => keep(r));
   const sections = byGroup(shown, data.groups);
   const logStamp = `${data.refreshedAt} ${(data.unresolved || []).map(a => `${a.id}:${a.status}`).join()}`;
   const ticked = shown.filter(r => selected.includes(r.id)).map(r => r.id);
+  const all = totals(data.rows);
+  const notAssigned = data.rows.filter(r => r.groupId === null || !data.groups.some(g => g.id === r.groupId)).length;
 
   const set = (key, value) => setFilters({ ...filters, [key]: value });
   const toggle = (list, setList, value) => setList(list.includes(value) ? list.filter(v => v !== value) : [...list, value]);
   const listed = new Set(data.rows.map(r => r.id));
-  const select = (ids, on) => setSelected(current => {
+  const tick = (ids, on) => setSelected(current => {
     const kept = current.filter(id => listed.has(id) && !ids.includes(id));
     return on ? [...kept, ...ids] : kept;
   });
-  const send = (request, after) => {
+  const assign = (ids, groupId, after) => {
     setProblem('');
-    return request.then(after).catch(err => setProblem(errorText(err))).finally(reload);
+    setMessage('');
+    setRowStates(s => ({ ...s, ...Object.fromEntries(ids.map(id => [id, { state: 'saving' }])) }));
+    return coreApi.api.post('/cryoem/cryosparc/groups', { ids, groupId })
+      .then(() => {
+        setRowStates(s => ({ ...s, ...Object.fromEntries(ids.map(id => [id, { state: 'saved' }])) }));
+        if (ids.length > 1) setMessage(`${ids.length} projects given to ${groupId === null ? 'no group' : groupName(data.groups, groupId)}.`);
+        if (after) after();
+      })
+      .catch(err => {
+        const text = errorText(err);
+        setRowStates(s => ({ ...s, ...Object.fromEntries(ids.map(id => [id, { state: 'error', text }])) }));
+        if (ids.length > 1) setProblem(text);
+      })
+      .finally(reload);
   };
-  const assign = (ids, groupId, after) => send(coreApi.api.post('/cryoem/cryosparc/groups', { ids, groupId }), after);
-  const remove = row => send(coreApi.api.post(`/cryoem/cryosparc/rows/${row.id}/remove-from-list`, {}));
+  const remove = row => {
+    setProblem('');
+    return coreApi.api.post(`/cryoem/cryosparc/rows/${row.id}/remove-from-list`, {})
+      .catch(err => setProblem(errorText(err))).finally(reload);
+  };
+
+  const stateChoices = [{ key: '', label: 'All', count: searched.filter(r => keep(r, 'state')).length },
+    ...states.map(s => ({ key: s, label: stateLabel(s), count: searched.filter(r => r.state === s && keep(r, 'state')).length }))];
+  const mountChoices = [{ key: '', label: 'All', count: searched.filter(r => keep(r, 'mount')).length },
+    ...mounts.map(m => ({ key: m, label: m, count: searched.filter(r => r.mount === m && keep(r, 'mount')).length }))];
 
   return (
-    <div>
-      <div style={styles.toolbar}>
-        <input type="search" aria-label="Search projects" placeholder="Search title, folder, number, owner"
-          style={{ ...styles.input, minWidth: '260px' }} value={filters.search} onChange={e => set('search', e.target.value)} />
-        <label>State{' '}
-          <select aria-label="Filter by state" style={styles.input} value={state} onChange={e => set('state', e.target.value)}>
-            <option value="">All</option>
-            {states.map(s => <option key={s} value={s}>{stateLabel(s)}</option>)}
-          </select>
-        </label>
-        <label>Disc{' '}
-          <select aria-label="Filter by disc" style={styles.input} value={mount} onChange={e => set('mount', e.target.value)}>
-            <option value="">All</option>
-            {mounts.map(m => <option key={m} value={m}>{m}</option>)}
-          </select>
-        </label>
-        <span style={styles.hint}>{shown.length} of {data.rows.length} shown</span>
+    <div data-projects-view>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
+        <Tile name="projects" value={data.rows.length} label="Projects" active={!onlyMismatched}
+          note={`${notAssigned} not in a group`} onClick={onlyMismatched ? () => set('mismatched', false) : undefined} />
+        <Tile name="size" value={formatBytes(all.bytes) || '0 B'} label="On disc"
+          note={all.counted < data.rows.length ? `in the ${all.counted} counted` : 'all counted'} />
+        <Tile name="mismatched" value={mismatched.length} label="Shared outside their group" active={onlyMismatched}
+          note={mismatched.length ? (onlyMismatched ? 'only these shown; click for all' : 'click to show only these') : 'none'}
+          onClick={mismatched.length ? () => set('mismatched', !onlyMismatched) : undefined} />
       </div>
-      {data.sharingProblem && (
-        <div style={styles.warn}>Sharing cannot be checked: {data.sharingProblem}</div>
-      )}
-      {mismatched.length > 0 && (
-        <div style={{ ...styles.warn, display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }} data-mismatches>
-          <span>
-            {mismatched.length === 1 ? '1 project is' : `${mismatched.length} projects are`} shared with someone who is
-            not in the project&apos;s group in MFF.
-          </span>
-          <label style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
-            <input type="checkbox" checked={onlyMismatched} onChange={e => set('mismatched', e.target.checked)} />
-            Show only these
-          </label>
-        </div>
-      )}
-      {canManage && ticked.length > 0 && (
-        <div style={{ ...styles.info, display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <strong>{ticked.length} ticked</strong>
-          <GroupSelect groups={data.groups} value={bulkGroup} label="Group for the ticked projects" onChange={setBulkGroup} />
-          <button type="button" style={styles.smallButton} onClick={() => assign(ticked, bulkGroup, () => setSelected([]))}>
-            Assign
-          </button>
-          <button type="button" style={styles.smallButton} onClick={() => setSelected([])}>Untick all</button>
-        </div>
-      )}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px 18px', alignItems: 'center', marginBottom: '10px' }}>
+        <input type="search" aria-label="Search projects" placeholder="Search title, folder, number, owner"
+          style={{ ...styles.input, flex: '0 1 320px' }} value={filters.search} onChange={e => set('search', e.target.value)} />
+        <Chips label="State" choices={stateChoices} value={state} onChange={v => set('state', v)} />
+        {mounts.length > 1 && <Chips label="Disc" choices={mountChoices} value={mount} onChange={v => set('mount', v)} />}
+      </div>
+      <div style={{ ...small, marginBottom: '8px' }}>
+        Showing <strong style={{ color: 'var(--ink)' }}>{shown.length}</strong> of {data.rows.length}.
+        {canManage && ' A group chosen in a row is saved at once. Shift-click ticks every row between.'}
+      </div>
+      {data.sharingProblem && <div style={styles.warn}>Sharing cannot be checked: {data.sharingProblem}</div>}
       {problem && <div style={styles.error} role="alert">{problem}</div>}
-      {!sections.length && <div style={styles.hint}>{data.rows.length ? 'Nothing matches the filters.' : 'No project folder is listed.'}</div>}
+      {message && <div style={styles.info} role="status">{message}</div>}
+      {!sections.length && (
+        <div style={{ padding: '24px', textAlign: 'center', border: '1px dashed var(--line)', borderRadius: '6px' }}>
+          {data.rows.length ? 'Nothing matches what is chosen above.' : 'No project folder is listed.'}
+        </div>
+      )}
       {sections.map(section => {
         const isFolded = folded.includes(section.key);
         const sum = totals(section.rows);
         return (
-          <div key={section.key} style={{ marginBottom: '18px' }} data-group={section.key === NO_GROUP ? 'none' : section.key}>
+          <section key={section.key} style={{ marginBottom: '20px' }} data-group={section.key === NO_GROUP ? 'none' : section.key}>
             <button type="button" aria-expanded={!isFolded} onClick={() => toggle(folded, setFolded, section.key)}
-              style={{ background: 'none', border: 'none', padding: '0 0 6px', cursor: 'pointer', fontSize: '14px', fontWeight: 'bold' }}>
-              {isFolded ? '▸' : '▾'} {section.name}
-              <span style={{ fontWeight: 'normal', color: 'var(--ink-muted)', fontSize: '12px' }}>
-                {' '}· {section.rows.length} project(s) · {formatBytes(sum.bytes)}
+              style={{
+                display: 'flex', gap: '10px', alignItems: 'baseline', width: '100%', textAlign: 'left', cursor: 'pointer',
+                padding: '8px 12px', marginBottom: '6px', borderRadius: '6px', border: '1px solid var(--line)',
+                backgroundColor: 'var(--surface-alt)', color: 'var(--ink)'
+              }}>
+              <span aria-hidden="true">{isFolded ? '▸' : '▾'}</span>
+              <span style={{ fontSize: '15px', fontWeight: 700 }}>{section.name}</span>
+              <span style={small}>
+                {section.rows.length} project(s) · {formatBytes(sum.bytes) || '0 B'}
                 {sum.counted < section.rows.length ? ` in the ${sum.counted} counted` : ''}
+                {isFolded ? ' · folded, click to show' : ''}
               </span>
             </button>
             {!isFolded && (
               <GroupTable coreApi={coreApi} section={section} groups={data.groups} canManage={canManage} now={data.now}
-                selected={selected} onSelect={select} open={open} onOpen={id => toggle(open, setOpen, id)}
-                onAssign={(ids, groupId) => assign(ids, groupId)} onRemove={remove} logStamp={logStamp}
+                selected={selected} onTick={tick} open={open} onOpen={id => toggle(open, setOpen, id)}
+                onAssign={(ids, groupId) => assign(ids, groupId)} onRemove={remove} logStamp={logStamp} rowStates={rowStates}
                 renderActions={renderActions} renderDetailActions={renderDetailActions} />
             )}
-          </div>
+          </section>
         );
       })}
+      {canManage && ticked.length > 0 && (
+        <div data-bulk="groups" style={{
+          position: 'sticky', bottom: 0, zIndex: 5, marginTop: '12px', padding: '10px 14px', borderRadius: '8px',
+          display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center',
+          border: '2px solid var(--brand)', backgroundColor: 'var(--surface)', boxShadow: '0 -4px 16px rgba(0, 0, 0, 0.15)'
+        }}>
+          <strong style={{ fontSize: '14px' }}>{ticked.length} ticked</strong>
+          <span style={small}>Give them the group</span>
+          <div style={{ width: '260px', maxWidth: '100%' }}>
+            <GroupSelect groups={data.groups} value={bulkGroup} label="Group for the ticked projects" onChange={setBulkGroup} />
+          </div>
+          <button type="button" style={button} onClick={() => assign(ticked, bulkGroup, () => setSelected([]))}>Assign</button>
+          <button type="button" style={button} onClick={() => setSelected([])}>Untick all</button>
+        </div>
+      )}
     </div>
   );
 }

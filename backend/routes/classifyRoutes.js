@@ -135,6 +135,15 @@ function buildClassifyRouter(coreApi, {
     : res.status(403).json({ error: 'Only administrators and developers can correct the classification.' }));
   const byOf = user => ({ id: user.id, name: user.username || String(user.id) });
   const choosable = sets => sets.filter(d => !d.loose).map(d => ({ id: d.id, name: d.name, path: d.path }));
+  // every MFF account an owner can be, no-login ones too, in core's order
+  // (first name, last name); a registration nobody has approved is not one
+  const pickable = users => users.filter(u => !Number(u.registration_pending)).map(u => ({
+    id: Number(u.id),
+    name: [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username,
+    username: u.username,
+    ...(u.account_type === 'no_login' ? { noLogin: true } : {}),
+    ...(u.status && u.status !== 'active' ? { inactive: true } : {})
+  }));
 
   const need = coreApi.requirePage ? coreApi.requirePage(PAGES)
     : (req, res) => res.status(403).json({ error: 'This MFF-core is too old for this page.' });
@@ -147,7 +156,7 @@ function buildClassifyRouter(coreApi, {
       const canEdit = mayEdit(req.user);
       return res.json({
         readAt: all.readAt, seesAll: !!viewer.all, why: viewer.why || '', canEdit, ...shown,
-        ...(canEdit ? { datasetChoices: choosable(all.datasets) } : {})
+        ...(canEdit ? { datasetChoices: choosable(all.datasets), people: pickable(await listUsers()) } : {})
       });
     }));
 
