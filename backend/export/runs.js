@@ -11,7 +11,8 @@
 // silently makes a second folder. So: each number is saved as soon as it comes
 // back; before anything is made, MFF looks for it by that number or by the mark
 // in its description; a call that writes is never repeated; and when an answer is
-// lost, the export stops as "outcome unknown" until a person asks it to go on.
+// lost, the export stops as "outcome unknown". Exporting again never waits for
+// an earlier export.
 // Nothing is ever deleted, cleared, killed or queued a second time; the only thing
 // taken away is people's access, while the export runs.
 const { CryosparcError } = require('../cryosparc/client');
@@ -49,47 +50,18 @@ const stepLabel = key => ({
   preflight: 'the checks', project: 'the project', workspace: 'the workspace', share: 'sharing'
 }[key] || labelOf(key));
 
-// What to do about an export that ended early, in plain words; '' for any other.
-// The e-mail and the history both say it, and they speak only of what was seen
-// in cryoSPARC (progress.found).
-//   onPage  said on the export's own row, where the buttons are just below
-function whatToDo(row, waitMs = UNKNOWN_WAIT_MS, onPage = false) {
+// What to do about an export that ended early, in plain words; '' where there
+// is nothing to say
+function whatToDo(row) {
   if (row.status === 'failed') {
     return 'Nothing was made in cryoSPARC. Correct what the message says, then press Export to cryoSPARC again.';
   }
-  if (row.status !== 'stopped' && row.status !== 'unknown') return '';
-  const progress = row.progress || {};
-  const project = progress.project || {};
-  const found = progress.found;
-  const ws = (progress.workspace || {}).uid;
-  const jobs = (progress.jobs || []).filter(j => j.uid);
-  const history = 'under "Exports of this dataset" (press Export to cryoSPARC on the dataset to see it)';
-  const goOn = onPage ? 'the Continue button just below' : `Continue ${history}`;
-  const closeIt = onPage ? 'the Close export button just below' : `Close export ${history}`;
-  const lost = 'There is nothing to continue: MFF closes this export by itself when the export window of the dataset ' +
-    'is opened, and you can then export again.';
-  let seen = '';
-  if (ws && !found) seen = `MFF has not looked in cryoSPARC for ${ws} of ${project.uid} yet. `;
-  else if (ws && found.failed) seen = `MFF could not look in cryoSPARC, so does not say what is there. `;
-  else if (ws && !found.workspace) return `cryoSPARC has no workspace ${ws} in ${project.uid} (MFF looked). ${lost}`;
-  else if (ws) {
-    const missing = jobs.filter(j => !found.jobs.includes(j.uid));
-    if (missing.length) {
-      return `cryoSPARC has workspace ${ws} of ${project.uid}, but not ${missing.map(j => j.uid).join(', ')} (MFF looked). ${lost}`;
-    }
-    seen = `cryoSPARC has workspace ${ws} of ${project.uid}${jobs.length
-      ? ` with ${jobs.length} job${jobs.length > 1 ? 's' : ''}, ${found.queued.length || 'none'} queued` : ''} (MFF looked). `;
-  } else if (project.made) seen = `The new project ${project.uid} was made. `;
-  // the tries of a tuned one gave nothing to go on with: going on would not help
-  if (row.step === 'pick' && progress.tune && !Number.isInteger(progress.tune.chosen)) {
-    return `${seen}Look at the 2D classes of the tries. Then press ${closeIt} and export again with the diameter typed.`;
+  // the tries of a tuned one gave nothing to go on with
+  const tune = (row.progress || {}).tune;
+  if ((row.status === 'stopped' || row.status === 'unknown') && row.step === 'pick' && tune && !Number.isInteger(tune.chosen)) {
+    return 'Look at the 2D classes of the tries, then export again with the diameter typed.';
   }
-  if (row.status === 'unknown') {
-    return `${seen}MFF does not know whether cryoSPARC did the last step. Press ${goOn}, from ` +
-      `${Math.ceil(waitMs / 60000)} minutes after it stopped: MFF looks first and makes only what is missing.`;
-  }
-  return `${seen}Correct what the message says, then press ${goOn}: only what is missing is made. ` +
-    `If it cannot be corrected, press ${onPage ? 'the Close export button' : 'Close export'} and export again.`;
+  return '';
 }
 
 // what the jobs add up to: an export whose diameter is still to be chosen is not
@@ -242,7 +214,19 @@ function createExportRuns({
     const share = await store().shareOf(row.id);
     const open = !!progress.unshare && !!share && share.state !== 'shared';
     const kept = open ? progress.unshare.snapshot || [] : [];
-    progress.unshare = { snapshot: [...kept, ...has.filter(h => !kept.some(k => k.userId === h.userId))], at: now() };
+    const snapshot = [...kept, ...has.filter(h => !kept.some(k => k.userId === h.userId))];
+    // what an earlier export took from this project and has not given back is
+    // given back with this one
+    for (const [exportId, old] of await store().shares()) {
+      if (exportId === row.id || old.state === 'shared') continue;
+      const before = await store().get(exportId);
+      if (!before || ((before.request || {}).settings || {}).mode !== 'existing' ||
+        (((before.progress || {}).project) || {}).id !== progress.project.id) continue;
+      for (const person of ((before.progress.unshare || {}).snapshot || [])) {
+        if (!snapshot.some(k => k.userId === person.userId)) snapshot.push(person);
+      }
+    }
+    progress.unshare = { snapshot, at: now() };
     // written down before anything is taken away
     await ctx.keep();
     if (!(await store().resetShare(row.id, now()))) {
@@ -271,7 +255,7 @@ function createExportRuns({
       }
       return;
     }
-    const marked = list.filter(w => !(progress.dropped || []).includes(w.uid) && hasMarker(w.description, row.marker, 'workspace'));
+    const marked = list.filter(w => hasMarker(w.description, row.marker, 'workspace'));
     if (marked.length > 1) {
       throw new Stop(`More than one workspace carries this export's mark: ${marked.map(w => w.uid).join(', ')}.`);
     }
@@ -322,35 +306,6 @@ function createExportRuns({
       if (!(err instanceof CryosparcError)) log.error(`[cryoem] export check: ${err.stack || err.message}`);
       return { at, failed: true };
     }
-  }
-
-  // "Continue": what was made before is used again only if cryoSPARC still has
-  // all of it. Otherwise: a new workspace and new jobs, and it is said
-  async function startAfresh(ctx) {
-    const { client, progress, settings, row } = ctx;
-    if (!progress.workspace) return;
-    const P = progress.project.uid;
-    const ws = progress.workspace.uid;
-    const made = progress.jobs.filter(j => j.uid);
-    let why = '';
-    if (!(await liveWorkspace(client, P, ws))) why = `cryoSPARC has no workspace ${ws} in ${P}`;
-    else if (made.length) {
-      const found = await client.jobsNamed(P, made.map(j => j.uid));
-      const lost = made.filter(j => !inPlace(found.find(f => f.uid === j.uid), ws)).map(j => j.uid);
-      if (lost.length) why = `cryoSPARC does not have ${lost.join(', ')} in ${ws} of ${P}`;
-    }
-    if (!why) return;
-    const old = made.map(j => j.uid);
-    progress.note = `${why}, so MFF made a new workspace and new jobs.` +
-      (old.length ? ` Not used again: ${old.join(', ')}.` : '');
-    log.log(`[cryoem] export ${row.id}: ${progress.note}`);
-    // the workspace given up carries this export's mark: it is not to be found by it
-    progress.dropped = [...(progress.dropped || []), ws];
-    delete progress.workspace;
-    delete progress.tune;
-    ctx.planned = jobPlan(settings, row.request.files);
-    progress.jobs = [...ctx.planned.map(j => j.key), ...laterKeys(settings)].map(key => ({ key, uid: null, status: '' }));
-    await ctx.keep();
   }
 
   async function makeJobs(ctx) {
@@ -439,7 +394,7 @@ function createExportRuns({
   const tellEnd = (row, detail, progress, status, step) => {
     const ended = { ...row, progress, status, step };
     return mail.tell(row, `ended ${now()}`,
-      mails.ended(ended, detail, step ? stepLabel(step) : '', whatToDo(ended, unknownWaitMs)), true);
+      mails.ended(ended, detail, step ? stepLabel(step) : '', whatToDo(ended)), true);
   };
 
   // ends one for which nothing was made: another can be asked for at once. Access
@@ -483,8 +438,7 @@ function createExportRuns({
 
   //   fresh  its movies have just been looked at, and nothing has been asked of
   //          cryoSPARC for it before
-  //   goingOn  a person asked to go on with one that stopped
-  async function perform(row, config, discRequest, fresh, goingOn = false) {
+  async function perform(row, config, discRequest, fresh) {
     const progress = { jobs: [], ...row.progress };
     const settings = row.request.settings;
     const planned = jobPlan(settings, row.request.files, (progress.tune || {}).chosen);
@@ -519,7 +473,6 @@ function createExportRuns({
       await theProject(ctx);
       await unshare(ctx);
       await ctx.at('workspace');
-      if (goingOn) await startAfresh(ctx);
       await theWorkspace(ctx);
       await makeJobs(ctx);
       await connectAndVerify(ctx);
@@ -577,9 +530,9 @@ function createExportRuns({
     return progress.jobs.filter(j => j.uid);
   }
 
-  function begin(row, config, discRequest, prepare = null, goingOn = false) {
+  function begin(row, config, discRequest, prepare = null) {
     const work = async () => {
-      if (!prepare) return perform(row, config, discRequest, false, goingOn);
+      if (!prepare) return perform(row, config, discRequest, false);
       const next = await prepared(row, prepare);
       return next ? perform(next.row, config, next.discRequest, true) : undefined;
     };
@@ -598,10 +551,6 @@ function createExportRuns({
       ? { ...row, status: 'failed', detail: 'MFF was restarted before anything was made in cryoSPARC.' }
       : { ...row, status: 'unknown', detail: 'MFF was restarted while making it.' };
   };
-
-  // seconds still to wait before an export whose outcome is unknown may go on
-  const waitLeft = row => (row.status === 'unknown'
-    ? Math.max(0, Math.ceil((row.updatedAt + unknownWaitMs - now()) / 1000)) : 0);
 
   // the jobs of an export, as cryoSPARC has them now: written into `progress`.
   // false when there is nothing to ask about
@@ -778,96 +727,63 @@ function createExportRuns({
       const client = followerFor(config);
       const shares = await store().shares();
       for (const row of rows) await followOne(client, row, shares.get(row.id));
-      // kept here only: the row is left to "Continue"
+      // kept here only: the row is not written
       for (const row of early) looked.set(row.id, await lookFor(client, row.progress));
     } catch (err) {
       if (err.errno !== NO_SUCH_TABLE && !(err instanceof CryosparcError)) log.error(`[cryoem] export refresh: ${err.stack || err.message}`);
     }
   }
 
-  // one left unfinished is not shared by MFF; "Share now" still can. Access taken
-  // away from a project that was there already is given back
-  async function close(row, config = null) {
-    await store().save(row.id, { status: 'closed', updatedAt: now() });
-    await mail.forget(row.id);
-    if (unsharedBy(row)) {
-      // if it cannot be done now, the timer does it
-      if (config && config.connection) {
-        await sharing.giveBack({ client: clientFor(config.connection), config, row: { ...row, status: 'closed' } });
-      }
-      return;
-    }
-    await sharing.hold(row.id, 'closed', 'The export was left unfinished, so MFF has not shared the project.');
-  }
-
-  // When the export window is opened: an export left unfinished whose project,
-  // workspace or jobs are not in cryoSPARC any more is closed by MFF, as if
-  // "Close export" had been pressed. Only on an answer from cryoSPARC: where it
-  // cannot be asked, the export stays as it is
-  async function closeIfLost(client, config, row) {
-    const progress = row.progress;
+  // When the export window is opened: an export whose project, workspace or jobs
+  // are not in cryoSPARC any more counts for nothing. It is marked
+  // (progress.lost) and left out of what is shown, no e-mail about it goes any
+  // more, and access it took away is given back. Nothing is deleted. Only on an
+  // answer from cryoSPARC: true lost, false there, null nothing to look for
+  async function isLost(client, progress) {
     const P = progress.project.uid;
     const project = await client.project(P);
-    const projectGone = !project || project.id !== progress.project.id ? 'deleted' : project.removed || '';
-    let lost = projectGone ? [P] : [];
-    let found = null;
-    if (!projectGone) {
-      if (!progress.workspace) return;
-      found = await lookFor(client, progress);
-      if (found.failed) return;
-      lost = found.workspace
-        ? (progress.jobs || []).filter(j => j.uid && !found.jobs.includes(j.uid)).map(j => j.uid)
-        : [progress.workspace.uid];
-    }
-    if (!lost.length) return;
-    // somebody may have gone on with it while cryoSPARC was asked
-    const still = await store().get(row.id);
-    if (!still || active.has(row.id) || still.status !== row.status || still.updatedAt !== row.updatedAt) return;
-    for (const job of progress.jobs || []) {
-      if (job.uid && !(found && found.jobs.includes(job.uid))) {
-        Object.assign(job, { status: 'gone', queueStatus: '', queueMessage: '' });
-      }
-    }
-    const what = lost.length > 3 ? `${lost[0]} and ${lost.length - 1} more` : lost.join(', ');
-    progress.lost = { what: `${what} ${lost.length > 1 ? 'are' : 'is'}`, workspace: !!found && !found.workspace };
-    if (found) progress.found = found;
-    if (projectGone) progress.projectGone = projectGone;
-    const detail = `MFF closed this export: ${progress.lost.what} not in cryoSPARC. There is nothing to press.`;
-    await store().save(row.id, { status: 'closed', detail, progress, updatedAt: now() });
-    looked.delete(row.id);
-    log.log(`[cryoem] export ${row.id}: closed, ${progress.lost.what} not in cryoSPARC`);
-    if (projectGone) {
-      // there is no project left to give access to
-      await mail.forget(row.id);
-      await store().dropShare(row.id);
-      return;
-    }
-    // access taken away and not given back, also one an earlier try left for a
-    // person to decide: it is tried now
-    const share = unsharedBy(row) ? await store().shareOf(row.id) : null;
-    if (share && ['held', 'sharing'].includes(share.state) && !sharing.isActive(row.id)) {
-      await store().moveShare(row.id, share.state, { state: 'pending', why: '', detail: '', updatedAt: now() });
-    }
-    await close({ ...row, status: 'closed', detail, progress }, config);
+    if (!project || project.id !== progress.project.id || project.removed) return true;
+    const ws = (progress.workspace || {}).uid;
+    if (!ws) return null;
+    if (!(await liveWorkspace(client, P, ws))) return true;
+    const made = (progress.jobs || []).filter(j => j.uid);
+    if (!made.length) return false;
+    const found = await client.jobsNamed(P, made.map(j => j.uid));
+    return !made.some(j => inPlace(found.find(f => f.uid === j.uid), ws));
   }
 
-  async function closeLost(config, datasetId) {
+  async function lookForLost(config, datasetId) {
     try {
       if (!config.connection) return;
-      const rows = (await store().ofDataset(datasetId)).map(settle).filter(r => ['stopped', 'unknown'].includes(r.status) &&
-        r.progress && r.progress.project && r.progress.project.uid && !active.has(r.id));
+      const rows = (await store().ofDataset(datasetId)).filter(r => !active.has(r.id) && r.progress &&
+        r.progress.project && r.progress.project.uid);
       if (!rows.length) return;
       const client = followerFor(config);
       for (const row of rows) {
         // one that cannot be asked about does not keep the others waiting
         try {
-          await closeIfLost(client, config, row);
+          const lost = await isLost(client, row.progress);
+          const still = await store().get(row.id);
+          if (lost === null || !still || active.has(row.id)) continue;
+          if (!!still.progress.lost !== lost) {
+            await store().save(row.id, { progress: { ...still.progress, lost } });
+            log.log(`[cryoem] export ${row.id}: ${lost ? 'not in cryoSPARC any more: left out' : 'in cryoSPARC: shown again'}`);
+            if (lost) await mail.forget(row.id);
+            // access taken away that an earlier try left for a person: tried once more
+            const share = lost && unsharedBy(still) ? await store().shareOf(row.id) : null;
+            if (share && ['held', 'sharing'].includes(share.state) && !sharing.isActive(row.id)) {
+              await store().moveShare(row.id, share.state, { state: 'pending', why: '', detail: '', updatedAt: now() });
+            }
+          }
+          if (lost && unsharedBy(still)) {
+            await sharing.giveBack({ client: clientFor(config.connection), config, row: settle(still) });
+          }
         } catch (err) {
-          if (!(err instanceof CryosparcError)) log.error(`[cryoem] export ${row.id} closing: ${err.stack || err.message}`);
+          if (!(err instanceof CryosparcError)) log.error(`[cryoem] export ${row.id} looking: ${err.stack || err.message}`);
         }
       }
     } catch (err) {
-      if (err.errno !== NO_SUCH_TABLE) log.error(`[cryoem] export closing: ${err.stack || err.message}`);
+      if (err.errno !== NO_SUCH_TABLE) log.error(`[cryoem] export looking: ${err.stack || err.message}`);
     }
   }
 
@@ -899,7 +815,8 @@ function createExportRuns({
       const rows = (await store().all()).filter(r => waitsToShare(r, shares.get(r.id)) || (!sharesOnly &&
         r.status === 'created' && (owes(r) || (owedAgain.has(r.id) && r.state !== 'gone') || (!['done', 'gone'].includes(r.state) &&
         // a tuned one goes on by itself, also after it waited for a person
-        (watched || ['queued', 'running', ''].includes(r.state) || (r.state === 'waiting' && tunePending(r)))))));
+        (watched || ['queued', 'running', ''].includes(r.state) || (r.state === 'waiting' && tunePending(r)))))))
+        .filter(r => !(r.progress || {}).lost || (unsharedBy(r) && waitsToShare(r, shares.get(r.id))));
       if (!sharesOnly) followedAt = now();
       if (!rows.length) {
         if (!sharesOnly) followProblem = '';
@@ -916,8 +833,7 @@ function createExportRuns({
         }
         for (const row of rows) {
           const share = shares.get(row.id);
-          // only a finished export's row is written: one that stopped may be
-          // gone on with at any moment
+          // only a finished export's row is written
           if (row.status === 'created') await followOne(follower.client, row, share);
           else await askJobs(follower.client, row.progress);
           if (triesDone(row)) {
@@ -957,15 +873,6 @@ function createExportRuns({
       return id;
     },
 
-    // goes on with one that stopped, from what is there already
-    async resume({ user, config, row, discRequest }) {
-      await store().save(row.id, { status: 'creating', step: 'preflight', detail: '', updatedAt: now() });
-      log.log(`[cryoem] export ${row.id}: gone on with by user ${user.id}`);
-      looked.delete(row.id);
-      begin(await store().get(row.id), config, discRequest, null, true);
-    },
-
-    close,
 
     sharing,
     mail,
@@ -987,13 +894,12 @@ function createExportRuns({
 
     isActive: id => active.has(id),
     settle,
-    waitLeft,
     unfinished: row => UNFINISHED.includes(row.status),
 
     follow,
     verify,
     refresh,
-    closeLost,
+    lookForLost,
     // what the history last saw in cryoSPARC of one that ended early
     looked: id => looked.get(id) || null,
     // while somebody looks: not more often than every half minute, and without

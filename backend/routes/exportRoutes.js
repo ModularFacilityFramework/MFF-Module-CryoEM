@@ -69,8 +69,10 @@ const notFor = (user, lists, config) => ownerProblem(user, lists, (config.connec
 
 // the pop-up waits at most this long for cryoSPARC's answer about its exports
 const REFRESH_WAIT_MS = 6000;
-// longer for closing lost exports, which also gives access back
-const CLOSE_WAIT_MS = 30000;
+// longer for looking whether earlier exports are still there
+const LOOK_WAIT_MS = 15000;
+// an export that is not in cryoSPARC any more counts for nothing: never shown
+const counted = rows => rows.filter(row => !(row.progress || {}).lost);
 
 // the jobs of an export that cryoSPARC no longer has, by name
 const deletedJobs = row => ((row.progress || {}).jobs || []).filter(j => j.uid && j.status === 'gone')
@@ -82,10 +84,7 @@ function stateWords(row) {
   if (row.status === 'creating') return { key: 'creating', label: `Creating: ${at}`, tone: 'busy' };
   if (row.status === 'stopped') return { key: 'stopped', label: `Stopped at ${at}`, tone: 'bad' };
   if (row.status === 'unknown') return { key: 'unknown', label: `Stopped at ${at}: not known if done`, tone: 'bad' };
-  if (row.status === 'closed') {
-    const lost = ((row.progress || {}).lost || {}).what;
-    return { key: 'closed', label: lost ? `Closed: ${lost} not in cryoSPARC` : 'Left unfinished', tone: 'plain' };
-  }
+  if (row.status === 'closed') return { key: 'closed', label: 'Left unfinished', tone: 'plain' };
   if (row.status === 'failed') return { key: 'not_made', label: 'Failed', tone: 'bad' };
   const job = row.stateJob ? labelOf(row.stateJob) : '';
   const words = {
@@ -240,14 +239,9 @@ function addExportRoutes(router, {
       state: stateWords(settled),
       stateAt: settled.stateAt,
       detail: settled.detail,
-      waitSeconds: runs.waitLeft(settled),
-      // for one that ended early: what to do about it, from what was seen
-      todo: whatToDo({ ...settled, progress: { ...progress, ...(seen ? { found: seen } : {}) } },
-        (exporting.runOptions || {}).unknownWaitMs, true),
-      // what MFF did that was not asked for, e.g. a new workspace on "Continue"
-      note: progress.note || '',
+      todo: whatToDo(settled),
       ...uidsOf(settled),
-      workspaceMissing: (!!checked && !!progress.workspace && !checked.workspace) || !!(progress.lost || {}).workspace,
+      workspaceMissing: !!checked && !!progress.workspace && !checked.workspace,
       projectTitle: (progress.project && progress.project.title) || settings.projectTitle ||
         (settings.project && settings.project.title) || '',
       projectDir: (progress.project && progress.project.dir) || '',
@@ -291,7 +285,7 @@ function addExportRoutes(router, {
   async function detailed(rows, user) {
     const shares = rows.length ? await store().shares() : new Map();
     const mails = rows.length ? await store().mails() : [];
-    return rows.map(row => ({
+    return counted(rows).map(row => ({
       ...detail(row, shares, mails), ...(user ? { canResend: mayResend(user, row) } : {})
     }));
   }
@@ -317,7 +311,7 @@ function addExportRoutes(router, {
       if (err.errno !== NO_SUCH_TABLE) console.error(`[cryoem] export summaries: ${err.message}`);
     }
     // newest first
-    for (const row of rows) {
+    for (const row of counted(rows)) {
       const known = byDataset[row.datasetId];
       if (known) known.earlier += 1;
       else {
@@ -339,9 +333,8 @@ function addExportRoutes(router, {
     if (!found) return { status: 404, json: { error: 'That dataset is not listed any more.' } };
     const settings = readConfig(coreApi);
     const { candidates, unusable, capped } = found.movies;
-    // first: one left unfinished whose workspace or jobs are not in cryoSPARC any
-    // more is closed, so that the window never shows it as waiting for somebody
-    await Promise.race([runs.closeLost(settings, found.dataset.id), new Promise(done => setTimeout(done, CLOSE_WAIT_MS).unref())]);
+    // first: earlier exports that are not in cryoSPARC any more are put aside
+    await Promise.race([runs.lookForLost(settings, found.dataset.id), new Promise(done => setTimeout(done, LOOK_WAIT_MS).unref())]);
     // what is in cryoSPARC now, asked for the exports shown (cryoSPARC not answering in time leaves them as they were)
     await Promise.race([runs.refresh(settings, found.dataset.id), new Promise(done => setTimeout(done, REFRESH_WAIT_MS).unref())]);
     const rows = await store().ofDataset(found.dataset.id);
@@ -779,68 +772,6 @@ function addExportRoutes(router, {
     }
   }
   router.post('/rawdata/datasets/:id/export', guard, express.json(), handle('export start', (req, res) => startExport(req, res)));
-
-  // an export that stopped, found again
-  async function unfinishedOne(req, res) {
-    const row = await store().get(toId(req.params.exportId));
-    if (!row) {
-      res.status(404).json({ error: 'That export is not listed.' });
-      return null;
-    }
-    const settled = runs.settle(row);
-    if (runs.isActive(row.id) || !['stopped', 'unknown'].includes(settled.status)) {
-      res.status(409).json({ error: 'That export is not stopped.' });
-      return null;
-    }
-    return settled;
-  }
-
-  router.post('/rawdata/exports/:exportId/continue', guard, handle('export continue', async (req, res) => {
-    const all = theParts();
-    const row = await unfinishedOne(req, res);
-    if (!row) return undefined;
-    const no = error => {
-      console.log(`[cryoem] export ${row.id}: "Continue" refused for user ${req.user.id}: ${error}`);
-      return res.status(409).json({ error });
-    };
-    const wait = runs.waitLeft(row);
-    if (wait) {
-      return no(`cryoSPARC may still be doing what was last asked. Look in cryoSPARC, and try again in ${wait} seconds.`);
-    }
-    const importMade = (row.progress.jobs || []).some(j => j.key === 'import' && j.uid);
-    if (!importMade) {
-      // the movies will be looked at again: the dataset must still be usable
-      const found = await offered(all, row.datasetId);
-      if (!found || found.blocked) return no(found ? found.blocked : 'That dataset is not listed any more.');
-    }
-    const config = readConfig(coreApi);
-    const lists = await lookUp(config, { fresh: true });
-    if (lists.problem) return no(lists.problem);
-    const notTheirs = notFor(req.user, lists, config);
-    if (notTheirs) return no(notTheirs);
-    const projectMade = !!row.progress.project;
-    await runs.resume({
-      user: req.user,
-      config,
-      row,
-      discRequest: {
-        task: 'exportCheck', dataset: row.datasetPath, pattern: row.request.pattern, xml: null, gain: null,
-        parent: projectMade ? null : (row.request.parent || null),
-        rawFolders: await rawFoldersOf(all, row.datasetPath), home: all.config.home
-      }
-    });
-    return res.status(202).json({ export: await oneDetail(row.id, req.user) });
-  }));
-
-  // "Close export": MFF stops working on it. What is there in cryoSPARC stays
-  // there, and another export of the dataset can be made
-  router.post('/rawdata/exports/:exportId/close', guard, handle('export close', async (req, res) => {
-    const row = await unfinishedOne(req, res);
-    if (!row) return undefined;
-    await runs.close(row, readConfig(coreApi));
-    console.log(`[cryoem] export ${row.id}: closed by user ${req.user.id}`);
-    return res.json({ export: await oneDetail(row.id, req.user) });
-  }));
 
   // "Share now": a person has seen why MFF did not share a new project by itself
   router.post('/rawdata/exports/:exportId/share', guard, handle('export share now', async (req, res) => {

@@ -1,7 +1,6 @@
-// The exports of one dataset: what each made in cryoSPARC, what its jobs are
-// doing, and for one that stopped, "Continue" or "Close export". Which one is
-// open (kept by the pop-up, which opens one it starts) and the sorting are page
-// state.
+// The exports of one dataset: what each made in cryoSPARC and what its jobs are
+// doing. One that is not in cryoSPARC any more is not listed. Which one is open
+// (kept by the pop-up, which opens one it starts) and the sorting are page state.
 import React, { useState } from 'react';
 import { useTableSort } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
@@ -193,23 +192,8 @@ function One({ coreApi, item, onChanged }) {
           {datesInText(item.detail)}
         </div>
       )}
-      {item.note && <div style={styles.warn} data-note>{datesInText(item.note)}</div>}
       {item.todo && (
         <div style={styles.info} data-todo><b>What to do:</b> {datesInText(item.todo)}</div>
-      )}
-      {/* right under what says to press them: the tables below are long */}
-      {stopped && (
-        <>
-          <div style={{ ...row, margin: '6px 0' }} data-stopped-buttons>
-            <button type="button" style={button(working || item.waitSeconds > 0)}
-              disabled={working || item.waitSeconds > 0} onClick={() => post('continue')}>Continue</button>
-            <button type="button" style={styles.smallButton} disabled={working} onClick={() => post('close')}>
-              Close export
-            </button>
-          </div>
-          {item.waitSeconds > 0 && <p style={styles.hint}>Wait about {Math.ceil(item.waitSeconds / 60)} min.</p>}
-          {problem && <div style={styles.error} role="alert">{problem}</div>}
-        </>
       )}
       <p style={{ ...styles.hint, marginTop: 0 }}>
         {item.projectTitle && <>Project &quot;{item.projectTitle}&quot;. </>}
@@ -245,7 +229,7 @@ function One({ coreApi, item, onChanged }) {
           )}
         </div>
       )}
-      {!stopped && problem && <div style={styles.error} role="alert">{problem}</div>}
+      {problem && <div style={styles.error} role="alert">{problem}</div>}
     </div>
   );
 }
@@ -284,14 +268,6 @@ function ExportHistory({ coreApi, exports: list, onChanged, open, setOpen }) {
                 </td>
                 <td style={styles.td}>
                   <Badge state={item.state} />
-                  {/* its buttons are inside the row: said where the row is closed */}
-                  {['stopped', 'unknown'].includes(item.status) && shown !== item.id && (
-                    <div>
-                      <button type="button" style={styles.smallButton} data-open-continue onClick={() => setOpen(item.id)}>
-                        Open to continue
-                      </button>
-                    </div>
-                  )}
                   {item.sharing && item.sharing.state === 'held' && (
                     <div style={{ color: 'var(--danger)', marginTop: '2px' }} data-not-shared>Not shared</div>
                   )}

@@ -200,7 +200,6 @@ function placeLines(row) {
   else if (workspace) {
     lines.push(`${project.made ? 'Workspace' : 'New workspace'}: ${named(workspace.uid, settings.workspaceTitle)}`);
   }
-  if ((row.progress || {}).note) lines.push(row.progress.note);
   if (found && found.failed) lines.push('MFF could not check cryoSPARC: the numbers here are what it asked for.');
   return lines;
 }

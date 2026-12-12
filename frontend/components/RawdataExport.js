@@ -51,10 +51,10 @@ const box = {
 };
 
 // when to ask about the exports again: soon while one is under way, and as soon
-// as one that waits may go on
+// as a sharing that waits may be tried
 function againIn(exports) {
   if (exports.some(e => e.state.tone === 'busy' || (e.sharing && e.sharing.state === 'sharing'))) return EXPORT_BUSY_MS;
-  const waits = exports.flatMap(e => [e.waitSeconds, e.sharing ? e.sharing.waitSeconds : 0])
+  const waits = exports.map(e => (e.sharing ? e.sharing.waitSeconds : 0))
     .filter(seconds => seconds > 0).map(seconds => (seconds + 1) * 1000);
   return Math.min(EXPORT_QUIET_MS, ...waits);
 }
