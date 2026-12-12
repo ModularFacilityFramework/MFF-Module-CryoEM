@@ -13,7 +13,7 @@
 // is still running in the same project, it waits for that one.
 const { CryosparcError } = require('../cryosparc/client');
 const { TESTED_VERSIONS } = require('./checks');
-const { shareDue, shareMoment, STEPS, SHARE_CURATION_AT, sharePeopleOf, unsharedBy } = require('./plan');
+const { shareDue, shareMoment, labelOf, SHARE_CURATION_AT, sharePeopleOf, unsharedBy } = require('./plan');
 const { mails, ADDRESS } = require('./mail');
 const { accountFinder } = require('../cryosparc/groupLinks');
 const { datesInText } = require('../utils/dates');
@@ -243,7 +243,7 @@ function createSharing({
     }
     if (when.failed) {
       const { key, uid, status } = when.failed;
-      const label = (STEPS.find(s => s.key === key) || {}).label || key;
+      const label = labelOf(key);
       const ended = { failed: 'has failed', killed: 'was killed', gone: 'is not in cryoSPARC any more' }[status];
       const detail = `${uid} (${label}) ${ended}, so MFF has not shared the project.`;
       // of a failed job of a finished export, the person has just been told

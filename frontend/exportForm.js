@@ -6,6 +6,48 @@ const NUMBERS = {
   psize_A: 'Pixel size', accel_kv: 'Voltage', cs_mm: 'Spherical aberration (Cs)', total_dose_e_per_A2: 'Total dose'
 };
 
+// ---- particle picking: the box and Fourier crop that go with a diameter, worked
+// out as the server does (backend/export/picking.js) ----
+
+const BOX_PER_DIAMETER = 1.75;
+const CROP_PIXEL_A = 2.4;
+export const TUNE_WINDOWS = [[60, 100], [90, 150], [140, 220]];
+
+function quickAtLeast(value) {
+  const quick = n => [2, 3, 5, 7].reduce((left, prime) => {
+    let rest = left;
+    while (rest % prime === 0) rest /= prime;
+    return rest;
+  }, n) === 1;
+  let n = Math.max(2, Math.ceil(value - 1e-9));
+  if (n % 2) n += 1;
+  while (!quick(n)) n += 2;
+  return n;
+}
+export const boxFor = (maxDiameterA, pixelA) => Math.min(2048, Math.max(32, quickAtLeast(BOX_PER_DIAMETER * maxDiameterA / pixelA)));
+export function cropFor(boxPx, pixelA) {
+  const crop = Math.max(16, quickAtLeast(boxPx * pixelA / CROP_PIXEL_A));
+  return crop < boxPx ? crop : null;
+}
+
+const positive = value => {
+  const n = Number(String(value === undefined || value === null ? '' : value).trim().replace(',', '.'));
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+// the extraction as it will be: what is typed, else what is worked out from the
+// largest diameter and the pixel of the micrographs. null where unknown
+//   { pixelA, boxPx, cropPx, finalPixelA }
+export function extractionOf(form, eer) {
+  const psize = positive(form.import.psize_A);
+  const pixelA = psize && psize / (eer ? positive(form.import.eer_upsamp_factor) || 1 : 1);
+  const typed = form.extract || {};
+  const maxD = positive((form.pick || {}).maxDiameterA);
+  const boxPx = positive(typed.boxPx) || (maxD && pixelA ? boxFor(maxD, pixelA) : null);
+  const cropPx = positive(typed.fourierCropPx) || (boxPx && pixelA ? cropFor(boxPx, pixelA) : null);
+  return { pixelA, boxPx, cropPx, finalPixelA: boxPx && pixelA ? pixelA * boxPx / (cropPx || boxPx) : null };
+}
+
 const valueOf = (values, key) => {
   const found = (values || []).find(v => v.key === key);
   return found ? found.value : '';
@@ -14,7 +56,8 @@ const valueOf = (values, key) => {
 //   names    { project, workspace } suggested titles
 //   values   what was read from the files, or []
 //   projectId  the project that is already this dataset's, or ''
-export function defaultsOf({ names, values, lanes, projectId = '' }) {
+//   earlier    the diameters earlier processing of the sample picked with, or null
+export function defaultsOf({ names, values, lanes, projectId = '', earlier = null }) {
   return {
     mode: 'new',
     projectTitle: names.project,
@@ -38,6 +81,20 @@ export function defaultsOf({ names, values, lanes, projectId = '' }) {
     curate: { on: true, ctf_fit_max: '7' },
     denoise: { on: true },
     junk: { on: true },
+    // picking is on of itself only where earlier processing gives a diameter
+    pick: {
+      on: !!earlier,
+      minDiameterA: earlier ? String(earlier.minDiameterA) : '',
+      maxDiameterA: earlier ? String(earlier.maxDiameterA) : '',
+      elliptical: false
+    },
+    tune: {
+      on: false,
+      micrographs: '300',
+      windows: TUNE_WINDOWS.map(([a, b]) => ({ minDiameterA: String(a), maxDiameterA: String(b) }))
+    },
+    // null: not typed, so shown as worked out
+    extract: { on: true, boxPx: null, fourierCropPx: null },
     queue: true,
     lane: (lanes && lanes[0]) || '',
     // nobody, until the person picks
@@ -47,7 +104,7 @@ export function defaultsOf({ names, values, lanes, projectId = '' }) {
   };
 }
 
-const PARTS = ['import', 'motion', 'ctf', 'curate', 'denoise', 'junk'];
+const PARTS = ['import', 'motion', 'ctf', 'curate', 'denoise', 'junk', 'pick', 'tune', 'extract'];
 
 // the form as shown: the defaults with the person's changes over them. A saved
 // choice of something no longer offered falls back without a word. Only a list
@@ -62,6 +119,7 @@ export function formOf(defaults, changes, offered) {
   delete form.shareFor;
   delete form.sharePicked;
   for (const part of PARTS) form[part] = { ...defaults[part], ...(mine[part] || {}) };
+  if (!Array.isArray(form.tune.windows) || form.tune.windows.length !== TUNE_WINDOWS.length) form.tune.windows = defaults.tune.windows;
   const picked = mine.sharePicked === true && Array.isArray(mine.share);
   form.share = picked && !mine.shareFor ? mine.share : [];
   form.shareChanged = false;
@@ -211,7 +269,11 @@ export function jobsOn(form) {
   const motion = !!form.motion.on;
   const ctf = motion && !!form.ctf.on;
   const curate = ctf && !!form.curate.on;
-  return { motion, ctf, curate, denoise: curate && !!form.denoise.on, junk: curate && !!form.junk.on };
+  const pick = curate && !!(form.pick || {}).on;
+  return {
+    motion, ctf, curate, denoise: curate && !!form.denoise.on, junk: curate && !!form.junk.on,
+    pick, tune: pick && !!(form.tune || {}).on, extract: pick && !!(form.extract || {}).on
+  };
 }
 
 const blank = value => String(value === undefined || value === null ? '' : value).trim() === '';
@@ -238,7 +300,26 @@ export function missingIn(form, { eer, parent, readOnly = true, movies = true, g
     missing.push('Fill in the EER fractions and upsampling.');
   }
   if (!form.lane) missing.push('Choose the cluster lane.');
+  missing.push(...pickingMissing(form));
   return missing;
+}
+
+function pickingMissing(form) {
+  const on = jobsOn(form);
+  if (!on.pick) return [];
+  const window = w => {
+    const min = positive(w.minDiameterA);
+    const max = positive(w.maxDiameterA);
+    return !!min && !!max && min < max;
+  };
+  if (on.tune) {
+    const used = form.tune.windows.filter(w => !(blank(w.minDiameterA) && blank(w.maxDiameterA)));
+    const missing = [];
+    if (!form.queue) missing.push('To tune the diameter, queue the jobs at once.');
+    if (used.length < 2 || !used.every(window)) missing.push('Give two or three diameter windows, each smallest below largest.');
+    return missing;
+  }
+  return window(form.pick) ? [] : ['Give the smallest and largest particle diameter, or tune them.'];
 }
 
 // ---- where the work goes, and who has access to it ----

@@ -1,8 +1,9 @@
 // What an export is to make, worked out from the form: the checking of every
-// value a person sent, the four jobs with their settings, and what their states
+// value a person sent, the jobs with their settings, and what their states
 // add up to. Pure functions: nothing here talks to cryoSPARC.
 const { extensionOf } = require('./pattern');
 const { MAX_GPUS } = require('./gpuLimit');
+const picking = require('./picking');
 
 // the jobs in order; each takes its input from the one before
 const STEPS = [
@@ -17,6 +18,36 @@ const STEPS = [
   { key: 'denoise', type: 'denoise_train', label: 'Micrograph Denoiser', input: 'exposures', from: 'exposures_accepted' },
   { key: 'junk', type: 'junk_detector_v1', label: 'Micrograph Junk Detector', input: 'exposures', from: 'exposures_accepted' }
 ];
+// particle picking and extraction, after those; and, where the diameter is tuned
+// first, the tries: a subset of the micrographs, then per window a pick, an
+// extraction and a 2D classification (jobPlan)
+const PICK = { key: 'pick', type: 'blob_picker_gpu', label: 'Blob Picker' };
+const EXTRACT = { key: 'extract', type: 'extract_micrographs_multi', label: 'Extract From Micrographs' };
+const SUBSET = { key: 'subset', type: 'exposure_sets', label: 'Exposure Sets Tool' };
+const TRIES = [
+  { key: 'trypick', type: PICK.type, label: PICK.label },
+  { key: 'tryext', type: EXTRACT.type, label: EXTRACT.label },
+  { key: 'trycls', type: 'class_2D_new', label: '2D Classification' }
+];
+
+// a job's name by its key
+function labelOf(key) {
+  const found = [...STEPS, PICK, EXTRACT, SUBSET].find(s => s.key === key);
+  if (found) return found.label;
+  const one = /^(trypick|tryext|trycls)([1-9])$/.exec(String(key));
+  return one ? `${TRIES.find(t => t.key === one[1]).label}, try ${one[2]}` : key;
+}
+
+// whether an export's diameter is still to be chosen by its tries
+const tunePending = row => {
+  const pick = (((row || {}).request || {}).settings || {}).pick;
+  return !!(pick && pick.on && pick.tune) && !Number.isInteger((((row || {}).progress || {}).tune || {}).chosen);
+};
+
+// the jobs made only once the tries have chosen
+const laterKeys = settings => (settings.pick && settings.pick.on && settings.pick.tune
+  ? [PICK.key, ...(settings.extract && settings.extract.on ? [EXTRACT.key] : [])] : []);
+
 // Curate Exposures' one limit, "lowest,highest" in Å: an exposure whose CTF fit
 // resolution is a larger number (worse) than the highest is left out. With it
 // the job runs without a person. cryoSPARC's other limits are left empty, so
@@ -148,6 +179,7 @@ function readSettings(body, facts, offered) {
   settings.junk = { on: settings.curate.on && flag(part('junk').on) };
 
   settings.queue = flag(form.queue);
+  readPicking();
   settings.lane = offered.lanes.includes(form.lane) ? form.lane : say('Choose the cluster lane.');
 
   // A project that is there already is shared with nobody while the export runs,
@@ -175,6 +207,60 @@ function readSettings(body, facts, offered) {
   settings.notify = readNotify(form.notify, offered.accounts || [], say);
 
   return problems.length ? { problems } : { settings };
+
+  // Picking follows curation; extraction follows picking. A box or crop left
+  // empty is worked out from the largest diameter and the pixel size
+  function readPicking() {
+    const asked = part('pick');
+    const on = settings.curate.on && flag(asked.on);
+    if (!on) {
+      settings.pick = { on: false };
+      settings.extract = { on: false };
+      return;
+    }
+    const extract = part('extract');
+    const tune = part('tune');
+    const extracting = flag(extract.on);
+    const blankValue = v => v === undefined || v === null || String(v).trim() === '';
+    const window = (given, name) => {
+      const min = need(given.minDiameterA, 20, 1000, `${name}smallest diameter`);
+      const max = need(given.maxDiameterA, 20, 1000, `${name}largest diameter`);
+      if (min !== null && max !== null && !(min < max)) say(`${name}The smallest diameter must be below the largest.`);
+      return { minDiameterA: min, maxDiameterA: max };
+    };
+    settings.pick = { on: true, elliptical: flag(asked.elliptical) };
+    if (flag(tune.on)) {
+      if (!settings.queue) say('To tune the diameter the jobs must be queued.');
+      const given = (Array.isArray(tune.windows) && tune.windows.length ? tune.windows
+        : picking.TUNE_WINDOWS.map(([a, b]) => ({ minDiameterA: a, maxDiameterA: b })))
+        .filter(w => w && !(blankValue(w.minDiameterA) && blankValue(w.maxDiameterA)));
+      if (given.length < 2 || given.length > 3) say('Tuning tries two or three diameter windows.');
+      settings.pick.tune = {
+        micrographs: need(blankValue(tune.micrographs) ? picking.TUNE_MICROGRAPHS : tune.micrographs, 20, 5000,
+          'Micrographs to tune on', { whole: true }),
+        windows: given.slice(0, 3).map((w, i) => window(w, `Window ${i + 1}: `))
+      };
+      settings.extract = extracting ? { on: true, gpus } : { on: false, gpus };
+      return;
+    }
+    Object.assign(settings.pick, window(asked, ''));
+    if (!extracting) {
+      settings.extract = { on: false };
+      return;
+    }
+    const maxD = settings.pick.maxDiameterA;
+    const pixel = imported.psize_A && picking.micrographPixel(imported.psize_A, facts.eer ? imported.eer_upsamp_factor : 1);
+    if (!maxD || !pixel) return;
+    const boxPx = blankValue(extract.boxPx) ? picking.boxFor(maxD, pixel)
+      : need(extract.boxPx, picking.MIN_BOX, picking.MAX_BOX, 'Box size', { whole: true });
+    if (boxPx === null) return;
+    if (boxPx % 2) say('The box size must be even.');
+    if (boxPx * pixel < maxD) say('The box is smaller than the largest particle.');
+    const cropPx = blankValue(extract.fourierCropPx) ? picking.cropFor(boxPx, pixel)
+      : need(extract.fourierCropPx, picking.MIN_CROP, boxPx, 'Fourier crop', { whole: true });
+    if (cropPx !== null && cropPx % 2) say('The Fourier crop must be even.');
+    settings.extract = { on: true, gpus, boxPx, cropPx: cropPx === boxPx ? null : cropPx };
+  }
 }
 
 // who is e-mailed when the export ends: { users: [{ id, name }], emails: [] }.
@@ -208,11 +294,14 @@ function readNotify(given, accounts, say) {
   return { users, emails };
 }
 
-// the settings of each job that is to be made: [{ key, type, label, input, from,
-// params, unset }]. `unset` names settings that must be left at nothing: a
-// project's own defaults could otherwise fill them in
-//   files  { pattern, gain, defect } as full paths, '' for none
-function jobPlan(settings, files) {
+// the settings of each job that is to be made: [{ key, type, label, inputs:
+// [{ slot, of, output }], params, unset }]. `of` is the key of the job that feeds
+// an input. `unset` names settings that must be left at nothing: a project's own
+// defaults could otherwise fill them in
+//   files   { pattern, gain, defect } as full paths, '' for none
+//   chosen  the window the tries chose, where the diameter is tuned: without it
+//           the final pick and extraction are not part of the plan yet
+function jobPlan(settings, files, chosen = null) {
   const imported = settings.import;
   const params = {
     blob_paths: files.pattern,
@@ -255,6 +344,66 @@ function jobPlan(settings, files) {
   if (denoise) jobs.push({ ...step('denoise'), params: {}, unset: [] });
   if (junk) {
     jobs.push({ ...step('junk'), from: denoise ? 'exposures' : 'exposures_accepted', params: {}, unset: [] });
+  }
+  // each of these takes its one input from the one before
+  const chain = jobs.map(({ input, from, ...job }, i) => ({
+    ...job, inputs: input ? [{ slot: input, of: jobs[i - 1].key, output: from }] : []
+  }));
+  if (!(settings.pick && settings.pick.on && settings.curate.on)) return chain;
+  return [...chain, ...pickingJobs(settings, { denoise, junk }, chosen)];
+}
+
+function pickingJobs(settings, { denoise, junk }, chosen) {
+  const { pick, extract } = settings;
+  // picked on the denoised micrographs where there are any, with the junk mask
+  const micrographs = junk ? { of: 'junk', output: 'exposures' }
+    : (denoise ? { of: 'denoise', output: 'exposures' } : { of: 'curate', output: 'exposures_accepted' });
+  const pixel = picking.micrographPixel(settings.import.psize_A,
+    settings.import.eer_upsamp_factor || 1);
+  const pickJob = (step, window, from) => ({
+    ...step,
+    inputs: [{ slot: 'micrographs', ...from }],
+    params: {
+      diameter: window.minDiameterA, diameter_max: window.maxDiameterA, use_ellipse: !!pick.elliptical,
+      use_denoised: denoise, use_junk_masks: junk
+    },
+    unset: []
+  });
+  // extraction is from the motion-corrected micrographs the picker passes on
+  const extractJob = (step, from, boxPx, cropPx) => ({
+    ...step,
+    inputs: [{ slot: 'micrographs', of: from, output: 'micrographs' }, { slot: 'particles', of: from, output: 'particles' }],
+    params: { box_size_pix: boxPx, ...(cropPx ? { bin_size_pix: cropPx } : {}), compute_num_gpus: extract.gpus },
+    unset: cropPx ? [] : ['bin_size_pix']
+  });
+  const sized = window => {
+    const boxPx = picking.boxFor(window.maxDiameterA, pixel);
+    return [boxPx, picking.cropFor(boxPx, pixel)];
+  };
+  if (!pick.tune) {
+    const jobs = [pickJob(PICK, pick, micrographs)];
+    if (extract.on) jobs.push(extractJob(EXTRACT, PICK.key, extract.boxPx, extract.cropPx));
+    return jobs;
+  }
+  const jobs = [{
+    ...SUBSET,
+    inputs: [{ slot: 'exposures_A', ...micrographs }],
+    params: { set_operation: 'split', set_split_num: 1, set_split_size: pick.tune.micrographs, set_split_random: true },
+    unset: []
+  }];
+  pick.tune.windows.forEach((window, i) => {
+    const [a, b, c] = TRIES.map(t => ({ ...t, key: `${t.key}${i + 1}`, label: labelOf(`${t.key}${i + 1}`) }));
+    jobs.push(pickJob(a, window, { of: SUBSET.key, output: 'split_0' }));
+    jobs.push(extractJob(b, a.key, ...sized(window)));
+    jobs.push({
+      ...c, inputs: [{ slot: 'particles', of: b.key, output: 'particles' }],
+      params: { class2D_K: picking.TUNE_CLASSES, compute_num_gpus: extract.gpus }, unset: []
+    });
+  });
+  if (Number.isInteger(chosen) && pick.tune.windows[chosen]) {
+    const window = pick.tune.windows[chosen];
+    jobs.push(pickJob(PICK, window, micrographs));
+    if (extract.on) jobs.push(extractJob(EXTRACT, PICK.key, ...sized(window)));
   }
   return jobs;
 }
@@ -329,7 +478,8 @@ function shareDue(jobs, curationAt = SHARE_CURATION_AT) {
 
 // that moment in words
 function shareMoment(jobs, curationAt = SHARE_CURATION_AT) {
-  const last = jobs.length ? STEPS.find(s => s.key === jobs[jobs.length - 1].key) : null;
+  const key = jobs.length ? jobs[jobs.length - 1].key : null;
+  const last = key ? { key, label: labelOf(key) } : null;
   if (!last) return 'when the last job is completed';
   return last.key === 'curate' && curationAt === 'waiting' ? `when ${last.label} waits for a person`
     : `when ${last.label} is completed`;
@@ -341,5 +491,5 @@ const settled = state => ['done', 'gone', 'built'].includes(state);
 module.exports = {
   STEPS, readSettings, jobPlan, differences, markerOf, hasMarker, descriptionOf, jobTitle,
   stateOf, settled, dayOf, numberIn, shareDue, shareMoment, SHARE_CURATION_AT, readNotify, MAX_NOTIFY_PEOPLE, MAX_NOTIFY_ADDRESSES,
-  sharePeopleOf, unsharedBy, firstAddress, ADDRESS
+  sharePeopleOf, unsharedBy, firstAddress, ADDRESS, labelOf, tunePending, laterKeys
 };

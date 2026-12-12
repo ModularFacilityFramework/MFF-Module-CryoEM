@@ -168,6 +168,8 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   const [read, setRead] = useState(null);
   const [readProblem, setReadProblem] = useState('');
   const [latest, setLatest] = useState(null);
+  // the diameters earlier processing picked with, for the project `for`
+  const [earlier, setEarlier] = useState(null);
   const [nudge, setNudge] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [refused, setRefused] = useState('');
@@ -328,8 +330,22 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   const target = { mode, projectId: listed ? listed.id : (ownProject ? ownProject.id : '') };
   const groupId = targetGroup(lists, target, parent);
   const group = (lists && (lists.groups || []).find(g => g.id === groupId)) || null;
+  // the diameters are looked for in the project the export goes into, if it is there
+  const destination = mode === 'existing' ? (listed || ownProject) : ownProject;
+  const earlierFor = lists ? (destination ? destination.uid : '-') : '';
+  useEffect(() => {
+    if (!earlierFor) return undefined;
+    let stopped = false;
+    api.get(`/cryoem/rawdata/datasets/${dataset.id}/export/diameters`,
+      { params: { project: earlierFor === '-' ? '' : earlierFor }, timeout: 2 * 60 * 1000 })
+      .then(res => { if (!stopped) setEarlier({ ...res.data, for: earlierFor }); })
+      .catch(err => { if (!stopped) setEarlier({ found: null, problem: errorText(err), for: earlierFor }); });
+    return () => { stopped = true; };
+  }, [api, dataset.id, earlierFor]);
+  const earlierNow = earlier && earlier.for === earlierFor ? earlier : null;
   const form = formOf(defaultsOf({
-    names, values, lanes: lists ? lists.lanes : [], projectId: ownProject ? ownProject.id : ''
+    names, values, lanes: lists ? lists.lanes : [], projectId: ownProject ? ownProject.id : '',
+    earlier: (earlierNow || {}).found || null
   }), draft.form, lists);
   // null: not chosen, which is not the same as no gain
   const gainPath = gain === NOT_CHOSEN ? null : gain;
@@ -345,6 +361,8 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   else if (lists.submitProblem) reasons.push(lists.submitProblem);
   if (!chosen) reasons.push('Choose the movies to import.');
   if (gain === NOT_CHOSEN) reasons.push('Choose the gain reference, or None.');
+  // whether picking is on depends on what is found, unless the person has said
+  if (lists && !earlierNow && ((draft.form || {}).pick || {}).on === undefined) reasons.push('Earlier diameters are being looked for.');
   reasons.push(...missingIn(form, {
     eer, parent, readOnly: lists ? lists.readOnly : true, movies: !!chosen, gpu: (options || {}).gpu
   }));
@@ -526,7 +544,7 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
             <ExportSettings coreApi={coreApi} form={form} set={set} values={values} lists={lists} eer={eer}
               gain={gainPath} defects={options.defects.length}
               folder={folder} folded={folded} toggle={toggle} group={group} ownProject={ownProject}
-              gpu={(options || {}).gpu} parent={parent} adopt={setLists} />
+              gpu={(options || {}).gpu} parent={parent} adopt={setLists} earlier={earlierNow} />
             <div style={{ ...row, alignItems: 'center', marginBottom: '10px' }}>
               {draft.form && (
                 <button type="button" style={styles.smallButton}

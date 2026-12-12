@@ -19,7 +19,10 @@ const { runWorker } = require('../cryosparc/runWorker');
 const { createWriter } = require('./client');
 const { NO_SUCH_TABLE } = require('../cryosparc/config');
 const { TESTED_VERSIONS } = require('./checks');
-const { STEPS, jobPlan, differences, hasMarker, descriptionOf, jobTitle, stateOf, unsharedBy, firstAddress } = require('./plan');
+const {
+  jobPlan, differences, hasMarker, descriptionOf, jobTitle, stateOf, unsharedBy, firstAddress, labelOf, tunePending, laterKeys
+} = require('./plan');
+const picking = require('./picking');
 const { createSharing } = require('./sharing');
 const { createExportMail, mails, FINISHED, ADDRESS } = require('./mail');
 const { datesInText } = require('../utils/dates');
@@ -42,10 +45,15 @@ const TOLD = ['failed'];
 // while nobody looks, jobs are asked about this long for the finished e-mail
 const OWED_FOR_MS = 30 * 24 * 60 * 60 * 1000;
 
-const stepLabel = key => {
-  const job = STEPS.find(s => s.key === key);
-  if (job) return job.label;
-  return { preflight: 'the checks', project: 'the project', workspace: 'the workspace', share: 'sharing' }[key] || key;
+const stepLabel = key => ({
+  preflight: 'the checks', project: 'the project', workspace: 'the workspace', share: 'sharing'
+}[key] || labelOf(key));
+
+// what the jobs add up to: an export whose diameter is still to be chosen is not
+// done when the tries are
+const totalOf = (row, jobs) => {
+  const total = stateOf(jobs);
+  return total.state === 'done' && tunePending(row) ? { state: 'running', job: 'pick' } : total;
 };
 
 // an export stopped for a reason that leaves nothing in doubt
@@ -255,29 +263,31 @@ function createExportRuns({
     }
   }
 
-  const feeds = (job, planned, parent) => (job.connections[planned.input] || [])
-    .some(c => c.job === parent && c.output === planned.from);
+  const feeds = (job, input) => (job.connections[input.slot] || [])
+    .some(c => c.job === input.parent && c.output === input.output);
 
   async function connectAndVerify(ctx) {
     const { client, progress, planned } = ctx;
     const P = progress.project.uid;
-    for (let i = 0; i < planned.length; i += 1) {
-      const step = planned[i];
+    for (const step of planned) {
       await ctx.at(step.key);
       const uid = record(progress, step.key).uid;
-      const parent = i ? record(progress, planned[i - 1].key).uid : null;
       let job = await client.job(P, uid);
       if (!job) throw new Stop(`${uid} is not in cryoSPARC any more.`);
       // one that has been queued already, by MFF or by a person, is not touched
       if (job.status !== 'building') continue;
-      if (step.input && !feeds(job, step, parent)) {
-        if ((job.connections[step.input] || []).length) throw new Stop(`${uid} has another input connected.`);
-        await ctx.write(() => client.connect(P, uid, step.input, parent, step.from));
+      const wanted = step.inputs.map(input => ({ ...input, parent: record(progress, input.of).uid }));
+      for (const input of wanted) {
+        if (feeds(job, input)) continue;
+        if ((job.connections[input.slot] || []).length) throw new Stop(`${uid} has another input connected.`);
+        await ctx.write(() => client.connect(P, uid, input.slot, input.parent, input.output));
         job = await client.job(P, uid);
         if (!job) throw new Stop(`${uid} is not in cryoSPARC any more.`);
       }
       const wrong = differences(step, job);
-      if (step.input && !feeds(job, step, parent)) wrong.push(`its input is not connected to ${parent}`);
+      for (const input of wanted) {
+        if (!feeds(job, input)) wrong.push(`its ${input.slot} are not connected to ${input.parent}`);
+      }
       if (wrong.length) throw new Stop(`${uid} (${step.label}) is not as it was asked for: ${wrong.join('; ')}.`);
     }
   }
@@ -356,9 +366,11 @@ function createExportRuns({
   async function perform(row, config, discRequest, fresh) {
     const progress = { jobs: [], ...row.progress };
     const settings = row.request.settings;
-    const planned = jobPlan(settings, row.request.files);
-    for (const job of planned) {
-      if (!progress.jobs.some(j => j.key === job.key)) progress.jobs.push({ key: job.key, uid: null, status: '' });
+    const planned = jobPlan(settings, row.request.files, (progress.tune || {}).chosen);
+    // those the tries will choose are listed from the start, so that nothing is
+    // taken as finished before they are
+    for (const key of [...planned.map(j => j.key), ...laterKeys(settings)]) {
+      if (!progress.jobs.some(j => j.key === key)) progress.jobs.push({ key, uid: null, status: '' });
     }
     let writing = false;
     let step = 'preflight';
@@ -391,7 +403,7 @@ function createExportRuns({
       await connectAndVerify(ctx);
       await queue(ctx);
       const jobs = await jobsAsMade(ctx);
-      const total = stateOf(jobs);
+      const total = totalOf({ ...row, progress }, jobs);
       await store().save(row.id, {
         status: 'created', step: '', detail: '', progress, state: total.state, stateJob: total.job, stateAt: now(),
         updatedAt: now()
@@ -522,7 +534,7 @@ function createExportRuns({
       return;
     }
     const known = progress.jobs.filter(j => j.uid);
-    const total = stateOf(known);
+    const total = totalOf(row, known);
     progress.checkedAt = now();
     const changes = { progress, state: total.state, stateJob: total.job, stateAt: now() };
     // told once for each of these
@@ -532,6 +544,59 @@ function createExportRuns({
       await mail.tell(row, `jobs ${mark}`, mails.jobs(row, total, share), true);
     }
     await store().save(row.id, changes);
+  }
+
+  // whether the tries of a tuned export have all finished, and nothing is chosen yet
+  const triesDone = row => {
+    if (row.status !== 'created' || !tunePending(row) || (row.progress || {}).projectGone) return false;
+    const last = (row.progress.jobs || []).filter(j => /^trycls\d$/.test(j.key));
+    return last.length > 0 && last.every(j => j.uid && j.status === 'completed');
+  };
+
+  // The tries have finished: each window's particles in classes better than
+  // GOOD_CLASS_A are counted from the 2D jobs' own result files, the best window
+  // is kept, and the export goes on to pick and extract with it. Where no window
+  // has a good class the export stops and says so
+  async function chooseWindow(client, config, row) {
+    const progress = row.progress;
+    const P = progress.project.uid;
+    const settings = row.request.settings;
+    const jobs = [];
+    for (const job of progress.jobs.filter(j => /^trycls\d$/.test(j.key))) {
+      const files = await client.classFiles(P, job.uid);
+      if (!files || !files.averages || !files.particles) {
+        log.error(`[cryoem] export ${row.id}: ${job.uid} names no result files to tune by`);
+        return;
+      }
+      jobs.push({ uid: job.uid, ...files });
+    }
+    let answer;
+    try {
+      answer = await run({ task: 'classScores', dir: progress.project.dir, jobs, limitA: picking.GOOD_CLASS_A },
+        { timeoutMs: discTimeoutMs });
+    } catch (err) {
+      // asked again on the next turn
+      log.error(`[cryoem] export ${row.id}: the 2D results could not be read: ${err.message}`);
+      return;
+    }
+    const scores = answer.results.map((r, i) => ({ ...settings.pick.tune.windows[i], job: r.uid, particles: r.particles }));
+    const chosen = picking.bestWindow(scores);
+    progress.tune = { scores, at: now(), ...(chosen === null ? {} : { chosen }) };
+    if (chosen === null) {
+      const detail = `No window tried gave a 2D class better than ${picking.GOOD_CLASS_A} Å. ` +
+        'Look at the 2D classes in cryoSPARC, then export again with the diameter typed.';
+      const status = 'stopped';
+      await store().save(row.id, { status, step: 'pick', detail, progress, updatedAt: now() });
+      log.log(`[cryoem] export ${row.id} stopped: ${detail}`);
+      if (unsharedBy(row)) await sharing.giveBack({ client, config, row: { ...row, status, progress } });
+      await tellEnd(row, detail, progress);
+      return;
+    }
+    const window = scores[chosen];
+    log.log(`[cryoem] export ${row.id}: tuning chose ${window.minDiameterA} to ${window.maxDiameterA} Å ` +
+      `(${scores.map(s => s.particles).join(', ')} particles in good classes)`);
+    await store().save(row.id, { status: 'creating', step: 'preflight', detail: '', progress, updatedAt: now() });
+    begin(await store().get(row.id), config, null);
   }
 
   const followerFor = config => {
@@ -632,6 +697,10 @@ function createExportRuns({
           // gone on with at any moment
           if (row.status === 'created') await followOne(follower.client, row, share);
           else await askJobs(follower.client, row.progress);
+          if (triesDone(row)) {
+            await chooseWindow(follower.client, config, row);
+            continue;
+          }
           if (waitsToShare(row, share) && !(row.progress || {}).projectGone) {
             await sharing.consider({ client: follower.client, config, row: settle(row), share });
           }

@@ -451,6 +451,17 @@ function createWriter(connection, { fetchImpl, waitMs, browseWaitMs = BROWSE_WAI
     // these jobs of one project; one that is gone is simply not in the answer
     jobsNamed: (uid, jobUids) => pages('jobs', [['project_uid', uid], ...jobUids.map(j => ['uid', j])], jobOf, 'list of jobs'),
     job: (uid, job) => orNull(async () => jobOf(await read('job', { parts: { project: uid, job } }))),
+    // the result files of a finished 2D classification, relative to the project's
+    // folder: its classes (with each one's resolution) and its particles
+    classFiles: (uid, job) => orNull(async () => {
+      const record = await read('job', { parts: { project: uid, job } });
+      const outputs = (record && record.spec && record.spec.outputs) || {};
+      const file = (output, result) => {
+        const found = (((outputs[output] || {}).results) || []).find(r => r && r.name === result);
+        return textOf(listOf((found || {}).metafiles).pop(), 300);
+      };
+      return { averages: file('class_averages', 'blob'), particles: file('particles', 'alignments2D') };
+    }),
     // a job and its numbers; null if there is none
     jobResults: (uid, job) => orNull(async () => {
       const record = await read('job', { parts: { project: uid, job } });

@@ -6,6 +6,7 @@ import React from 'react';
 import { usePageState } from '../usePageState';
 import { useTableSort } from '../tableSort';
 import { jobsOn } from '../exportForm';
+import { Picking } from './ExportPicking';
 import { Section, Head, row, column, tick, input, styles, datesInText, exportHelp } from './ExportParts';
 import { Tip } from '../help';
 import { Destination, NotifyWhenDone } from './ExportPeople';
@@ -93,9 +94,10 @@ function Projects({ coreApi, projects, others = [], chosen, choose }) {
 //   parent    the folder a new project is made in
 //   adopt     takes a list read afresh from cryoSPARC
 //   ownProject  the project that is this dataset's already
+//   earlier    { found, problem } of earlier diameters, or null while unread
 //   gpu       the server's { gpus } or { problem }, or undefined while unread
 function ExportSettings({
-  coreApi, form, set, values, lists, eer, gain, defects, folder, folded, toggle, group, ownProject, gpu, parent, adopt
+  coreApi, form, set, values, lists, eer, gain, defects, folder, folded, toggle, group, ownProject, gpu, parent, adopt, earlier
 }) {
   const read = key => values.find(v => v.key === key);
   const tip = (tipKey, words) => <Tip coreApi={coreApi} tab="cryosparc_export" tipKey={tipKey}>{words}</Tip>;
@@ -233,6 +235,7 @@ function ExportSettings({
             <Tick label="Micrograph Junk Detector" checked={on.junk} disabled={!on.curate} onChange={v => set('on', v, 'junk')} />
           </div>
         </div>
+        <Picking coreApi={coreApi} form={form} set={set} eer={eer} earlier={earlier} />
         <div style={{ ...row, marginTop: '10px', alignItems: 'center' }}>
           <Tick label="Queue the jobs at once" checked={form.queue} onChange={v => set('queue', v)} />
           <label style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>

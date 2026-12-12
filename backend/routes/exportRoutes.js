@@ -26,10 +26,11 @@ const { createWriter } = require('../export/client');
 const { addAiRoutes } = require('./aiExport');
 const { readGpuLimit } = require('../export/gpuLimit');
 const { prefill } = require('../export/prefill');
+const { diametersOfJobs } = require('../export/picking');
 const { addReportPrefillRoutes } = require('./reportPrefillRoutes');
 const evidenceOf = require('../export/microscopeEvidence');
 const { suggested, extensionOf } = require('../export/pattern');
-const { readSettings, jobPlan, STEPS, readNotify, firstAddress, unsharedBy } = require('../export/plan');
+const { readSettings, jobPlan, labelOf, readNotify, firstAddress, unsharedBy } = require('../export/plan');
 const { runWorker } = require('../cryosparc/runWorker');
 const { readConfig, NO_SUCH_TABLE } = require('../cryosparc/config');
 const { cleanPath } = require('../cryosparc/paths');
@@ -69,11 +70,9 @@ const notFor = (user, lists, config) => ownerProblem(user, lists, (config.connec
 // the pop-up waits at most this long for cryoSPARC's answer about its exports
 const REFRESH_WAIT_MS = 6000;
 
-const JOB_LABELS = Object.fromEntries(STEPS.map(s => [s.key, s.label]));
-
 // the jobs of an export that cryoSPARC no longer has, by name
 const deletedJobs = row => ((row.progress || {}).jobs || []).filter(j => j.uid && j.status === 'gone')
-  .map(j => `${JOB_LABELS[j.key] || j.key} (${j.uid})`).join(', ');
+  .map(j => `${labelOf(j.key)} (${j.uid})`).join(', ');
 
 // what an export is doing, in a few words, with how it should look
 function stateWords(row) {
@@ -83,7 +82,7 @@ function stateWords(row) {
   if (row.status === 'unknown') return { key: 'unknown', label: `Outcome unknown at ${at}`, tone: 'bad' };
   if (row.status === 'closed') return { key: 'closed', label: 'Left unfinished', tone: 'plain' };
   if (row.status === 'failed') return { key: 'not_made', label: 'Failed', tone: 'bad' };
-  const job = JOB_LABELS[row.stateJob] || '';
+  const job = row.stateJob ? labelOf(row.stateJob) : '';
   const words = {
     built: ['Built, not queued', 'plain'],
     queued: [`Queued: ${job}`, 'busy'],
@@ -245,7 +244,9 @@ function addExportRoutes(router, {
       projectGone: progress.projectGone || '',
       // when MFF last asked cryoSPARC about the project and its jobs
       checkedAt: progress.checkedAt || 0,
-      jobs: (progress.jobs || []).map(j => ({ ...j, label: JOB_LABELS[j.key] || j.key })),
+      jobs: (progress.jobs || []).map(j => ({ ...j, label: labelOf(j.key) })),
+      // where the diameter was tuned: what each window gave, and the one kept
+      tune: progress.tune ? { windows: progress.tune.scores, chosen: Number.isInteger(progress.tune.chosen) ? progress.tune.chosen : null } : null,
       // as exports made before 0.1.65 shared, while they were being made
       shared: progress.share || [],
       sharing: shareDetail(settled, shares.get(settled.id)),
@@ -548,6 +549,51 @@ function addExportRoutes(router, {
   }
   const exportLists = async (req, res) => res.json(await listsFor(req.user, req.query.fresh === '1'));
   router.get('/rawdata/export/cryosparc', guard, handle('export cryoSPARC lists', exportLists));
+
+  // The particle diameters earlier processing of this sample picked with: from the
+  // project chosen, else one an earlier export of the dataset went into, else one
+  // that imported this dataset's movies. Read only.
+  // { found: { minDiameterA, maxDiameterA, project, job, type } | null, problem }
+  async function earlierDiameters(dataset, chosenUid) {
+    const config = readConfig(coreApi);
+    const lists = await lookUp(config);
+    if (lists.problem) return { found: null, problem: lists.problem };
+    const client = (exporting.clientFor || createWriter)(config.connection);
+    const looked = new Set();
+    const lookIn = async uids => {
+      for (const uid of uids) {
+        if (!/^P\d{1,9}$/.test(uid || '') || looked.has(uid)) continue;
+        looked.add(uid);
+        let jobs = [];
+        try {
+          jobs = await client.jobsOfProject(uid);
+        } catch (err) {
+          if (!(err instanceof CryosparcError) || ![403, 404].includes(err.status)) throw err;
+        }
+        const found = diametersOfJobs(jobs);
+        if (found) return { ...found, project: uid };
+      }
+      return null;
+    };
+    try {
+      const rows = await store().ofDataset(dataset.id);
+      const chosen = lists.projects.some(p => p.uid === chosenUid) ? [chosenUid] : [];
+      let found = await lookIn([...chosen, ...rows.map(r => ((r.progress || {}).project || {}).uid)]);
+      if (!found) {
+        const imports = await client.importJobs();
+        found = await lookIn(imports.filter(j => j.path.startsWith(`${dataset.path}/`)).map(j => j.project));
+      }
+      return { found };
+    } catch (err) {
+      if (!(err instanceof CryosparcError)) throw err;
+      return { found: null, problem: err.message };
+    }
+  }
+  router.get('/rawdata/datasets/:id/export/diameters', guard, handle('export diameters', async (req, res) => {
+    const found = await oneDataset(theParts(), toId(req.params.id));
+    if (!found) return res.status(404).json({ error: 'That dataset is not listed any more.' });
+    return res.json(await earlierDiameters(found.dataset, String(req.query.project || '')));
+  }));
 
   // Who will get the e-mail when the export ends, as the form stands: whoever asks,
   // the account copied on every export e-mail, everyone the project is (to be)
@@ -879,7 +925,7 @@ function addExportRoutes(router, {
   addAiRoutes(router, {
     coreApi, guards, handle, theParts, oneDataset, showing, listed, toId, express, optionsFor, valuesFor,
     listsFor, lookUp, store, detailed, summaries, startExport, clientFor: exporting.clientFor || createWriter,
-    datasetEvidence
+    earlierDiameters, datasetEvidence
   });
 
   return { runs, summaries, datasetEvidence };

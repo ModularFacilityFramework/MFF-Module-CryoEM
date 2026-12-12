@@ -14,6 +14,7 @@ const { makeResolver } = require('./resolve');
 const folders = require('../folders/check');
 const { exportCheck, gainFiles, microscopeFiles } = require('../export/discCheck');
 const training = require('../training/examples');
+const { readNpy } = require('../training/npy');
 
 const LOCK_FILE = 'cs.lock';
 const PROJECT_FILE = 'project.json';
@@ -401,8 +402,28 @@ function trainingImages({ dir, items, maxBytes }) {
   return { done, failed };
 }
 
+// For each 2D classification: how many particles are in classes of `limitA` Å or
+// better, from its own result files. Read only.
+//   dir   the project's folder; jobs [{ uid, averages: 'J14/x.cs', particles: 'J14/y.cs' }]
+function classScores({ dir, jobs, limitA }) {
+  const read = file => {
+    if (!/^J\d{1,9}\/[\w.-]+\.cs$/.test(file) || file.includes('..')) throw new Error(`not a result file: ${file}`);
+    return readNpy(fs.readFileSync(path.join(dir, file)));
+  };
+  return {
+    results: jobs.map(job => {
+      const classes = read(job.averages);
+      const resolution = classes.column('blob/res_A');
+      const number = classes.has('blob/idx') ? classes.column('blob/idx') : resolution.map((r, i) => i);
+      const good = new Set(number.filter((n, i) => resolution[i] > 0 && resolution[i] <= limitA));
+      const particles = good.size ? read(job.particles).column('alignments2D/class').filter(c => good.has(c)).length : 0;
+      return { uid: job.uid, particles, classes: good.size };
+    })
+  };
+}
+
 const TASKS = {
-  discover, look, count, discs, resolve: resolveAll, jobFiles,
+  discover, look, count, discs, resolve: resolveAll, jobFiles, classScores,
   // the Raw data tab's and Add folder's: names, sizes and dates only
   checkFolder: folders.checkFolder,
   // the export check's: follows a dataset's links and opens three files' headers

@@ -15,7 +15,7 @@
 // An e-mail that did not go is tried again, later and later, from the text that
 // was written down. And notify() can take minutes on a bad mail server, so
 // nothing waits for it. It cuts a message at 4000 characters without saying so.
-const { STEPS, shareDue, sharePeopleOf, unsharedBy } = require('./plan');
+const { labelOf, shareDue, sharePeopleOf, unsharedBy } = require('./plan');
 const { datesInText } = require('../utils/dates');
 const { accountFinder } = require('../cryosparc/groupLinks');
 
@@ -142,7 +142,6 @@ const ITEMS = {
 };
 const STATUS = { gone: 'not in cryoSPARC any more', waiting: 'waiting for you' };
 
-const labelOf = key => (STEPS.find(s => s.key === key) || {}).label || key;
 const cut = (text, most) => (text.length > most ? `${text.slice(0, most - 1)}…` : text);
 
 // one line for each job: its number, what it is, how it ended and what it made

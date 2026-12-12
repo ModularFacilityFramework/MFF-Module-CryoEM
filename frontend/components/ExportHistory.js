@@ -39,6 +39,18 @@ const ITEMS = {
   exposures_rejected: 'rejected'
 };
 
+// where the diameter was tuned: the window kept, once the tries have finished
+function Tuned({ tune }) {
+  const kept = tune.chosen === null ? null : tune.windows[tune.chosen];
+  return (
+    <div style={styles.hint} data-tuned>
+      {kept
+        ? `Tuning chose ${kept.minDiameterA} to ${kept.maxDiameterA} Å (${kept.particles.toLocaleString('en-GB')} particles in classes better than 10 Å).`
+        : 'Tuning found no class better than 10 Å.'}
+    </div>
+  );
+}
+
 function Jobs({ coreApi, jobs }) {
   const rows = jobs.map((j, order) => ({
     ...j,
@@ -191,6 +203,7 @@ function One({ coreApi, item, onChanged }) {
           The project was {item.projectGone} in cryoSPARC. Its sharing and e-mails still to come were cancelled.
         </div>
       )}
+      {item.tune && <Tuned tune={item.tune} />}
       {item.jobs.length > 0 && <Jobs coreApi={coreApi} jobs={item.jobs} />}
       {item.sharing && (
         <Sharing coreApi={coreApi} item={item} working={working} shareNow={() => post('share')} />
