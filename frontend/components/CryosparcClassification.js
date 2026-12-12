@@ -2,7 +2,8 @@
 // cryoSPARC project the person may see, with what it was made from, who has
 // access, and the two things to decide for each, its MFF owner and the MFF
 // project it goes into: one of MFF's existing projects (core's list, picked by
-// number or title) or a new name. A project is done once it has both; "To do"
+// number or title), or a typed name, which creates that MFF project (owned by
+// the row's MFF owner) when saved. A project is done once it has both; "To do"
 // is what is left. The cryoSPARC users part says which MFF account each
 // cryoSPARC user is.
 //
@@ -75,8 +76,8 @@ const namesByOwner = projects => {
 // an MFF project as core's project lists show it: number and title
 const projectLabel = mp => (mp.personal || !mp.number ? mp.title : `${mp.number} ${mp.title}`);
 // What can go in the MFF project cell: MFF's existing projects (those of the
-// row's owner first), then the new names already given to that owner's
-// projects. Typing anything else gives a new name.
+// row's owner first), then names saved before that are not MFF projects yet.
+// Typing anything else creates an MFF project of that name when saved.
 const projectChoices = (mffProjects, owner, newNames) => {
   const ownerIs = owner ? [owner.name, owner.username].filter(Boolean).map(x => x.toLowerCase()) : [];
   const theirs = mp => (ownerIs.includes(String(mp.owner || '').toLowerCase()) ? 1 : 0);
@@ -89,13 +90,15 @@ const projectChoices = (mffProjects, owner, newNames) => {
       hint: ['MFF project', mp.owner ? `owner ${mp.owner}` : '', mp.archived ? 'archived' : ''].filter(Boolean).join(' · ')
     })),
     ...[...newNames.entries()].sort((a, b) => a[0].localeCompare(b[0], 'en', { numeric: true, sensitivity: 'base' }))
-      .map(([n, count]) => ({ key: `n:${n}`, name: n, label: n, hint: `new name, no MFF project yet · on ${count} cryoSPARC project${count === 1 ? '' : 's'}` }))
+      .map(([n, count]) => ({ key: `n:${n}`, name: n, label: n, hint: `saved name, not an MFF project yet · on ${count} cryoSPARC project${count === 1 ? '' : 's'}` }))
   ];
 };
-const FREE_HINT = 'no MFF project has it yet';
+// a typed name that is no MFF project: saving creates it
+const CREATE_LABEL = text => `Create the MFF project “${text}”`;
+const createHint = owner => (owner ? `no MFF project has this name; it will be owned by ${personText(owner)}` : 'no MFF project has this name');
 
 // what the MFF project cell shows
-function MffProjectShown({ p, byId }) {
+function MffProjectShown({ p, byId, problem }) {
   const chosen = p.mffProject;
   if (chosen.projectId) {
     const mp = byId.get(Number(chosen.projectId));
@@ -109,10 +112,21 @@ function MffProjectShown({ p, byId }) {
       </>
     );
   }
+  if (chosen.creating) {
+    return (
+      <>
+        <div><strong>{chosen.name}</strong></div>
+        <div style={small} data-creating>Finding or creating the MFF project…</div>
+      </>
+    );
+  }
+  // a name saved before MFF projects were made from names
   return (
     <>
       <div><strong>{chosen.name}</strong></div>
-      <div style={small} data-new-name-shown>New name: no MFF project yet</div>
+      {problem
+        ? <div style={{ ...small, color: 'var(--status-error, #b42318)' }} data-name-problem>Not an MFF project yet: {problem}</div>
+        : <div style={small} data-new-name-shown>Not an MFF project yet: MFF creates it when this list is read again.</div>}
       <div style={small}>by {chosen.byName}, {formatDateTime(chosen.at)}</div>
     </>
   );
@@ -359,7 +373,7 @@ function SelectAll({ rows, keyOf, selected, setSelected }) {
   );
 }
 
-function ProjectsGrid({ coreApi, rows, table, people, names, mffProjects, projectById, canEdit, choices, saveProject, rowStates, selected, setSelected,
+function ProjectsGrid({ coreApi, rows, table, people, names, mffProjects, projectById, nameProblems, canEdit, choices, saveProject, rowStates, selected, setSelected,
   active, start, finish, onKey, editingDatasets, setEditingDatasets }) {
   const tick = useTicks(table.rows, p => p.uid, selected, setSelected);
   const heads = [['project', 'cryoSPARC project'], ['created', 'Created'], ['data', 'Made from'], ['access', 'Access in cryoSPARC'],
@@ -439,7 +453,8 @@ function ProjectsGrid({ coreApi, rows, table, people, names, mffProjects, projec
                 onStart={start} onKey={onKey} label={`MFF project of ${p.uid}`} rowState={<SaveState state={state} col="name" />}
                 editor={(
                   <Combo id={`name-${p.uid}`} label={`MFF project of ${p.uid}`} placeholder="Type a project number or name" allowFree commitOnBlur
-                    initial={active && active.seed !== null ? active.seed : nameText(p)} choices={nameChoices} freeHint={FREE_HINT}
+                    initial={active && active.seed !== null ? active.seed : nameText(p)} choices={nameChoices}
+                    freeLabel={CREATE_LABEL} freeHint={createHint(p.owner)}
                     note={fixedOwner ? null : `Saving also accepts ${personText(p.owner)} as the owner.`}
                     onPick={(c, how) => {
                       finish(p.uid, 'name', how);
@@ -451,14 +466,14 @@ function ProjectsGrid({ coreApi, rows, table, people, names, mffProjects, projec
                         change = { mffProjectId: c.projectId };
                       } else {
                         const name = c.free || c.name;
-                        if (now && !now.projectId && name === now.name) return;
+                        if (now && now.projectId && name.toLowerCase() === String(now.name).toLowerCase()) return;
                         change = { projectName: name };
                       }
                       saveProject(p, fixedOwner || c.remove ? change : { ownerUserId: owner, ...change }, 'name');
                     }}
                     onCancel={how => finish(p.uid, 'name', how)} />
                 )}>
-                {p.mffProject ? <MffProjectShown p={p} byId={projectById} />
+                {p.mffProject ? <MffProjectShown p={p} byId={projectById} problem={(nameProblems || {})[p.uid]} />
                   : <span style={placeholder}>{!canEdit ? 'none' : (p.owner ? 'Pick or type the MFF project' : 'Choose the owner first')}</span>}
               </EditCell>
               <td style={cell}>
@@ -573,7 +588,7 @@ function patchProject(p, change, people, projectById = new Map()) {
       next.fix.owner = true;
     }
   }
-  if ('projectName' in change) next.mffProject = change.projectName ? { name: change.projectName, at: Date.now(), byName: 'you', projectId: null } : null;
+  if ('projectName' in change) next.mffProject = change.projectName ? { name: change.projectName, at: Date.now(), byName: 'you', projectId: null, creating: true } : null;
   if (change.mffProjectId) {
     const mp = projectById.get(Number(change.mffProjectId));
     next.mffProject = { name: mp ? mp.title : `project ${change.mffProjectId}`, at: Date.now(), byName: 'you', projectId: change.mffProjectId };
@@ -667,11 +682,14 @@ function CryosparcClassification({ coreApi }) {
     }
     setMessage('');
     return coreApi.api.put(`/cryoem/cryosparc/classification/projects/${p.uid}`, change)
-      .then(() => {
+      .then(res => {
         setRow(p.uid, { state: 'saved', col });
+        const made = res && res.data && res.data.project && res.data.project.made ? res.data.project : null;
+        const createdText = made ? `MFF project ${projectLabel(made)} created, owned by ${personText(next.owner)}. ` : '';
         if (!was && isDone(next)) {
-          setMessage(`${p.uid} is done: ${personText(next.owner)}, “${next.mffProject.name}”.${view === 'todo' ? ' It has left the To do list.' : ''}`);
-        }
+          const name = made ? projectLabel(made) : next.mffProject.name;
+          setMessage(`${createdText}${p.uid} is done: ${personText(next.owner)}, “${name}”.${view === 'todo' ? ' It has left the To do list.' : ''}`);
+        } else if (createdText) setMessage(createdText.trim());
       })
       .catch(err => setRow(p.uid, { state: 'error', col, text: errorText(err), retry: () => saveProject(p, change, col) }))
       .finally(() => load(false));
@@ -689,7 +707,11 @@ function CryosparcClassification({ coreApi }) {
     setBusy(true);
     setMessage('');
     return coreApi.api.put(url, body)
-      .then(res => { setMessage(doneText(res.data, noun, keyOf)); if (after) after(); })
+      .then(res => {
+        const made = res.data && res.data.project && res.data.project.made ? res.data.project : null;
+        setMessage(`${made ? `MFF project ${projectLabel(made)} created. ` : ''}${doneText(res.data, noun, keyOf)}`);
+        if (after) after();
+      })
       .catch(err => setMessage(`Not saved: ${errorText(err)}`))
       .finally(() => { setBusy(false); load(false); });
   };
@@ -782,7 +804,10 @@ function CryosparcClassification({ coreApi }) {
 
       {problem && <div style={styles.error} role="alert">{problem}</div>}
       {data && data.why && <div style={styles.warn}>{data.why}</div>}
-      {data && data.mffProjectsProblem && <div style={styles.warn}>{data.mffProjectsProblem} Only new names can be typed for now.</div>}
+      {data && data.mffProjectsProblem && <div style={styles.warn}>{data.mffProjectsProblem} A typed name is still found or created when saved.</div>}
+      {data && data.canEdit && data.canMakeProjects === false && (
+        <div style={styles.warn} data-cannot-create>This MFF cannot create MFF projects yet (MFF-core needs an update): pick an existing MFF project for now.</div>
+      )}
 
       {data && (
         <>
@@ -817,7 +842,8 @@ function CryosparcClassification({ coreApi }) {
           {message && <div style={styles.info} role="status" data-done>{message}</div>}
 
           {isProjects ? (
-            <ProjectsGrid coreApi={coreApi} rows={projects} table={projectTable} people={people} names={names} mffProjects={mffProjects} projectById={projectById} canEdit={canEdit}
+            <ProjectsGrid coreApi={coreApi} rows={projects} table={projectTable} people={people} names={names} mffProjects={mffProjects} projectById={projectById}
+              nameProblems={data.nameProblems} canEdit={canEdit}
               choices={data.datasetChoices || []} saveProject={saveProject} rowStates={rowStates} selected={selected} setSelected={setPicked}
               active={active} start={start} finish={finish} onKey={onKey} editingDatasets={editingDatasets} setEditingDatasets={setEditingDatasets} />
           ) : (
@@ -848,7 +874,8 @@ function CryosparcClassification({ coreApi }) {
                     <div style={{ flex: '1 1 240px', minWidth: '220px' }} data-bulk-name>
                       <div style={small}>Set the MFF project of all of them</div>
                       <Combo id="bulk-name" label={`MFF project of the ${tickedCount} ticked`} placeholder="Type a project number or name"
-                        autoFocus={false} keepOpen allowFree disabled={busy} freeHint={FREE_HINT}
+                        autoFocus={false} keepOpen allowFree disabled={busy} freeLabel={CREATE_LABEL}
+                        freeHint="no MFF project has this name; one project is created, owned by the ticked rows' MFF owner"
                         choices={projectChoices(mffProjects, null, allProjects.filter(p => selected.includes(p.uid))
                           .reduce((all, p) => { for (const [n, c] of names.get(ownerId(p)) || new Map()) all.set(n, (all.get(n) || 0) + c); return all; }, new Map()))}
                         onPick={c => manyProjects(c.projectId ? { mffProjectId: c.projectId } : { projectName: c.free || c.name })} />

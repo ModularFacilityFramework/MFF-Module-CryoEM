@@ -3,7 +3,10 @@
 // Nothing in cryoSPARC or on the discs is changed. The two PUTs, for
 // administrators and developers only, write the corrections into the module's
 // own tables (../cryosparc/fixes.js); they are put over the automatic match,
-// which stays shown next to them. No MFF project is made.
+// which stays shown next to them. A typed MFF project name that is not an MFF
+// project yet is made into one, owned by the row's MFF owner, through core
+// (../cryosparc/projectMaker.js); names saved before that are made into
+// projects at startup and when an editor opens the view.
 //
 //   GET /cryosparc/classification                                the cryoSPARC tab's Classification view
 //   PUT /cryosparc/classification/projects/:uid                  correct a project's datasets or owner, mark it validated
@@ -25,6 +28,7 @@ const { cryosparcUserOf } = require('../export/lookup');
 const { TESTED_VERSIONS } = require('../export/checks');
 const { classify, visibleTo, applyFixes } = require('../cryosparc/classify');
 const { createFixStore } = require('../cryosparc/fixes');
+const { createProjectMaker } = require('../cryosparc/projectMaker');
 const { summariseJob, filesToCheck } = require('../export/workspaceSummary');
 const { runWorker } = require('../cryosparc/runWorker');
 const { readMounts, sameDisc } = require('../cryosparc/mounts');
@@ -53,7 +57,8 @@ const asSelf = (req, res, next) => (req.user.viewAs
   : next());
 
 function buildClassifyRouter(coreApi, {
-  datasets = async () => [], clientFor = createWriter, run = runWorker, mountsReader = readMounts, now = Date.now
+  datasets = async () => [], clientFor = createWriter, run = runWorker, mountsReader = readMounts, now = Date.now,
+  convertAtStart = true, log = console
 } = {}) {
   const router = express.Router();
   let kept = null;
@@ -67,6 +72,19 @@ function buildClassifyRouter(coreApi, {
     if (!fixStore) fixStore = createFixStore(coreApi.pool);
     return fixStore;
   };
+  let projectMaker = null;
+  const maker = () => {
+    if (!projectMaker) projectMaker = createProjectMaker(coreApi, { pool: coreApi.pool, now, log });
+    return projectMaker;
+  };
+  // the names saved before MFF projects were made from them, once core is up
+  if (convertAtStart && coreApi.pool) {
+    const timer = setTimeout(() => {
+      maker().convertSaved(undefined, { force: true })
+        .catch(err => log.error(`[cryoem] saved MFF project names: ${err.message}`));
+    }, 20 * 1000);
+    if (timer.unref) timer.unref();
+  }
   const listUsers = async () => (typeof coreApi.listUsers === 'function' ? coreApi.listUsers() : []);
 
   const handle = (name, act) => async (req, res) => {
@@ -172,13 +190,19 @@ function buildClassifyRouter(coreApi, {
       const all = await everything(req.query.fresh === '1');
       if (all.problem) return res.status(503).json({ error: all.problem });
       const viewer = viewerOf(req.user, all);
-      const shown = visibleTo(await corrected(all), viewer);
       const canEdit = mayEdit(req.user);
+      if (canEdit) {
+        await maker().convertSaved(req.user).catch(err => log.error(`[cryoem] saved MFF project names: ${err.message}`));
+      }
+      const shown = visibleTo(await corrected(all), viewer);
       return res.json({
         readAt: all.readAt, seesAll: !!viewer.all, why: viewer.why || '', canEdit, ...shown,
         ...(canEdit ? await (async () => {
           const projects = await mffProjectsFor(req.user);
-          return { datasetChoices: choosable(all.datasets), people: pickable(await listUsers()), mffProjects: projects.list, mffProjectsProblem: projects.problem };
+          return {
+            datasetChoices: choosable(all.datasets), people: pickable(await listUsers()), mffProjects: projects.list, mffProjectsProblem: projects.problem,
+            nameProblems: maker().problems(), canMakeProjects: maker().canMake()
+          };
         })() : {})
       });
     }));
@@ -222,13 +246,6 @@ function buildClassifyRouter(coreApi, {
     return { change };
   }
 
-  // The MFF project name as already written for that owner, if it was written
-  // with other capitals: the same owner and name are one MFF project
-  const spelled = (name, ownerId, projects) => {
-    const same = projects.find(p => p.mffProject && p.fix && p.fix.owner && p.owner && p.owner.id === ownerId &&
-      p.mffProject.name.toLowerCase() === name.toLowerCase());
-    return same ? same.mffProject.name : name;
-  };
   // the owner set by hand a project will have after the change, or null
   const ownerAfter = (p, change) => ('ownerUserId' in change ? change.ownerUserId : (p.fix && p.fix.owner && p.owner ? p.owner.id : null));
 
@@ -286,14 +303,24 @@ function buildClassifyRouter(coreApi, {
       const bad = await badReference(asked.change, all) || await projectOf(asked.change, req.user);
       if (bad) return res.status(400).json({ error: bad });
       const change = { ...asked.change };
+      let made = null;
       if (change.projectName) {
         const shown = (await corrected(all)).projects;
         const owner = ownerAfter(shown.find(p => p.uid === uid), change);
         if (!owner) return res.status(400).json({ error: 'Set or accept the MFF owner first, then the MFF project name.' });
-        if (!change.mffProjectId) change.projectName = spelled(change.projectName, owner, shown.filter(p => p.uid !== uid));
+        if (!change.mffProjectId) {
+          // a typed name: the MFF project of that name, made now if there is none
+          try {
+            made = await maker().projectFor(req.user, change.projectName, owner, [uid]);
+          } catch (err) {
+            return res.status(err.status || 400).json({ error: err.message });
+          }
+          change.mffProjectId = made.id;
+          change.projectName = made.title;
+        }
       }
       const fix = await fixes().setProject(uid, change, byOf(req.user), now());
-      return res.json({ fix });
+      return res.json({ fix, ...(made ? { project: made } : {}) });
     }));
 
   // Many projects at once: { uids, accept: true } accepts the proposals of
@@ -340,6 +367,17 @@ function buildClassifyRouter(coreApi, {
         const p = list.find(x => x.owner && x.owner.id === id);
         return p ? p.owner.username || `account ${id}` : `account ${id}`;
       };
+      // a typed name: one MFF project for all of them, made now if there is none
+      let made = null;
+      if (asked && asked.change.projectName && !asked.change.mffProjectId && nameOwner) {
+        const theirs = uids.filter(uid => shown.get(uid) && ownerAfter(shown.get(uid), asked.change) === nameOwner);
+        try {
+          made = await maker().projectFor(req.user, asked.change.projectName, nameOwner, theirs);
+        } catch (err) {
+          return res.status(err.status || 400).json({ error: err.message });
+        }
+        asked.change = { ...asked.change, mffProjectId: made.id, projectName: made.title };
+      }
       for (const uid of uids) {
         const p = shown.get(uid);
         if (!p) { skipped.push({ uid, why: 'cryoSPARC has no such project' }); continue; }
@@ -349,9 +387,7 @@ function buildClassifyRouter(coreApi, {
           if (!owner) plan = { change: null, why: 'no MFF owner set yet' };
           else if (owner !== nameOwner) plan = { change: null, why: `owner ${nameOf(owner)}, not ${nameOf(nameOwner)}` };
           else {
-            const name = asked.change.mffProjectId ? asked.change.projectName
-              : spelled(asked.change.projectName, owner, list.filter(x => !uids.includes(x.uid)));
-            plan = { change: { ...asked.change, projectName: name }, why: '' };
+            plan = { change: asked.change, why: '' };
           }
         }
         if (plan.change) {
@@ -360,7 +396,7 @@ function buildClassifyRouter(coreApi, {
         }
         if (plan.why) skipped.push({ uid, why: plan.why });
       }
-      return res.json({ changed: changed.length, skipped });
+      return res.json({ changed: changed.length, skipped, ...(made ? { project: made } : {}) });
     }));
 
   // Many cryoSPARC users at once: { csIds, accept: true } keeps the automatic
