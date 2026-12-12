@@ -95,9 +95,10 @@ export function Picking({ coreApi, form, set, eer, earlier }) {
           onChange={v => set('on', v, 'extract')} />
         {on.extract && !on.tune && (
           <>
-            <Box label={tip('box', 'Box (pixels)')} value={shown(form.extract.boxPx, sizes.boxPx)}
+            <Box label={tip('box', 'Box (pixels)')} value={shown(form.extract.boxPx, sizes.boxPx)} placeholder={String(sizes.boxPx || '')}
               onChange={v => set('boxPx', v, 'extract')} />
             <Box label="Fourier crop to (pixels)" value={shown(form.extract.fourierCropPx, sizes.cropPx)}
+              placeholder={String(sizes.cropPx || '')}
               onChange={v => set('fourierCropPx', v, 'extract')} />
             {sizes.finalPixelA && <span style={styles.hint} data-final-pixel>{sizes.finalPixelA.toFixed(2)} Å per pixel</span>}
           </>

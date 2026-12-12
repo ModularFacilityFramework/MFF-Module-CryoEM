@@ -676,7 +676,8 @@ function createExportRuns({
       const owes = r => owed.has(r.id) && r.state !== 'gone' && now() - r.createdAt < OWED_FOR_MS;
       const rows = (await store().all()).filter(r => waitsToShare(r, shares.get(r.id)) || (!sharesOnly &&
         r.status === 'created' && (owes(r) || (owedAgain.has(r.id) && r.state !== 'gone') || (!['done', 'gone'].includes(r.state) &&
-        (watched || ['queued', 'running', ''].includes(r.state))))));
+        // a tuned one goes on by itself, also after it waited for a person
+        (watched || ['queued', 'running', ''].includes(r.state) || (r.state === 'waiting' && tunePending(r)))))));
       if (!sharesOnly) followedAt = now();
       if (!rows.length) {
         if (!sharesOnly) followProblem = '';
