@@ -11,8 +11,9 @@ const round = (v, places) => (typeof v === 'number' && Number.isFinite(v) ? Numb
 
 //   averages   the class_averages .cs, named from the project folder
 //   particles  the particles .cs, or null
+//   images     false: the numbers only
 //   { classes: [{ number, particles, resolutionA, width, height, png }], particles, problem }
-function classImages({ averages, particles }, readCs, readImage) {
+function classImages({ averages, particles, images = true }, readCs, readImage) {
   const cs = readNpy(readCs(averages));
   if (!cs.has('blob/path') || !cs.has('blob/idx')) throw new Error('the class averages file has no images');
   const paths = cs.column('blob/path');
@@ -42,18 +43,19 @@ function classImages({ averages, particles }, readCs, readImage) {
     if (!JOB_FILE.test(file) || file.split('/').includes('..') || !Number.isInteger(idx[r])) {
       throw new Error('the class averages file names an image outside the job');
     }
-    if (!stacks.has(file)) stacks.set(file, readMrc(readImage(file)));
-    const stack = stacks.get(file);
-    const small = shrunk(stack.slice(idx[r]), stack.nx, stack.ny, MAX_SIDE);
-    classes.push({
+    const one = {
       // cryoSPARC's class number: the average's place in the stack, from 0
       number: idx[r],
       particles: counts ? counts.get(idx[r]) || 0 : null,
-      resolutionA: round(res[r], 2),
-      width: small.nx,
-      height: small.ny,
-      png: encodePng(toGrey(small.pixels), small.nx, small.ny).toString('base64')
-    });
+      resolutionA: round(res[r], 2)
+    };
+    if (images) {
+      if (!stacks.has(file)) stacks.set(file, readMrc(readImage(file)));
+      const stack = stacks.get(file);
+      const small = shrunk(stack.slice(idx[r]), stack.nx, stack.ny, MAX_SIDE);
+      Object.assign(one, { width: small.nx, height: small.ny, png: encodePng(toGrey(small.pixels), small.nx, small.ny).toString('base64') });
+    }
+    classes.push(one);
   }
   classes.sort((a, b) => a.number - b.number);
   return { classes, particles: total, problem };

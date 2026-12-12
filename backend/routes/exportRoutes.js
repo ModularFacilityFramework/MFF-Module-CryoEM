@@ -893,7 +893,7 @@ function addExportRoutes(router, {
     const names = new Map((await listed(theParts())).datasets.map(d => [Number(d.id), d.loose ? d.path : d.name]));
     return res.json({
       runs: await Promise.all(all.map(async run => ({
-        ...detailOf(run, await runStore().steps(run.id)),
+        ...detailOf(run, await runStore().steps(run.id), await runStore().iterations(run.id)),
         dataset: names.get(run.datasetId) || ''
       })))
     });
@@ -903,12 +903,13 @@ function addExportRoutes(router, {
     if (!run) return res.status(404).json({ error: 'That run is not one of yours.' });
     const stopped = await endRun(runStore(), run, 'stopped', Date.now());
     console.log(`[cryoem] AI run ${run.id}: stopped by user ${req.user.id}`);
-    return res.json({ run: detailOf(stopped, await runStore().steps(run.id)) });
+    return res.json({ run: detailOf(stopped, await runStore().steps(run.id), await runStore().iterations(run.id)) });
   }));
 
   // tells the AI module when what a run queued has ended
   const waker = createAiWaker({
-    coreApi, runStore, exportStore: store, exportRuns: runs, stateWords, clientFor: exporting.clientFor || createWriter
+    coreApi, runStore, exportStore: store, exportRuns: runs, stateWords, clientFor: exporting.clientFor || createWriter,
+    ...(exporting.worker ? { worker: exporting.worker } : {})
   });
   if (exporting.wakeEvery !== 0) waker.start(exporting.wakeEvery);
 

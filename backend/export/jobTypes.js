@@ -25,6 +25,8 @@ const input = (key, slot, from, extra = {}) => ({ key, slot, from, ...extra });
 
 const whole = (name, param, min, max, extra = {}) => ({ name, param, kind: 'whole', min, max, ...extra });
 const number = (name, param, min, max, extra = {}) => ({ name, param, kind: 'number', min, max, ...extra });
+const yesno = (name, param) => ({ name, param, kind: 'yesno' });
+const STAGES = ['A', 'B'];
 
 const TYPES = Object.freeze({
   pick_blob: {
@@ -51,13 +53,40 @@ const TYPES = Object.freeze({
     ],
     gpus: true
   },
+  // a random part of a set of particles, to try settings on
+  subset: {
+    label: 'Particle Sets Tool',
+    type: 'particle_sets',
+    inputs: [input('particles', 'particles_A', { extract_micrographs_multi: 'particles', select_2D: 'particles_selected' })],
+    params: [whole('count', 'set_split_size', 100, 100000000, { required: true })],
+    fixed: { set_operation: 'split', set_split_num: 1, set_split_random: true }
+  },
   class2d: {
     label: '2D Classification',
     type: 'class_2D_new',
-    inputs: [input('particles', 'particles', { extract_micrographs_multi: 'particles', select_2D: 'particles_selected' })],
+    inputs: [input('particles', 'particles', {
+      extract_micrographs_multi: 'particles', select_2D: 'particles_selected', particle_sets: 'split_0'
+    })],
+    // the settings the AI may tune, by cryoSPARC's own parameter names
     params: [
       whole('classes', 'class2D_K', 2, 200, { standard: 50 }),
-      number('maskDiameterA', 'class2D_window_inner_A', 20, 1000)
+      number('maxResolutionA', 'class2D_max_res', 1, 100),
+      number('maxAlignResolutionA', 'class2D_max_res_align', 1, 100),
+      number('minAlignResolutionA', 'class2D_min_res_align', 1, 1000),
+      number('uncertaintyFactor', 'class2D_sigma_init_factor', 0.5, 20),
+      yesno('circularMask', 'class2D_window'),
+      number('maskDiameterA', 'class2D_window_inner_A', 20, 1000),
+      number('maskDiameterOuterA', 'class2D_window_outer_A', 20, 1500),
+      yesno('recentre', 'class2D_recenter'),
+      number('recentreThreshold', 'class2D_recenter_thresh', 0, 1),
+      yesno('recentreBinaryMask', 'class2D_recenter_binary'),
+      whole('onlineEmIterations', 'class2D_num_full_iter_batch', 1, 200),
+      whole('batchPerClass', 'class2D_num_full_iter_batchsize_per_class', 10, 10000),
+      whole('fullIterations', 'class2D_num_full_iter', 0, 10),
+      yesno('forceMax', 'class2D_force_max'),
+      yesno('clampSolvent', 'class2D_clamp'),
+      yesno('removeDuplicates', 'class2D_remove_duplicate_particles'),
+      number('minSeparationA', 'class2D_min_dist_A', 0, 1000)
     ],
     gpus: true
   },
@@ -161,6 +190,59 @@ function readValue(rule, value, say) {
   return ok ? value : say(`${rule.name} must be ${kind} from ${rule.min} to ${rule.max}.`);
 }
 
+// a longer text, lines allowed; '' when not given
+function readText(value, name, say) {
+  if (value === undefined || value === null) return '';
+  if (typeof value !== 'string' || value.trim().length > WHY_MAX || /[^\P{Cc}\n\r\t]/u.test(value)) {
+    say(`${name} must be text of at most ${WHY_MAX} characters.`);
+    return '';
+  }
+  return value.trim();
+}
+
+// 'A' (removing junk) or 'B' (improving the good particles); '' when not given
+function readStage(value, say) {
+  if (value === undefined || value === null || value === '') return '';
+  if (!STAGES.includes(value)) say('stage must be "A" or "B".');
+  return STAGES.includes(value) ? value : '';
+}
+
+// Another round of a 2D Classification: the settings to change (null: back to
+// cryoSPARC's default), why, and the stage.
+// { set: { param: value }, reset: [param], reason, stage } or { problems }
+function readIteration(body) {
+  const problems = [];
+  const say = text => { problems.push(text); return null; };
+  const asked = isRecord(body) ? body : {};
+  for (const extra of Object.keys(asked).filter(k => !['params', 'reason', 'stage'].includes(k))) {
+    say(`"${extra.slice(0, 40)}" is not something an iteration takes.`);
+  }
+  const given = isRecord(asked.params) ? asked.params : {};
+  const rules = TYPES.class2d.params;
+  for (const extra of Object.keys(given).filter(k => !rules.some(r => r.name === k))) {
+    say(`2D Classification has no setting "${extra.slice(0, 40)}" that may be changed.`);
+  }
+  const set = {};
+  const reset = [];
+  for (const rule of rules) {
+    if (!Object.prototype.hasOwnProperty.call(given, rule.name)) continue;
+    if (given[rule.name] === null) {
+      reset.push(rule.param);
+      continue;
+    }
+    const value = readValue(rule, given[rule.name], say);
+    if (value !== null) set[rule.param] = value;
+  }
+  const reason = readText(asked.reason, 'reason', say);
+  if (!reason && !problems.length) say('Say why these settings are tried (reason).');
+  const stage = readStage(asked.stage, say);
+  return problems.length ? { problems } : { set, reset, reason, stage };
+}
+
+// the tunable settings of a 2D Classification job, by the names the AI uses
+const settingsOf = params => Object.fromEntries(TYPES.class2d.params
+  .filter(rule => params && params[rule.param] !== undefined).map(rule => [rule.name, params[rule.param]]));
+
 // What a request asks for, checked on its own: no cryoSPARC needed.
 // { key, spec, values, sources: { inputKey: 'J12' }, title } or { problems }
 function readRequest(body) {
@@ -170,8 +252,9 @@ function readRequest(body) {
   const key = String(asked.type || '');
   if (!Object.prototype.hasOwnProperty.call(TYPES, key)) return { problems: ['That job type is not one the AI chat may ask for.'] };
   const spec = TYPES[key];
-  // a Select 2D may say why it keeps what it keeps: recorded, not sent to cryoSPARC
-  const takes = ['type', 'inputs', 'params', 'title', ...(key === 'select2d' ? ['why'] : [])];
+  // a Select 2D may say why it keeps what it keeps, and a 2D Classification which
+  // stage of tuning it is and why: recorded, not sent to cryoSPARC
+  const takes = ['type', 'inputs', 'params', 'title', ...({ select2d: ['why'], class2d: ['stage', 'reason'] }[key] || [])];
   for (const extra of Object.keys(asked).filter(k => !takes.includes(k))) {
     say(`"${extra.slice(0, 40)}" is not something a plan takes.`);
   }
@@ -214,13 +297,10 @@ function readRequest(body) {
       say('The title is not usable.');
     } else title = asked.title.trim();
   }
-  let why = '';
-  if (key === 'select2d' && asked.why !== undefined && asked.why !== null) {
-    if (typeof asked.why !== 'string' || asked.why.trim().length > WHY_MAX || /[^\P{Cc}\n\r\t]/u.test(asked.why)) {
-      say(`why must be text of at most ${WHY_MAX} characters.`);
-    } else why = asked.why.trim();
-  }
-  return problems.length ? { problems } : { key, spec, values, sources, title, why };
+  const why = key === 'select2d' ? readText(asked.why, 'why', say) : '';
+  const reason = key === 'class2d' ? readText(asked.reason, 'reason', say) : '';
+  const stage = key === 'class2d' ? readStage(asked.stage, say) || 'A' : '';
+  return problems.length ? { problems } : { key, spec, values, sources, title, why, reason, stage };
 }
 
 // The connections of a request, from the workspace's jobs as cryoSPARC lists them.
@@ -275,4 +355,4 @@ function paramsOf(request, gpus) {
   return params;
 }
 
-module.exports = { TYPES, ACTIVE, MAX_AI_JOBS, offeredTypes, readRequest, connectionsOf, paramsOf };
+module.exports = { TYPES, ACTIVE, MAX_AI_JOBS, offeredTypes, readRequest, readIteration, settingsOf, connectionsOf, paramsOf };

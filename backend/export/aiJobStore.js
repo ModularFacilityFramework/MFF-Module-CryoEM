@@ -50,6 +50,15 @@ function createAiJobStore(pool) {
       )).map(toRow);
     },
 
+    // the row of a job the person's AI chat made, or null
+    async byJob(userId, projectUid, jobUid) {
+      const rows = await pool.query(
+        'SELECT * FROM cryoem_cs_ai_jobs WHERE user_id = ? AND project_uid = ? AND job_uid = ? ORDER BY id DESC LIMIT 1',
+        [userId, projectUid, jobUid]
+      );
+      return rows.length ? toRow(rows[0]) : null;
+    },
+
     // those of a person that may still be queued or running
     async openOf(userId) {
       return (await pool.query(

@@ -619,6 +619,30 @@ CREATE TABLE IF NOT EXISTS cryoem_cs_ai_run_steps (
   UNIQUE KEY uq_step (run_id, n)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- cryoem_cs_ai_run_iterations: every round of a 2D Classification a run tuned:
+-- the settings, what came out, why, and the GPU time it took.
+CREATE TABLE IF NOT EXISTS cryoem_cs_ai_run_iterations (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  run_id BIGINT NOT NULL,
+  -- the run's step of the job
+  step_n INT NOT NULL,
+  job_uid VARCHAR(12) NOT NULL,
+  -- A: removing junk; B: improving the good particles
+  stage CHAR(1) NOT NULL,
+  -- within its stage, from 1
+  n INT NOT NULL,
+  -- the tunable settings, as JSON
+  params TEXT NULL,
+  reason VARCHAR(2000) NOT NULL DEFAULT '',
+  created_at BIGINT NOT NULL,
+  ended_at BIGINT NULL,
+  status VARCHAR(10) NOT NULL DEFAULT '',
+  -- classes, particles and resolutions, as JSON
+  numbers MEDIUMTEXT NULL,
+  gpu_seconds BIGINT NOT NULL DEFAULT 0,
+  KEY idx_run (run_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- cryoem_cs_ai_jobs: cryoSPARC jobs the AI chat queued for people, one row per
 -- confirmed start: who asked, the words they confirmed with, and the job. A
 -- person may have only a few queued or running at a time.

@@ -13,16 +13,19 @@
 // Runs: a chain the AI carries on by itself (../export/aiRunStore.js; it is told
 // when a step ends, ../export/aiWake.js)
 //   GET  /external/cryosparc/runs  and  /runs/:runId
-//   POST /external/cryosparc/runs/:runId/jobs   one 2D Classification or Select 2D, no click
+//   POST /external/cryosparc/runs/:runId/jobs   one 2D Classification, Select 2D or particle subset, no click
+//   POST /external/cryosparc/runs/:runId/steps/:n/iterate   clear a 2D of the run, change settings, queue it again
 //   POST /external/cryosparc/runs/:runId/stop  and  /done
 //
 // What can be asked for is ../export/jobTypes.js and nothing else. A start needs
 // the person's own "Yes, queue it" click, which this module asks the AI module
 // about itself. A click with carryOn also opens a run: in it, and only in its
-// workspace, 2D Classification and Select 2D are queued without a click until
-// the person stops it. One job is made, connected, looked at and queued: nothing
-// is ever killed, cleared, deleted, moved, cloned or shared, and a call that
-// writes is never sent twice.
+// workspace, 2D Classification, Select 2D and particle subsets are queued without
+// a click until the person stops it, and a 2D Classification the run made may be
+// cleared and queued again with other settings, within the limits
+// (../export/aiIterations.js), as long as nothing uses it. Nothing is ever
+// killed, deleted, moved, cloned or shared, no other job is cleared, and a call
+// that writes is never sent twice.
 const { randomBytes } = require('crypto');
 const { readConfig } = require('../cryosparc/config');
 const { CryosparcError } = require('../cryosparc/client');
@@ -31,8 +34,11 @@ const { readGpuLimit } = require('../export/gpuLimit');
 const { differences, dayOf } = require('../export/plan');
 const { scrub } = require('../export/scrub');
 const { compareDates } = require('../utils/sortDates');
-const { ACTIVE, MAX_AI_JOBS, offeredTypes, readRequest, connectionsOf, paramsOf } = require('../export/jobTypes');
+const {
+  ACTIVE, MAX_AI_JOBS, offeredTypes, readRequest, readIteration, settingsOf, connectionsOf, paramsOf
+} = require('../export/jobTypes');
 const { detailOf, endRun, runOf } = require('../export/aiRunStore');
+const { closeIteration, beyondLimit } = require('../export/aiIterations');
 const { latestFile } = require('../export/classImages');
 const { runWorker, WorkerError } = require('../cryosparc/runWorker');
 
@@ -54,7 +60,7 @@ const JOB_STATES = ['building', 'queued', 'launched', 'started', 'running', 'wai
 const MY_JOBS_DEFAULT = ['queued', 'launched', 'started', 'running', 'waiting', 'failed'];
 const MY_JOBS_MAX = 100;
 // what a run may queue by itself, and how many jobs one run may hold
-const RUN_TYPES = ['class2d', 'select2d'];
+const RUN_TYPES = ['class2d', 'select2d', 'subset'];
 const MAX_RUN_STEPS = 20;
 const IMAGES_TIMEOUT_MS = 2 * 60 * 1000;
 // ISO times from cryoSPARC, newest first; a job without a time last
@@ -291,6 +297,15 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
     ...(request.why ? { why: request.why } : {})
   });
 
+  // the first round of a 2D Classification of a run, in its log
+  async function firstRound(runId, request, ready, jobUid) {
+    if (request.key !== 'class2d') return null;
+    const step = (await runStore().steps(runId)).find(s => s.job === jobUid);
+    return runStore().addIteration(runId, {
+      stepN: step.n, job: jobUid, stage: request.stage, params: settingsOf(ready.params), reason: request.reason, at: Date.now()
+    });
+  }
+
   // a run the person's click opened, with what it started with
   async function openRun(user, run, first) {
     const at = Date.now();
@@ -349,6 +364,7 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
       const runId = await openRun(req.user, {
         projectUid: plan.uid, workspaceUid: plan.wuid, confirmation: words, clickedAt: click.at
       }, { kind: plan.request.key, job: done.job.uid, keep: plan.request.values.keep, why: plan.request.why });
+      await firstRound(runId, plan.request, ready, done.job.uid);
       return res.status(202).json({ ...done, runId });
     } finally {
       if (!spent) plan.used = false;
@@ -358,7 +374,7 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
 
   // ---- runs ----
 
-  const detail = async run => detailOf(run, await runStore().steps(run.id));
+  const detail = async run => detailOf(run, await runStore().steps(run.id), await runStore().iterations(run.id));
   const noRun = res => send(res, no(404, 'That run is not one of yours.').stop);
 
   router.get('/external/cryosparc/runs', guard, asked('ai runs', async (req, res) => {
@@ -395,7 +411,8 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
     if (closed) return send(res, no(409, closed, { code: 'run_closed' }).stop);
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     if (!RUN_TYPES.includes(body.type)) {
-      return send(res, no(409, 'A run queues only 2D Classification and Select 2D by itself.', { code: 'run_type' }).stop);
+      return send(res, no(409, 'A run queues only 2D Classification, Select 2D and particle subsets by itself.',
+        { code: 'run_type' }).stop);
     }
     const request = readRequest(body);
     if (request.problems) return send(res, no(400, request.problems[0], { problems: request.problems }).stop);
@@ -409,6 +426,12 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
       }
       const ready = await check(req.user, run.projectUid, run.workspaceUid, request);
       if (ready.stop) return send(res, ready.stop);
+      if (request.key === 'class2d') {
+        const beyond = await beyondLimit({
+          client: ready.client, iterations: await runStore().iterations(run.id), projectUid: run.projectUid, stage: request.stage
+        });
+        if (beyond) return send(res, no(409, beyond.error, { code: beyond.code }).stop);
+      }
       // stopped while cryoSPARC was being asked
       const stopped = closedWhy(await runStore().get(run.id));
       if (stopped) return send(res, no(409, stopped, { code: 'run_closed' }).stop);
@@ -431,7 +454,131 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
       await runStore().addStep(run.id, {
         kind: request.key, at: Date.now(), job: done.job.uid, keep: request.values.keep, why: request.why
       });
-      return res.status(202).json({ ...done, run: await detail(run) });
+      const iteration = await firstRound(run.id, request, ready, done.job.uid);
+      return res.status(202).json({ ...done, ...(iteration ? { iteration } : {}), run: await detail(run) });
+    } finally {
+      queueing.delete(req.user.id);
+    }
+  }));
+
+  // Clear the job, set what is changed, look at it, queue it. Nothing is sent
+  // twice. { job } or a stop
+  async function runAgain({ run, step, client, lane, gpus, change, rowId }) {
+    const uid = run.projectUid;
+    const job = step.job;
+    let doing = `clear ${job}`;
+    const failed = async detail => {
+      console.warn(`[cryoem] AI run ${run.id}: ${detail}`);
+      await jobStore().save(rowId, { status: 'failed', detail, updatedAt: Date.now() });
+      // the AI learns it from this answer: nothing more to tell
+      await runStore().saveStep(step.id, { status: 'failed', error: detail, endedAt: Date.now(), toldAt: Date.now() });
+      return no(502, detail, { code: 'not_queued', job: { uid: job, project: uid, workspace: run.workspaceUid } });
+    };
+    const wanted = { ...change.set, compute_num_gpus: gpus };
+    try {
+      await client.clearJob(uid, job);
+      for (const name of change.reset) {
+        doing = `put ${name} of ${job} back to its default`;
+        await client.resetParam(uid, job, name);
+      }
+      for (const [name, value] of Object.entries(wanted)) {
+        doing = `set ${name} of ${job}`;
+        await client.setParam(uid, job, name, value);
+      }
+      doing = `read ${job}`;
+      const now = await client.job(uid, job);
+      if (!now) return failed(`${job} is not in cryoSPARC any more.`);
+      const wrong = differences({ type: 'class_2D_new', params: wanted, unset: [] }, now);
+      if (now.status !== 'building') wrong.push(`it is ${now.status}`);
+      if (wrong.length) return failed(`${job} is not as it was asked for: ${wrong.join('; ')}. It is left cleared, not queued.`);
+      // stopped while the job was being changed: it is not queued
+      if ((await runStore().get(run.id)).status !== 'running') {
+        return failed(`The run was stopped: ${job} is left cleared, not queued.`);
+      }
+      doing = `queue ${job}`;
+      await client.enqueue(uid, job, lane);
+    } catch (err) {
+      if (!(err instanceof CryosparcError)) throw err;
+      return failed(`cryoSPARC did not ${doing}: ${err.message} Look at ${job} in the workspace.`);
+    }
+    await jobStore().save(rowId, { status: 'queued', detail: '', updatedAt: Date.now() });
+    // watched again: the same step, a new round
+    await runStore().saveStep(step.id, { status: '', error: '', endedAt: null, toldAt: null, tries: 0, nextAt: 0 });
+    console.log(`[cryoem] AI run ${run.id}: ${job} cleared and queued again in ${uid} ${run.workspaceUid}`);
+    return { job: { uid: job, type: 'class_2D_new', status: 'queued', project: uid, workspace: run.workspaceUid } };
+  }
+
+  router.post('/external/cryosparc/runs/:runId/steps/:n/iterate', guard, express.json(), asked('ai run iterate', async (req, res) => {
+    const run = await runOf(runStore(), req.user.id, req.params.runId);
+    if (!run) return noRun(res);
+    const closed = closedWhy(run);
+    if (closed) return send(res, no(409, closed, { code: 'run_closed' }).stop);
+    const change = readIteration(req.body);
+    if (change.problems) return send(res, no(400, change.problems[0], { problems: change.problems }).stop);
+    if (queueing.has(req.user.id)) return send(res, no(409, 'Another job of yours is being queued at this moment.').stop);
+    queueing.add(req.user.id);
+    try {
+      // only a 2D Classification this run made
+      const step = (await runStore().steps(run.id)).find(s => String(s.n) === String(req.params.n));
+      const row = step && step.kind === 'class2d' && step.job
+        ? await jobStore().byJob(req.user.id, run.projectUid, step.job) : null;
+      if (!row) return send(res, no(404, 'That step is not a 2D Classification this run made.').stop);
+      if (!step.status) {
+        return send(res, no(409, `The end of ${step.job} is not recorded yet. Try again in a minute.`, { code: 'not_ended' }).stop);
+      }
+      const found = await signedIn();
+      if (found.stop) return send(res, found.stop);
+      const { config, lists, client } = found;
+      const notTheirs = ownerProblem(req.user, lists, config.connection.email);
+      if (notTheirs) return send(res, no(403, notTheirs, { code: 'cannot_write' }).stop);
+      if (!lists.projects.some(p => p.uid === run.projectUid)) return send(res, no(404, 'That project is not one MFF offers for exports.').stop);
+      const jobs = await client.jobsOfProject(run.projectUid);
+      const job = jobs.find(j => j.uid === step.job && !j.deleted);
+      if (!job || job.type !== 'class_2D_new') return send(res, no(409, `${step.job} is not there to run again.`, { code: 'job_state' }).stop);
+      if (!['completed', 'failed', 'killed', 'building'].includes(job.status)) {
+        return send(res, no(409, `${step.job} is ${job.status}, so it cannot be cleared.`, { code: 'job_state' }).stop);
+      }
+      // what took its particles or classes would be left without them
+      const users = jobs.filter(j => !j.deleted && Object.values(j.connections).flat().some(c => c.job === step.job)).map(j => j.uid);
+      if (users.length) {
+        return send(res, no(409, `${users.join(', ')} uses ${step.job}, so it is not cleared.`, { code: 'has_children' }).stop);
+      }
+      const rounds = (await runStore().iterations(run.id));
+      const last = rounds.filter(i => i.stepN === step.n).pop();
+      // a job stays in the stage it was made in: the good particles get a 2D of their own
+      const stage = last ? last.stage : change.stage || 'A';
+      if (change.stage && change.stage !== stage) {
+        return send(res, no(409, `${step.job} is a stage ${stage} job. Stage ${change.stage} takes a new 2D Classification.`,
+          { code: 'stage_fixed' }).stop);
+      }
+      const beyond = await beyondLimit({ client, iterations: rounds, projectUid: run.projectUid, stage });
+      if (beyond) return send(res, no(409, beyond.error, { code: beyond.code }).stop);
+      const lane = lists.lanes[0];
+      if (lane === undefined) return send(res, no(409, 'cryoSPARC has no cluster lane that runs a job as whoever made it.').stop);
+      const limit = await readGpuLimit(coreApi, { userId: req.user.id });
+      if (limit.problem) return send(res, no(409, limit.problem).stop);
+      const active = await activeJobs(req.user.id, client);
+      if (active >= MAX_AI_JOBS) return send(res, full(active).stop);
+      // the numbers of the round before go when the job is cleared
+      if (last && !last.status) {
+        await closeIteration({
+          store: runStore(), client, worker, iteration: last, projectUid: run.projectUid, job, status: job.status, at: Date.now()
+        });
+      }
+      // stopped while cryoSPARC was being asked: nothing is cleared
+      const stopped = closedWhy(await runStore().get(run.id));
+      if (stopped) return send(res, no(409, stopped, { code: 'run_closed' }).stop);
+      const done = await runAgain({ run, step, client, lane, gpus: limit.gpus, change, rowId: row.id });
+      if (done.stop) return send(res, done.stop);
+      // the settings that now differ from cryoSPARC's defaults: those before, with this change
+      const back = Object.keys(settingsOf(Object.fromEntries(change.reset.map(name => [name, null]))));
+      const settings = Object.fromEntries(Object.entries({ ...(last ? last.params : {}), ...settingsOf(change.set) })
+        .filter(([name]) => !back.includes(name)));
+      const iteration = await runStore().addIteration(run.id, {
+        stepN: step.n, job: step.job, stage, params: settings, reason: change.reason, at: Date.now()
+      });
+      const after = await detail(run);
+      return res.status(202).json({ job: done.job, iteration, limits: after.limits, run: after });
     } finally {
       queueing.delete(req.user.id);
     }

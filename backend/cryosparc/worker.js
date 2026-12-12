@@ -403,9 +403,9 @@ function trainingImages({ dir, items, maxBytes }) {
 }
 
 // The classes of one 2D Classification with their pictures (../export/classImages.js)
-//   dir, averages, particles: result files named from the project folder
-function classPictures({ dir, averages, particles }) {
-  return classImages({ averages, particles }, projectReader(dir, MAX_CS), projectReader(dir, MAX_IMAGE));
+//   dir, averages, particles: result files named from the project folder; images: false for the numbers only
+function classPictures({ dir, averages, particles, images }) {
+  return classImages({ averages, particles, images }, projectReader(dir, MAX_CS), projectReader(dir, MAX_IMAGE));
 }
 
 const TASKS = {

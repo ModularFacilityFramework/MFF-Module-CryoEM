@@ -4,6 +4,8 @@
 const { readConfig } = require('../cryosparc/config');
 const { CryosparcError } = require('../cryosparc/client');
 const { scrub } = require('./scrub');
+const { closeIteration } = require('./aiIterations');
+const { runWorker } = require('../cryosparc/runWorker');
 
 const MODULE = 'ai';
 const ROUTE = '/external/cryoem/run-events';
@@ -31,7 +33,9 @@ function exportEnd(row, stateKey) {
   return null;
 }
 
-function createAiWaker({ coreApi, runStore, exportStore, exportRuns, stateWords, clientFor, now = () => Date.now(), log = console }) {
+function createAiWaker({
+  coreApi, runStore, exportStore, exportRuns, stateWords, clientFor, worker = runWorker, now = () => Date.now(), log = console
+}) {
   let busy = false;
 
   // what an export step says now: its run learns the project and workspace as they are made
@@ -52,16 +56,47 @@ function createAiWaker({ coreApi, runStore, exportStore, exportRuns, stateWords,
     return { ...end, jobs: (progress.jobs || []).map(j => ({ key: j.key, uid: j.uid || '', status: j.status || '' })) };
   }
 
-  async function lookAtJob(step, run, client) {
+  async function lookAtJob(step, run, client, store) {
     const found = (await client.jobsNamed(run.projectUid, [step.job])).find(j => j.uid === step.job);
-    if (!found || found.deleted) return { status: 'killed', error: 'The job is not in cryoSPARC any more.' };
-    if (!JOB_ENDS.includes(found.status)) return null;
+    const gone = !found || found.deleted;
+    if (!gone && !JOB_ENDS.includes(found.status)) return null;
+    const status = gone ? 'killed' : found.status;
+    // a round of 2D is closed, with its numbers, before the AI is told
+    const open = (await store.iterations(run.id)).filter(i => i.stepN === step.n && !i.status).pop();
+    if (open) {
+      await closeIteration({ store, client, worker, iteration: open, projectUid: run.projectUid, job: found, status, at: now() });
+    }
+    if (gone) return { status, error: 'The job is not in cryoSPARC any more.' };
     const waiting = found.status === 'waiting' ? 'The job is waiting for a person in cryoSPARC.' : '';
-    return { status: found.status, error: found.error || waiting };
+    return { status, error: found.error || waiting };
   }
 
   // one telling; the step keeps count
-  async function tell(step, run) {
+  // a 2D's numbers without the list of its classes
+  const headline = numbers => Object.fromEntries(Object.entries(numbers).filter(([name]) => name !== 'perClass'));
+
+  async function signedInClient(config) {
+    const client = clientFor(config.connection);
+    await client.signIn();
+    return client;
+  }
+
+  // the rounds of a stopped or finished run end in the log too
+  async function closeLeft(store, rounds, client) {
+    for (const round of rounds) {
+      const run = await store.get(round.runId);
+      if (!run) continue;
+      const job = (await client.jobsNamed(run.projectUid, [round.job])).find(j => j.uid === round.job);
+      const gone = !job || job.deleted || job.status === 'building';
+      if (!gone && !JOB_ENDS.includes(job.status)) continue;
+      await closeIteration({
+        store, client, worker, iteration: round, projectUid: run.projectUid, job, status: gone ? 'killed' : job.status, at: now()
+      });
+    }
+  }
+
+  async function tell(step, run, store) {
+    const round = (await store.iterations(run.id)).filter(i => i.stepN === step.n).pop();
     const body = scrub({
       runId: run.id,
       project: run.projectUid || null,
@@ -70,7 +105,11 @@ function createAiWaker({ coreApi, runStore, exportStore, exportRuns, stateWords,
       exportId: run.exportId,
       step: {
         n: step.n, kind: step.kind, job: step.job || null, status: step.status, error: step.error || null,
-        ...(step.kind === 'export' ? { jobs: step.jobs } : {})
+        ...(step.kind === 'export' ? { jobs: step.jobs } : {}),
+        ...(round ? {
+          iteration: round.n, stage: round.stage, params: round.params, gpuSeconds: round.gpuSeconds,
+          ...(round.numbers ? { numbers: headline(round.numbers) } : {})
+        } : {})
       }
     });
     let answer;
@@ -96,7 +135,8 @@ function createAiWaker({ coreApi, runStore, exportStore, exportRuns, stateWords,
     try {
       const store = runStore();
       const pending = await store.pending();
-      if (!pending.length) return;
+      const left = await store.openRounds();
+      if (!pending.length && !left.length) return;
       const config = readConfig(coreApi);
       let client = null;
       for (const step of pending) {
@@ -107,12 +147,8 @@ function createAiWaker({ coreApi, runStore, exportStore, exportRuns, stateWords,
             let end = null;
             if (step.kind === 'export') end = await lookAtExport(step, run, config, store);
             else if (config.connection) {
-              if (!client) {
-                const fresh = clientFor(config.connection);
-                await fresh.signIn();
-                client = fresh;
-              }
-              end = await lookAtJob(step, run, client);
+              if (!client) client = await signedInClient(config);
+              end = await lookAtJob(step, run, client, store);
             }
             if (!end) continue;
             const ended = { status: end.status, error: String(end.error || '').slice(0, 1000), endedAt: now(), ...(end.jobs ? { jobs: end.jobs } : {}) };
@@ -120,10 +156,17 @@ function createAiWaker({ coreApi, runStore, exportStore, exportRuns, stateWords,
             Object.assign(step, ended);
           }
           if (step.nextAt > now()) continue;
-          await store.saveStep(step.id, await tell(step, run));
+          await store.saveTold(step.id, step.endedAt, await tell(step, run, store));
         } catch (err) {
           // cryoSPARC not answering is tried again; so is anything else
           if (!(err instanceof CryosparcError)) log.error(`[cryoem] AI run step ${step.id}: ${err.stack || err.message}`);
+        }
+      }
+      if (left.length && config.connection) {
+        try {
+          await closeLeft(store, left, client || await signedInClient(config));
+        } catch (err) {
+          if (!(err instanceof CryosparcError)) log.error(`[cryoem] AI run log: ${err.stack || err.message}`);
         }
       }
     } catch (err) {

@@ -5,9 +5,11 @@
 //   createWriter       an export: those and the reads it needs, and the few calls
 //                      that create, connect, share and queue (WRITES)
 // The only DELETEs take a person's access to a project away, while an export
-// runs in it (it is given back at the end). Nothing kills, clears, restarts,
-// detaches or moves, nothing changes an owner or a user, and no other request can
-// be sent. A call that writes is never sent twice.
+// runs in it (it is given back at the end), and put one job parameter back to its
+// default. A job is cleared only to run a 2D Classification the AI made again with
+// other settings. Nothing kills, deletes, detaches or moves, nothing changes an
+// owner or a user, and no other request can be sent. A call that writes is never
+// sent twice.
 //
 // The token stays in memory. Neither it nor the password hash is ever logged,
 // returned or put into an error message, and no part of a reply is either.
@@ -49,6 +51,10 @@ const WRITES = Object.freeze({
   createJob: ['POST', '/projects/{project}/workspaces/{workspace}/jobs'],
   connect: ['POST', '/projects/{project}/jobs/{job}/inputs/{input}'],
   enqueue: ['POST', '/projects/{project}/jobs/{job}:enqueue'],
+  // only ever a 2D Classification the AI made in a run of its own (routes/aiJobs.js)
+  clearJob: ['POST', '/projects/{project}/jobs/{job}:clear'],
+  setParam: ['PUT', '/projects/{project}/jobs/{job}/params/{param}'],
+  resetParam: ['DELETE', '/projects/{project}/jobs/{job}/params/{param}'],
   addFullAccess: ['POST', '/projects/{project}/users_with_access/{user}'],
   removeFullAccess: ['DELETE', '/projects/{project}/users_with_access/{user}']
 });
@@ -66,7 +72,8 @@ const PARTS = {
   job: /^J\d{1,9}$/,
   user: /^[0-9a-f]{24}$/,
   // cryoSPARC's own names: Exposure Sets takes "exposures_A"
-  input: /^[A-Za-z][A-Za-z0-9_]{0,60}$/
+  input: /^[A-Za-z][A-Za-z0-9_]{0,60}$/,
+  param: /^[A-Za-z][A-Za-z0-9_]{0,60}$/
 };
 const readOnlyPath = name => `/projects/{project_uid}/${name}/{user_id}`;
 const TOKEN_SECONDS = 3600;
@@ -316,6 +323,8 @@ function jobOf(record) {
     createdAt: textOf(record.created_at, 40),
     startedAt: textOf(record.started_at, 40),
     endedAt: textOf(record.completed_at, 40),
+    // when it failed or was killed, else ''
+    stoppedAt: textOf(record.failed_at || record.killed_at, 40),
     status: textOf(record.status, 40),
     queueStatus: textOf(record.queue_status, 60),
     queueMessage: textOf(record.queue_message, 300),
@@ -454,6 +463,10 @@ function createWriter(connection, { fetchImpl, waitMs, browseWaitMs = BROWSE_WAI
     workspaces: uid => pages('workspaces', [['project_uid', uid]], workspaceOf, 'list of workspaces'),
     jobsIn: (uid, workspace) => pages('jobs', [['project_uid', uid], ['workspace_uid', workspace]], jobOf, 'list of jobs'),
     // every job of one project
+    // back to building: outputs and log go, inputs and settings stay; never its descendants
+    clearJob: (uid, job) => write('clearJob', { parts: { project: uid, job }, query: [['descendants', 'false']] }),
+    setParam: (uid, job, param, value) => write('setParam', { parts: { project: uid, job, param }, body: value }),
+    resetParam: (uid, job, param) => write('resetParam', { parts: { project: uid, job, param } }),
     jobsOfProject: uid => pages('jobs', [['project_uid', uid]], jobOf, 'list of jobs'),
     // these jobs of one project; one that is gone is simply not in the answer
     jobsNamed: (uid, jobUids) => pages('jobs', [['project_uid', uid], ...jobUids.map(j => ['uid', j])], jobOf, 'list of jobs'),

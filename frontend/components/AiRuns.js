@@ -1,6 +1,7 @@
 // The person's AI runs, on the Raw data tab: each chain of cryoSPARC jobs the AI
 // chat carries on by itself after their one click, what it queued, which 2D
-// classes it kept and why, and "Stop". Shown only once there is a run. Which run
+// classes it kept and why, every round of 2D it tuned, and "Stop". Shown only
+// once there is a run. Which run
 // is open, whether the section is folded and the sorting are page state.
 import React, { useEffect, useState } from 'react';
 import { usePageState } from '../usePageState';
@@ -39,6 +40,36 @@ const STEP_COLUMNS = {
   at: { value: s => s.at, type: 'date' }
 };
 
+const STAGES = { A: 'A: removing junk', B: 'B: improving particles' };
+const SETTINGS = {
+  classes: 'Classes', maxResolutionA: 'Maximum resolution (Å)', maxAlignResolutionA: 'Maximum alignment resolution (Å)',
+  minAlignResolutionA: 'Minimum alignment resolution (Å)', uncertaintyFactor: 'Initial uncertainty factor',
+  circularMask: 'Circular mask', maskDiameterA: 'Mask diameter (Å)', maskDiameterOuterA: 'Outer mask diameter (Å)',
+  recentre: 'Re-centre', recentreThreshold: 'Re-centring threshold', recentreBinaryMask: 'Binary re-centring mask',
+  onlineEmIterations: 'Online-EM iterations', batchPerClass: 'Batch per class', fullIterations: 'Final full iterations',
+  forceMax: 'Force max over poses', clampSolvent: 'Clamp solvent', removeDuplicates: 'Remove duplicates',
+  minSeparationA: 'Minimum separation (Å)'
+};
+const settingsText = params => Object.entries(params || {})
+  .filter(([, value]) => value !== null)
+  .map(([name, value]) => `${SETTINGS[name] || name}: ${typeof value === 'boolean' ? (value ? 'yes' : 'no') : value}`)
+  .join('\n');
+const numberOf = (round, name) => (round.numbers && typeof round.numbers[name] === 'number' ? round.numbers[name] : null);
+const minutes = seconds => Math.round(seconds / 60);
+const ROUND_COLUMNS = {
+  stage: { value: i => `${i.stage}${String(i.n).padStart(3, '0')}`, type: 'text' },
+  number: { value: i => i.job, type: 'text' },
+  settings: { value: i => settingsText(i.params), type: 'text' },
+  classes: { value: i => numberOf(i, 'classes'), type: 'number' },
+  particles: { value: i => numberOf(i, 'particles'), type: 'number' },
+  best: { value: i => numberOf(i, 'bestResolutionA'), type: 'number' },
+  median: { value: i => numberOf(i, 'medianResolutionA'), type: 'number' },
+  gpu: { value: i => i.gpuSeconds || null, type: 'number' },
+  state: { value: i => STEP_STATES[i.status] || i.status, type: 'text' },
+  why: { value: i => i.reason, type: 'text' },
+  at: { value: i => i.at, type: 'date' }
+};
+
 const heads = (coreApi, table, list) => list.map(([column, label]) => (
   <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={styles.th}>{label}</SortTh>
 ));
@@ -69,6 +100,48 @@ function Steps({ coreApi, steps }) {
         ))}
       </tbody>
     </table>
+  );
+}
+
+// every round of 2D Classification: what was tried, what came out, and why
+function Rounds({ coreApi, rounds, limits }) {
+  const table = useTableSort(coreApi, rounds, ROUND_COLUMNS, 'cryoem.rawdata.airuns.rounds');
+  const wrapped = { ...styles.td, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' };
+  return (
+    <div style={{ marginTop: '10px' }} data-part="rounds">
+      <div style={{ fontWeight: 'bold', margin: '4px 0' }}>2D iterations</div>
+      {limits && (
+        <div style={{ margin: '4px 0' }}>
+          GPU time used: {limits.gpuHoursUsed} of {limits.maxGpuHours} hours. At most {limits.maxIterationsPerStage} iterations a stage.
+        </div>
+      )}
+      <table style={{ ...styles.table, minWidth: '900px' }}>
+        <thead>
+          <tr>
+            {heads(coreApi, table, [['stage', 'Stage and iteration'], ['number', 'Job'], ['settings', 'Settings'],
+              ['classes', 'Classes'], ['particles', 'Particles'], ['best', 'Best Å'], ['median', 'Median Å'], ['gpu', 'GPU min'],
+              ['state', 'State'], ['why', 'Why'], ['at', 'Started']])}
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map(i => (
+            <tr key={`${i.stage}${i.n}`} data-round={`${i.stage}${i.n}`}>
+              <td style={styles.td}>{STAGES[i.stage] || i.stage}, {i.n}</td>
+              <td style={styles.td}>{i.job}</td>
+              <td style={{ ...wrapped, minWidth: '180px' }}>{settingsText(i.params) || 'cryoSPARC\'s own'}</td>
+              <td style={styles.number}>{numberOf(i, 'classes')}</td>
+              <td style={styles.number}>{numberOf(i, 'particles')}</td>
+              <td style={styles.number}>{numberOf(i, 'bestResolutionA')}</td>
+              <td style={styles.number}>{numberOf(i, 'medianResolutionA')}</td>
+              <td style={styles.number}>{i.gpuSeconds ? minutes(i.gpuSeconds) : ''}</td>
+              <td style={styles.td}>{STEP_STATES[i.status] || i.status}</td>
+              <td style={{ ...wrapped, minWidth: '200px' }}>{i.reason}</td>
+              <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>{formatDateTime(i.at)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -147,7 +220,12 @@ function AiRuns({ coreApi }) {
                   </tr>
                   {open === run.id && (
                     <tr>
-                      <td style={styles.td} colSpan={6}><Steps coreApi={coreApi} steps={run.steps} /></td>
+                      <td style={styles.td} colSpan={6}>
+                        <Steps coreApi={coreApi} steps={run.steps} />
+                        {!!(run.iterations && run.iterations.length) && (
+                          <Rounds coreApi={coreApi} rounds={run.iterations} limits={run.limits} />
+                        )}
+                      </td>
                     </tr>
                   )}
                 </React.Fragment>
