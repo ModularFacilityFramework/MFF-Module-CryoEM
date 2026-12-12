@@ -193,6 +193,7 @@ function One({ coreApi, item, onChanged }) {
           {datesInText(item.detail)}
         </div>
       )}
+      {item.note && <div style={styles.warn} data-note>{datesInText(item.note)}</div>}
       {item.todo && (
         <div style={styles.info} data-todo><b>What to do:</b> {datesInText(item.todo)}</div>
       )}
@@ -281,12 +282,23 @@ function ExportHistory({ coreApi, exports: list, onChanged, open, setOpen }) {
                 </td>
                 <td style={styles.td}>
                   <Badge state={item.state} />
+                  {/* its buttons are inside the row: said where the row is closed */}
+                  {['stopped', 'unknown'].includes(item.status) && shown !== item.id && (
+                    <div>
+                      <button type="button" style={styles.smallButton} data-open-continue onClick={() => setOpen(item.id)}>
+                        Open to continue
+                      </button>
+                    </div>
+                  )}
                   {item.sharing && item.sharing.state === 'held' && (
                     <div style={{ color: 'var(--danger)', marginTop: '2px' }} data-not-shared>Not shared</div>
                   )}
                 </td>
                 <td style={styles.td}>{item.projectUid}</td>
-                <td style={styles.td}>{item.workspaceUid}</td>
+                <td style={styles.td}>
+                  {item.workspaceUid}
+                  {item.workspaceMissing && <div style={{ color: 'var(--danger)' }}>not in cryoSPARC</div>}
+                </td>
               </tr>
               {shown === item.id && (
                 <tr>

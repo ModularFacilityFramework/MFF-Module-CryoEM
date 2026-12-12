@@ -221,6 +221,11 @@ function addExportRoutes(router, {
     const settled = runs.settle(row);
     const { settings = {}, files = {} } = settled.request;
     const progress = settled.progress || {};
+    // of one that ended early: what was seen in cryoSPARC, and only that is said
+    const early = ['stopped', 'unknown'].includes(settled.status);
+    const seen = early && runs.looked ? runs.looked(settled.id) : null;
+    const found = early ? seen || progress.found : null;
+    const checked = found && !found.failed ? found : null;
     return {
       id: settled.id,
       datasetId: settled.datasetId,
@@ -231,9 +236,13 @@ function addExportRoutes(router, {
       stateAt: settled.stateAt,
       detail: settled.detail,
       waitSeconds: runs.waitLeft(settled),
-      // for one that ended early: what to do about it
-      todo: whatToDo(settled, (exporting.runOptions || {}).unknownWaitMs),
+      // for one that ended early: what to do about it, from what was seen
+      todo: whatToDo({ ...settled, progress: { ...progress, ...(seen ? { found: seen } : {}) } },
+        (exporting.runOptions || {}).unknownWaitMs),
+      // what MFF did that was not asked for, e.g. a new workspace on "Continue"
+      note: progress.note || '',
       ...uidsOf(settled),
+      workspaceMissing: !!checked && !!progress.workspace && !checked.workspace,
       projectTitle: (progress.project && progress.project.title) || settings.projectTitle ||
         (settings.project && settings.project.title) || '',
       projectDir: (progress.project && progress.project.dir) || '',
@@ -246,7 +255,10 @@ function addExportRoutes(router, {
       projectGone: progress.projectGone || '',
       // when MFF last asked cryoSPARC about the project and its jobs
       checkedAt: progress.checkedAt || 0,
-      jobs: (progress.jobs || []).map(j => ({ ...j, label: labelOf(j.key) })),
+      jobs: (progress.jobs || []).map(j => ({
+        ...j, label: labelOf(j.key),
+        ...(j.uid && checked && !checked.jobs.includes(j.uid) ? { status: 'gone', queueStatus: '', queueMessage: '' } : {})
+      })),
       // where the diameter was tuned: what each window gave, and the one kept
       tune: progress.tune ? { windows: progress.tune.scores, chosen: Number.isInteger(progress.tune.chosen) ? progress.tune.chosen : null } : null,
       // as exports made before 0.1.65 shared, while they were being made

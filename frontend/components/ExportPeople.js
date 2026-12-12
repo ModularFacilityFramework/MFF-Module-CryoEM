@@ -2,7 +2,7 @@
 // to it and who it can be shared with, and who is e-mailed when the export ends.
 // Both use core's own people pickers and sharing dialog (coreApi.ui), the ones
 // the rest of MFF uses.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { errorText } from '../cryosparcFeed';
 import {
   ACCESS_WORDS, accessList, canStillBeShared, cryosparcUserOf, destinationOf, grantsOf
@@ -14,6 +14,8 @@ import { Tip } from '../help';
 // core takes at most 20 addresses; some may be for those given access
 const MAX_ADDRESSES = 10;
 const LEVELS = [{ value: 'read', label: ACCESS_WORDS.read }, { value: 'full', label: ACCESS_WORDS.full }];
+const FULL_ONLY = LEVELS.filter(l => l.value !== 'read');
+const nothing = () => {};
 
 // The destination: the project the export goes into (or is to make), and who it is
 // shared with when the export ends. A project that is there already is shared
@@ -44,7 +46,9 @@ export function Destination({ coreApi, lists, form, set, group, parent, adopt })
   now.current = { lists, form };
   const list = accessList(lists, form, project, edited.current);
   const more = canStillBeShared(lists, list);
-  const levels = lists && !lists.readOnly ? LEVELS.filter(l => l.value !== 'read') : LEVELS;
+  const levels = lists && !lists.readOnly ? FULL_ONLY : LEVELS;
+  // the project whose list was last read afresh from cryoSPARC
+  const readFor = useRef('');
 
   // what the panel lists: for a project whose list is not changed, read afresh,
   // so that what someone else did in cryoSPARC shows
@@ -52,7 +56,11 @@ export function Destination({ coreApi, lists, form, set, group, parent, adopt })
     let { lists: at } = now.current;
     const { form: f } = now.current;
     if (edited.current) return grantsOf(accessList(at, f, destinationOf(at, f), edited.current));
-    if (destinationOf(at, f) && !f.shareChanged) {
+    const chosen = destinationOf(at, f);
+    // once for each project: what is read goes to the page, and the panel asking
+    // again must not read again, or the two go round for ever
+    if (chosen && !f.shareChanged && readFor.current !== chosen.id) {
+      readFor.current = chosen.id;
       const res = await api.get('/cryoem/rawdata/export/cryosparc?fresh=1', { timeout: 2 * 60 * 1000 });
       if (!res.data.problem) {
         at = res.data;
@@ -89,6 +97,18 @@ export function Destination({ coreApi, lists, form, set, group, parent, adopt })
   // only people who have a cryoSPARC user can be given access
   const candidateFilter = (type, candidate) => type === 'user' && !!cryosparcUserOf(lists, candidate.id);
 
+  // the panel loads its list again when what it is handed changes, so it is
+  // handed the same functions for as long as the project is the same one
+  const latest = useRef(null);
+  latest.current = { loadGrants, onGrant, onRevoke, candidateFilter };
+  const panel = useMemo(() => ({
+    loadGrants: (...args) => latest.current.loadGrants(...args),
+    onGrant: (...args) => latest.current.onGrant(...args),
+    onRevoke: (...args) => latest.current.onRevoke(...args),
+    candidateFilter: (...args) => latest.current.candidateFilter(...args)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [target, form.shareChanged, JSON.stringify((project && project.shared) || [])]);
+
   return (
     <div data-destination>
       <div style={{ marginBottom: '6px' }}>
@@ -118,9 +138,10 @@ export function Destination({ coreApi, lists, form, set, group, parent, adopt })
           </div>
           {inline
             ? (
-              <ShareDialog inline showGroups={false} candidateFilter={candidateFilter}
+              <ShareDialog inline showGroups={false} candidateFilter={panel.candidateFilter}
                 title={project ? `Share ${project.uid} "${project.title}"` : 'Share the new project'}
-                levels={levels} loadGrants={loadGrants} onGrant={onGrant} onRevoke={onRevoke} onClose={() => {}} />
+                levels={levels} loadGrants={panel.loadGrants} onGrant={panel.onGrant} onRevoke={panel.onRevoke}
+                onClose={nothing} />
             )
             : <div style={styles.hint}>Needs MFF-core 0.1.349.</div>}
         </>

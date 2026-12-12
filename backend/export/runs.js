@@ -50,7 +50,8 @@ const stepLabel = key => ({
 }[key] || labelOf(key));
 
 // What to do about an export that ended early, in plain words; '' for any other.
-// The e-mail and the history both say it
+// The e-mail and the history both say it, and they speak only of what was seen
+// in cryoSPARC (progress.found)
 function whatToDo(row, waitMs = UNKNOWN_WAIT_MS) {
   if (row.status === 'failed') {
     return 'Nothing was made in cryoSPARC. Correct what the message says, then press Export to cryoSPARC again.';
@@ -58,23 +59,32 @@ function whatToDo(row, waitMs = UNKNOWN_WAIT_MS) {
   if (row.status !== 'stopped' && row.status !== 'unknown') return '';
   const progress = row.progress || {};
   const project = progress.project || {};
+  const found = progress.found;
+  const ws = (progress.workspace || {}).uid;
   const jobs = (progress.jobs || []).filter(j => j.uid);
-  const queued = jobs.filter(j => j.queued).length;
-  let where = '';
-  if (progress.workspace) where = `workspace ${progress.workspace.uid} of ${project.uid}`;
-  else if (project.made) where = `the new project ${project.uid}`;
-  const made = where ? `cryoSPARC has ${where}${jobs.length
-    ? `, with ${jobs.length} job${jobs.length > 1 ? 's' : ''} made and ${queued || 'none'} queued` : ''}. ` : '';
   const history = 'under "Exports of this dataset" (press Export to cryoSPARC on the dataset to see it)';
+  const afresh = `Press Continue ${history}: MFF makes a new workspace and new jobs, and does not use the old ones again.`;
+  let seen = '';
+  if (ws && !found) seen = `MFF has not looked in cryoSPARC for ${ws} of ${project.uid} yet. `;
+  else if (ws && found.failed) seen = `MFF could not look in cryoSPARC, so does not say what is there. `;
+  else if (ws && !found.workspace) return `cryoSPARC has no workspace ${ws} in ${project.uid} (MFF looked). ${afresh}`;
+  else if (ws) {
+    const lost = jobs.filter(j => !found.jobs.includes(j.uid));
+    if (lost.length) {
+      return `cryoSPARC has workspace ${ws} of ${project.uid}, but not ${lost.map(j => j.uid).join(', ')} (MFF looked). ${afresh}`;
+    }
+    seen = `cryoSPARC has workspace ${ws} of ${project.uid}${jobs.length
+      ? ` with ${jobs.length} job${jobs.length > 1 ? 's' : ''}, ${found.queued.length || 'none'} queued` : ''} (MFF looked). `;
+  } else if (project.made) seen = `The new project ${project.uid} was made. `;
   // the tries of a tuned one gave nothing to go on with: going on would not help
   if (row.step === 'pick' && progress.tune && !Number.isInteger(progress.tune.chosen)) {
-    return `${made}Look at the 2D classes of the tries. Then press Close export ${history} and export again with the diameter typed.`;
+    return `${seen}Look at the 2D classes of the tries. Then press Close export ${history} and export again with the diameter typed.`;
   }
   if (row.status === 'unknown') {
-    return `${made}MFF does not know whether cryoSPARC did the last step. Press Continue ${history}, from ` +
+    return `${seen}MFF does not know whether cryoSPARC did the last step. Press Continue ${history}, from ` +
       `${Math.ceil(waitMs / 60000)} minutes after it stopped: MFF looks first and makes only what is missing.`;
   }
-  return `${made}Correct what the message says, then press Continue ${history}: only what is missing is made. ` +
+  return `${seen}Correct what the message says, then press Continue ${history}: only what is missing is made. ` +
     'If it cannot be corrected, press Close export and export again.';
 }
 
@@ -105,6 +115,8 @@ function createExportRuns({
     store, notify, listUsers, now, log, notifyCc, notifyExtra, webBase, copyTo, ...(curationAt ? { curationAt } : {})
   });
   const active = new Map();
+  // what was last seen in cryoSPARC of the exports that ended early
+  const looked = new Map();
   const sharing = createSharing({
     store, mail, listUsers, now, log, unknownWaitMs, ...(curationAt ? { curationAt } : {}), isRunning: id => active.has(id)
   });
@@ -248,25 +260,94 @@ function createExportRuns({
 
   async function theWorkspace(ctx) {
     const { client, settings, progress, row } = ctx;
-    const list = await client.workspaces(progress.project.uid);
+    const list = (await client.workspaces(progress.project.uid)).filter(w => !w.deleted);
     if (progress.workspace) {
       if (!list.some(w => w.uid === progress.workspace.uid)) {
         throw new Stop(`The workspace ${progress.workspace.uid} is not in cryoSPARC any more.`);
       }
       return;
     }
-    const marked = list.filter(w => hasMarker(w.description, row.marker, 'workspace'));
+    const marked = list.filter(w => !(progress.dropped || []).includes(w.uid) && hasMarker(w.description, row.marker, 'workspace'));
     if (marked.length > 1) {
       throw new Stop(`More than one workspace carries this export's mark: ${marked.map(w => w.uid).join(', ')}.`);
     }
     const workspace = marked[0] || await ctx.write(() => client.createWorkspace(progress.project.uid,
       { title: settings.workspaceTitle, description: ctx.describe('workspace') }));
+    // nothing is built into a workspace that cryoSPARC does not list
+    if (!marked[0] && !(await liveWorkspace(client, progress.project.uid, workspace.uid))) {
+      throw new Stop(`cryoSPARC answered that it made workspace ${workspace.uid} in ${progress.project.uid}, but does not ` +
+        'list it. Nothing was built in it.');
+    }
     progress.workspace = { uid: workspace.uid };
     await ctx.keep();
     tellTab(tabChanged, `making ${workspace.uid} in ${progress.project.uid}`);
   }
 
   const record = (progress, key) => progress.jobs.find(j => j.key === key);
+
+  // cryoSPARC keeps the records of what was deleted: those are not there
+  const liveWorkspace = async (client, project, uid) =>
+    (await client.workspaces(project)).some(w => w.uid === uid && !w.deleted);
+  const inPlace = (job, workspace) => !!job && !job.deleted && (!job.workspaces || job.workspaces.includes(workspace));
+
+  // What cryoSPARC has of an export at this moment, read and nothing else:
+  // { at, workspace: whether it is there, jobs: the numbers found in it,
+  //   queued: of those, the ones no longer waiting to be queued, unconnected }
+  // or { at, failed: true } where cryoSPARC could not be asked
+  async function lookFor(client, progress, planned = []) {
+    const at = now();
+    try {
+      const P = (progress.project || {}).uid;
+      const ws = (progress.workspace || {}).uid;
+      if (!P || !ws || !(await liveWorkspace(client, P, ws))) return { at, workspace: false, jobs: [], queued: [], unconnected: [] };
+      const made = (progress.jobs || []).filter(j => j.uid);
+      const found = made.length ? await client.jobsNamed(P, made.map(j => j.uid)) : [];
+      const there = made.map(j => found.find(f => f.uid === j.uid)).filter(job => inPlace(job, ws));
+      const unconnected = [];
+      for (const step of planned) {
+        const job = there.find(j => j.uid === (record(progress, step.key) || {}).uid);
+        if (job && step.inputs.some(input => !feeds(job, { ...input, parent: (record(progress, input.of) || {}).uid }))) {
+          unconnected.push(job.uid);
+        }
+      }
+      return {
+        at, workspace: true, jobs: there.map(j => j.uid),
+        queued: there.filter(j => j.status !== 'building').map(j => j.uid), unconnected
+      };
+    } catch (err) {
+      if (!(err instanceof CryosparcError)) log.error(`[cryoem] export check: ${err.stack || err.message}`);
+      return { at, failed: true };
+    }
+  }
+
+  // "Continue": what was made before is used again only if cryoSPARC still has
+  // all of it. Otherwise: a new workspace and new jobs, and it is said
+  async function startAfresh(ctx) {
+    const { client, progress, settings, row } = ctx;
+    if (!progress.workspace) return;
+    const P = progress.project.uid;
+    const ws = progress.workspace.uid;
+    const made = progress.jobs.filter(j => j.uid);
+    let why = '';
+    if (!(await liveWorkspace(client, P, ws))) why = `cryoSPARC has no workspace ${ws} in ${P}`;
+    else if (made.length) {
+      const found = await client.jobsNamed(P, made.map(j => j.uid));
+      const lost = made.filter(j => !inPlace(found.find(f => f.uid === j.uid), ws)).map(j => j.uid);
+      if (lost.length) why = `cryoSPARC does not have ${lost.join(', ')} in ${ws} of ${P}`;
+    }
+    if (!why) return;
+    const old = made.map(j => j.uid);
+    progress.note = `${why}, so MFF made a new workspace and new jobs.` +
+      (old.length ? ` Not used again: ${old.join(', ')}.` : '');
+    log.log(`[cryoem] export ${row.id}: ${progress.note}`);
+    // the workspace given up carries this export's mark: it is not to be found by it
+    progress.dropped = [...(progress.dropped || []), ws];
+    delete progress.workspace;
+    delete progress.tune;
+    ctx.planned = jobPlan(settings, row.request.files);
+    progress.jobs = [...ctx.planned.map(j => j.key), ...laterKeys(settings)].map(key => ({ key, uid: null, status: '' }));
+    await ctx.keep();
+  }
 
   async function makeJobs(ctx) {
     const { client, settings, progress, planned, row } = ctx;
@@ -276,10 +357,12 @@ function createExportRuns({
       await ctx.at(job.key);
       const kept = record(progress, job.key);
       if (kept.uid) {
-        if (!(await client.job(P, kept.uid))) throw new Stop(`${kept.uid} is not in cryoSPARC any more.`);
+        if (!inPlace(await client.job(P, kept.uid), progress.workspace.uid)) {
+          throw new Stop(`${kept.uid} is not in ${progress.workspace.uid} of ${P} in cryoSPARC any more.`);
+        }
         continue;
       }
-      const marked = there.filter(j => hasMarker(j.description, row.marker, job.key));
+      const marked = there.filter(j => !j.deleted && hasMarker(j.description, row.marker, job.key));
       if (marked.length > 1) {
         throw new Stop(`More than one job carries this export's mark: ${marked.map(j => j.uid).join(', ')}.`);
       }
@@ -396,7 +479,8 @@ function createExportRuns({
 
   //   fresh  its movies have just been looked at, and nothing has been asked of
   //          cryoSPARC for it before
-  async function perform(row, config, discRequest, fresh) {
+  //   goingOn  a person asked to go on with one that stopped
+  async function perform(row, config, discRequest, fresh, goingOn = false) {
     const progress = { jobs: [], ...row.progress };
     const settings = row.request.settings;
     const planned = jobPlan(settings, row.request.files, (progress.tune || {}).chosen);
@@ -431,10 +515,19 @@ function createExportRuns({
       await theProject(ctx);
       await unshare(ctx);
       await ctx.at('workspace');
+      if (goingOn) await startAfresh(ctx);
       await theWorkspace(ctx);
       await makeJobs(ctx);
       await connectAndVerify(ctx);
       await queue(ctx);
+      // it says "made" only of what cryoSPARC shows now
+      progress.found = await lookFor(ctx.client, progress, ctx.planned);
+      if (!progress.found.failed) {
+        const missing = ctx.planned.map(j => record(progress, j.key).uid).filter(uid => !progress.found.jobs.includes(uid));
+        if (!progress.found.workspace) throw new Stop(`cryoSPARC has no workspace ${progress.workspace.uid} after the jobs were made.`);
+        if (missing.length) throw new Stop(`cryoSPARC does not show ${missing.join(', ')} after they were made.`);
+        if (progress.found.unconnected.length) throw new Stop(`Not connected in cryoSPARC: ${progress.found.unconnected.join(', ')}.`);
+      }
       const jobs = await jobsAsMade(ctx);
       const total = totalOf({ ...row, progress }, jobs);
       await store().save(row.id, {
@@ -457,6 +550,8 @@ function createExportRuns({
       }
       log.log(`[cryoem] export ${row.id} ${open ? 'outcome unknown' : 'stopped'} at ${step}: ${detail}`);
       const status = open ? 'unknown' : 'stopped';
+      // what is said to be there is what cryoSPARC shows, not what was asked for
+      if (progress.project) progress.found = await lookFor(ctx.client, progress, ctx.planned);
       await store().save(row.id, { status, step, detail, progress, updatedAt: now() });
       // nobody is left without their access
       if (unsharedBy({ ...row, progress })) await sharing.giveBack({ client: ctx.client, config, row: { ...row, status, progress } });
@@ -478,9 +573,9 @@ function createExportRuns({
     return progress.jobs.filter(j => j.uid);
   }
 
-  function begin(row, config, discRequest, prepare = null) {
+  function begin(row, config, discRequest, prepare = null, goingOn = false) {
     const work = async () => {
-      if (!prepare) return perform(row, config, discRequest, false);
+      if (!prepare) return perform(row, config, discRequest, false, goingOn);
       const next = await prepared(row, prepare);
       return next ? perform(next.row, config, next.discRequest, true) : undefined;
     };
@@ -518,7 +613,7 @@ function createExportRuns({
       progress.projectGone = 'deleted';
     }
     for (const job of known) {
-      const at = found.find(f => f.uid === job.uid);
+      const at = found.find(f => f.uid === job.uid && !f.deleted);
       Object.assign(job, at ? {
         status: at.status, queueStatus: at.queueStatus, queueMessage: at.queueMessage, error: at.error, items: at.items
       } : { status: 'gone', queueStatus: '', queueMessage: '', error: '' });
@@ -618,6 +713,7 @@ function createExportRuns({
     if (chosen === null) {
       const detail = `No window tried gave a 2D class better than ${picking.GOOD_CLASS_A} Å.`;
       const status = 'stopped';
+      progress.found = await lookFor(client, progress);
       await store().save(row.id, { status, step: 'pick', detail, progress, updatedAt: now() });
       log.log(`[cryoem] export ${row.id} stopped: ${detail}`);
       if (unsharedBy(row)) await sharing.giveBack({ client, config, row: { ...row, status, progress } });
@@ -670,12 +766,16 @@ function createExportRuns({
   // the records as they were.
   async function refresh(config, datasetId) {
     try {
-      const rows = (await store().ofDataset(datasetId)).filter(r => r.status === 'created' && r.progress &&
-        r.progress.project && r.progress.project.uid && !r.progress.projectGone);
-      if (!rows.length || !config.connection) return;
+      const all = (await store().ofDataset(datasetId)).filter(r => r.progress && r.progress.project &&
+        r.progress.project.uid && !r.progress.projectGone);
+      const rows = all.filter(r => r.status === 'created');
+      const early = all.filter(r => ['stopped', 'unknown'].includes(settle(r).status) && r.progress.workspace);
+      if ((!rows.length && !early.length) || !config.connection) return;
       const client = followerFor(config);
       const shares = await store().shares();
       for (const row of rows) await followOne(client, row, shares.get(row.id));
+      // kept here only: the row is left to "Continue"
+      for (const row of early) looked.set(row.id, await lookFor(client, row.progress));
     } catch (err) {
       if (err.errno !== NO_SUCH_TABLE && !(err instanceof CryosparcError)) log.error(`[cryoem] export refresh: ${err.stack || err.message}`);
     }
@@ -771,7 +871,8 @@ function createExportRuns({
     async resume({ user, config, row, discRequest }) {
       await store().save(row.id, { status: 'creating', step: 'preflight', detail: '', updatedAt: now() });
       log.log(`[cryoem] export ${row.id}: gone on with by user ${user.id}`);
-      begin(await store().get(row.id), config, discRequest);
+      looked.delete(row.id);
+      begin(await store().get(row.id), config, discRequest, null, true);
     },
 
     // one left unfinished is not shared by MFF; "Share now" still can. Access taken
@@ -815,6 +916,8 @@ function createExportRuns({
     follow,
     verify,
     refresh,
+    // what the history last saw in cryoSPARC of one that ended early
+    looked: id => looked.get(id) || null,
     // while somebody looks: not more often than every half minute, and without
     // making them wait
     watch(config) {

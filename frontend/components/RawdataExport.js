@@ -367,6 +367,9 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
     eer, parent, readOnly: lists ? lists.readOnly : true, movies: !!chosen, gpu: (options || {}).gpu
   }));
   const canExport = !!chosen && !reasons.length;
+  let whyOff = reasons;
+  if (!options) whyOff = problem ? [problem] : [];
+  else if (options.blocked) whyOff = [options.blocked];
 
   // the newest changes, also when two come before the next render
   const changes = useRef(draft.form);
@@ -559,17 +562,24 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
             </div>
           </>
         )}
-        {usable && (
+        {/* always there once the dataset is read: where it is off, why is said beside it */}
+        {(options || problem) && (
           <div style={{ ...styles.section, marginBottom: 0 }} data-section="start">
-            <button type="button" style={button(!canExport || exporting)} disabled={!canExport || exporting}
-              onClick={startExport}>
-              Export to cryoSPARC
-            </button>
-            {reasons.length > 0 && (
-              <ul style={{ ...styles.hint, marginBottom: 0 }} data-reasons>
-                {reasons.map(text => <li key={text}>{datesInText(text)}</li>)}
-              </ul>
-            )}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'flex-start' }}>
+              <button type="button" style={button(!usable || !canExport || exporting)}
+                disabled={!usable || !canExport || exporting} onClick={startExport}>
+                Export to cryoSPARC
+              </button>
+              {exporting && <span style={styles.hint}>Sending…</span>}
+              {!exporting && whyOff.length > 0 && (
+                <div style={{ ...styles.warn, margin: 0, flex: '1 1 260px' }} data-reasons role="status">
+                  <b>Export is off:</b>
+                  <ul style={{ margin: '2px 0 0', paddingLeft: '18px' }}>
+                    {whyOff.map(text => <li key={text}>{datesInText(text)}</li>)}
+                  </ul>
+                </div>
+              )}
+            </div>
           </div>
         )}
         {refused && <div style={{ ...styles.error, marginTop: '8px' }} role="alert">{datesInText(refused)}</div>}

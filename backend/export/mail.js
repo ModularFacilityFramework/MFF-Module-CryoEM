@@ -167,9 +167,11 @@ const STATUS = { gone: 'not in cryoSPARC any more', waiting: 'waiting for you' }
 const cut = (text, most) => (text.length > most ? `${text.slice(0, most - 1)}…` : text);
 
 // one line for each job: its number, what it is, how it ended and what it made
-function jobLines(jobs) {
+//   found   what was seen in cryoSPARC (runs.js), for an export that ended early
+function jobLines(jobs, found = null) {
   return jobs.map(job => {
     if (!job.uid) return `- ${labelOf(job.key)}: not made`;
+    if (found && !found.failed && !found.jobs.includes(job.uid)) return `- ${labelOf(job.key)}: ${job.uid} is not in cryoSPARC`;
     const made = Object.entries(job.items || {}).filter(([key]) => ITEMS[key])
       .map(([key, n]) => `${n} ${ITEMS[key]}`).join(', ');
     return [
@@ -193,9 +195,13 @@ function placeLines(row) {
   const lines = [`${project.made ? 'New project' : 'Project'}: ${named(project.uid, project.title)}`];
   if (project.dir) lines.push(`Project folder: ${project.dir}`);
   const workspace = workspaceOf(row);
-  if (workspace) {
+  const found = (row.progress || {}).found;
+  if (workspace && found && !found.failed && !found.workspace) lines.push(`Workspace: ${workspace.uid} is not in cryoSPARC`);
+  else if (workspace) {
     lines.push(`${project.made ? 'Workspace' : 'New workspace'}: ${named(workspace.uid, settings.workspaceTitle)}`);
   }
+  if ((row.progress || {}).note) lines.push(row.progress.note);
+  if (found && found.failed) lines.push('MFF could not check cryoSPARC: the numbers here are what it asked for.');
   return lines;
 }
 
@@ -217,11 +223,12 @@ function accessLines(row, share) {
 function body(row, first, more = []) {
   const jobs = (row.progress || {}).jobs || [];
   const link = webLink(row);
+  const found = (row.progress || {}).found || null;
   return cut([
     cut(first, 2000), '', `Exported by: ${row.createdByName || 'an MFF user'}`, `Dataset: ${row.datasetPath}`, ...placeLines(row),
     ...(link ? [`Open in cryoSPARC: ${link}`] : []),
     // the jobs come before what may be long, so that a cut never loses them
-    ...(jobs.length ? ['', 'Jobs:', ...jobLines(jobs)] : []),
+    ...(jobs.length ? ['', 'Jobs:', ...jobLines(jobs, found)] : []),
     ...(more.length ? ['', ...more] : [])
   ].join('\n'), MAX_MESSAGE);
 }
