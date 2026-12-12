@@ -51,8 +51,9 @@ const stepLabel = key => ({
 
 // What to do about an export that ended early, in plain words; '' for any other.
 // The e-mail and the history both say it, and they speak only of what was seen
-// in cryoSPARC (progress.found)
-function whatToDo(row, waitMs = UNKNOWN_WAIT_MS) {
+// in cryoSPARC (progress.found).
+//   onPage  said on the export's own row, where the buttons are just below
+function whatToDo(row, waitMs = UNKNOWN_WAIT_MS, onPage = false) {
   if (row.status === 'failed') {
     return 'Nothing was made in cryoSPARC. Correct what the message says, then press Export to cryoSPARC again.';
   }
@@ -63,7 +64,9 @@ function whatToDo(row, waitMs = UNKNOWN_WAIT_MS) {
   const ws = (progress.workspace || {}).uid;
   const jobs = (progress.jobs || []).filter(j => j.uid);
   const history = 'under "Exports of this dataset" (press Export to cryoSPARC on the dataset to see it)';
-  const afresh = `Press Continue ${history}: MFF makes a new workspace and new jobs, and does not use the old ones again.`;
+  const goOn = onPage ? 'the Continue button just below' : `Continue ${history}`;
+  const closeIt = onPage ? 'the Close export button just below' : `Close export ${history}`;
+  const afresh = `Press ${goOn}: MFF makes a new workspace and new jobs, and does not use the old ones again.`;
   let seen = '';
   if (ws && !found) seen = `MFF has not looked in cryoSPARC for ${ws} of ${project.uid} yet. `;
   else if (ws && found.failed) seen = `MFF could not look in cryoSPARC, so does not say what is there. `;
@@ -78,14 +81,14 @@ function whatToDo(row, waitMs = UNKNOWN_WAIT_MS) {
   } else if (project.made) seen = `The new project ${project.uid} was made. `;
   // the tries of a tuned one gave nothing to go on with: going on would not help
   if (row.step === 'pick' && progress.tune && !Number.isInteger(progress.tune.chosen)) {
-    return `${seen}Look at the 2D classes of the tries. Then press Close export ${history} and export again with the diameter typed.`;
+    return `${seen}Look at the 2D classes of the tries. Then press ${closeIt} and export again with the diameter typed.`;
   }
   if (row.status === 'unknown') {
-    return `${seen}MFF does not know whether cryoSPARC did the last step. Press Continue ${history}, from ` +
+    return `${seen}MFF does not know whether cryoSPARC did the last step. Press ${goOn}, from ` +
       `${Math.ceil(waitMs / 60000)} minutes after it stopped: MFF looks first and makes only what is missing.`;
   }
-  return `${seen}Correct what the message says, then press Continue ${history}: only what is missing is made. ` +
-    'If it cannot be corrected, press Close export and export again.';
+  return `${seen}Correct what the message says, then press ${goOn}: only what is missing is made. ` +
+    `If it cannot be corrected, press ${onPage ? 'the Close export button' : 'Close export'} and export again.`;
 }
 
 // what the jobs add up to: an export whose diameter is still to be chosen is not

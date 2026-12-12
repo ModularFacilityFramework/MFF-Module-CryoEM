@@ -197,6 +197,20 @@ function One({ coreApi, item, onChanged }) {
       {item.todo && (
         <div style={styles.info} data-todo><b>What to do:</b> {datesInText(item.todo)}</div>
       )}
+      {/* right under what says to press them: the tables below are long */}
+      {stopped && (
+        <>
+          <div style={{ ...row, margin: '6px 0' }} data-stopped-buttons>
+            <button type="button" style={button(working || item.waitSeconds > 0)}
+              disabled={working || item.waitSeconds > 0} onClick={() => post('continue')}>Continue</button>
+            <button type="button" style={styles.smallButton} disabled={working} onClick={() => post('close')}>
+              Close export
+            </button>
+          </div>
+          {item.waitSeconds > 0 && <p style={styles.hint}>Wait about {Math.ceil(item.waitSeconds / 60)} min.</p>}
+          {problem && <div style={styles.error} role="alert">{problem}</div>}
+        </>
+      )}
       <p style={{ ...styles.hint, marginTop: 0 }}>
         {item.projectTitle && <>Project &quot;{item.projectTitle}&quot;. </>}
         {item.projectDir && <>Folder <span style={styles.path}>{item.projectDir}</span>. </>}
@@ -216,18 +230,6 @@ function One({ coreApi, item, onChanged }) {
       {item.mailProblem && (
         <div style={styles.error} role="alert" data-mail-problem>E-mail not sent: {datesInText(item.mailProblem)}</div>
       )}
-      {stopped && (
-        <>
-          <div style={row}>
-            <button type="button" style={button(working || item.waitSeconds > 0)}
-              disabled={working || item.waitSeconds > 0} onClick={() => post('continue')}>Continue</button>
-            <button type="button" style={styles.smallButton} disabled={working} onClick={() => post('close')}>
-              Close export
-            </button>
-          </div>
-          {item.waitSeconds > 0 && <p style={styles.hint}>Wait about {Math.ceil(item.waitSeconds / 60)} min.</p>}
-        </>
-      )}
       {/* canResend: the server's own answer for this person */}
       {item.state.key === 'done' && item.status === 'created' && (item.canResend || (item.resent || []).length > 0) && (
         <div style={{ ...row, marginTop: '6px' }}>
@@ -243,7 +245,7 @@ function One({ coreApi, item, onChanged }) {
           )}
         </div>
       )}
-      {problem && <div style={styles.error} role="alert">{problem}</div>}
+      {!stopped && problem && <div style={styles.error} role="alert">{problem}</div>}
     </div>
   );
 }

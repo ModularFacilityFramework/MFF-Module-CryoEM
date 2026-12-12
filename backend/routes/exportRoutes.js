@@ -238,7 +238,7 @@ function addExportRoutes(router, {
       waitSeconds: runs.waitLeft(settled),
       // for one that ended early: what to do about it, from what was seen
       todo: whatToDo({ ...settled, progress: { ...progress, ...(seen ? { found: seen } : {}) } },
-        (exporting.runOptions || {}).unknownWaitMs),
+        (exporting.runOptions || {}).unknownWaitMs, true),
       // what MFF did that was not asked for, e.g. a new workspace on "Continue"
       note: progress.note || '',
       ...uidsOf(settled),
