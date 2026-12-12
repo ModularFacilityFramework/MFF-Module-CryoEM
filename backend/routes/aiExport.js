@@ -43,12 +43,8 @@ const WORKSPACE_UID = /^W\d{1,9}$/;
 // shown of a job in a plan: what the person decides on
 const KEY_VALUES = {
   import: ['psize_A', 'accel_kv', 'cs_mm', 'total_dose_e_per_A2'],
-  subset: ['set_split_size'],
   pick: ['diameter', 'diameter_max', 'use_ellipse'],
   extract: ['box_size_pix', 'bin_size_pix'],
-  trypick: ['diameter', 'diameter_max'],
-  tryext: ['box_size_pix', 'bin_size_pix'],
-  trycls: ['class2D_K'],
   motion: ['compute_num_gpus'],
   ctf: ['compute_num_gpus', 'amp_contrast'],
   curate: ['auto_threshold_ctf_fit_to_A']
@@ -56,9 +52,7 @@ const KEY_VALUES = {
 
 const PICKING_FIELDS = {
   'form.pick': '{ on, minDiameterA, maxDiameterA, elliptical }: Blob Picker after the Junk Detector. Needs curate on',
-  'form.extract': '{ on, boxPx, fourierCropPx }: leave boxPx and fourierCropPx empty to have them worked out from the largest diameter',
-  'form.tune': '{ on, micrographs, windows: [{ minDiameterA, maxDiameterA }] }: tries 2 or 3 windows on a subset and keeps the best; ' +
-    'the diameters of form.pick are then not used'
+  'form.extract': '{ on, boxPx, fourierCropPx }: leave boxPx and fourierCropPx empty to have them worked out from the largest diameter'
 };
 
 function onlyAi(req, res, next) {
@@ -239,7 +233,7 @@ function addAiRoutes(router, {
     const oneFound = await oneDataset(theParts(), id);
     return res.json({
       ...answer,
-      // particle picking: what form.pick, form.tune and form.extract take, and
+      // particle picking: what form.pick and form.extract take, and
       // the diameters earlier processing of this sample used
       picking: {
         earlier: oneFound ? await earlierDiameters(oneFound.dataset, String(req.query.project || '')) : { found: null },
@@ -286,11 +280,10 @@ function addAiRoutes(router, {
       workspace: settings.workspaceTitle,
       lane: settings.lane,
       queue: settings.queue,
-      tune: (settings.pick && settings.pick.tune) || null,
       jobs: jobPlan(settings, files).map(j => ({
         key: j.key,
         label: j.label,
-        values: Object.fromEntries((KEY_VALUES[j.key.replace(/\d$/, '')] || []).filter(k => j.params[k] !== undefined)
+        values: Object.fromEntries((KEY_VALUES[j.key] || []).filter(k => j.params[k] !== undefined)
           .map(k => [k, j.params[k]])),
         ...(j.key === 'motion' || j.key === 'ctf' ? { trial: (settings[j.key] || {}).trial || null } : {}),
         ...(j.key === 'curate' ? { personCurates: false } : {})

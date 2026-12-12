@@ -258,8 +258,6 @@ function addExportRoutes(router, {
         ...j, label: labelOf(j.key),
         ...(j.uid && checked && !checked.jobs.includes(j.uid) ? { status: 'gone', queueStatus: '', queueMessage: '' } : {})
       })),
-      // where the diameter was tuned: what each window gave, and the one kept
-      tune: progress.tune ? { windows: progress.tune.scores, chosen: Number.isInteger(progress.tune.chosen) ? progress.tune.chosen : null } : null,
       // as exports made before 0.1.65 shared, while they were being made
       shared: progress.share || [],
       sharing: shareDetail(settled, shares.get(settled.id)),

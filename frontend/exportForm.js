@@ -11,7 +11,6 @@ const NUMBERS = {
 
 const BOX_PER_DIAMETER = 1.75;
 const CROP_PIXEL_A = 2.4;
-export const TUNE_WINDOWS = [[60, 100], [90, 150], [140, 220]];
 
 function quickAtLeast(value) {
   const quick = n => [2, 3, 5, 7].reduce((left, prime) => {
@@ -88,11 +87,6 @@ export function defaultsOf({ names, values, lanes, projectId = '', earlier = nul
       maxDiameterA: earlier ? String(earlier.maxDiameterA) : '',
       elliptical: false
     },
-    tune: {
-      on: false,
-      micrographs: '300',
-      windows: TUNE_WINDOWS.map(([a, b]) => ({ minDiameterA: String(a), maxDiameterA: String(b) }))
-    },
     // null: not typed, so shown as worked out
     extract: { on: true, boxPx: null, fourierCropPx: null },
     queue: true,
@@ -105,7 +99,7 @@ export function defaultsOf({ names, values, lanes, projectId = '', earlier = nul
   };
 }
 
-const PARTS = ['import', 'motion', 'ctf', 'curate', 'denoise', 'junk', 'pick', 'tune', 'extract'];
+const PARTS = ['import', 'motion', 'ctf', 'curate', 'denoise', 'junk', 'pick', 'extract'];
 
 // the form as shown: the defaults with the person's changes over them. A saved
 // choice of something no longer offered falls back without a word. Only a list
@@ -120,7 +114,8 @@ export function formOf(defaults, changes, offered) {
   delete form.shareFor;
   delete form.sharePicked;
   for (const part of PARTS) form[part] = { ...defaults[part], ...(mine[part] || {}) };
-  if (!Array.isArray(form.tune.windows) || form.tune.windows.length !== TUNE_WINDOWS.length) form.tune.windows = defaults.tune.windows;
+  // saved by a version that could tune the diameter: of no use now
+  delete form.tune;
   const picked = mine.sharePicked === true && Array.isArray(mine.share);
   form.share = picked && !mine.shareFor ? mine.share : [];
   form.shareChanged = false;
@@ -274,7 +269,7 @@ export function jobsOn(form) {
   const pick = curate && !!(form.pick || {}).on;
   return {
     motion, ctf, curate, denoise: curate && !!form.denoise.on, junk: curate && !!form.junk.on,
-    pick, tune: pick && !!(form.tune || {}).on, extract: pick && !!(form.extract || {}).on
+    pick, extract: pick && !!(form.extract || {}).on
   };
 }
 
@@ -314,14 +309,7 @@ function pickingMissing(form) {
     const max = positive(w.maxDiameterA);
     return !!min && !!max && min < max;
   };
-  if (on.tune) {
-    const used = form.tune.windows.filter(w => !(blank(w.minDiameterA) && blank(w.maxDiameterA)));
-    const missing = [];
-    if (!form.queue) missing.push('To tune the diameter, queue the jobs at once.');
-    if (used.length < 2 || !used.every(window)) missing.push('Give two or three diameter windows, each smallest below largest.');
-    return missing;
-  }
-  return window(form.pick) ? [] : ['Give the smallest and largest particle diameter, or tune them.'];
+  return window(form.pick) ? [] : ['Give the smallest and largest particle diameter.'];
 }
 
 // ---- where the work goes, and who has access to it ----

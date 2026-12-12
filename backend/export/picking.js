@@ -1,7 +1,6 @@
 // Particle picking and extraction, the parts that are numbers only: the box and
-// Fourier crop that go with a particle diameter, the diameters earlier jobs
-// picked with, and which of the windows tried is kept. Nothing here talks to
-// cryoSPARC. The form (frontend/exportForm.js) works the box out the same way.
+// Fourier crop that go with a particle diameter, and the diameters an earlier
+// Blob Picker picked with. Nothing here talks to cryoSPARC. The form (frontend/exportForm.js) works the box out the same way.
 
 // the box is this many times the largest diameter (1.6 to 2 is usual)
 const BOX_PER_DIAMETER = 1.75;
@@ -10,13 +9,6 @@ const CROP_PIXEL_A = 2.4;
 const MIN_BOX = 32;
 const MAX_BOX = 2048;
 const MIN_CROP = 16;
-
-// tuning: the windows tried where none are given, the micrographs they are tried
-// on, and what a good class is
-const TUNE_WINDOWS = [[60, 100], [90, 150], [140, 220]];
-const TUNE_MICROGRAPHS = 300;
-const TUNE_CLASSES = 50;
-const GOOD_CLASS_A = 10;
 
 // a size an FFT is quick on: even, with no prime factor above 7
 function quick(n) {
@@ -45,38 +37,20 @@ function cropFor(boxPx, pixelA) {
   return crop < boxPx ? crop : null;
 }
 
-// The diameters the jobs of a project picked with: the newest finished Blob
-// Picker, else the newest finished Template Picker (which has one diameter: the
-// window is from 0.8 to 1.2 of it). { minDiameterA, maxDiameterA, job, type } or null
+// The diameters the newest finished Blob Picker of a project picked with:
+// { minDiameterA, maxDiameterA, job, type } or null
 function diametersOfJobs(jobs) {
-  const newest = type => jobs.filter(j => j.type === type && j.status === 'completed' && !j.deleted)
+  const pickers = jobs.filter(j => j.type === 'blob_picker_gpu' && j.status === 'completed' && !j.deleted)
     .sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
-  for (const job of newest('blob_picker_gpu')) {
+  for (const job of pickers) {
     const min = Number(job.params.diameter);
     const max = Number(job.params.diameter_max);
     if (min > 0 && max > min) return { minDiameterA: min, maxDiameterA: max, job: job.uid, type: 'Blob Picker' };
   }
-  for (const job of newest('template_picker_gpu')) {
-    const d = Number(job.params.diameter);
-    if (d > 0) {
-      return { minDiameterA: Math.round(d * 0.8), maxDiameterA: Math.round(d * 1.2), job: job.uid, type: 'Template Picker' };
-    }
-  }
   return null;
 }
 
-// which window is kept: the one with most particles in good classes, the first of
-// equals. null where no window has any
-//   scores  [{ particles }] in the windows' order
-function bestWindow(scores) {
-  let best = null;
-  scores.forEach((score, i) => {
-    if (score.particles > 0 && (best === null || score.particles > scores[best].particles)) best = i;
-  });
-  return best;
-}
-
 module.exports = {
-  quickAtLeast, micrographPixel, boxFor, cropFor, diametersOfJobs, bestWindow,
-  BOX_PER_DIAMETER, CROP_PIXEL_A, MIN_BOX, MAX_BOX, MIN_CROP, TUNE_WINDOWS, TUNE_MICROGRAPHS, TUNE_CLASSES, GOOD_CLASS_A
+  quickAtLeast, micrographPixel, boxFor, cropFor, diametersOfJobs,
+  BOX_PER_DIAMETER, CROP_PIXEL_A, MIN_BOX, MAX_BOX, MIN_CROP
 };
