@@ -38,10 +38,20 @@ const finite = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const round = (v, places = 3) => (finite(v) === null ? null : Number(v.toFixed(places)));
 const isRecord = v => !!v && typeof v === 'object' && !Array.isArray(v);
 
+// Words the AI module's bank drops from a field name (its schema 1), because
+// they may name a project, a sample, a person or a place: a setting with one is
+// left out here rather than sent and dropped there
+const NAMING_WORDS = new Set(('project sample specimen protein construct compound ligand molecule user username person people '
+  + 'operator owner author creator pi group lab customer barcode path folder dir directory file filename email mail login '
+  + 'account proposal visit experiment title comment note description text remark host hostname url uri address ip name').split(' '));
+// the words of a name, split as the bank splits them: at capitals, _ - . and digits
+const wordsOf = name => name.replace(/([a-z])([A-Z])/g, '$1 $2').split(/[^A-Za-z]+/).filter(Boolean).map(w => w.toLowerCase());
+const naming = name => wordsOf(name).some(w => NAMING_WORDS.has(w));
+
 // a job's parameters, set away from their defaults, as acquisition fields
 // "<prefix>.<name>": numbers and yes/no only (text can name things)
 const settings = (prefix, params) => Object.entries(isRecord(params) ? params : {})
-  .filter(([k, v]) => /^[a-z0-9_]{1,60}$/i.test(k) && (finite(v) !== null || typeof v === 'boolean'))
+  .filter(([k, v]) => /^[a-z0-9_]{1,60}$/i.test(k) && !naming(k) && (finite(v) !== null || typeof v === 'boolean'))
   .map(([k, v]) => [`${prefix}.${k}`, v]);
 // the acquisition fields, without empty ones, at most the bank's 100
 const fields = (...lists) => Object.fromEntries(lists.flat().filter(([, v]) => v !== null && v !== undefined).slice(0, MAX_ACQUISITION));
@@ -209,4 +219,4 @@ function render(candidate, readStack) {
   return { raw, marked: encodeJpeg(pic.rgb, pic.width, pic.height, 90), width: stack.nx, height: stack.ny, markedWidth: pic.width, markedHeight: pic.height };
 }
 
-module.exports = { candidates, render, AREA, PER_LABEL, keyOf };
+module.exports = { candidates, render, AREA, PER_LABEL, keyOf, naming };
