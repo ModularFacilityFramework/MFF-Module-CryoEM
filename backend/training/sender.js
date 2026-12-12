@@ -9,29 +9,30 @@
 //      so nothing is sent twice; a job whose examples have all gone is not read
 //      again (cryoem_training_jobs).
 // What is sent names no project, sample, person, cryoSPARC uid, title or path:
-// the session code is an HMAC of the project with the module's own secret.
-// Nothing in cryoSPARC or on the discs is changed.
+// the session key is an HMAC of the project with the module's own secret (the
+// bank makes its own code from it). Nothing in cryoSPARC or on the discs is
+// changed.
+//
+// The bank's API (AI module 0.1.167, its schema 1), through core as a person
+// (callModuleAsUser, "ai" in the manifest's optionalCalls):
+//   POST /external/training/uploads {bytes, sha256, type}, then
+//        /uploads/:id/chunks {index, data} for a file too large to go inline
+//   POST /external/training/examples  the example: 201, or 200 with duplicate
 const { createHash, createHmac, randomBytes } = require('crypto');
 const { AREA, keyOf } = require('./examples');
 
 const TYPES = ['select_2D', 'curate_exposures_v2'];
 const PASS_EXAMPLES = 400;
 const BATCH = 40;
+// refusals in a row, with nothing taken, that stop the pass: then the fault is
+// more likely in what this module sends than in the examples
+const REFUSALS_IN_A_ROW = 3;
 const BATCH_BYTES = 40 * 1024 * 1024;
 const LIST_TIMEOUT_MS = 5 * 60 * 1000;
 const IMAGE_TIMEOUT_MS = 10 * 60 * 1000;
 // an answer that says the example itself is refused: recorded, not sent again
-const REFUSED = [400, 409, 413, 422];
 
 const sha = data => createHash('sha256').update(data).digest('hex');
-const today = now => new Date(now).toISOString().slice(0, 10);
-// a UUID (version 4 form) that is the same for the same example each time, so a
-// retry is known as one, and leads back to nothing without the module's secret
-function exampleId(secret, key) {
-  const h = createHmac('sha256', secret).update(`id\n${key}`).digest('hex');
-  const variant = ((parseInt(h[16], 16) & 0x3) | 0x8).toString(16);
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
-}
 const marks = list => list.map(() => '?').join(',');
 
 function createTrainingStore(pool) {
@@ -71,35 +72,66 @@ function createTrainingStore(pool) {
   };
 }
 
-// meta.json of one example (format 1)
-function metaOf(candidate, img, { id, session, version, now }) {
-  const raw = Buffer.from(img.raw, 'base64');
-  const marked = Buffer.from(img.marked, 'base64');
+// the example the bank takes (its schema 1), with the two files still to place
+function exampleOf(candidate, img, { session, version }) {
   return {
-    meta: {
-      format: 1,
-      id,
+    body: {
+      schemaVersion: 1,
       area: AREA,
       task: candidate.task,
+      source: { app: 'cryoem', ...(version ? { version } : {}) },
+      ...(candidate.day ? { date: candidate.day } : {}),
       session,
-      source: { app: 'cryoem', kind: 'module', version },
-      captured: candidate.day || today(now),
+      acquisition: candidate.acquisition,
       label: candidate.label,
       labelledBy: candidate.labelledBy,
-      acquisition: candidate.acquisition,
-      processing: { ...candidate.processing, software: 'cryoSPARC' },
-      raw: { file: 'raw.mrc', type: 'application/x-mrc', sha256: sha(raw), bytes: raw.length, width: img.width, height: img.height, bits: 32, channels: 1 },
-      marked: { file: 'marked.jpg', type: 'image/jpeg', sha256: sha(marked), bytes: marked.length, width: img.markedWidth, height: img.markedHeight }
+      ...(candidate.autoLabel ? { autoLabel: candidate.autoLabel } : {})
     },
-    raw,
-    marked
+    raw: { bytes: Buffer.from(img.raw, 'base64'), type: 'image/tiff' },
+    marked: { bytes: Buffer.from(img.marked, 'base64'), type: 'image/jpeg' }
   };
 }
 
-// send(example) -> { ok, status, error }: example is { meta, raw: Buffer, marked: Buffer }
+// a file small enough goes inline (core reads at most 1 MB of JSON from a
+// module), a larger one in chunks first
+const INLINE = 690 * 1000;
+const BASE = '/external/training';
+
+// Sends one example. { ok, status, error, id, duplicate, stop }: stop when the
+// bank or core cannot take anything now (try again later), not stop and not ok
+// when the bank refuses this example
+async function sendExample(call, example) {
+  const place = async file => {
+    const data = file.bytes.toString('base64');
+    if (data.length <= INLINE) return { data, type: file.type };
+    const opened = await call('POST', `${BASE}/uploads`, { bytes: file.bytes.length, sha256: sha(file.bytes), type: file.type });
+    if (!opened.ok) return { failed: opened };
+    const size = opened.data.chunkBytes;
+    for (let index = 0, at = 0; at < file.bytes.length; index += 1, at += size) {
+      const sent = await call('POST', `${BASE}/uploads/${encodeURIComponent(opened.data.upload)}/chunks`,
+        { index, data: file.bytes.subarray(at, at + size).toString('base64') });
+      if (!sent.ok) return { failed: sent };
+    }
+    return { upload: opened.data.upload, type: file.type };
+  };
+  const answerOf = a => ({
+    ok: false, status: a.status, error: a.error || (a.data && a.data.error) || `HTTP ${a.status}`,
+    stop: a.status !== 400 || !!a.refused
+  });
+  const raw = await place(example.raw);
+  if (raw.failed) return answerOf(raw.failed);
+  const marked = await place(example.marked);
+  if (marked.failed) return answerOf(marked.failed);
+  const answer = await call('POST', `${BASE}/examples`, { ...example.body, raw, marked });
+  if (answer.ok) return { ok: true, status: answer.status, id: answer.data && answer.data.id, duplicate: !!(answer.data && answer.data.duplicate) };
+  return answerOf(answer);
+}
+
+// call(method, path, body) -> callModuleAsUser's answer, as the acting person;
+// actor() -> that person's MFF id, or null when there is none yet
 function createTrainingSender({
   pool, readConfig, clientFor, testedVersions, run, folders, mountsReader, mountOf, sameDisc, blockedReason,
-  send, version = '', now = Date.now, log = console
+  call, actor, version = '', now = Date.now, log = console
 }) {
   const store = createTrainingStore(pool);
   let running = null;
@@ -114,6 +146,9 @@ function createTrainingSender({
 
   async function onePass({ limit = PASS_EXAMPLES } = {}) {
     const report = { projects: 0, jobs: 0, sent: 0, refused: 0, failed: 0, skipped: [], stoppedBy: '' };
+    const userId = await actor();
+    if (!userId) return { ...report, stoppedBy: 'no administrator or developer has opened the Classification view yet, so nobody can send for MFF' };
+    const as = (method, route, body) => call(userId, method, route, body);
     const config = readConfig();
     if (!config.connection) return { ...report, stoppedBy: config.connectionProblem || 'no cryoSPARC connection' };
     const client = clientFor(config.connection);
@@ -124,6 +159,7 @@ function createTrainingSender({
     const [projects, known] = await Promise.all([client.everyProject(), folders()]);
     const mounts = mountsReader();
     let budget = limit;
+    let refusedInARow = 0;
     for (const project of projects.sort((a, b) => Number(a.uid.slice(1)) - Number(b.uid.slice(1)))) {
       if (budget <= 0 || report.stoppedBy) break;
       if (project.removed || project.deleted) continue;
@@ -163,24 +199,28 @@ function createTrainingSender({
         }
         const byKey = new Map(batch.map(c => [c.key, c]));
         for (const f of made.failed) {
-          await store.record(f.key, exampleId(secret, f.key), byKey.get(f.key).task, 'refused', `image not read: ${f.why}`, now());
+          await store.record(f.key, '', byKey.get(f.key).task, 'refused', `image not read: ${f.why}`, now());
           report.failed += 1;
         }
         for (const img of made.done) {
           const candidate = byKey.get(img.key);
-          const id = exampleId(secret, img.key);
-          const example = metaOf(candidate, img, { id, session, version, now: now() });
-          const answer = await send(example);
-          if (answer && answer.ok) {
-            await store.record(img.key, id, candidate.task, 'sent', '', now());
+          const answer = await sendExample(as, exampleOf(candidate, img, { session, version }));
+          if (answer.ok) {
+            await store.record(img.key, String(answer.id || '').slice(0, 36), candidate.task, 'sent', answer.duplicate ? 'already in the bank' : '', now());
             report.sent += 1;
             budget -= 1;
-          } else if (answer && REFUSED.includes(answer.status)) {
-            await store.record(img.key, id, candidate.task, 'refused', answer.error || `HTTP ${answer.status}`, now());
+            refusedInARow = 0;
+          } else if (!answer.stop) {
+            await store.record(img.key, '', candidate.task, 'refused', answer.error, now());
             report.refused += 1;
+            refusedInARow += 1;
+            if (refusedInARow >= REFUSALS_IN_A_ROW) {
+              report.stoppedBy = `the AI module refused ${REFUSALS_IN_A_ROW} examples in a row: ${answer.error}`;
+              break;
+            }
           } else {
-            // the AI module is away or busy: stop, the rest goes next time
-            report.stoppedBy = `the AI module did not take the example: ${(answer && (answer.error || `HTTP ${answer.status}`)) || 'no answer'}`;
+            // the AI module or core cannot take it now: stop, the rest goes next time
+            report.stoppedBy = `the AI module did not take the example: ${answer.error}`;
             break;
           }
         }
@@ -219,4 +259,4 @@ function createTrainingSender({
   return { pass, store };
 }
 
-module.exports = { createTrainingSender, createTrainingStore, metaOf, exampleId };
+module.exports = { createTrainingSender, createTrainingStore, exampleOf, sendExample };

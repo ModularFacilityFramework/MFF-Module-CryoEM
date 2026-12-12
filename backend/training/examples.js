@@ -1,27 +1,30 @@
 // Training examples from cryoSPARC results (the user's order, 12/12/2026), for
-// mff-ai's training-data bank, area "cryoem-processing":
+// the AI module's training-data bank (its schema 1), area "cryoem":
 //
-//   2d-class-selection  one 2D class average (from the 2D Classification job's
-//                       stack), labelled kept or rejected by a Select 2D job
-//   ctf-curation        one exposure's CTF diagnostic image (the 2D power
-//                       spectrum with the fit), labelled accepted or rejected
+//   processing/2d-class-selection  one 2D class average (from the 2D
+//                       Classification job's stack), class "kept" or "rejected"
+//                       by a Select 2D job
+//   processing/ctf-curation  one exposure's CTF diagnostic image (the 2D power
+//                       spectrum with the fit), class "accepted" or "rejected"
 //                       by a Manually Curate Exposures job
 //
 // Two steps, both pure (given read(rel) -> Buffer for a file named inside the
 // project folder, as the worker gives it):
 //   candidates(job, ...)  what can be sent from one job, light: the label, the
 //                         numbers and where the image is (never sent itself)
-//   render(candidate)     the lossless raw image (MRC, float32, no labels) and
+//   render(candidate)     the lossless raw image (TIFF, 32-bit float, no tags but the image's) and
 //                         the marked JPEG (a green frame: kept/accepted; red:
 //                         rejected)
 // Nothing that names a project, sample, person, cryoSPARC uid, title or path
-// goes into an example: the label, acquisition and processing are numbers,
-// booleans and fixed words only.
+// goes into an example: the label and acquisition are numbers, booleans and
+// fixed words only. The jobs' settings go in acquisition as
+// "class2d.<setting>", "select2d.<setting>", "curate.<setting>".
 const { createHash } = require('crypto');
 const { readNpy } = require('./npy');
-const { readMrc, writeMrc, toGrey, framed, encodeJpeg } = require('./images');
+const { readMrc, writeTiffFloat, toGrey, framed, encodeJpeg } = require('./images');
 
-const AREA = 'cryoem-processing';
+const AREA = 'cryoem';
+const MAX_ACQUISITION = 100;
 const GREEN = [22, 163, 74];
 const RED = [220, 38, 38];
 // at most this many of each label from one job: a curate job can hold
@@ -35,11 +38,15 @@ const finite = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const round = (v, places = 3) => (finite(v) === null ? null : Number(v.toFixed(places)));
 const isRecord = v => !!v && typeof v === 'object' && !Array.isArray(v);
 
-// a job's parameters, set away from their defaults: numbers and yes/no only
-// (text can name things)
-const settings = params => Object.fromEntries(Object.entries(isRecord(params) ? params : {})
-  .filter(([k, v]) => /^[a-z0-9_]{1,80}$/i.test(k) && (finite(v) !== null || typeof v === 'boolean'))
-  .slice(0, 100));
+// a job's parameters, set away from their defaults, as acquisition fields
+// "<prefix>.<name>": numbers and yes/no only (text can name things)
+const settings = (prefix, params) => Object.entries(isRecord(params) ? params : {})
+  .filter(([k, v]) => /^[a-z0-9_]{1,60}$/i.test(k) && (finite(v) !== null || typeof v === 'boolean'))
+  .map(([k, v]) => [`${prefix}.${k}`, v]);
+// the acquisition fields, without empty ones, at most the bank's 100
+const fields = (...lists) => Object.fromEntries(lists.flat().filter(([, v]) => v !== null && v !== undefined).slice(0, MAX_ACQUISITION));
+// label values without empty ones
+const values = list => Object.fromEntries(Object.entries(list).filter(([, v]) => v !== null));
 
 // evenly spread picks of at most n from a list
 function spread(list, n) {
@@ -83,16 +90,15 @@ function classCandidates(project, select, classJob, read) {
         key: keyOf(project, select.uid, `${paths[r]}#${idx[r]}`),
         job: select.uid,
         day: dayOf(select),
-        task: '2d-class-selection',
+        task: 'processing/2d-class-selection',
         image: { file: paths[r], idx: idx[r] },
-        label: { kept, resolutionA: round(res[r], 2) },
+        label: { kind: 'classes', class: kept ? 'kept' : 'rejected', values: values({ resolution_A: round(res[r], 2) }) },
         labelledBy,
-        acquisition: { pixelSizeA: round(psize[r], 4), boxPx: Array.isArray(shape[r]) ? shape[r][1] : null },
-        processing: {
-          classification: { jobType: classJob ? classJob.type : null, settings: classJob ? settings(classJob.params) : {} },
-          selection: { jobType: 'select_2D', settings: settings(params) }
-        },
-        cryosparcVersion: select.version || null
+        acquisition: fields(
+          [['pixelSize_A', round(psize[r], 4)], ['box_px', Array.isArray(shape[r]) ? shape[r][1] : null]],
+          classJob ? settings('class2d', classJob.params) : [],
+          settings('select2d', params)
+        )
       });
     }
     out.push(...spread(rows, PER_LABEL));
@@ -111,7 +117,6 @@ function ctfCandidates(project, curate, read) {
   if (curate.type !== 'curate_exposures_v2' || curate.status !== 'completed') return [];
   const params = isRecord(curate.params) ? curate.params : {};
   const thresholds = Object.entries(params).some(([k, v]) => k.startsWith('auto_threshold_') && v !== null && v !== undefined && v !== false);
-  const manualCount = (curate.outputs.exposures_manual_rejected && curate.outputs.exposures_manual_rejected.items) || 0;
   const out = [];
   for (const [output, how] of CURATE_OUTPUTS) {
     const file = fileOf(curate, output, f => f.includes('_passthrough_'));
@@ -132,9 +137,11 @@ function ctfCandidates(project, curate, read) {
     const csmm = col('ctf/cs_mm');
     const amp = col('ctf/amp_contrast');
     const psize = col('micrograph_blob/psize_A');
-    let labelledBy = 'auto';
-    if (how === 'manual') labelledBy = 'person';
-    else if (how === 'accepted') labelledBy = thresholds ? (manualCount ? 'auto_corrected' : 'auto') : 'person';
+    // With thresholds set, cryoSPARC decided first: what a person then rejected
+    // by hand is a corrected answer (cryoSPARC's was "accepted"). Without
+    // thresholds, a person decided everything.
+    let labelledBy = thresholds ? 'auto' : 'person';
+    if (how === 'manual') labelledBy = thresholds ? 'corrected' : 'person';
     const rows = [];
     for (let r = 0; r < cs.rows; r += 1) {
       if (!JOB_FILE.test(diag[r])) continue;
@@ -142,23 +149,27 @@ function ctfCandidates(project, curate, read) {
         key: keyOf(project, curate.uid, `${uids[r] === undefined ? r : uids[r]}`),
         job: curate.uid,
         day: dayOf(curate),
-        task: 'ctf-curation',
+        task: 'processing/ctf-curation',
         image: { file: diag[r], idx: 0 },
         label: {
-          accepted: how === 'accepted',
-          rejectedBy: how === 'rejected' ? 'threshold' : (how === 'manual' ? 'person' : null),
-          ctfFitA: round(fit[r], 2),
-          crossCorrelation: round(cc[r], 4),
-          defocus1A: round(df1[r], 1),
-          defocus2A: round(df2[r], 1),
-          astigmatismAngleRad: round(angle[r], 4),
-          phaseShiftRad: round(phase[r], 4),
-          iceThicknessRel: round(ice[r], 4)
+          kind: 'classes',
+          class: how === 'accepted' ? 'accepted' : 'rejected',
+          values: values({
+            ctf_fit_A: round(fit[r], 2),
+            cross_correlation: round(cc[r], 4),
+            defocus1_A: round(df1[r], 1),
+            defocus2_A: round(df2[r], 1),
+            astigmatism_angle_rad: round(angle[r], 4),
+            phase_shift_rad: round(phase[r], 4),
+            ice_thickness_rel: round(ice[r], 4)
+          })
         },
         labelledBy,
-        acquisition: { pixelSizeA: round(psize[r], 4), voltageKv: round(kv[r], 1), csMm: round(csmm[r], 3), ampContrast: round(amp[r], 3) },
-        processing: { curation: { jobType: 'curate_exposures_v2', settings: settings(params) } },
-        cryosparcVersion: curate.version || null
+        ...(labelledBy === 'corrected' ? { autoLabel: { kind: 'classes', class: 'accepted' } } : {}),
+        acquisition: fields(
+          [['pixelSize_A', round(psize[r], 4)], ['voltage_kV', round(kv[r], 1)], ['cs_mm', round(csmm[r], 3)], ['amplitude_contrast', round(amp[r], 3)]],
+          settings('curate', params)
+        )
       });
     }
     out.push(...spread(rows, PER_LABEL));
@@ -187,12 +198,12 @@ function candidates(project, jobs, read) {
   return { found, skipped };
 }
 
-// the two images of one candidate: { raw: Buffer (MRC), marked: Buffer (JPEG), width, height }
+// the two images of one candidate: { raw: Buffer (TIFF), marked: Buffer (JPEG), width, height }
 function render(candidate, readStack) {
   const stack = readMrc(readStack(candidate.image.file));
   const pixels = stack.slice(candidate.image.idx);
-  const raw = writeMrc(pixels, stack.nx, stack.ny, stack.psizeA);
-  const good = candidate.task === '2d-class-selection' ? candidate.label.kept : candidate.label.accepted;
+  const raw = writeTiffFloat(pixels, stack.nx, stack.ny);
+  const good = ['kept', 'accepted'].includes(candidate.label.class);
   const scale = stack.nx <= 160 ? 2 : 1;
   const pic = framed(toGrey(pixels), stack.nx, stack.ny, good ? GREEN : RED, { scale, border: 6 * scale });
   return { raw, marked: encodeJpeg(pic.rgb, pic.width, pic.height, 90), width: stack.nx, height: stack.ny, markedWidth: pic.width, markedHeight: pic.height };

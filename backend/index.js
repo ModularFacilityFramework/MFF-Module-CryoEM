@@ -16,6 +16,7 @@ const buildExperimentRouter = require('./routes/experimentRoutes');
 const { buildClassifyRouter } = require('./routes/classifyRoutes');
 const { usernameChange } = require('./utils/usernameChange');
 const { stopWithServer } = require('./cryosparc/runWorker');
+const { startTraining } = require('./training/start');
 
 module.exports = function register(coreApi) {
   stopWithServer(coreApi);
@@ -32,7 +33,11 @@ module.exports = function register(coreApi) {
   router.use(buildFolderRouter(moduleApi));
   router.use(buildEpuRouter(moduleApi));
   router.use(buildExperimentRouter(moduleApi, { raw: rawdataRouter.data }));
-  router.use(buildClassifyRouter(moduleApi, { datasets: rawdataRouter.data.records, counts: rawdataRouter.data.counts }));
+  // training examples for the AI module's bank, sent in the background
+  const training = startTraining(moduleApi);
+  router.use(buildClassifyRouter(moduleApi, {
+    datasets: rawdataRouter.data.records, counts: rawdataRouter.data.counts, noteEditor: training.noteActor
+  }));
   if (coreApi.onUsernameChange) coreApi.onUsernameChange(usernameChange(coreApi));
   return {
     router,

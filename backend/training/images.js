@@ -1,4 +1,4 @@
-// Images for training examples: MRC read and write (the lossless raw image),
+// Images for training examples: MRC read, TIFF write (the lossless raw image),
 // grey levels for showing, a coloured frame as the mark, and a baseline JPEG
 // encoder (the marked image). Nothing here touches a disc.
 
@@ -49,36 +49,43 @@ function half(h) {
   return sign * 2 ** (exp - 15) * (1 + frac / 1024);
 }
 
-// one image as a new MRC file, float32, with no labels and no extended header
-// (nothing in it but the pixels and their size)
-function writeMrc(pixels, nx, ny, psizeA = null) {
-  const out = Buffer.alloc(MRC_HEADER + nx * ny * 4);
-  let min = Infinity; let max = -Infinity; let sum = 0;
-  for (let i = 0; i < pixels.length; i += 1) {
-    const v = pixels[i];
-    if (v < min) min = v;
-    if (v > max) max = v;
-    sum += v;
-    out.writeFloatLE(v, MRC_HEADER + i * 4);
-  }
-  const mean = sum / pixels.length;
-  let sq = 0;
-  for (let i = 0; i < pixels.length; i += 1) sq += (pixels[i] - mean) ** 2;
-  out.writeInt32LE(nx, 0); out.writeInt32LE(ny, 4); out.writeInt32LE(1, 8);
-  out.writeInt32LE(2, 12);
-  out.writeInt32LE(nx, 28); out.writeInt32LE(ny, 32); out.writeInt32LE(1, 36);
-  const p = psizeA && psizeA > 0 ? psizeA : 1;
-  out.writeFloatLE(nx * p, 40); out.writeFloatLE(ny * p, 44); out.writeFloatLE(p, 48);
-  out.writeFloatLE(90, 52); out.writeFloatLE(90, 56); out.writeFloatLE(90, 60);
-  out.writeInt32LE(1, 64); out.writeInt32LE(2, 68); out.writeInt32LE(3, 72);
-  out.writeFloatLE(min, 76); out.writeFloatLE(max, 80); out.writeFloatLE(mean, 84);
-  out.write('MAP ', 208, 'latin1');
-  out.writeUInt32LE(0x00004444, 212); // little-endian
-  out.writeFloatLE(Math.sqrt(sq / pixels.length), 216);
-  out.writeInt32LE(0, 220); // no labels
-  out.writeInt32LE(20140, 104); // EXTTYP 0, NVERSION 20140
-  out.writeInt32LE(0, 104);
-  out.writeInt32LE(20140, 108);
+// one image as a TIFF file: 32-bit float, one page, one strip, uncompressed,
+// little-endian, and no tag but those an image needs (no description, software,
+// date or host)
+function writeTiffFloat(pixels, nx, ny) {
+  const data = nx * ny * 4;
+  const tags = [
+    [256, 4, 1, nx], // ImageWidth
+    [257, 4, 1, ny], // ImageLength
+    [258, 3, 1, 32], // BitsPerSample
+    [259, 3, 1, 1], // Compression: none
+    [262, 3, 1, 1], // Photometric: black is zero
+    [273, 4, 1, 0], // StripOffsets, filled below
+    [277, 3, 1, 1], // SamplesPerPixel
+    [278, 4, 1, ny], // RowsPerStrip
+    [279, 4, 1, data], // StripByteCounts
+    [284, 3, 1, 1], // PlanarConfiguration
+    [339, 3, 1, 3] // SampleFormat: IEEE float
+  ];
+  const ifdAt = 8;
+  const ifdBytes = 2 + tags.length * 12 + 4;
+  const dataAt = ifdAt + ifdBytes;
+  const out = Buffer.alloc(dataAt + data);
+  out.write('II', 0, 'latin1');
+  out.writeUInt16LE(42, 2);
+  out.writeUInt32LE(ifdAt, 4);
+  out.writeUInt16LE(tags.length, ifdAt);
+  tags.forEach(([tag, type, count, value], k) => {
+    const at = ifdAt + 2 + k * 12;
+    out.writeUInt16LE(tag, at);
+    out.writeUInt16LE(type, at + 2);
+    out.writeUInt32LE(count, at + 4);
+    const v = tag === 273 ? dataAt : value;
+    if (type === 3) out.writeUInt16LE(v, at + 8);
+    else out.writeUInt32LE(v, at + 8);
+  });
+  out.writeUInt32LE(0, ifdAt + 2 + tags.length * 12); // no next page
+  for (let i = 0; i < pixels.length; i += 1) out.writeFloatLE(pixels[i], dataAt + i * 4);
   return out;
 }
 
@@ -265,4 +272,4 @@ function encodeJpeg(rgb, width, height, quality = 90) {
   return Buffer.from(bytes);
 }
 
-module.exports = { readMrc, writeMrc, toGrey, framed, encodeJpeg, ImageError };
+module.exports = { readMrc, writeTiffFloat, toGrey, framed, encodeJpeg, ImageError };

@@ -57,7 +57,7 @@ const asSelf = (req, res, next) => (req.user.viewAs
   : next());
 
 function buildClassifyRouter(coreApi, {
-  datasets = async () => [], counts = async () => new Map(), clientFor = createWriter, run = runWorker, mountsReader = readMounts, now = Date.now,
+  datasets = async () => [], counts = async () => new Map(), noteEditor = async () => {}, clientFor = createWriter, run = runWorker, mountsReader = readMounts, now = Date.now,
   convertAtStart = true, log = console
 } = {}) {
   const router = express.Router();
@@ -192,6 +192,7 @@ function buildClassifyRouter(coreApi, {
       const viewer = viewerOf(req.user, all);
       const canEdit = mayEdit(req.user);
       if (canEdit) {
+        noteEditor(req.user).catch(err => log.error(`[cryoem] training examples: ${err.message}`));
         await maker().convertSaved(req.user).catch(err => log.error(`[cryoem] saved MFF project names: ${err.message}`));
       }
       const shown = visibleTo(await corrected(all), viewer);

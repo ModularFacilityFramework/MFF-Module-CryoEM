@@ -820,9 +820,10 @@ CREATE TABLE IF NOT EXISTS cryoem_training_jobs (
   at BIGINT NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- the module's secret for the session codes (one row, name 'secret'): a
--- project's code is an HMAC of its uid, so it is the same each time and leads
--- back to nothing without this secret
+-- name 'secret': the module's secret for the session keys (a project's key is
+-- an HMAC of its uid, so it is the same each time and leads back to nothing
+-- without this secret); name 'actor': the MFF id of the administrator or
+-- developer the examples are sent as (the last to open the Classification view)
 CREATE TABLE IF NOT EXISTS cryoem_training_state (
   name VARCHAR(40) NOT NULL PRIMARY KEY,
   value VARCHAR(200) NOT NULL
