@@ -24,6 +24,8 @@ const { shareProjectNow } = require('../export/sharing');
 const { CryosparcError } = require('../cryosparc/client');
 const { createWriter } = require('../export/client');
 const { addAiRoutes } = require('./aiExport');
+const { createAiRunStore, detailOf, endRun, runOf } = require('../export/aiRunStore');
+const { createAiWaker } = require('../export/aiWake');
 const { readGpuLimit } = require('../export/gpuLimit');
 const { prefill } = require('../export/prefill');
 const { diametersOfJobs } = require('../export/picking');
@@ -877,13 +879,46 @@ function addExportRoutes(router, {
     records: async () => (await listed(theParts())).datasets
   });
 
+  // ---- the AI's runs: chains it carries on by itself, which the person can stop ----
+
+  let theRunStore = null;
+  const runStore = exporting.runStore || (() => {
+    if (!theRunStore) theRunStore = createAiRunStore(coreApi.pool);
+    return theRunStore;
+  });
+  // the person's own runs, newest first, each with the name of its dataset
+  router.get('/rawdata/ai-runs', guard, handle('ai run list', async (req, res) => {
+    const all = await runStore().ofUser(req.user.id);
+    if (!all.length) return res.json({ runs: [] });
+    const names = new Map((await listed(theParts())).datasets.map(d => [Number(d.id), d.loose ? d.path : d.name]));
+    return res.json({
+      runs: await Promise.all(all.map(async run => ({
+        ...detailOf(run, await runStore().steps(run.id)),
+        dataset: names.get(run.datasetId) || ''
+      })))
+    });
+  }));
+  router.post('/rawdata/ai-runs/:runId/stop', guard, handle('ai run stop', async (req, res) => {
+    const run = await runOf(runStore(), req.user.id, req.params.runId);
+    if (!run) return res.status(404).json({ error: 'That run is not one of yours.' });
+    const stopped = await endRun(runStore(), run, 'stopped', Date.now());
+    console.log(`[cryoem] AI run ${run.id}: stopped by user ${req.user.id}`);
+    return res.json({ run: detailOf(stopped, await runStore().steps(run.id)) });
+  }));
+
+  // tells the AI module when what a run queued has ended
+  const waker = createAiWaker({
+    coreApi, runStore, exportStore: store, exportRuns: runs, stateWords, clientFor: exporting.clientFor || createWriter
+  });
+  if (exporting.wakeEvery !== 0) waker.start(exporting.wakeEvery);
+
   addAiRoutes(router, {
     coreApi, guards, handle, theParts, oneDataset, showing, listed, toId, express, optionsFor, valuesFor,
     listsFor, lookUp, store, detailed, summaries, startExport, clientFor: exporting.clientFor || createWriter,
-    earlierDiameters, datasetEvidence
+    earlierDiameters, datasetEvidence, runStore, worker: exporting.worker
   });
 
-  return { runs, summaries, datasetEvidence };
+  return { runs, summaries, datasetEvidence, waker };
 }
 
 module.exports = { addExportRoutes, blockedExport, stateWords, EXPORT };

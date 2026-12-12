@@ -8,12 +8,21 @@
 //   GET  /external/cryosparc/projects/:uid/jobs/:juid/results        read only
 //   GET  /external/cryosparc/projects/:uid/jobs/:juid/details        read only
 //   GET  /external/cryosparc/my-jobs                                 read only
+//   GET  /external/cryosparc/projects/:uid/jobs/:juid/classes        read only: 2D classes with their images
+//
+// Runs: a chain the AI carries on by itself (../export/aiRunStore.js; it is told
+// when a step ends, ../export/aiWake.js)
+//   GET  /external/cryosparc/runs  and  /runs/:runId
+//   POST /external/cryosparc/runs/:runId/jobs   one 2D Classification or Select 2D, no click
+//   POST /external/cryosparc/runs/:runId/stop  and  /done
 //
 // What can be asked for is ../export/jobTypes.js and nothing else. A start needs
 // the person's own "Yes, queue it" click, which this module asks the AI module
-// about itself. One job is made, connected, looked at and queued: nothing is ever
-// killed, cleared, deleted, moved, cloned or shared, and a call that writes is
-// never sent twice.
+// about itself. A click with carryOn also opens a run: in it, and only in its
+// workspace, 2D Classification and Select 2D are queued without a click until
+// the person stops it. One job is made, connected, looked at and queued: nothing
+// is ever killed, cleared, deleted, moved, cloned or shared, and a call that
+// writes is never sent twice.
 const { randomBytes } = require('crypto');
 const { readConfig } = require('../cryosparc/config');
 const { CryosparcError } = require('../cryosparc/client');
@@ -23,6 +32,9 @@ const { differences, dayOf } = require('../export/plan');
 const { scrub } = require('../export/scrub');
 const { compareDates } = require('../utils/sortDates');
 const { ACTIVE, MAX_AI_JOBS, offeredTypes, readRequest, connectionsOf, paramsOf } = require('../export/jobTypes');
+const { detailOf, endRun, runOf } = require('../export/aiRunStore');
+const { latestFile } = require('../export/classImages');
+const { runWorker, WorkerError } = require('../cryosparc/runWorker');
 
 const PLAN_KEEP_MS = 15 * 60 * 1000;
 const MAX_PLANS = 200;
@@ -41,6 +53,10 @@ const JOB_UID = /^J\d{1,9}$/;
 const JOB_STATES = ['building', 'queued', 'launched', 'started', 'running', 'waiting', 'completed', 'failed', 'killed'];
 const MY_JOBS_DEFAULT = ['queued', 'launched', 'started', 'running', 'waiting', 'failed'];
 const MY_JOBS_MAX = 100;
+// what a run may queue by itself, and how many jobs one run may hold
+const RUN_TYPES = ['class2d', 'select2d'];
+const MAX_RUN_STEPS = 20;
+const IMAGES_TIMEOUT_MS = 2 * 60 * 1000;
 // ISO times from cryoSPARC, newest first; a job without a time last
 const newest = (a, b) => compareDates(a.createdAt, b.createdAt, 'desc') || Number(b.uid.slice(1)) - Number(a.uid.slice(1));
 
@@ -48,7 +64,7 @@ const newest = (a, b) => compareDates(a.createdAt, b.createdAt, 'desc') || Numbe
 const no = (status, error, extra = {}) => ({ stop: { status, body: { error, problems: [error], ...extra } } });
 const send = (res, { status, body }) => res.status(status).json(body);
 
-function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clientFor, jobStore }) {
+function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clientFor, jobStore, runStore, worker = runWorker }) {
   const plans = new Map();
   // people a job is being queued for at this moment
   const queueing = new Set();
@@ -145,7 +161,8 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
     cryosparcParams: ready.params,
     lane: ready.lane,
     gpus: ready.gpus || null,
-    title: ready.title
+    title: ready.title,
+    ...(request.why ? { why: request.why } : {})
   });
   // what must not have changed between the plan and the yes
   const shape = summary => JSON.stringify([summary.project.uid, summary.workspace.uid, summary.cryosparcParams, summary.lane,
@@ -190,7 +207,7 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
     }));
 
   // The person's click, asked of the AI module, which tells it once. '' or why not
-  async function clickProblem(userId, planId, plan, token) {
+  async function clickProblem(userId, planId, planAt, words, token) {
     if (typeof coreApi.callModuleAsUser !== 'function') return { why: 'This MFF-core cannot check your click.' };
     let answer;
     try {
@@ -202,11 +219,11 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
     const click = answer && answer.ok && answer.data && typeof answer.data === 'object' ? answer.data : null;
     if (!click) {
       console.warn(`[cryoem] AI job click not found: ${(answer && (answer.reason || answer.status || answer.error)) || 'no answer'}`);
-      return { why: `The AI module does not confirm that you answered "${CLICK_WORDS}".` };
+      return { why: `The AI module does not confirm that you answered "${words}".` };
     }
     const at = typeof click.clickedAt === 'number' ? click.clickedAt : Date.parse(click.clickedAt);
-    const matches = Number(click.userId) === Number(userId) && click.planId === planId && click.confirmation === CLICK_WORDS &&
-      at >= plan.at - CLICK_SLACK_MS && at <= Date.now() + CLICK_SLACK_MS && Date.now() - at <= PLAN_KEEP_MS;
+    const matches = Number(click.userId) === Number(userId) && click.planId === planId && click.confirmation === words &&
+      at >= planAt - CLICK_SLACK_MS && at <= Date.now() + CLICK_SLACK_MS && Date.now() - at <= PLAN_KEEP_MS;
     return matches ? { at } : { why: 'The click the AI module holds is not your answer to this plan.' };
   }
 
@@ -268,6 +285,21 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
     return { job: { uid: job, type: request.spec.type, status, project: uid, workspace: wuid } };
   }
 
+  // what is kept of what was sent
+  const requestOf = (request, ready) => ({
+    inputs: ready.connections, params: ready.params, lane: ready.lane, title: ready.title,
+    ...(request.why ? { why: request.why } : {})
+  });
+
+  // a run the person's click opened, with what it started with
+  async function openRun(user, run, first) {
+    const at = Date.now();
+    const runId = await runStore().create({ userId: user.id, userName: user.username, at, ...run });
+    await runStore().addStep(runId, { at, ...first });
+    console.log(`[cryoem] AI run ${runId}: opened by user ${user.id}'s click`);
+    return runId;
+  }
+
   router.post('/external/cryosparc/job-plans/:planId/start', guard, express.json(), asked('ai job start', async (req, res) => {
     sweep();
     const planId = String(req.params.planId);
@@ -292,7 +324,9 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
       if (shape(summaryOf(plan.request, ready)) !== plan.shape) {
         return send(res, no(409, 'Something changed since the plan was made. Make it again.', { code: 'plan_changed' }).stop);
       }
-      const click = await clickProblem(req.user.id, planId, plan, token);
+      // asked first, so that a click is not used up where no run can be kept
+      if (body.carryOn === true) await runStore().ofUser(req.user.id);
+      const click = await clickProblem(req.user.id, planId, plan.at, CLICK_WORDS, token);
       if (click.why) return send(res, no(409, click.why, { code: 'not_confirmed' }).stop);
       spent = true;
       const rowId = await jobStore().add({
@@ -307,15 +341,135 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
         planId,
         clickedAt: click.at,
         answerId: body.answerId,
-        request: { inputs: ready.connections, params: ready.params, lane: ready.lane, title: ready.title }
+        request: requestOf(plan.request, ready)
       });
       const done = await makeAndQueue(plan, ready, rowId);
       if (done.stop) return send(res, done.stop);
-      return res.status(202).json(done);
+      if (body.carryOn !== true) return res.status(202).json(done);
+      const runId = await openRun(req.user, {
+        projectUid: plan.uid, workspaceUid: plan.wuid, confirmation: words, clickedAt: click.at
+      }, { kind: plan.request.key, job: done.job.uid, keep: plan.request.values.keep, why: plan.request.why });
+      return res.status(202).json({ ...done, runId });
     } finally {
       if (!spent) plan.used = false;
       queueing.delete(req.user.id);
     }
+  }));
+
+  // ---- runs ----
+
+  const detail = async run => detailOf(run, await runStore().steps(run.id));
+  const noRun = res => send(res, no(404, 'That run is not one of yours.').stop);
+
+  router.get('/external/cryosparc/runs', guard, asked('ai runs', async (req, res) => {
+    const runs = await runStore().ofUser(req.user.id);
+    return res.json({ runs: await Promise.all(runs.map(detail)) });
+  }));
+
+  router.get('/external/cryosparc/runs/:runId', guard, asked('ai run', async (req, res) => {
+    const run = await runOf(runStore(), req.user.id, req.params.runId);
+    return run ? res.json(await detail(run)) : noRun(res);
+  }));
+
+  router.post('/external/cryosparc/runs/:runId/stop', guard, asked('ai run stop', async (req, res) => {
+    const run = await runOf(runStore(), req.user.id, req.params.runId);
+    return run ? res.json(await detail(await endRun(runStore(), run, 'stopped', Date.now()))) : noRun(res);
+  }));
+
+  router.post('/external/cryosparc/runs/:runId/done', guard, express.json(), asked('ai run done', async (req, res) => {
+    const run = await runOf(runStore(), req.user.id, req.params.runId);
+    const note = typeof (req.body || {}).note === 'string' ? req.body.note.trim() : '';
+    return run ? res.json(await detail(await endRun(runStore(), run, 'done', Date.now(), note))) : noRun(res);
+  }));
+
+  // why nothing more can be queued in this run, or ''
+  const closedWhy = run => {
+    if (run.status === 'stopped') return 'This run was stopped.';
+    return run.status === 'running' ? '' : 'This run is finished.';
+  };
+
+  router.post('/external/cryosparc/runs/:runId/jobs', guard, express.json(), asked('ai run job', async (req, res) => {
+    const run = await runOf(runStore(), req.user.id, req.params.runId);
+    if (!run) return noRun(res);
+    const closed = closedWhy(run);
+    if (closed) return send(res, no(409, closed, { code: 'run_closed' }).stop);
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    if (!RUN_TYPES.includes(body.type)) {
+      return send(res, no(409, 'A run queues only 2D Classification and Select 2D by itself.', { code: 'run_type' }).stop);
+    }
+    const request = readRequest(body);
+    if (request.problems) return send(res, no(400, request.problems[0], { problems: request.problems }).stop);
+    if (request.key === 'select2d' && !request.why) return send(res, no(400, 'Say why these classes are kept (why).').stop);
+    if (!run.projectUid || !run.workspaceUid) return send(res, no(409, 'The export has not made its workspace yet.').stop);
+    if (queueing.has(req.user.id)) return send(res, no(409, 'Another job of yours is being queued at this moment.').stop);
+    queueing.add(req.user.id);
+    try {
+      if ((await runStore().steps(run.id)).length >= MAX_RUN_STEPS) {
+        return send(res, no(409, `This run has queued ${MAX_RUN_STEPS} jobs, the most one run may.`, { code: 'run_full' }).stop);
+      }
+      const ready = await check(req.user, run.projectUid, run.workspaceUid, request);
+      if (ready.stop) return send(res, ready.stop);
+      // stopped while cryoSPARC was being asked
+      const stopped = closedWhy(await runStore().get(run.id));
+      if (stopped) return send(res, no(409, stopped, { code: 'run_closed' }).stop);
+      const rowId = await jobStore().add({
+        userId: req.user.id,
+        userName: req.user.username,
+        at: Date.now(),
+        projectUid: run.projectUid,
+        workspaceUid: run.workspaceUid,
+        typeKey: request.key,
+        jobType: request.spec.type,
+        confirmation: `AI run ${run.id}`,
+        planId: '',
+        clickedAt: null,
+        answerId: '',
+        request: requestOf(request, ready)
+      });
+      const done = await makeAndQueue({ uid: run.projectUid, wuid: run.workspaceUid, request }, ready, rowId);
+      if (done.stop) return send(res, done.stop);
+      await runStore().addStep(run.id, {
+        kind: request.key, at: Date.now(), job: done.job.uid, keep: request.values.keep, why: request.why
+      });
+      return res.status(202).json({ ...done, run: await detail(run) });
+    } finally {
+      queueing.delete(req.user.id);
+    }
+  }));
+
+  // the classes of a finished 2D Classification, each with its picture
+  router.get('/external/cryosparc/projects/:uid/jobs/:juid/classes', guard, asked('ai 2D classes', async (req, res) => {
+    const { uid, juid } = req.params;
+    if (!PROJECT_UID.test(uid) || !JOB_UID.test(juid)) return send(res, no(400, 'That is not a cryoSPARC project and job.').stop);
+    const found = await signedIn();
+    if (found.stop) return send(res, found.stop);
+    const { lists, client } = found;
+    const project = lists.projects.find(p => p.uid === uid);
+    if (!project) return send(res, no(404, 'That project is not one MFF offers for exports.').stop);
+    const job = await client.jobRecord(uid, juid);
+    if (!job || job.deleted) return send(res, no(404, `${uid} has no job ${juid}.`).stop);
+    if (job.type !== 'class_2D_new') return send(res, no(409, `${juid} is not a 2D Classification.`).stop);
+    if (job.status !== 'completed') return send(res, no(409, `${juid} is not completed: it is ${job.status}.`).stop);
+    const averages = latestFile((job.outputs.class_averages || {}).metafiles, '_class_averages.cs');
+    if (!averages) return send(res, no(409, `${juid} has no class averages.`).stop);
+    const particles = latestFile((job.outputs.particles || {}).metafiles, '_particles.cs');
+    let images;
+    try {
+      images = await worker({ task: 'classImages', dir: project.dir, averages, particles }, { timeoutMs: IMAGES_TIMEOUT_MS });
+    } catch (err) {
+      if (!(err instanceof WorkerError)) throw err;
+      console.warn(`[cryoem] AI 2D classes ${uid} ${juid}: ${err.message}`);
+      return send(res, no(503, `The class images of ${juid} could not be read from the project folder.`).stop);
+    }
+    return res.json({
+      project: uid,
+      uid: juid,
+      workspace: job.workspaces[0] || null,
+      status: job.status,
+      particles: images.particles,
+      classes: images.classes,
+      problems: images.problem ? [images.problem] : []
+    });
   }));
 
   router.get('/external/cryosparc/projects/:uid/jobs/:juid/results', guard, asked('ai job results', async (req, res) => {
@@ -465,6 +619,8 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
       problems
     }));
   }));
+
+  return { clickProblem };
 }
 
-module.exports = { addAiJobRoutes, CLICK_WORDS, newest };
+module.exports = { addAiJobRoutes, CLICK_WORDS, CLICK_TOKEN, RUN_TYPES, MAX_RUN_STEPS, newest };

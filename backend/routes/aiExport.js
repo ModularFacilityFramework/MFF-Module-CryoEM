@@ -12,6 +12,9 @@
 //   Writing, in two steps so that the person confirms exactly what is queued:
 //     POST /external/rawdata/datasets/:id/export-plans      checks, makes nothing
 //     POST /external/rawdata/export-plans/:planId/start     the Export button's own code
+//   What is left out of a plan is what the person's window would send
+//   (../export/standard.js). A start with carryOn and the person's click opens a
+//   run (./aiJobs.js).
 //   Single cryoSPARC jobs from an allow-list, and a job's results: ./aiJobs.js
 //   Which microscope data came from, as evidence and nothing more: ./aiMicroscope.js
 //
@@ -24,7 +27,9 @@ const { readConfig } = require('../cryosparc/config');
 const { movieCount } = require('../rawdata/view');
 const { jobPlan } = require('../export/plan');
 const { createAiJobStore } = require('../export/aiJobStore');
-const { addAiJobRoutes } = require('./aiJobs');
+const { createAiRunStore } = require('../export/aiRunStore');
+const { completed } = require('../export/standard');
+const { addAiJobRoutes, CLICK_TOKEN } = require('./aiJobs');
 const { addMicroscopeRoutes } = require('./aiMicroscope');
 
 const VIEW = ['rawdata', 'rawdata_manage'];
@@ -54,6 +59,7 @@ const PICKING_FIELDS = {
   'form.pick': '{ on, minDiameterA, maxDiameterA, elliptical }: Blob Picker after the Junk Detector. Needs curate on',
   'form.extract': '{ on, boxPx, fourierCropPx }: leave boxPx and fourierCropPx empty to have them worked out from the largest diameter'
 };
+const NO_GAIN_CHOSEN = 'Choose the gain reference, or None (gain: "").';
 
 function onlyAi(req, res, next) {
   const by = req.user && req.user.backgroundBy;
@@ -66,8 +72,19 @@ function onlyAi(req, res, next) {
 function addAiRoutes(router, {
   coreApi, guards, handle, theParts, oneDataset, showing, listed, toId, express, optionsFor, valuesFor,
   listsFor, lookUp, store, detailed, summaries, startExport, clientFor, earlierDiameters, aiJobStore = null,
-  datasetEvidence = null
+  datasetEvidence = null, runStore = null, worker = undefined
 }) {
+  let theRuns = null;
+  const runs = runStore || (() => {
+    if (!theRuns) theRuns = createAiRunStore(coreApi.pool);
+    return theRuns;
+  });
+  // what completes a plan as the person's window would
+  const parts = {
+    optionsFor, valuesFor, listsFor, earlierDiameters,
+    datasetOf: async id => ((await oneDataset(theParts(), id)) || {}).dataset || null
+  };
+  let jobs = null;
   // every group of pages must have one the person has: the person's own rights
   const mayUse = groups => async (req, res, next) => {
     try {
@@ -231,8 +248,11 @@ function addAiRoutes(router, {
     }
     const lists = await listsFor(req.user, false);
     const oneFound = await oneDataset(theParts(), id);
+    // exactly what the person's window would send untouched
+    const standard = await completed({ ...parts, optionsFor: async () => options }, req, id, {});
     return res.json({
       ...answer,
+      standard: standard.body || null,
       // particle picking: what form.pick and form.extract take, and
       // the diameters earlier processing of this sample used
       picking: {
@@ -299,7 +319,11 @@ function addAiRoutes(router, {
     if (plans.size >= MAX_PLANS || mine >= MAX_PLANS_EACH) {
       return res.status(429).json({ error: 'Too many plans are waiting. Start or leave one first.' });
     }
-    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const given = req.body && typeof req.body === 'object' ? req.body : {};
+    const filled = await completed(parts, req, id, given);
+    if (filled.error) return res.status(filled.status).json({ error: filled.error, problems: [filled.error] });
+    const { body } = filled;
+    if (body.candidate && body.gain === null) return res.status(400).json({ error: NO_GAIN_CHOSEN, problems: [NO_GAIN_CHOSEN] });
     return startExport(req, res, {
       id,
       body,
@@ -327,6 +351,11 @@ function addAiRoutes(router, {
     if (body.confirmed !== true || !words || words.length > CONFIRMATION_MAX || /\p{Cc}/u.test(words)) {
       return res.status(409).json({ error: 'The person has not confirmed this plan.', code: 'not_confirmed' });
     }
+    const carryOn = body.carryOn === true;
+    const token = typeof body.clickToken === 'string' ? body.clickToken : '';
+    if (carryOn && !CLICK_TOKEN.test(token)) {
+      return res.status(409).json({ error: 'The person has not confirmed this plan.', code: 'not_confirmed' });
+    }
     // one start only: set before the export is made, put back if it was refused
     plan.used = true;
     let started = false;
@@ -334,7 +363,17 @@ function addAiRoutes(router, {
       status(code) { this.code = code; return this; },
       json(data) { this.data = data; started = this.code === 202; return this; }
     };
+    let click = null;
     try {
+      // to carry on by itself the AI needs a click this module has checked itself
+      if (carryOn) {
+        await runs().ofUser(req.user.id);
+        click = await jobs.clickProblem(req.user.id, String(req.params.planId), plan.at, words, token);
+        if (click.why) {
+          plan.used = false;
+          return res.status(409).json({ error: click.why, code: 'not_confirmed' });
+        }
+      }
       await startExport(req, answer, { id: plan.datasetId, body: plan.body, origin: 'ai', confirmation: words });
     } catch (err) {
       plan.used = false;
@@ -342,14 +381,23 @@ function addAiRoutes(router, {
     }
     if (started) console.log(`[cryoem] AI plan ${req.params.planId} started for user ${req.user.id} (answer ${String(body.answerId || '').slice(0, 80)})`);
     else plan.used = false;
-    return res.status(answer.code || 500).json(answer.data || { error: 'The export was not started.' });
+    if (!started || !carryOn) return res.status(answer.code || 500).json(answer.data || { error: 'The export was not started.' });
+    const at = Date.now();
+    const exportId = Number(answer.data.export.id);
+    const runId = await runs().create({
+      userId: req.user.id, userName: req.user.username, at, datasetId: plan.datasetId, exportId,
+      confirmation: words, clickedAt: click.at
+    });
+    await runs().addStep(runId, { kind: 'export', at, exportId });
+    console.log(`[cryoem] AI run ${runId}: opened by user ${req.user.id}'s click, with export ${exportId}`);
+    return res.status(202).json({ ...answer.data, runId });
   }));
 
   // ---- single jobs, and their results ----
 
   let theJobs = null;
-  addAiJobRoutes(router, {
-    coreApi, guard: guard(EXPORT), handle, express, lookUp, clientFor,
+  jobs = addAiJobRoutes(router, {
+    coreApi, guard: guard(EXPORT), handle, express, lookUp, clientFor, runStore: runs, ...(worker ? { worker } : {}),
     jobStore: aiJobStore || (() => {
       if (!theJobs) theJobs = createAiJobStore(coreApi.pool);
       return theJobs;

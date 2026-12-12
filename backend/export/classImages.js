@@ -1,0 +1,70 @@
+// What each class of a finished 2D Classification looks like, for the AI chat
+// to judge: the class average as a PNG, how many particles it holds and its
+// resolution. Pure: read(rel) gives a file named inside the project folder.
+const { readNpy } = require('../training/npy');
+const { readMrc, toGrey, encodePng, shrunk } = require('../training/images');
+
+const MAX_SIDE = 128;
+const MAX_CLASSES = 200;
+const JOB_FILE = /^J\d{1,9}\/[^\0]{1,1000}$/;
+const round = (v, places) => (typeof v === 'number' && Number.isFinite(v) ? Number(v.toFixed(places)) : null);
+
+//   averages   the class_averages .cs, named from the project folder
+//   particles  the particles .cs, or null
+//   { classes: [{ number, particles, resolutionA, width, height, png }], particles, problem }
+function classImages({ averages, particles }, readCs, readImage) {
+  const cs = readNpy(readCs(averages));
+  if (!cs.has('blob/path') || !cs.has('blob/idx')) throw new Error('the class averages file has no images');
+  const paths = cs.column('blob/path');
+  const idx = cs.column('blob/idx');
+  const res = cs.has('blob/res_A') ? cs.column('blob/res_A') : [];
+
+  // how many particles are in each class; null where that could not be read
+  let counts = null;
+  let total = null;
+  let problem = '';
+  if (particles) {
+    try {
+      const rows = readNpy(readCs(particles));
+      const classes = rows.column('alignments2D/class');
+      counts = new Map();
+      for (const c of classes) counts.set(c, (counts.get(c) || 0) + 1);
+      total = rows.rows;
+    } catch (err) {
+      problem = `The particles per class could not be counted: ${err.message}`;
+    }
+  } else problem = 'The job has no particles file, so the particles per class are not known.';
+
+  const stacks = new Map();
+  const classes = [];
+  for (let r = 0; r < Math.min(cs.rows, MAX_CLASSES); r += 1) {
+    const file = paths[r];
+    if (!JOB_FILE.test(file) || file.split('/').includes('..') || !Number.isInteger(idx[r])) {
+      throw new Error('the class averages file names an image outside the job');
+    }
+    if (!stacks.has(file)) stacks.set(file, readMrc(readImage(file)));
+    const stack = stacks.get(file);
+    const small = shrunk(stack.slice(idx[r]), stack.nx, stack.ny, MAX_SIDE);
+    classes.push({
+      // cryoSPARC's class number: the average's place in the stack, from 0
+      number: idx[r],
+      particles: counts ? counts.get(idx[r]) || 0 : null,
+      resolutionA: round(res[r], 2),
+      width: small.nx,
+      height: small.ny,
+      png: encodePng(toGrey(small.pixels), small.nx, small.ny).toString('base64')
+    });
+  }
+  classes.sort((a, b) => a.number - b.number);
+  return { classes, particles: total, problem };
+}
+
+// the latest of a job's result files of a kind: the one of the highest iteration
+function latestFile(metafiles, ending) {
+  return (metafiles || [])
+    .filter(f => JOB_FILE.test(f) && !f.includes('_passthrough_') && f.endsWith(ending))
+    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+    .pop() || null;
+}
+
+module.exports = { classImages, latestFile, MAX_SIDE };

@@ -2,6 +2,8 @@
 // grey levels for showing, a coloured frame as the mark, and a baseline JPEG
 // encoder (the marked image). Nothing here touches a disc.
 
+const { deflateSync } = require('zlib');
+
 const MRC_HEADER = 1024;
 const MAX_SIDE = 8192;
 
@@ -272,4 +274,58 @@ function encodeJpeg(rgb, width, height, quality = 90) {
   return Buffer.from(bytes);
 }
 
-module.exports = { readMrc, writeTiffFloat, toGrey, framed, encodeJpeg, ImageError };
+// ---- PNG, 8-bit grey ----
+
+const CRC = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i += 1) c = CRC[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function chunk(type, data) {
+  const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+  const out = Buffer.alloc(body.length + 8);
+  out.writeUInt32BE(data.length, 0);
+  body.copy(out, 4);
+  out.writeUInt32BE(crc32(body), body.length + 4);
+  return out;
+}
+
+function encodePng(grey, width, height) {
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width, 0);
+  head.writeUInt32BE(height, 4);
+  head[8] = 8; // bits; colour type 0 (grey), no interlace
+  const rows = Buffer.alloc((width + 1) * height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) rows[y * (width + 1) + 1 + x] = grey[y * width + x];
+  }
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', head), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+// an image averaged down so that neither side is over `max`
+function shrunk(pixels, nx, ny, max) {
+  const scale = Math.max(1, Math.max(nx, ny) / max);
+  if (scale === 1) return { pixels, nx, ny };
+  const w = Math.max(1, Math.round(nx / scale));
+  const h = Math.max(1, Math.round(ny / scale));
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y += 1) {
+    const [y0, y1] = [Math.floor((y * ny) / h), Math.floor(((y + 1) * ny) / h)];
+    for (let x = 0; x < w; x += 1) {
+      const [x0, x1] = [Math.floor((x * nx) / w), Math.floor(((x + 1) * nx) / w)];
+      let sum = 0;
+      for (let j = y0; j < y1; j += 1) for (let i = x0; i < x1; i += 1) sum += pixels[j * nx + i];
+      out[y * w + x] = sum / ((y1 - y0) * (x1 - x0));
+    }
+  }
+  return { pixels: out, nx: w, ny: h };
+}
+
+module.exports = { readMrc, writeTiffFloat, toGrey, framed, encodeJpeg, encodePng, shrunk, ImageError };

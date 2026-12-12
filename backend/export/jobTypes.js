@@ -6,6 +6,7 @@ const { MAX_GPUS } = require('./gpuLimit');
 
 const MAX_AI_JOBS = 4;
 const TITLE_MAX = 200;
+const WHY_MAX = 2000;
 // a job in one of these counts towards a person's limit
 const ACTIVE = ['queued', 'launched', 'started', 'running', 'waiting'];
 
@@ -169,7 +170,9 @@ function readRequest(body) {
   const key = String(asked.type || '');
   if (!Object.prototype.hasOwnProperty.call(TYPES, key)) return { problems: ['That job type is not one the AI chat may ask for.'] };
   const spec = TYPES[key];
-  for (const extra of Object.keys(asked).filter(k => !['type', 'inputs', 'params', 'title'].includes(k))) {
+  // a Select 2D may say why it keeps what it keeps: recorded, not sent to cryoSPARC
+  const takes = ['type', 'inputs', 'params', 'title', ...(key === 'select2d' ? ['why'] : [])];
+  for (const extra of Object.keys(asked).filter(k => !takes.includes(k))) {
     say(`"${extra.slice(0, 40)}" is not something a plan takes.`);
   }
 
@@ -211,7 +214,13 @@ function readRequest(body) {
       say('The title is not usable.');
     } else title = asked.title.trim();
   }
-  return problems.length ? { problems } : { key, spec, values, sources, title };
+  let why = '';
+  if (key === 'select2d' && asked.why !== undefined && asked.why !== null) {
+    if (typeof asked.why !== 'string' || asked.why.trim().length > WHY_MAX || /[^\P{Cc}\n\r\t]/u.test(asked.why)) {
+      say(`why must be text of at most ${WHY_MAX} characters.`);
+    } else why = asked.why.trim();
+  }
+  return problems.length ? { problems } : { key, spec, values, sources, title, why };
 }
 
 // The connections of a request, from the workspace's jobs as cryoSPARC lists them.

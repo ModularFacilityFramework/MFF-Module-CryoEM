@@ -1,0 +1,163 @@
+// The person's AI runs, on the Raw data tab: each chain of cryoSPARC jobs the AI
+// chat carries on by itself after their one click, what it queued, which 2D
+// classes it kept and why, and "Stop". Shown only once there is a run. Which run
+// is open, whether the section is folded and the sorting are page state.
+import React, { useEffect, useState } from 'react';
+import { usePageState } from '../usePageState';
+import { useTableSort, SortTh } from '../tableSort';
+import { errorText } from '../cryosparcFeed';
+import { styles } from '../cryosparcFormat';
+import { formatDateTime } from '../dates';
+import { Help } from '../help';
+
+const EVERY_MS = 30 * 1000;
+const RUN_STATES = { running: 'AI is carrying on', stopped: 'Stopped', done: 'Finished' };
+const STEP_STATES = {
+  running: 'Not finished', completed: 'Done', failed: 'Failed', killed: 'Killed or deleted', waiting: 'Waiting for a person'
+};
+const KINDS = {
+  export: 'Export', class2d: '2D Classification', select2d: 'Select 2D Classes', pick_blob: 'Blob Picker',
+  extract: 'Extract From Micrographs', abinit: 'Ab-Initio Reconstruction', nu_refine: 'Non-Uniform Refinement',
+  ctf_global: 'Global CTF Refinement', ctf_local: 'Local CTF Refinement', local_resolution: 'Local Resolution'
+};
+
+const placeOf = run => [run.project, run.workspace].filter(Boolean).join(' ');
+const COLUMNS = {
+  started: { value: r => r.startedAt, type: 'date' },
+  dataset: { value: r => r.dataset, type: 'text' },
+  place: { value: r => placeOf(r), type: 'text' },
+  state: { value: r => RUN_STATES[r.status] || r.status, type: 'text' },
+  jobs: { value: r => r.steps.length, type: 'number' }
+};
+const STEP_COLUMNS = {
+  n: { value: s => s.n, type: 'number' },
+  what: { value: s => KINDS[s.kind] || s.kind, type: 'text' },
+  number: { value: s => s.job || '', type: 'text' },
+  state: { value: s => STEP_STATES[s.status] || s.status, type: 'text' },
+  kept: { value: s => s.keep.length || null, type: 'number' },
+  why: { value: s => s.why, type: 'text' },
+  at: { value: s => s.at, type: 'date' }
+};
+
+const heads = (coreApi, table, list) => list.map(([column, label]) => (
+  <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={styles.th}>{label}</SortTh>
+));
+
+function Steps({ coreApi, steps }) {
+  const table = useTableSort(coreApi, steps, STEP_COLUMNS, 'cryoem.rawdata.airuns.steps');
+  return (
+    <table style={{ ...styles.table, minWidth: '620px' }}>
+      <thead>
+        <tr>
+          {heads(coreApi, table, [['n', 'Step'], ['what', 'Job'], ['number', 'Number'], ['state', 'State'],
+            ['kept', 'Classes kept'], ['why', 'Why'], ['at', 'Started']])}
+        </tr>
+      </thead>
+      <tbody>
+        {table.rows.map(s => (
+          <tr key={s.n} data-step={s.n}>
+            <td style={styles.td}>{s.n}</td>
+            <td style={styles.td}>{KINDS[s.kind] || s.kind}</td>
+            <td style={styles.td}>{s.job || ''}</td>
+            <td style={{ ...styles.td, overflowWrap: 'anywhere' }}>
+              {STEP_STATES[s.status] || s.status}{s.error ? `: ${s.error}` : ''}
+            </td>
+            <td style={{ ...styles.td, overflowWrap: 'anywhere' }}>{s.keep.join(', ')}</td>
+            <td style={{ ...styles.td, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', minWidth: '220px' }}>{s.why}</td>
+            <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>{formatDateTime(s.at)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function AiRuns({ coreApi }) {
+  const { api } = coreApi;
+  const [runs, setRuns] = useState(null);
+  const [problem, setProblem] = useState('');
+  const [again, setAgain] = useState(0);
+  const [folded, setFolded] = usePageState(coreApi, 'rawdata.airuns.folded', false, [true, false]);
+  const [open, setOpen] = usePageState(coreApi, 'rawdata.airuns.open', null, v => v === null || Number.isInteger(v));
+
+  useEffect(() => {
+    let stopped = false;
+    let timer = null;
+    const ask = () => api.get('/cryoem/rawdata/ai-runs')
+      .then(res => {
+        if (stopped) return;
+        setRuns((res.data && res.data.runs) || []);
+        setProblem('');
+        if (((res.data && res.data.runs) || []).some(r => r.status === 'running')) timer = setTimeout(ask, EVERY_MS);
+      })
+      .catch(err => {
+        if (stopped) return;
+        setProblem(errorText(err));
+        timer = setTimeout(ask, EVERY_MS);
+      });
+    ask();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [api, again]);
+
+  const table = useTableSort(coreApi, runs || [], COLUMNS, 'cryoem.rawdata.airuns');
+  const stop = id => {
+    api.post(`/cryoem/rawdata/ai-runs/${id}/stop`)
+      .then(() => setAgain(n => n + 1))
+      .catch(err => setProblem(errorText(err)));
+  };
+
+  if (!problem && !(runs && runs.length)) return null;
+  return (
+    <div style={styles.section} data-section="ai-runs">
+      <button type="button" aria-expanded={!folded} onClick={() => setFolded(!folded)}
+        style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>
+        {folded ? '▸' : '▾'} AI runs ({runs ? runs.length : 0})
+      </button>{' '}
+      <Help coreApi={coreApi} page="rawdata" anchor="ai-runs" label="AI runs" />
+      {problem && <div style={styles.error} role="alert">{problem}</div>}
+      {!folded && !!(runs && runs.length) && (
+        <div style={{ overflowX: 'auto', marginTop: '8px' }}>
+          <table style={{ ...styles.table, minWidth: '520px' }}>
+            <thead>
+              <tr>
+                {heads(coreApi, table, [['started', 'Started'], ['dataset', 'Dataset'], ['place', 'cryoSPARC'], ['state', 'State'],
+                  ['jobs', 'Jobs']])}
+                <th style={styles.th} />
+              </tr>
+            </thead>
+            <tbody>
+              {table.rows.map(run => (
+                <React.Fragment key={run.id}>
+                  <tr data-run={run.id}>
+                    <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>
+                      <button type="button" aria-expanded={open === run.id} onClick={() => setOpen(open === run.id ? null : run.id)}
+                        style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: '12px' }}>
+                        {open === run.id ? '▾' : '▸'} {formatDateTime(run.startedAt)}
+                      </button>
+                    </td>
+                    <td style={{ ...styles.td, overflowWrap: 'anywhere' }}>{run.dataset}</td>
+                    <td style={styles.td}>{placeOf(run)}</td>
+                    <td style={styles.td}>{RUN_STATES[run.status] || run.status}{run.note ? `: ${run.note}` : ''}</td>
+                    <td style={styles.number}>{run.steps.length}</td>
+                    <td style={styles.td}>
+                      {run.status === 'running' && (
+                        <button type="button" style={styles.smallButton} onClick={() => stop(run.id)}>Stop</button>
+                      )}
+                    </td>
+                  </tr>
+                  {open === run.id && (
+                    <tr>
+                      <td style={styles.td} colSpan={6}><Steps coreApi={coreApi} steps={run.steps} /></td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default AiRuns;

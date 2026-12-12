@@ -1,0 +1,154 @@
+// The AI's runs and their steps (cryoem_cs_ai_runs, cryoem_cs_ai_run_steps):
+// what survives a restart. Times are milliseconds since 1970.
+
+const num = v => (v === null || v === undefined ? null : Number(v));
+
+const toRun = r => ({
+  id: Number(r.id),
+  userId: Number(r.user_id),
+  userName: r.user_name,
+  createdAt: Number(r.created_at),
+  updatedAt: Number(r.updated_at),
+  status: r.status,
+  projectUid: r.project_uid || '',
+  workspaceUid: r.workspace_uid || '',
+  datasetId: num(r.dataset_id),
+  exportId: num(r.export_id),
+  endedAt: num(r.ended_at),
+  note: r.note || ''
+});
+
+const jsonList = text => {
+  try {
+    const list = JSON.parse(text || '[]');
+    return Array.isArray(list) ? list : [];
+  } catch (err) {
+    return [];
+  }
+};
+
+const toStep = r => ({
+  id: Number(r.id),
+  runId: Number(r.run_id),
+  n: Number(r.n),
+  kind: r.kind,
+  exportId: num(r.export_id),
+  job: r.job_uid || '',
+  createdAt: Number(r.created_at),
+  status: r.status || '',
+  error: r.error || '',
+  endedAt: num(r.ended_at),
+  keep: r.keep_classes ? String(r.keep_classes).split(',').map(Number) : [],
+  why: r.why || '',
+  jobs: jsonList(r.jobs),
+  toldAt: num(r.told_at),
+  tries: Number(r.tries) || 0,
+  nextAt: Number(r.next_at) || 0
+});
+
+const RUN_FIELDS = {
+  status: 'status', projectUid: 'project_uid', workspaceUid: 'workspace_uid', updatedAt: 'updated_at', endedAt: 'ended_at', note: 'note'
+};
+const STEP_FIELDS = {
+  status: 'status', error: 'error', endedAt: 'ended_at', jobs: 'jobs', toldAt: 'told_at', tries: 'tries', nextAt: 'next_at'
+};
+
+function createAiRunStore(pool) {
+  async function save(table, names, id, fields) {
+    const keys = Object.keys(fields).filter(name => names[name]);
+    if (!keys.length) return;
+    await pool.query(`UPDATE ${table} SET ${keys.map(k => `${names[k]} = ?`).join(', ')} WHERE id = ?`, [...keys.map(k => {
+      if (k === 'jobs') return JSON.stringify(fields[k]);
+      if (k === 'error') return String(fields[k]).slice(0, 1000);
+      if (k === 'note') return String(fields[k]).slice(0, 2000);
+      return fields[k];
+    }), id]);
+  }
+
+  async function steps(runId) {
+    return (await pool.query('SELECT * FROM cryoem_cs_ai_run_steps WHERE run_id = ? ORDER BY n', [runId])).map(toStep);
+  }
+
+  return {
+    steps,
+
+    async create({ userId, userName, at, datasetId = null, exportId = null, projectUid = '', workspaceUid = '', confirmation, clickedAt }) {
+      const result = await pool.query(
+        `INSERT INTO cryoem_cs_ai_runs (user_id, user_name, created_at, updated_at, status, project_uid, workspace_uid, dataset_id,
+           export_id, confirmation, clicked_at) VALUES (?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, ?)`,
+        [userId, String(userName || '').slice(0, 200), at, at, projectUid, workspaceUid, datasetId, exportId,
+          String(confirmation).slice(0, 300), clickedAt]
+      );
+      return Number(result.insertId);
+    },
+
+    async addStep(runId, { kind, at, exportId = null, job = '', keep = [], why = '' }) {
+      const last = await steps(runId);
+      const n = last.length ? last[last.length - 1].n + 1 : 1;
+      await pool.query(
+        `INSERT INTO cryoem_cs_ai_run_steps (run_id, n, kind, export_id, job_uid, created_at, keep_classes, why)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [runId, n, kind, exportId, job, at, keep.join(',').slice(0, 2000), String(why).slice(0, 2000)]
+      );
+      return n;
+    },
+
+    async get(id) {
+      const rows = await pool.query('SELECT * FROM cryoem_cs_ai_runs WHERE id = ?', [id]);
+      return rows.length ? toRun(rows[0]) : null;
+    },
+
+    // a person's runs, newest first
+    async ofUser(userId) {
+      return (await pool.query('SELECT * FROM cryoem_cs_ai_runs WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 200',
+        [userId])).map(toRun);
+    },
+
+    // the steps of running runs that still go on, or that the AI is still to be told of
+    async pending() {
+      return (await pool.query(
+        `SELECT s.* FROM cryoem_cs_ai_run_steps s JOIN cryoem_cs_ai_runs r ON r.id = s.run_id
+         WHERE r.status = 'running' AND s.told_at IS NULL ORDER BY s.id`, []
+      )).map(toStep);
+    },
+
+    saveRun: (id, fields) => save('cryoem_cs_ai_runs', RUN_FIELDS, id, fields),
+    saveStep: (id, fields) => save('cryoem_cs_ai_run_steps', STEP_FIELDS, id, fields)
+  };
+}
+
+const iso = at => (at ? new Date(at).toISOString() : null);
+
+// a run as it is answered: to the AI module and to the person
+const detailOf = (run, steps) => ({
+  id: run.id,
+  status: run.status,
+  project: run.projectUid || null,
+  workspace: run.workspaceUid || null,
+  datasetId: run.datasetId,
+  exportId: run.exportId,
+  startedAt: iso(run.createdAt),
+  endedAt: iso(run.endedAt),
+  note: run.note,
+  steps: steps.map(s => ({
+    n: s.n, kind: s.kind, job: s.job || null, status: s.status || 'running', error: s.error || null,
+    keep: s.keep, why: s.why, at: iso(s.createdAt), endedAt: iso(s.endedAt)
+  }))
+});
+
+// Stop (by the person) or done (by the AI): a run that ended stays as it ended
+async function endRun(store, run, status, at, note = '') {
+  if (run.status !== 'running') return run;
+  await store.saveRun(run.id, { status, endedAt: at, updatedAt: at, ...(note ? { note } : {}) });
+  return store.get(run.id);
+}
+
+const RUN_ID = /^[1-9]\d{0,15}$/;
+// the person's own run of that number, or null
+async function runOf(store, userId, given) {
+  if (!RUN_ID.test(String(given))) return null;
+  const run = await store.get(Number(given));
+  return run && run.userId === Number(userId) ? run : null;
+}
+
+module.exports = { createAiRunStore, detailOf, endRun, runOf };

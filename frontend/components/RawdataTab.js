@@ -12,6 +12,7 @@ import RawdataDatasets from './RawdataDatasets';
 import RawdataBrowser from './RawdataBrowser';
 import RawdataSearch from './RawdataSearch';
 import RawdataExport from './RawdataExport';
+import AiRuns from './AiRuns';
 import { usePageState } from '../usePageState';
 import { useTableSort, SortTh } from '../tableSort';
 import { useRawdata } from '../rawdataFeed';
@@ -132,6 +133,7 @@ function RawdataTab({ coreApi, canManage, canExport }) {
       )}
       {view === 'datasets' && !opened && (
         <>
+          {canExport && <AiRuns coreApi={coreApi} />}
           <RawdataDatasets coreApi={coreApi} data={data} canManage={canManage} onOpen={openDataset}
             onExport={canExport ? setExportId : null} reload={reload} />
           <Unrecognised coreApi={coreApi} extensions={data.unknownExtensions} />

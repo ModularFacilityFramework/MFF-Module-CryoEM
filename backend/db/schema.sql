@@ -571,6 +571,54 @@ CREATE TABLE IF NOT EXISTS cryoem_epu_events (
   KEY idx_dest (dest_hash)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- cryoem_cs_ai_runs: a chain of cryoSPARC jobs the AI carries on by itself
+-- after one confirmed click of the person it acts for, until they stop it or the
+-- AI says it is done. Times are milliseconds.
+CREATE TABLE IF NOT EXISTS cryoem_cs_ai_runs (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT NOT NULL,
+  user_name VARCHAR(200) NOT NULL DEFAULT '',
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  -- running, stopped (by the person) or done (the AI has finished)
+  status VARCHAR(8) NOT NULL,
+  project_uid VARCHAR(12) NOT NULL DEFAULT '',
+  workspace_uid VARCHAR(12) NOT NULL DEFAULT '',
+  dataset_id BIGINT NULL,
+  export_id BIGINT NULL,
+  confirmation VARCHAR(300) NOT NULL,
+  clicked_at BIGINT NULL,
+  ended_at BIGINT NULL,
+  note VARCHAR(2000) NOT NULL DEFAULT '',
+  KEY idx_user (user_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- cryoem_cs_ai_run_steps: what a run queued, one row per export or job. `status`
+-- is empty while it goes on; `told_at` once the AI module has been told it ended.
+CREATE TABLE IF NOT EXISTS cryoem_cs_ai_run_steps (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  run_id BIGINT NOT NULL,
+  n INT NOT NULL,
+  -- export, or the AI job type (class2d, select2d, ...)
+  kind VARCHAR(30) NOT NULL,
+  export_id BIGINT NULL,
+  job_uid VARCHAR(12) NOT NULL DEFAULT '',
+  created_at BIGINT NOT NULL,
+  -- completed, failed, killed or waiting; '' while it goes on
+  status VARCHAR(10) NOT NULL DEFAULT '',
+  error VARCHAR(1000) NOT NULL DEFAULT '',
+  ended_at BIGINT NULL,
+  -- a Select 2D: the classes kept (from 0) and why
+  keep_classes VARCHAR(2000) NOT NULL DEFAULT '',
+  why VARCHAR(2000) NOT NULL DEFAULT '',
+  -- an export: its jobs as JSON, [{key, uid, status}]
+  jobs TEXT NULL,
+  told_at BIGINT NULL,
+  tries INT NOT NULL DEFAULT 0,
+  next_at BIGINT NOT NULL DEFAULT 0,
+  UNIQUE KEY uq_step (run_id, n)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- cryoem_cs_ai_jobs: cryoSPARC jobs the AI chat queued for people, one row per
 -- confirmed start: who asked, the words they confirmed with, and the job. A
 -- person may have only a few queued or running at a time.

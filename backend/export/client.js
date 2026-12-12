@@ -449,6 +449,8 @@ function createWriter(connection, { fetchImpl, waitMs, browseWaitMs = BROWSE_WAI
     registerOf: registerFor,
     // null only when cryoSPARC says there is none
     project: uid => orNull(async () => asProject(await read('project', { parts: { project: uid } }))),
+    // one job with its result files (the summary's shape); null if there is none
+    jobRecord: (uid, job) => orNull(async () => trimJob(await read('job', { parts: { project: uid, job } })) || unreadable('job record')),
     workspaces: uid => pages('workspaces', [['project_uid', uid]], workspaceOf, 'list of workspaces'),
     jobsIn: (uid, workspace) => pages('jobs', [['project_uid', uid], ['workspace_uid', workspace]], jobOf, 'list of jobs'),
     // every job of one project

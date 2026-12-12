@@ -14,6 +14,7 @@ const { makeResolver } = require('./resolve');
 const folders = require('../folders/check');
 const { exportCheck, gainFiles, microscopeFiles } = require('../export/discCheck');
 const training = require('../training/examples');
+const { classImages } = require('../export/classImages');
 
 const LOCK_FILE = 'cs.lock';
 const PROJECT_FILE = 'project.json';
@@ -401,7 +402,14 @@ function trainingImages({ dir, items, maxBytes }) {
   return { done, failed };
 }
 
+// The classes of one 2D Classification with their pictures (../export/classImages.js)
+//   dir, averages, particles: result files named from the project folder
+function classPictures({ dir, averages, particles }) {
+  return classImages({ averages, particles }, projectReader(dir, MAX_CS), projectReader(dir, MAX_IMAGE));
+}
+
 const TASKS = {
+  classImages: classPictures,
   discover, look, count, discs, resolve: resolveAll, jobFiles,
   // the Raw data tab's and Add folder's: names, sizes and dates only
   checkFolder: folders.checkFolder,
