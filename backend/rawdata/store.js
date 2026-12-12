@@ -87,6 +87,9 @@ function orderBy(sorts, sort) {
   return `${column} ${direction}, `;
 }
 
+// an EPU grid square's folder
+const GRID_SQUARE = /^GridSquare_\d+$/;
+
 const likeText = value => `%${String(value).replace(/[\\%_]/g, c => `\\${c}`)}%`;
 const NAME_LIKE = 'CONVERT(f.name USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ?';
 
@@ -97,6 +100,23 @@ function createRawStore(pool) {
       if (!folderIds.length) return [];
       const rows = await pool.query(`SELECT * FROM cryoem_rd_datasets WHERE folder_id IN (${marks(folderIds)})`, folderIds);
       return rows.map(toDataset);
+    },
+
+    // the grid squares of these datasets: how many GridSquare_<n> folders (by
+    // name) are still there in each. Map(id -> count)
+    async gridSquareCounts(datasetIds) {
+      const counts = new Map(datasetIds.map(id => [Number(id), 0]));
+      if (!datasetIds.length) return counts;
+      const rows = await pool.query(
+        `SELECT DISTINCT dataset_id, name FROM cryoem_rd_dirs
+         WHERE dataset_id IN (${marks(datasetIds)}) AND gone_since IS NULL AND name LIKE ?`,
+        [...datasetIds, 'GridSquare\\_%']
+      );
+      for (const r of rows) {
+        const id = Number(r.dataset_id);
+        if (GRID_SQUARE.test(text(r.name)) && counts.has(id)) counts.set(id, counts.get(id) + 1);
+      }
+      return counts;
     },
 
     async getDataset(id) {

@@ -21,6 +21,7 @@
 // lists). Nobody is acted for while "viewing as" someone else.
 const { randomBytes } = require('crypto');
 const { readConfig } = require('../cryosparc/config');
+const { movieCount } = require('../rawdata/view');
 const { jobPlan } = require('../export/plan');
 const { createAiJobStore } = require('../export/aiJobStore');
 const { addAiJobRoutes } = require('./aiJobs');
@@ -176,6 +177,7 @@ function addAiRoutes(router, {
     const picked = matching.slice(0, limit);
     const { show } = await showing(all, added, picked);
     const latest = await summaries();
+    const squares = await all.store.gridSquareCounts(picked.filter(d => d.files !== null && d.files !== undefined).map(d => d.id));
     return res.json({
       total: matching.length,
       shown: picked.length,
@@ -193,6 +195,9 @@ function addAiRoutes(router, {
           scannedAt: view.scannedAt,
           files: view.files,
           bytes: view.bytes,
+          // movie files, and GridSquare_<n> folders, still there; null before the first scan
+          movies: movieCount(d),
+          gridSquares: squares.has(Number(d.id)) ? squares.get(Number(d.id)) : null,
           latestExport: last && {
             id: last.id, createdAt: last.createdAt, state: last.state, projectUid: last.projectUid,
             workspaceUid: last.workspaceUid, earlier: last.earlier

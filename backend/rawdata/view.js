@@ -74,6 +74,14 @@ function unknownExtensions(datasets, limit = 20) {
   return [...sums].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([ext, files]) => ({ ext, files }));
 }
 
+// the movie files of a dataset still there (the scan's "movie" totals); null
+// before its first scan
+const movieCount = dataset => {
+  if (dataset.files === null || dataset.files === undefined) return null;
+  const movie = dataset.kinds && dataset.kinds.movie;
+  return Array.isArray(movie) ? Number(movie[0]) || 0 : 0;
+};
+
 const kindList = () => KINDS.map(k => ({ code: k.code, key: k.key, label: k.label }));
 
-module.exports = { datasetView, jobUnderWay, unknownExtensions, kindList, ASKING_MS, ROWS_LATE_MS };
+module.exports = { datasetView, jobUnderWay, unknownExtensions, kindList, movieCount, ASKING_MS, ROWS_LATE_MS };

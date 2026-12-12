@@ -21,7 +21,7 @@ const { readMounts } = require('../cryosparc/mounts');
 const { createRawStore } = require('../rawdata/store');
 const { createScanJobs } = require('../rawdata/scanJobs');
 const { fieldsOf, yearOf, TAB } = require('../rawdata/fields');
-const { datasetView, jobUnderWay, unknownExtensions, kindList } = require('../rawdata/view');
+const { datasetView, jobUnderWay, unknownExtensions, kindList, movieCount } = require('../rawdata/view');
 const { readings } = require('../rawdata/names');
 const { KINDS } = require('../rawdata/kinds');
 const { addExportRoutes } = require('./exportRoutes');
@@ -366,7 +366,19 @@ module.exports = function buildRouter(coreApi, {
   });
   router.exportRuns = exportParts.runs;
   // what the Experiments page reads of this tab
-  router.data = { datasetEvidence: exportParts.datasetEvidence, records: async () => (await listed(theParts())).datasets };
+  router.data = {
+    datasetEvidence: exportParts.datasetEvidence,
+    records: async () => (await listed(theParts())).datasets,
+    // Map(dataset id -> { movies, gridSquares }) for these records; null counts
+    // for a dataset not scanned yet
+    counts: async sets => {
+      const scanned = sets.filter(d => d.files !== null && d.files !== undefined);
+      const squares = await theParts().store.gridSquareCounts(scanned.map(d => d.id));
+      return new Map(sets.map(d => [Number(d.id), {
+        movies: movieCount(d), gridSquares: squares.has(Number(d.id)) ? squares.get(Number(d.id)) : null
+      }]));
+    }
+  };
 
   router.parts = theParts;
   return router;

@@ -57,7 +57,7 @@ const asSelf = (req, res, next) => (req.user.viewAs
   : next());
 
 function buildClassifyRouter(coreApi, {
-  datasets = async () => [], clientFor = createWriter, run = runWorker, mountsReader = readMounts, now = Date.now,
+  datasets = async () => [], counts = async () => new Map(), clientFor = createWriter, run = runWorker, mountsReader = readMounts, now = Date.now,
   convertAtStart = true, log = console
 } = {}) {
   const router = express.Router();
@@ -450,7 +450,7 @@ function buildClassifyRouter(coreApi, {
   const forAi = [coreApi.authenticateToken, onlyAi, asSelf, holding(coreApi, AI_PAGES)];
 
   // for the AI: no paths, no addresses
-  const aiProject = p => ({
+  const aiProject = (p, counted = new Map()) => ({
     uid: p.uid,
     title: p.title,
     state: p.state,
@@ -460,7 +460,12 @@ function buildClassifyRouter(coreApi, {
     validated: !!p.validated,
     mffProject: p.mffProject ? p.mffProject.name : null,
     mffProjectId: p.mffProject ? p.mffProject.projectId : null,
-    datasets: p.datasets.map(d => ({ id: d.id, name: d.name, match: d.match })),
+    // movies and gridSquares: what the Raw data scan found in the dataset (null before its first scan)
+    datasets: p.datasets.map(d => ({
+      id: d.id, name: d.name, match: d.match,
+      movies: counted.has(Number(d.id)) ? counted.get(Number(d.id)).movies : null,
+      gridSquares: counted.has(Number(d.id)) ? counted.get(Number(d.id)).gridSquares : null
+    })),
     imports: p.imports.map(i => ({
       job: i.job, workspaces: i.workspaces, folderName: i.folderName, match: i.match,
       dataset: i.dataset ? { id: i.dataset.id, name: i.dataset.name } : null,
@@ -478,10 +483,13 @@ function buildClassifyRouter(coreApi, {
     const viewer = viewerOf(req.user, all);
     const shown = visibleTo(await corrected(all), viewer);
     const wanted = typeof req.query.project === 'string' && PROJECT_UID.test(req.query.project) ? req.query.project : '';
+    const projects = shown.projects.filter(p => !wanted || p.uid === wanted);
+    const used = new Set(projects.flatMap(p => p.datasets.map(d => Number(d.id))));
+    const counted = used.size ? await counts(all.datasets.filter(d => used.has(Number(d.id)))) : new Map();
     return res.json(scrub({
       readAt: new Date(all.readAt).toISOString(),
       ...(viewer.why ? { why: viewer.why } : {}),
-      projects: shown.projects.filter(p => !wanted || p.uid === wanted).map(aiProject)
+      projects: projects.map(p => aiProject(p, counted))
     }));
   }));
 

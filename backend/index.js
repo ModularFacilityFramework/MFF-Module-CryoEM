@@ -32,7 +32,7 @@ module.exports = function register(coreApi) {
   router.use(buildFolderRouter(moduleApi));
   router.use(buildEpuRouter(moduleApi));
   router.use(buildExperimentRouter(moduleApi, { raw: rawdataRouter.data }));
-  router.use(buildClassifyRouter(moduleApi, { datasets: rawdataRouter.data.records }));
+  router.use(buildClassifyRouter(moduleApi, { datasets: rawdataRouter.data.records, counts: rawdataRouter.data.counts }));
   if (coreApi.onUsernameChange) coreApi.onUsernameChange(usernameChange(coreApi));
   return {
     router,
