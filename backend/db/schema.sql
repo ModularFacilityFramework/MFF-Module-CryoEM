@@ -796,3 +796,34 @@ CREATE TABLE IF NOT EXISTS cryoem_experiment_methods (
   UNIQUE KEY uq_text (experiment_id, line_id),
   FOREIGN KEY (experiment_id) REFERENCES cryoem_experiments(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Training examples sent to the AI module's training-data bank
+-- (backend/training/). One row per example sent: key is a hash of the
+-- cryoSPARC project, job and item (it never leaves the module), example_id the
+-- id the example was sent with (the same id again if it has to be sent again).
+-- state: sent, or refused (the AI module will not take it; why says so).
+CREATE TABLE IF NOT EXISTS cryoem_training_sent (
+  example_key CHAR(64) NOT NULL PRIMARY KEY,
+  example_id CHAR(36) NOT NULL,
+  task VARCHAR(64) NOT NULL,
+  state VARCHAR(12) NOT NULL,
+  why VARCHAR(500) NOT NULL DEFAULT '',
+  -- milliseconds
+  at BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- the jobs whose examples have all been sent or refused: not read again. key:
+-- a hash of the cryoSPARC project and job
+CREATE TABLE IF NOT EXISTS cryoem_training_jobs (
+  job_key CHAR(64) NOT NULL PRIMARY KEY,
+  examples INT NOT NULL,
+  at BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- the module's secret for the session codes (one row, name 'secret'): a
+-- project's code is an HMAC of its uid, so it is the same each time and leads
+-- back to nothing without this secret
+CREATE TABLE IF NOT EXISTS cryoem_training_state (
+  name VARCHAR(40) NOT NULL PRIMARY KEY,
+  value VARCHAR(200) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

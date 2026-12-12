@@ -13,6 +13,7 @@ const { isWithin } = require('./paths');
 const { makeResolver } = require('./resolve');
 const folders = require('../folders/check');
 const { exportCheck, gainFiles, microscopeFiles } = require('../export/discCheck');
+const training = require('../training/examples');
 
 const LOCK_FILE = 'cs.lock';
 const PROJECT_FILE = 'project.json';
@@ -347,6 +348,59 @@ function jobFiles({ dir, jobs, timeoutMs }) {
   return { results };
 }
 
+// A file named inside a project folder, read whole: never through a link, never
+// outside the folder, never larger than `max`
+function projectReader(dir, max) {
+  const cache = new Map();
+  return rel => {
+    if (cache.has(rel)) return cache.get(rel);
+    if (typeof rel !== 'string' || rel.startsWith('/') || rel.split('/').some(p => p === '..' || p === '' || p === '.')) {
+      throw new Error('a file outside the project folder');
+    }
+    const full = path.join(dir, rel);
+    if (!isWithin(full, dir)) throw new Error('a file outside the project folder');
+    let at = dir;
+    for (const part of rel.split('/')) {
+      at = path.join(at, part);
+      const s = fs.lstatSync(at);
+      if (s.isSymbolicLink()) throw new Error(`${rel} goes through a link, which is not followed`);
+      if (at === full && (!s.isFile() || s.size > max)) throw new Error(`${rel} is not a file of at most ${Math.round(max / 1048576)} MB`);
+    }
+    const data = fs.readFileSync(full);
+    if (cache.size < 8) cache.set(rel, data);
+    return data;
+  };
+}
+const MAX_CS = 512 * 1024 * 1024;
+const MAX_IMAGE = 256 * 1024 * 1024;
+
+// The training examples one project's jobs can give (see ../training/examples.js)
+//   dir, project, jobs (trimJob shape)
+function trainingCandidates({ dir, project, jobs }) {
+  return training.candidates(project, jobs, projectReader(dir, MAX_CS));
+}
+
+// The images of these candidates, as base64; stops before `maxBytes`
+function trainingImages({ dir, items, maxBytes }) {
+  const read = projectReader(dir, MAX_IMAGE);
+  const done = [];
+  const failed = [];
+  let bytes = 0;
+  for (const item of items) {
+    try {
+      const img = training.render(item, read);
+      const size = img.raw.length + img.marked.length;
+      if (done.length && bytes + size > maxBytes) break;
+      bytes += size;
+      done.push({ key: item.key, raw: img.raw.toString('base64'), marked: img.marked.toString('base64'),
+        width: img.width, height: img.height, markedWidth: img.markedWidth, markedHeight: img.markedHeight });
+    } catch (err) {
+      failed.push({ key: item.key, why: err.message });
+    }
+  }
+  return { done, failed };
+}
+
 const TASKS = {
   discover, look, count, discs, resolve: resolveAll, jobFiles,
   // the Raw data tab's and Add folder's: names, sizes and dates only
@@ -356,7 +410,10 @@ const TASKS = {
   // the names of the gain references in one folder a person chose
   gainFiles,
   // the microscope evidence's: one EPU XML, the session file and one movie's header
-  microscopeFiles
+  microscopeFiles,
+  // training examples for the AI module: result files (.cs) and images, read only
+  trainingCandidates,
+  trainingImages
 };
 
 function run(input) {

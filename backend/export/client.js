@@ -436,6 +436,8 @@ function createWriter(connection, { fetchImpl, waitMs, browseWaitMs = BROWSE_WAI
     // the import jobs of every project, with the path each names
     importJobs: () => pages('jobs', IMPORT_TYPES.map(type => ['type', type]), importOf, 'list of import jobs'),
     // the jobs of one workspace, with only what a summary uses (workspaceSummary.js)
+    // every job of one project, in the summary's shape (with its result files)
+    projectRecords: uid => pages('jobs', [['project_uid', uid]], record => trimJob(record) || unreadable('job record'), 'list of jobs'),
     workspaceRecords: (uid, workspace) => pages('jobs', [['project_uid', uid], ['workspace_uid', workspace]],
       record => trimJob(record) || unreadable('job record'), 'list of jobs'),
     // the titles and defaults of one job type's parameters, or null
