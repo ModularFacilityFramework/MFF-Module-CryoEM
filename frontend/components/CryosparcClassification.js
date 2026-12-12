@@ -1,8 +1,9 @@
 // The cryoSPARC tab's Classification view, laid out as a work list: every
 // cryoSPARC project the person may see, with what it was made from, who has
-// access, and the two things to decide for each, its MFF owner and the name of
-// the MFF project it goes into. A project is done once it has both; "To do" is
-// what is left. The cryoSPARC users part says which MFF account each
+// access, and the two things to decide for each, its MFF owner and the MFF
+// project it goes into: one of MFF's existing projects (core's list, picked by
+// number or title) or a new name. A project is done once it has both; "To do"
+// is what is left. The cryoSPARC users part says which MFF account each
 // cryoSPARC user is.
 //
 // Administrators and developers edit in the row, as in a spreadsheet: click a
@@ -33,7 +34,7 @@ const inView = (done, view) => view === 'all' || (view === 'done' ? done : !done
 const NARROW = [
   { key: 'noOwner', label: 'No owner', test: p => !p.owner },
   { key: 'proposedOwner', label: 'Owner only proposed', test: p => !!p.owner && !(p.fix && p.fix.owner) },
-  { key: 'noName', label: 'No MFF project name', test: p => !p.mffProject },
+  { key: 'noName', label: 'No MFF project', test: p => !p.mffProject },
   { key: 'classified', label: 'Datasets found', test: p => p.classification === 'classified' },
   { key: 'proposal', label: 'Datasets proposed', test: p => p.classification === 'proposal' },
   { key: 'unclassified', label: 'No dataset found', test: p => p.classification === 'unclassified' },
@@ -58,18 +59,64 @@ const peopleText = p => p.people.map(x => `${who(x)} ${LEVELS[x.level]}`).join('
 const ownerFixed = p => !!(p.fix && p.fix.owner && p.owner);
 const ownerId = p => (p.owner ? Number(p.owner.id) : null);
 
-// the MFF project names already given, by owner
+// the new MFF project names (no MFF project picked) already given, by owner
 const namesByOwner = projects => {
   const names = new Map();
   for (const p of projects) {
     const owner = ownerId(p);
-    if (owner === null || !p.mffProject) continue;
+    if (owner === null || !p.mffProject || p.mffProject.projectId) continue;
     if (!names.has(owner)) names.set(owner, new Map());
     const list = names.get(owner);
     list.set(p.mffProject.name, (list.get(p.mffProject.name) || 0) + 1);
   }
   return names;
 };
+
+// an MFF project as core's project lists show it: number and title
+const projectLabel = mp => (mp.personal || !mp.number ? mp.title : `${mp.number} ${mp.title}`);
+// What can go in the MFF project cell: MFF's existing projects (those of the
+// row's owner first), then the new names already given to that owner's
+// projects. Typing anything else gives a new name.
+const projectChoices = (mffProjects, owner, newNames) => {
+  const ownerIs = owner ? [owner.name, owner.username].filter(Boolean).map(x => x.toLowerCase()) : [];
+  const theirs = mp => (ownerIs.includes(String(mp.owner || '').toLowerCase()) ? 1 : 0);
+  const sorted = mffProjects.map((mp, i) => [mp, i])
+    .sort((a, b) => (theirs(b[0]) - theirs(a[0])) || ((a[0].archived ? 1 : 0) - (b[0].archived ? 1 : 0)) || (a[1] - b[1]))
+    .map(([mp]) => mp);
+  return [
+    ...sorted.map(mp => ({
+      key: `p${mp.id}`, projectId: mp.id, name: mp.title, exact: mp.title, label: projectLabel(mp), search: `${mp.number} ${mp.owner}`,
+      hint: ['MFF project', mp.owner ? `owner ${mp.owner}` : '', mp.archived ? 'archived' : ''].filter(Boolean).join(' · ')
+    })),
+    ...[...newNames.entries()].sort((a, b) => a[0].localeCompare(b[0], 'en', { numeric: true, sensitivity: 'base' }))
+      .map(([n, count]) => ({ key: `n:${n}`, name: n, label: n, hint: `new name, no MFF project yet · on ${count} cryoSPARC project${count === 1 ? '' : 's'}` }))
+  ];
+};
+const FREE_HINT = 'no MFF project has it yet';
+
+// what the MFF project cell shows
+function MffProjectShown({ p, byId }) {
+  const chosen = p.mffProject;
+  if (chosen.projectId) {
+    const mp = byId.get(Number(chosen.projectId));
+    return (
+      <>
+        <div data-mff-project={chosen.projectId}><strong>{mp ? projectLabel(mp) : chosen.name}</strong></div>
+        <div style={small}>
+          {mp ? `MFF project${mp.owner ? `, owner ${mp.owner}` : ''}${mp.archived ? ', archived' : ''}` : `MFF project ${chosen.projectId}, not in MFF's list now`}
+        </div>
+        <div style={small}>picked by {chosen.byName}, {formatDateTime(chosen.at)}</div>
+      </>
+    );
+  }
+  return (
+    <>
+      <div><strong>{chosen.name}</strong></div>
+      <div style={small} data-new-name-shown>New name: no MFF project yet</div>
+      <div style={small}>by {chosen.byName}, {formatDateTime(chosen.at)}</div>
+    </>
+  );
+}
 
 const PROJECT_COLUMNS = {
   project: { value: p => p.uid, type: 'text' },
@@ -312,11 +359,11 @@ function SelectAll({ rows, keyOf, selected, setSelected }) {
   );
 }
 
-function ProjectsGrid({ coreApi, rows, table, people, names, canEdit, choices, saveProject, rowStates, selected, setSelected,
+function ProjectsGrid({ coreApi, rows, table, people, names, mffProjects, projectById, canEdit, choices, saveProject, rowStates, selected, setSelected,
   active, start, finish, onKey, editingDatasets, setEditingDatasets }) {
   const tick = useTicks(table.rows, p => p.uid, selected, setSelected);
   const heads = [['project', 'cryoSPARC project'], ['created', 'Created'], ['data', 'Made from'], ['access', 'Access in cryoSPARC'],
-    ['owner', 'MFF owner'], ['name', 'MFF project name'], ['status', 'Status']];
+    ['owner', 'MFF owner'], ['name', 'MFF project'], ['status', 'Status']];
   // the narrow columns are fixed; the others share what is left
   const widths = [null, '100px', '26%', null, null, null, '128px'];
   if (!rows.length) return null;
@@ -341,11 +388,9 @@ function ProjectsGrid({ coreApi, rows, table, people, names, canEdit, choices, s
           const done = isDone(p);
           const owner = ownerId(p);
           const fixedOwner = ownerFixed(p);
-          const ownName = names.get(owner) || new Map();
           const nameChoices = [
-            ...(p.mffProject ? [{ key: 'remove', action: true, label: '✕ Remove the name', remove: true }] : []),
-            ...[...ownName.entries()].sort((a, b) => a[0].localeCompare(b[0], 'en', { numeric: true, sensitivity: 'base' }))
-              .map(([n, count]) => ({ key: `n:${n}`, name: n, label: n, hint: `this owner, ${count} project${count === 1 ? '' : 's'}` }))
+            ...(p.mffProject ? [{ key: 'remove', action: true, label: '✕ Remove the MFF project', remove: true }] : []),
+            ...projectChoices(mffProjects, p.owner, names.get(owner) || new Map())
           ];
           const bg = state && state.state === 'error' ? 'color-mix(in srgb, var(--danger) 8%, var(--surface))'
             : ticked ? 'color-mix(in srgb, var(--brand) 9%, var(--surface))' : undefined;
@@ -391,25 +436,30 @@ function ProjectsGrid({ coreApi, rows, table, people, names, canEdit, choices, s
               </EditCell>
               <EditCell grid="projects" uid={p.uid} col="name" enabled={canEdit && !!p.owner}
                 editing={active && active.uid === p.uid && active.col === 'name'}
-                onStart={start} onKey={onKey} label={`MFF project name of ${p.uid}`} rowState={<SaveState state={state} col="name" />}
+                onStart={start} onKey={onKey} label={`MFF project of ${p.uid}`} rowState={<SaveState state={state} col="name" />}
                 editor={(
-                  <Combo id={`name-${p.uid}`} label={`MFF project name of ${p.uid}`} placeholder="Type the MFF project name" allowFree commitOnBlur
-                    initial={active && active.seed !== null ? active.seed : nameText(p)} choices={nameChoices}
+                  <Combo id={`name-${p.uid}`} label={`MFF project of ${p.uid}`} placeholder="Type a project number or name" allowFree commitOnBlur
+                    initial={active && active.seed !== null ? active.seed : nameText(p)} choices={nameChoices} freeHint={FREE_HINT}
                     note={fixedOwner ? null : `Saving also accepts ${personText(p.owner)} as the owner.`}
                     onPick={(c, how) => {
                       finish(p.uid, 'name', how);
-                      const name = c.remove ? null : (c.free || c.name);
-                      if (name === nameText(p) || (name === null && !p.mffProject)) return;
-                      saveProject(p, fixedOwner || name === null ? { projectName: name } : { ownerUserId: owner, projectName: name }, 'name');
+                      const now = p.mffProject;
+                      let change;
+                      if (c.remove) change = { projectName: null };
+                      else if (c.projectId) {
+                        if (now && Number(now.projectId) === Number(c.projectId)) return;
+                        change = { mffProjectId: c.projectId };
+                      } else {
+                        const name = c.free || c.name;
+                        if (now && !now.projectId && name === now.name) return;
+                        change = { projectName: name };
+                      }
+                      saveProject(p, fixedOwner || c.remove ? change : { ownerUserId: owner, ...change }, 'name');
                     }}
                     onCancel={how => finish(p.uid, 'name', how)} />
                 )}>
-                {p.mffProject ? (
-                  <>
-                    <div><strong>{p.mffProject.name}</strong></div>
-                    <div style={small}>by {p.mffProject.byName}, {formatDateTime(p.mffProject.at)}</div>
-                  </>
-                ) : <span style={placeholder}>{!canEdit ? 'none' : (p.owner ? 'Type the name' : 'Choose the owner first')}</span>}
+                {p.mffProject ? <MffProjectShown p={p} byId={projectById} />
+                  : <span style={placeholder}>{!canEdit ? 'none' : (p.owner ? 'Pick or type the MFF project' : 'Choose the owner first')}</span>}
               </EditCell>
               <td style={cell}>
                 <span style={badge(done ? DONE_TONE : TODO_TONE)} data-status={done ? 'done' : 'todo'}>{done ? '✓ Done' : 'To do'}</span>
@@ -506,7 +556,7 @@ const doneText = (answer, noun, keyOf) => {
 };
 
 // the change as the page shows it until the list is read again
-function patchProject(p, change, people) {
+function patchProject(p, change, people, projectById = new Map()) {
   const next = { ...p, fix: { datasets: false, owner: false, ...(p.fix || {}) } };
   const person = id => {
     const u = people.find(x => Number(x.id) === Number(id));
@@ -523,7 +573,11 @@ function patchProject(p, change, people) {
       next.fix.owner = true;
     }
   }
-  if ('projectName' in change) next.mffProject = change.projectName ? { name: change.projectName, at: Date.now(), byName: 'you' } : null;
+  if ('projectName' in change) next.mffProject = change.projectName ? { name: change.projectName, at: Date.now(), byName: 'you', projectId: null } : null;
+  if (change.mffProjectId) {
+    const mp = projectById.get(Number(change.mffProjectId));
+    next.mffProject = { name: mp ? mp.title : `project ${change.mffProjectId}`, at: Date.now(), byName: 'you', projectId: change.mffProjectId };
+  }
   if ('validated' in change) next.validated = change.validated ? { at: Date.now(), byName: 'you' } : null;
   return next;
 }
@@ -569,11 +623,19 @@ function CryosparcClassification({ coreApi }) {
 
   const canEdit = !!(data && data.canEdit);
   const people = useMemo(() => (data && data.people) || [], [data]);
+  const mffProjects = useMemo(() => (data && data.mffProjects) || [], [data]);
+  const projectById = useMemo(() => new Map(mffProjects.map(mp => [Number(mp.id), mp])), [mffProjects]);
+  // the MFF project as shown, for search and sorting: number and title
+  const projectText = p => {
+    if (!p.mffProject) return '';
+    const mp = p.mffProject.projectId ? projectById.get(Number(p.mffProject.projectId)) : null;
+    return mp ? projectLabel(mp) : p.mffProject.name;
+  };
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const allProjects = useMemo(() => (data ? data.projects : []), [data]);
   const allAccounts = useMemo(() => (data ? data.accounts : []), [data]);
   const searched = useMemo(() => allProjects.filter(p => words.every(w =>
-    `${p.uid} ${p.title} ${p.dir} ${datasetText(p)} ${personText(p.owner)} ${nameText(p)} ${peopleText(p)} ${p.imports.map(i => i.folderName).join(' ')}`
+    `${p.uid} ${p.title} ${p.dir} ${datasetText(p)} ${personText(p.owner)} ${projectText(p)} ${peopleText(p)} ${p.imports.map(i => i.folderName).join(' ')}`
       .toLowerCase().includes(w))), [allProjects, search]); // eslint-disable-line react-hooks/exhaustive-deps
   const searchedAccounts = useMemo(() => allAccounts.filter(a => words.every(w =>
     `${a.login} ${a.name} ${personText(a.mff)}`.toLowerCase().includes(w))), [allAccounts, search]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -597,10 +659,10 @@ function CryosparcClassification({ coreApi }) {
   // a change is shown at once, saved, and the list read again
   const saveProject = (p, change, col) => {
     const was = isDone(p);
-    const next = patchProject(p, change, people);
+    const next = patchProject(p, change, people, projectById);
     if ('datasetIds' in change) setRow(p.uid, { state: 'saving', col });
     else {
-      setData(d => ({ ...d, projects: replace(d.projects, p.uid, x => x.uid, x => patchProject(x, change, people)) }));
+      setData(d => ({ ...d, projects: replace(d.projects, p.uid, x => x.uid, x => patchProject(x, change, people, projectById)) }));
       setRow(p.uid, { state: 'saving', col });
     }
     setMessage('');
@@ -720,14 +782,15 @@ function CryosparcClassification({ coreApi }) {
 
       {problem && <div style={styles.error} role="alert">{problem}</div>}
       {data && data.why && <div style={styles.warn}>{data.why}</div>}
+      {data && data.mffProjectsProblem && <div style={styles.warn}>{data.mffProjectsProblem} Only new names can be typed for now.</div>}
 
       {data && (
         <>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }} data-todo={`${total - doneCount} to do · ${doneCount} done`}>
             <Tile label="To do" count={total - doneCount} active={curView === 'todo'} onClick={() => setCurView('todo')}
-              note={isProjects ? 'no owner or no name yet' : 'no MFF account set'} />
+              note={isProjects ? 'no owner or no MFF project yet' : 'no MFF account set'} />
             <Tile label="Done" count={doneCount} active={curView === 'done'} onClick={() => setCurView('done')}
-              note={isProjects ? 'owner and name set' : 'MFF account set'} />
+              note={isProjects ? 'owner and MFF project set' : 'MFF account set'} />
             <Tile label="All" count={total} active={curView === 'all'} onClick={() => setCurView('all')} />
             <div style={{ alignSelf: 'center', flex: '1 1 260px', minWidth: '220px' }}>
               <div role="progressbar" aria-label="Done" aria-valuemin={0} aria-valuemax={total} aria-valuenow={doneCount}
@@ -754,7 +817,7 @@ function CryosparcClassification({ coreApi }) {
           {message && <div style={styles.info} role="status" data-done>{message}</div>}
 
           {isProjects ? (
-            <ProjectsGrid coreApi={coreApi} rows={projects} table={projectTable} people={people} names={names} canEdit={canEdit}
+            <ProjectsGrid coreApi={coreApi} rows={projects} table={projectTable} people={people} names={names} mffProjects={mffProjects} projectById={projectById} canEdit={canEdit}
               choices={data.datasetChoices || []} saveProject={saveProject} rowStates={rowStates} selected={selected} setSelected={setPicked}
               active={active} start={start} finish={finish} onKey={onKey} editingDatasets={editingDatasets} setEditingDatasets={setEditingDatasets} />
           ) : (
@@ -783,12 +846,12 @@ function CryosparcClassification({ coreApi }) {
                         onPick={c => manyProjects({ ownerUserId: c.id })} />
                     </div>
                     <div style={{ flex: '1 1 240px', minWidth: '220px' }} data-bulk-name>
-                      <div style={small}>Set the MFF project name of all of them</div>
-                      <Combo id="bulk-name" label={`MFF project name of the ${tickedCount} ticked`} placeholder="Type the name, Enter saves"
-                        autoFocus={false} keepOpen allowFree disabled={busy}
-                        choices={[...new Set(allProjects.filter(p => selected.includes(p.uid)).flatMap(p => [...(names.get(ownerId(p)) || new Map()).keys()]))]
-                          .sort().map(n => ({ key: n, name: n, label: n }))}
-                        onPick={c => manyProjects({ projectName: c.free || c.name })} />
+                      <div style={small}>Set the MFF project of all of them</div>
+                      <Combo id="bulk-name" label={`MFF project of the ${tickedCount} ticked`} placeholder="Type a project number or name"
+                        autoFocus={false} keepOpen allowFree disabled={busy} freeHint={FREE_HINT}
+                        choices={projectChoices(mffProjects, null, allProjects.filter(p => selected.includes(p.uid))
+                          .reduce((all, p) => { for (const [n, c] of names.get(ownerId(p)) || new Map()) all.set(n, (all.get(n) || 0) + c); return all; }, new Map()))}
+                        onPick={c => manyProjects(c.projectId ? { mffProjectId: c.projectId } : { projectName: c.free || c.name })} />
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignSelf: 'flex-end' }}>
                       <button type="button" style={button} disabled={busy} onClick={() => manyProjects({ accept: true })}>Accept proposals</button>

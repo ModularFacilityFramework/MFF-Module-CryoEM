@@ -27,17 +27,28 @@ export const matches = (choice, words) => {
   return words.every(w => text.includes(w));
 };
 
-// choices: [{ key, label, hint?, search?, action? }]. onPick(choice, how) with
-// how 'enter', 'tab' or 'shiftTab'; a free text comes as { free: text }.
+// choices: [{ key, label, hint?, search?, action?, exact? }]. onPick(choice, how)
+// with how 'enter', 'tab' or 'shiftTab'; a free text comes as { free: text }.
 // onCancel() on Escape, or on leaving the box when nothing is taken.
+// allowFree: what is typed can be taken as it is; it is offered first in the
+// list as freeLabel(text) (a new name), unless a choice is exactly what is
+// typed (its `exact`, else its label), which is then taken instead.
 // commitOnBlur: leaving the box with a changed free text takes it.
+const sameText = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 function Combo({ id, choices, initial = '', allowFree = false, commitOnBlur = false, placeholder, label, onPick, onCancel,
-  autoFocus = true, keepOpen = false, disabled = false, note }) {
+  autoFocus = true, keepOpen = false, disabled = false, note, freeLabel = text => `New name: “${text}”`, freeHint }) {
   const [text, setText] = useState(initial);
   const [open, setOpen] = useState(autoFocus);
+  const listed = typed => {
+    const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
+    return choices.filter(c => c.action || matches(c, words)).slice(0, SHOWN);
+  };
+  const exactIn = (list, typed) => (typed.trim() ? list.findIndex(c => !c.action && sameText(c.exact || c.label, typed)) : -1);
   // nothing is marked until something is typed, so Enter alone never takes a
-  // choice nobody looked at
-  const firstMark = typed => (!allowFree && typed.trim() ? 0 : -1);
+  // choice nobody looked at; with free text, what is typed is marked (-1)
+  // unless a choice is exactly it
+  const firstMark = typed => (allowFree ? exactIn(listed(typed), typed) : (typed.trim() ? 0 : -1));
   const [mark, setMark] = useState(firstMark(initial));
   const box = useRef(null);
   const done = useRef(false);
@@ -56,6 +67,8 @@ function Combo({ id, choices, initial = '', allowFree = false, commitOnBlur = fa
   const more = found.length - shown.length;
   const real = found.filter(c => !c.action);
   const freeText = text.trim();
+  const exact = exactIn(shown, text);
+  const freeOffered = allowFree && !!freeText && exact < 0;
 
   const take = (choice, how) => {
     done.current = true;
@@ -64,7 +77,7 @@ function Combo({ id, choices, initial = '', allowFree = false, commitOnBlur = fa
   };
   const takeTyped = how => {
     if (mark >= 0 && shown[mark]) return take(shown[mark], how);
-    if (allowFree && freeText) return take({ free: freeText }, how);
+    if (freeOffered) return take({ free: freeText }, how);
     return false;
   };
 
@@ -95,7 +108,7 @@ function Combo({ id, choices, initial = '', allowFree = false, commitOnBlur = fa
   const onBlur = () => {
     if (done.current || keepOpen) { setOpen(false); return; }
     done.current = true;
-    if (commitOnBlur && allowFree && freeText && freeText !== initial.trim()) onPick({ free: freeText }, 'blur');
+    if (commitOnBlur && allowFree && freeText && freeText !== initial.trim()) onPick(exact >= 0 ? shown[exact] : { free: freeText }, 'blur');
     else if (onCancel) onCancel('blur');
   };
 
@@ -104,13 +117,20 @@ function Combo({ id, choices, initial = '', allowFree = false, commitOnBlur = fa
     <div style={{ position: 'relative' }} data-combo={id}>
       <input ref={box} id={id} type="text" style={inputStyle} value={text} placeholder={placeholder} aria-label={label}
         role="combobox" aria-expanded={open && shown.length > 0} aria-controls={listId} aria-autocomplete="list"
-        aria-activedescendant={mark >= 0 && shown[mark] ? `${id}-${mark}` : undefined} disabled={disabled}
+        aria-activedescendant={mark >= 0 && shown[mark] ? `${id}-${mark}` : (freeOffered ? `${id}-new` : undefined)} disabled={disabled}
         autoComplete="off" maxLength={allowFree ? 120 : undefined}
         onChange={e => { setText(e.target.value); setOpen(true); setMark(firstMark(e.target.value)); }}
         onFocus={() => setOpen(true)} onKeyDown={onKeyDown} onBlur={onBlur} />
       {note && <div style={{ fontSize: '11px', color: 'var(--ink-muted)', marginTop: '2px' }}>{note}</div>}
       {open && (shown.length > 0 || words.length > 0) && (
         <ul id={listId} role="listbox" style={listStyle}>
+          {freeOffered && (
+            <li id={`${id}-new`} role="option" aria-selected={mark === -1} data-new-name style={optionStyle(mark === -1)}
+              onMouseDown={e => e.preventDefault()} onMouseEnter={() => setMark(-1)} onClick={() => take({ free: freeText }, 'enter')}>
+              <strong>＋ {freeLabel(freeText)}</strong>
+              {freeHint && <span style={{ color: 'var(--ink-muted)', fontSize: '11px' }}> · {freeHint}</span>}
+            </li>
+          )}
           {shown.map((c, i) => (
             <li key={c.key} id={`${id}-${i}`} role="option" aria-selected={i === mark} style={optionStyle(i === mark)}
               onMouseDown={e => e.preventDefault()} onMouseEnter={() => setMark(i)} onClick={() => take(c, 'enter')}>
@@ -123,15 +143,8 @@ function Combo({ id, choices, initial = '', allowFree = false, commitOnBlur = fa
               {more} more: type more of the name to narrow the list
             </li>
           )}
-          {words.length > 0 && !real.length && (
-            <li style={{ padding: '4px 10px', color: 'var(--ink-muted)', fontSize: '11px' }}>
-              {allowFree ? 'A new name: Enter saves it' : 'Nothing matches what is typed'}
-            </li>
-          )}
-          {allowFree && freeText && real.length > 0 && mark === -1 && (
-            <li style={{ padding: '4px 10px', color: 'var(--ink-muted)', fontSize: '11px' }}>
-              Enter saves “{freeText}” as typed; Down picks one of these
-            </li>
+          {words.length > 0 && !real.length && !allowFree && (
+            <li style={{ padding: '4px 10px', color: 'var(--ink-muted)', fontSize: '11px' }}>Nothing matches what is typed</li>
           )}
         </ul>
       )}

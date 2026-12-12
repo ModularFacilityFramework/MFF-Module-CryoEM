@@ -605,6 +605,8 @@ CREATE TABLE IF NOT EXISTS cryoem_cs_ai_jobs (
 -- account. project_name names the MFF project the cryoSPARC project will go
 -- into: projects with the same owner and the same name are one MFF project. It
 -- is set only once an owner is set by hand. No MFF project is made from it yet.
+-- mff_project_id is the existing MFF project (core's projects) that was picked;
+-- project_name is then its title. NULL with a name: a new name, no MFF project yet.
 CREATE TABLE IF NOT EXISTS cryoem_cs_project_fixes (
   project_uid VARCHAR(20) NOT NULL PRIMARY KEY,
   dataset_ids TEXT NULL,
@@ -617,7 +619,8 @@ CREATE TABLE IF NOT EXISTS cryoem_cs_project_fixes (
   updated_by_name VARCHAR(200) NOT NULL DEFAULT '',
   project_name VARCHAR(120) NULL,
   project_name_at BIGINT NULL,
-  project_name_by_name VARCHAR(200) NOT NULL DEFAULT ''
+  project_name_by_name VARCHAR(200) NOT NULL DEFAULT '',
+  mff_project_id BIGINT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- The MFF account a cryoSPARC user is, where it was set by hand. A row with

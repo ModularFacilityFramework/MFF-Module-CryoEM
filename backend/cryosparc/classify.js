@@ -268,7 +268,8 @@ function applyFixes(result, fixes, { datasets, accounts }) {
       autoOwner,
       owner: fixedOwner ? accountById(fix.ownerUserId, accounts, 'set by hand') : autoOwner,
       validated: fix && fix.validatedAt ? { at: fix.validatedAt, byName: fix.validatedByName } : null,
-      mffProject: fix && fix.projectName ? { name: fix.projectName, at: fix.projectNameAt, byName: fix.projectNameByName } : null,
+      mffProject: fix && fix.projectName
+        ? { name: fix.projectName, at: fix.projectNameAt, byName: fix.projectNameByName, projectId: fix.mffProjectId || null } : null,
       fix: fix ? { datasets: !!fixedDatasets, owner: !!fixedOwner, updatedAt: fix.updatedAt, updatedByName: fix.updatedByName } : null
     };
   });
