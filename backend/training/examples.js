@@ -2,7 +2,7 @@
 // the AI module's training-data bank (its schema 1), area "cryoem":
 //
 //   processing/2d-class-selection  one 2D class average (from the 2D
-//                       Classification job's stack), class "kept" or "rejected"
+//                       Classification job's stack), class "selected" or "rejected"
 //                       by a Select 2D job
 //   processing/ctf-curation  one exposure's CTF diagnostic image (the 2D power
 //                       spectrum with the fit), class "accepted" or "rejected"
@@ -13,7 +13,7 @@
 //   candidates(job, ...)  what can be sent from one job, light: the label, the
 //                         numbers and where the image is (never sent itself)
 //   render(candidate)     the lossless raw image (TIFF, 32-bit float, no tags but the image's) and
-//                         the marked JPEG (a green frame: kept/accepted; red:
+//                         the marked JPEG (a green frame: selected or accepted; red:
 //                         rejected)
 // Nothing that names a project, sample, person, cryoSPARC uid, title or path
 // goes into an example: the label and acquisition are numbers, booleans and
@@ -92,7 +92,7 @@ function classCandidates(project, select, classJob, read) {
         day: dayOf(select),
         task: 'processing/2d-class-selection',
         image: { file: paths[r], idx: idx[r] },
-        label: { kind: 'classes', class: kept ? 'kept' : 'rejected', values: values({ resolution_A: round(res[r], 2) }) },
+        label: { kind: 'classes', class: kept ? 'selected' : 'rejected', values: values({ resolution_A: round(res[r], 2) }) },
         labelledBy,
         acquisition: fields(
           [['pixelSize_A', round(psize[r], 4)], ['box_px', Array.isArray(shape[r]) ? shape[r][1] : null]],
@@ -203,7 +203,7 @@ function render(candidate, readStack) {
   const stack = readMrc(readStack(candidate.image.file));
   const pixels = stack.slice(candidate.image.idx);
   const raw = writeTiffFloat(pixels, stack.nx, stack.ny);
-  const good = ['kept', 'accepted'].includes(candidate.label.class);
+  const good = ['selected', 'accepted'].includes(candidate.label.class);
   const scale = stack.nx <= 160 ? 2 : 1;
   const pic = framed(toGrey(pixels), stack.nx, stack.ny, good ? GREEN : RED, { scale, border: 6 * scale });
   return { raw, marked: encodeJpeg(pic.rgb, pic.width, pic.height, 90), width: stack.nx, height: stack.ny, markedWidth: pic.width, markedHeight: pic.height };
