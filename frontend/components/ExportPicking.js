@@ -32,7 +32,9 @@ function Check({ label, checked, onChange, disabled, basis = '220px' }) {
 //   earlier    { found: { minDiameterA, maxDiameterA, project, job, type } | null,
 //              problem }, or null while unread
 export function Picking({ coreApi, form, set, eer, earlier }) {
-  const tip = (tipKey, words) => <Tip coreApi={coreApi} tab="cryosparc_export" tipKey={tipKey}>{words}</Tip>;
+  const tip = (tipKey, words, anchor) => (
+    <Tip coreApi={coreApi} tab="cryosparc_export" tipKey={tipKey} anchor={anchor}>{words}</Tip>
+  );
   const on = jobsOn(form);
   const found = (earlier || {}).found;
   const from = found && !on.tune && String(found.minDiameterA) === String(form.pick.minDiameterA) &&
@@ -45,7 +47,7 @@ export function Picking({ coreApi, form, set, eer, earlier }) {
   return (
     <div data-picking>
       <div style={{ ...row, alignItems: 'flex-end', marginTop: '8px' }} data-job="pick">
-        <Check label={tip('pick', 'Blob Picker')} checked={on.pick} disabled={!on.curate}
+        <Check label={tip('pick', 'Blob Picker', 'export-picking')} checked={on.pick} disabled={!on.curate}
           onChange={v => set('on', v, 'pick')} />
         {on.pick && !on.tune && (
           <>
@@ -70,7 +72,7 @@ export function Picking({ coreApi, form, set, eer, earlier }) {
         <div style={{ marginTop: '6px', marginLeft: '22px' }} data-tune>
           <label style={tick}>
             <input type="checkbox" checked={on.tune} onChange={e => set('on', e.target.checked, 'tune')} />
-            <span>{tip('tune', 'Tune the diameter first')}</span>
+            <span>{tip('tune', 'Tune the diameter first', 'export-tune')}</span>
           </label>
           {on.tune && (
             <>
@@ -95,7 +97,7 @@ export function Picking({ coreApi, form, set, eer, earlier }) {
           onChange={v => set('on', v, 'extract')} />
         {on.extract && !on.tune && (
           <>
-            <Box label={tip('box', 'Box (pixels)')} value={shown(form.extract.boxPx, sizes.boxPx)} placeholder={String(sizes.boxPx || '')}
+            <Box label={tip('box', 'Box (pixels)', 'export-picking')} value={shown(form.extract.boxPx, sizes.boxPx)} placeholder={String(sizes.boxPx || '')}
               onChange={v => set('boxPx', v, 'extract')} />
             <Box label="Fourier crop to (pixels)" value={shown(form.extract.fourierCropPx, sizes.cropPx)}
               placeholder={String(sizes.cropPx || '')}
