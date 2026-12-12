@@ -128,7 +128,7 @@ async function sendExample(call, example) {
 }
 
 // call(method, path, body) -> callModuleAsUser's answer, as the acting person;
-// actor() -> that person's MFF id, or null when there is none yet
+// actor() -> that person's MFF id, or null when there is nobody to act as
 function createTrainingSender({
   pool, readConfig, clientFor, testedVersions, run, folders, mountsReader, mountOf, sameDisc, blockedReason,
   call, actor, version = '', now = Date.now, log = console
@@ -147,7 +147,7 @@ function createTrainingSender({
   async function onePass({ limit = PASS_EXAMPLES } = {}) {
     const report = { projects: 0, jobs: 0, sent: 0, refused: 0, failed: 0, skipped: [], stoppedBy: '' };
     const userId = await actor();
-    if (!userId) return { ...report, stoppedBy: 'no administrator or developer has opened the Classification view yet, so nobody can send for MFF' };
+    if (!userId) return { ...report, stoppedBy: 'there is no active account with the developer role to send as' };
     const as = (method, route, body) => call(userId, method, route, body);
     const config = readConfig();
     if (!config.connection) return { ...report, stoppedBy: config.connectionProblem || 'no cryoSPARC connection' };
