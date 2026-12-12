@@ -1,6 +1,6 @@
 // Particle picking and extraction, the parts that are numbers only: the box and
-// Fourier crop that go with a particle diameter, and the diameters an earlier
-// Blob Picker picked with. Nothing here talks to cryoSPARC. The form (frontend/exportForm.js) works the box out the same way.
+// Fourier crop that go with a particle diameter, and the diameters earlier jobs
+// picked with. Nothing here talks to cryoSPARC. The form (frontend/exportForm.js) works the box out the same way.
 
 // the box is this many times the largest diameter (1.6 to 2 is usual)
 const BOX_PER_DIAMETER = 1.75;
@@ -37,15 +37,22 @@ function cropFor(boxPx, pixelA) {
   return crop < boxPx ? crop : null;
 }
 
-// The diameters the newest finished Blob Picker of a project picked with:
-// { minDiameterA, maxDiameterA, job, type } or null
+// The diameters the jobs of a project picked with: the newest finished Blob
+// Picker, else the newest finished Template Picker (which has one diameter: the
+// window is from 0.8 to 1.2 of it). { minDiameterA, maxDiameterA, job, type } or null
 function diametersOfJobs(jobs) {
-  const pickers = jobs.filter(j => j.type === 'blob_picker_gpu' && j.status === 'completed' && !j.deleted)
+  const newest = type => jobs.filter(j => j.type === type && j.status === 'completed' && !j.deleted)
     .sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
-  for (const job of pickers) {
+  for (const job of newest('blob_picker_gpu')) {
     const min = Number(job.params.diameter);
     const max = Number(job.params.diameter_max);
     if (min > 0 && max > min) return { minDiameterA: min, maxDiameterA: max, job: job.uid, type: 'Blob Picker' };
+  }
+  for (const job of newest('template_picker_gpu')) {
+    const d = Number(job.params.diameter);
+    if (d > 0) {
+      return { minDiameterA: Math.round(d * 0.8), maxDiameterA: Math.round(d * 1.2), job: job.uid, type: 'Template Picker' };
+    }
   }
   return null;
 }

@@ -1,5 +1,5 @@
 // Particle picking and extraction in the export form: Blob Picker after the Junk
-// Detector, the diameter typed or taken from an earlier Blob Picker of the sample,
+// Detector, the diameter typed or taken from earlier processing of the sample,
 // and Extract From Micrographs with the box worked out from it.
 import React from 'react';
 import { jobsOn, extractionOf } from '../exportForm';
