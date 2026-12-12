@@ -53,6 +53,14 @@ function namedOf(row) {
   };
 }
 
+// the rows the person who asked unticked in "Who gets the e-mail when the export
+// ends": "user:<MFF id>" and addresses, in lower case. They get no e-mail of this
+// export; who has access is not touched
+function offOf(row) {
+  const off = (((row.request || {}).settings || {}).notify || {}).off;
+  return Array.isArray(off) ? off : [];
+}
+
 const accountName = a => `${[a.first_name, a.last_name].filter(Boolean).join(' ') || a.username} (${a.username})`;
 const LEVEL_WORDS = { full: 'full access', read: 'read-only' };
 
@@ -65,11 +73,16 @@ const LEVEL_WORDS = { full: 'full access', read: 'read-only' };
 //               mffUser?, email? }] (`email`: the address cryoSPARC holds)
 //   named       { users, emails } named for the end of the export (namedOf)
 //   canExtra    whether core can send to an address that has no account
+//   off         the unticked rows (offOf): left out
 // Every active MFF account with an address is sent to by its id, whatever its
 // account type (core >= 0.1.351 e-mails no-login accounts too); a person with no
 // MFF account, at the address cryoSPARC holds. Each address once.
-// { ids, extra, shown: [{ name, address, as }], missing: [{ login, name, why }] }
-function recipientsOf({ accounts = [], clickerId = 0, copyName = '', people = [], named = { users: [], emails: [] }, canExtra = true }) {
+// { ids, extra, shown: [{ name, address, as }], keys: what unticks each of
+//   shown, in its order, missing: [{ login, name, why }], unticked: how many
+//   were left out }
+function recipientsOf({
+  accounts = [], clickerId = 0, copyName = '', people = [], named = { users: [], emails: [] }, canExtra = true, off = []
+}) {
   const live = accounts.filter(a => !a.registration_pending && a.status !== 'inactive');
   const byId = id => live.find(a => Number(a.id) === Number(id)) || null;
   const find = accountFinder(accounts);
@@ -77,6 +90,9 @@ function recipientsOf({ accounts = [], clickerId = 0, copyName = '', people = []
   const extra = [];
   const shown = [];
   const missing = [];
+  const keys = [];
+  const no = new Set(off.map(k => String(k).toLowerCase()));
+  let unticked = 0;
   const seen = new Set();
   const addressOf = value => (typeof value === 'string' && ADDRESS.test(value.trim()) ? value.trim() : '');
   const put = (name, address, as, id = null) => {
@@ -84,6 +100,11 @@ function recipientsOf({ accounts = [], clickerId = 0, copyName = '', people = []
     if (id && ids.includes(Number(id))) return;
     if (seen.has(key)) return;
     seen.add(key);
+    const mine = [...(id ? [`user:${Number(id)}`] : []), ...(address ? [address.toLowerCase()] : [])];
+    if (mine.some(k => no.has(k))) {
+      unticked += 1;
+      return;
+    }
     if (id) ids.push(Number(id));
     else if (!canExtra) {
       missing.push({ name, why: NOT_SENT_TO_ADDRESS });
@@ -93,6 +114,7 @@ function recipientsOf({ accounts = [], clickerId = 0, copyName = '', people = []
       return;
     } else extra.push(address);
     shown.push({ name, address, as });
+    keys.push(mine);
   };
   // true when the account was used: it has an address to send to
   const byAccount = (account, as) => {
@@ -120,7 +142,7 @@ function recipientsOf({ accounts = [], clickerId = 0, copyName = '', people = []
     if (address) put(user.name || '', address, 'Named for the e-mail');
   }
   for (const address of named.emails) put('', address.trim(), 'Address named for the e-mail');
-  return { ids, extra, shown, missing };
+  return { ids, extra, shown, keys, missing, unticked };
 }
 
 // the address cryoSPARC's web pages are at ('' when it is not known): the e-mail
@@ -348,9 +370,14 @@ function createExportMail({
     }
     return recipientsOf({
       accounts: await accounts(), clickerId: row.createdBy, copyName: copyName(), people,
-      named: withNamed ? namedOf(row) : { users: [], emails: [] }, canExtra: canExtra()
+      named: withNamed ? namedOf(row) : { users: [], emails: [] }, canExtra: canExtra(), off: offOf(row)
     });
   }
+
+  // every box unticked: nothing goes, and the sender must not fall back to
+  // whoever asked
+  const nobody = (row, rec) => !rec.ids.length && !rec.extra.length &&
+    (rec.unticked > 0 || offOf(row).includes(`user:${row.createdBy}`));
 
   // who it is for, written down before it is sent; those who cannot be e-mailed
   // are written down as not sent, with why
@@ -364,6 +391,9 @@ function createExportMail({
         state: 'failed', title: text.title.slice(0, 200), message: text.message, error: gone.why, updatedAt: now()
       })) log.log(`[cryoem] export ${row.id}: e-mail "${own}" not sent: ${gone.why}`);
     }
+    if (nobody(row, rec) && await store().moveMail(row.id, mark, 'pending', {
+      state: 'none', title: text.title.slice(0, 200), message: text.message, updatedAt: now()
+    })) log.log(`[cryoem] export ${row.id}: e-mail "${mark}" not sent: every E-mail box was unticked`);
   }
 
   return {
@@ -450,14 +480,16 @@ function createExportMail({
       const recent = (await store().mails()).some(m => m.exportId === row.id && m.mark.startsWith(AGAIN) &&
         now() - m.createdAt < AGAIN_EVERY_MS);
       if (recent) return { problem: 'It was sent again a moment ago. Wait a minute.' };
+      const text = mails.finished(row, share);
+      const rec = await recipientsFor(row, { share, withShare: true, withNamed: true });
+      if (nobody(row, rec)) return { problem: 'Nobody is to be e-mailed: every E-mail box was unticked for this export.' };
       // the earlier "no account / no address" notes are looked at afresh
       for (const kept of await store().mails()) {
         if (kept.exportId === row.id && kept.mark.startsWith(ACCESS)) await store().dropMail(row.id, kept.mark);
       }
       const mark = `${AGAIN}${now()}`;
       await store().addMail({ exportId: row.id, mark, toUser: row.createdBy, at: now() });
-      const text = mails.finished(row, share);
-      await writePeople(row, mark, text, await recipientsFor(row, { share, withShare: true, withNamed: true }));
+      await writePeople(row, mark, text, rec);
       await deliver(row.id, mark, text);
       return { mark };
     },

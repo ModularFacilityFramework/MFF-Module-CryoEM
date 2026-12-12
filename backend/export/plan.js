@@ -69,6 +69,7 @@ const LEVELS = ['read', 'full'];
 // plain addresses (core takes at most 20 addresses of people with no account)
 const MAX_NOTIFY_PEOPLE = 50;
 const MAX_NOTIFY_ADDRESSES = 10;
+const MAX_NOTIFY_OFF = 2000;
 const ADDRESS = /^[^\s@<>,;"]{1,64}@[^\s@<>,;"]{1,190}\.[^\s@<>,;"]{2,60}$/;
 
 // the first plain address of a cryoSPARC user's, or ''
@@ -291,7 +292,10 @@ function readNotify(given, accounts, say) {
     if (!ADDRESS.test(address)) say(`"${String(text).slice(0, 80)}" is not an e-mail address.`);
     else if (!emails.some(e => e.toLowerCase() === address.toLowerCase())) emails.push(address);
   }
-  return { users, emails };
+  // the rows unticked in the list of who gets the e-mail (mail.js, offOf)
+  const off = [...new Set((Array.isArray(data.off) ? data.off : [])
+    .filter(k => typeof k === 'string' && k.length > 0 && k.length <= 254).map(k => k.toLowerCase()))].slice(0, MAX_NOTIFY_OFF);
+  return { users, emails, off };
 }
 
 // the settings of each job that is to be made: [{ key, type, label, inputs:

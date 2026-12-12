@@ -619,7 +619,11 @@ function addExportRoutes(router, {
       accounts, clickerId: req.user.id, copyName: config.mailCopy, people, named,
       canExtra: coreApi.notifyCc === true && coreApi.notifyExtraTo === true
     });
-    return res.json({ recipients: found.shown, missing: found.missing.map(m => ({ name: m.name, why: m.why })) });
+    // every row, ticked or not: `keys` is what the form keeps for an unticked one
+    return res.json({
+      recipients: found.shown.map((r, i) => ({ ...r, keys: found.keys[i] })),
+      missing: found.missing.map(m => ({ name: m.name, why: m.why }))
+    });
   }));
 
   // an export asked for: it is recorded and answered at once, and then checked

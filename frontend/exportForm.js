@@ -99,8 +99,9 @@ export function defaultsOf({ names, values, lanes, projectId = '', earlier = nul
     lane: (lanes && lanes[0]) || '',
     // nobody, until the person picks
     share: [],
-    // who is e-mailed when the export ends, besides whoever asked
-    notify: { users: [], emails: [] }
+    // who is e-mailed when the export ends, besides whoever asked; `off`: the
+    // rows unticked in the list of who gets it
+    notify: { users: [], emails: [], off: [] }
   };
 }
 
@@ -126,7 +127,8 @@ export function formOf(defaults, changes, offered) {
   const told = mine.notify && typeof mine.notify === 'object' ? mine.notify : {};
   form.notify = {
     users: (Array.isArray(told.users) ? told.users : []).filter(Number.isInteger),
-    emails: (Array.isArray(told.emails) ? told.emails : []).filter(e => typeof e === 'string')
+    emails: (Array.isArray(told.emails) ? told.emails : []).filter(e => typeof e === 'string'),
+    off: (Array.isArray(told.off) ? told.off : []).filter(k => typeof k === 'string')
   };
   if (offered) {
     if (!offered.lanes.includes(form.lane)) form.lane = defaults.lane;

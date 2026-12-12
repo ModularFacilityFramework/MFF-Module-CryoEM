@@ -7,8 +7,9 @@ import { errorText } from '../cryosparcFeed';
 import {
   ACCESS_WORDS, accessList, canStillBeShared, cryosparcUserOf, destinationOf, grantsOf
 } from '../exportForm';
-import { useTableSort } from '../tableSort';
+import { useTableSort, SortTh } from '../tableSort';
 import { Head, styles } from './ExportParts';
+import { Tip } from '../help';
 
 // core takes at most 20 addresses; some may be for those given access
 const MAX_ADDRESSES = 10;
@@ -129,6 +130,7 @@ export function Destination({ coreApi, lists, form, set, group, parent, adopt })
 }
 
 const RECIPIENT_COLUMNS = {
+  email: { value: r => (r.on ? 1 : 0), type: 'number' },
   name: { value: r => r.name, type: 'text' },
   address: { value: r => r.address, type: 'text' },
   as: { value: r => r.as, type: 'text' }
@@ -136,11 +138,13 @@ const RECIPIENT_COLUMNS = {
 
 // Who will get the e-mail when the export ends: ONE e-mail, everyone in To. The
 // server works it out with the rule the e-mail itself follows
-function Recipients({ coreApi, form }) {
+function Recipients({ coreApi, form, set }) {
   const [answer, setAnswer] = useState(null);
   const [problem, setProblem] = useState('');
   const asked = JSON.stringify({
-    mode: form.mode, projectId: form.projectId, share: form.share, shareChanged: !!form.shareChanged, notify: form.notify
+    mode: form.mode, projectId: form.projectId, share: form.share, shareChanged: !!form.shareChanged,
+    // not `off`: a tick changes nothing in who is on the list
+    notify: { users: form.notify.users, emails: form.notify.emails }
   });
   useEffect(() => {
     let stopped = false;
@@ -151,11 +155,16 @@ function Recipients({ coreApi, form }) {
     }, 400);
     return () => { stopped = true; clearTimeout(timer); };
   }, [coreApi.api, asked]);
-  const rows = (answer && answer.recipients) || [];
+  const off = new Set(form.notify.off);
+  const rows = ((answer && answer.recipients) || []).map(r => ({ ...r, on: !(r.keys || []).some(k => off.has(k)) }));
+  const tickRow = (r, on) => {
+    const rest = form.notify.off.filter(k => !(r.keys || []).includes(k));
+    set('notify', { ...form.notify, off: on ? rest : [...rest, ...(r.keys || [])] });
+  };
   const table = useTableSort(coreApi, rows, RECIPIENT_COLUMNS, 'cryoem.rawdata.export.recipients');
   return (
     <div data-recipients style={{ marginTop: '8px' }}>
-      <div style={{ fontWeight: 'bold' }}>Who gets the e-mail when the export ends: one e-mail, everyone in To</div>
+      <div style={{ fontWeight: 'bold' }}>Who gets the e-mail when the export ends: one e-mail, everyone ticked in To</div>
       {problem && <div style={styles.error} role="alert">{problem}</div>}
       {!answer && !problem && <div style={styles.hint}>Working out who gets it…</div>}
       {answer && (
@@ -163,12 +172,19 @@ function Recipients({ coreApi, form }) {
           <table style={{ ...styles.table, minWidth: '420px' }}>
             <thead>
               <tr>
+                <SortTh coreApi={coreApi} table={table} column="email" label="E-mail" style={styles.th}>
+                  <Tip coreApi={coreApi} tab="cryosparc_export" tipKey="mailtick">E-mail</Tip>
+                </SortTh>
                 <Head coreApi={coreApi} table={table} heads={[['name', 'Name'], ['address', 'Address'], ['as', 'Why']]} />
               </tr>
             </thead>
             <tbody>
               {table.rows.map(r => (
                 <tr key={r.address} data-recipient={r.address}>
+                  <td style={styles.td}>
+                    <input type="checkbox" aria-label={`E-mail ${r.name || r.address}`} checked={r.on}
+                      onChange={e => tickRow(r, e.target.checked)} />
+                  </td>
                   <td style={styles.td}>{r.name}</td>
                   <td style={{ ...styles.td, overflowWrap: 'anywhere' }}>{r.address}</td>
                   <td style={styles.td}>{r.as}</td>
@@ -197,10 +213,10 @@ export function NotifyWhenDone({ coreApi, form, set }) {
       {PeopleAndEmails
         ? (
           <PeopleAndEmails value={{ userIds: notify.users, emails: notify.emails }} maxEmails={MAX_ADDRESSES}
-            onChange={v => set('notify', { users: v.userIds || [], emails: v.emails || [] })} />
+            onChange={v => set('notify', { ...notify, users: v.userIds || [], emails: v.emails || [] })} />
         )
         : <div style={styles.hint}>Needs MFF-core 0.1.349.</div>}
-      <Recipients coreApi={coreApi} form={form} />
+      <Recipients coreApi={coreApi} form={form} set={set} />
     </div>
   );
 }
