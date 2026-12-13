@@ -15,6 +15,7 @@ const folders = require('../folders/check');
 const { exportCheck, gainFiles, microscopeFiles } = require('../export/discCheck');
 const training = require('../training/examples');
 const { classImages } = require('../export/classImages');
+const { exposureFailures } = require('../export/exposureFailures');
 
 const LOCK_FILE = 'cs.lock';
 const PROJECT_FILE = 'project.json';
@@ -430,8 +431,73 @@ function classPictures({ dir, averages, particles, images }) {
     projectReader(dir, MAX_CS), projectReader(dir, MAX_IMAGE), projectOpener(dir, MAX_PARTICLES));
 }
 
+const LINKS_AT_ONCE = 32;
+const MOVIES_AT_ONCE = 8;
+const MOVIE_THREAD = require.resolve('../export/movieThread');
+
+// what one thread posts
+const onThread = (file, data) => new Promise((done, fail) => {
+  const thread = new Thread(file, { workerData: data });
+  thread.once('message', done);
+  thread.once('error', fail);
+  thread.once('exit', () => fail(new Error('a movie could not be read')));
+});
+
+// Why some exposures of a CTF or motion job failed (../export/exposureFailures.js).
+// A raw movie is the project's link to it, followed one step at a time, and has
+// to be a plain file under `home`; several are read at once.
+function exposureProblems({ dir, ctf, motion, movies, home }) {
+  const read = projectReader(dir, MAX_CS);
+  const resolve = makeResolver();
+  // what each link says, without looking at what it points to; many at once,
+  // as a network file system answers each one slowly
+  const linkTargets = async rels => {
+    const targets = new Map();
+    let at = 0;
+    const next = async () => {
+      while (at < rels.length) {
+        const rel = rels[at];
+        at += 1;
+        if (typeof rel !== 'string' || rel.startsWith('/') || rel.split('/').includes('..')) continue;
+        try {
+          targets.set(rel, await fs.promises.readlink(path.join(dir, rel)));
+        } catch (err) { /* not a link: no grid square from it */ }
+      }
+    };
+    await Promise.all(Array.from({ length: LINKS_AT_ONCE }, next));
+    return targets;
+  };
+  const rawFile = rel => {
+    if (typeof rel !== 'string' || rel.startsWith('/') || rel.split('/').includes('..')) throw new Error('a file outside the project folder');
+    const at = resolve(path.join(dir, rel));
+    if (at.status !== 'ok' || at.isDir) throw new Error(`a raw movie is ${at.status === 'missing' ? 'not on the disc' : 'not reachable'}`);
+    if (!isWithin(at.path, dir) && !(home && isWithin(at.path, home))) throw new Error('a raw movie is outside the folders MFF reads');
+    return at.path;
+  };
+  const movieNumbers = async rels => {
+    const results = new Array(rels.length);
+    let at = 0;
+    const next = async () => {
+      while (at < rels.length) {
+        const i = at;
+        at += 1;
+        try {
+          results[i] = await onThread(MOVIE_THREAD, rawFile(rels[i]));
+        } catch (err) {
+          results[i] = { error: err.message };
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: MOVIES_AT_ONCE }, next));
+    return results;
+  };
+  return exposureFailures({ ctf, motion, movies },
+    { read, readImage: projectReader(dir, MAX_IMAGE), linkTargets, movieNumbers });
+}
+
 const TASKS = {
   classImages: classPictures,
+  exposureFailures: exposureProblems,
   discover, look, count, discs, resolve: resolveAll, jobFiles,
   // the Raw data tab's and Add folder's: names, sizes and dates only
   checkFolder: folders.checkFolder,
@@ -471,10 +537,11 @@ if (require.main === module) {
   let text = '';
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', chunk => { text += chunk; });
-  process.stdin.on('end', () => {
+  process.stdin.on('end', async () => {
     let answer;
     try {
-      answer = { result: run(JSON.parse(text)) };
+      // a task may answer with a promise
+      answer = { result: await run(JSON.parse(text)) };
     } catch (err) {
       answer = { failure: errorText(err) };
     }

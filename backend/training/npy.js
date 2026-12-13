@@ -199,4 +199,24 @@ function npyColumn(file, name, each) {
   return rows;
 }
 
-module.exports = { readNpy, npyColumn, NpyError };
+// A plain array of numbers (.npy without named fields): { shape, values }, in C order
+function readArray(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 12 || !buf.subarray(0, 6).equals(MAGIC)) {
+    throw new NpyError('not a readable .npy file (no NumPy header)');
+  }
+  const [length, start] = buf[6] === 1 ? [buf.readUInt16LE(8), 10] : [buf.readUInt32LE(8), 12];
+  if (length > MAX_HEADER || start + length > buf.length) throw new NpyError('not a readable .npy file (header)');
+  const { descr, fortran_order: fortran, shape } = parseHeader(buf.toString('latin1', start, start + length));
+  if (fortran || typeof descr !== 'string' || !Array.isArray(shape)) throw new NpyError('this .npy array is not read');
+  const type = fieldType(descr);
+  if (!['f', 'i', 'u'].includes(type.kind)) throw new NpyError('this .npy array does not hold numbers');
+  const count = shape.reduce((a, b) => a * b, 1);
+  if (!Number.isInteger(count) || count < 0 || start + length + count * type.bytes > buf.length) {
+    throw new NpyError('the .npy file is shorter than its header says');
+  }
+  const values = new Array(count);
+  for (let i = 0; i < count; i += 1) values[i] = readOne(buf, start + length + i * type.bytes, type);
+  return { shape, values };
+}
+
+module.exports = { readNpy, npyColumn, readArray, NpyError };

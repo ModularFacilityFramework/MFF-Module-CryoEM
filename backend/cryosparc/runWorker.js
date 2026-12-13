@@ -62,7 +62,8 @@ function runWorker(input, { timeoutMs }) {
       stdio: ['pipe', 'pipe', 'ignore'],
       // the worker needs nothing from the server's environment, secrets
       // included; the parent's number lets it end when the server has gone
-      env: { LANG: 'C.UTF-8', MFF_PARENT_PID: String(process.pid) }
+      // (UV_THREADPOOL_SIZE: how many links one task can read at once)
+      env: { LANG: 'C.UTF-8', MFF_PARENT_PID: String(process.pid), UV_THREADPOOL_SIZE: '32' }
     });
     live.add(child);
     child.once('close', () => live.delete(child));

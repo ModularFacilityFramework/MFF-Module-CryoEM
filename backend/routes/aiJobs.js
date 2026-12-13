@@ -9,6 +9,8 @@
 //   GET  /external/cryosparc/projects/:uid/jobs/:juid/details        read only
 //   GET  /external/cryosparc/my-jobs                                 read only
 //   GET  /external/cryosparc/projects/:uid/jobs/:juid/classes        read only: 2D classes with their images
+//   GET  /external/cryosparc/projects/:uid/jobs/:juid/exposure-failures[?movies=1]
+//                                                                    read only: why exposures failed
 //
 // Runs: a chain the AI carries on by itself (../export/aiRunStore.js; it is told
 // when a step ends, ../export/aiWake.js)
@@ -40,6 +42,7 @@ const {
 const { detailOf, endRun, runOf } = require('../export/aiRunStore');
 const { closeIteration, beyondLimit } = require('../export/aiIterations');
 const { latestFile } = require('../export/classImages');
+const { HOME } = require('../folders/folders');
 const { runWorker, WorkerError } = require('../cryosparc/runWorker');
 
 const PLAN_KEEP_MS = 15 * 60 * 1000;
@@ -63,6 +66,16 @@ const MY_JOBS_MAX = 100;
 const RUN_TYPES = ['class2d', 'select2d', 'subset'];
 const MAX_RUN_STEPS = 20;
 const IMAGES_TIMEOUT_MS = 2 * 60 * 1000;
+const FAILURES_TIMEOUT_MS = 2 * 60 * 1000;
+const MOVIES_TIMEOUT_MS = 8 * 60 * 1000;
+// the jobs whose failed exposures can be looked into
+const CTF_JOBS = ['patch_ctf_estimation_multi', 'ctf_estimation', 'ctf_estimation_gctf'];
+const MOTION_JOBS = [
+  'patch_motion_correction_multi', 'rigid_motion_correction_multi', 'rigid_motion_correction',
+  'motion_correction_motioncor2', 'motion_correction_motioncor3'
+];
+// how far back from a CTF job its motion correction is looked for
+const MOTION_HOPS = 5;
 // ISO times from cryoSPARC, newest first; a job without a time last
 const newest = (a, b) => compareDates(a.createdAt, b.createdAt, 'desc') || Number(b.uid.slice(1)) - Number(a.uid.slice(1));
 
@@ -616,6 +629,63 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
       particles: images.particles,
       classes: images.classes,
       problems: images.problem ? [images.problem] : []
+    });
+  }));
+
+  // why exposures of a CTF or motion correction job failed: raw numbers, read only
+  router.get('/external/cryosparc/projects/:uid/jobs/:juid/exposure-failures', guard, asked('ai exposure failures', async (req, res) => {
+    const { uid, juid } = req.params;
+    if (!PROJECT_UID.test(uid) || !JOB_UID.test(juid)) return send(res, no(400, 'That is not a cryoSPARC project and job.').stop);
+    const movies = req.query.movies === '1';
+    const found = await signedIn();
+    if (found.stop) return send(res, found.stop);
+    const { config, lists, client } = found;
+    const project = lists.projects.find(p => p.uid === uid);
+    if (!project) return send(res, no(404, 'That project is not one MFF offers for exports.').stop);
+    const job = await client.jobRecord(uid, juid);
+    if (!job || job.deleted) return send(res, no(404, `${uid} has no job ${juid}.`).stop);
+    const isCtf = CTF_JOBS.includes(job.type);
+    if (!isCtf && !MOTION_JOBS.includes(job.type)) {
+      return send(res, no(409, `${juid} is not a CTF estimation or motion correction job.`).stop);
+    }
+
+    // the motion correction the CTF job's exposures came from
+    let motion = isCtf ? null : job;
+    let at = job;
+    for (let hop = 0; isCtf && !motion && hop < MOTION_HOPS; hop += 1) {
+      const from = at.inputs.find(i => i.slot === 'exposures') || at.inputs.find(i => i.slot === 'micrographs');
+      if (!from) break;
+      at = await client.jobRecord(uid, from.job);
+      if (!at || at.deleted) break;
+      if (MOTION_JOBS.includes(at.type)) motion = at;
+    }
+
+    const part = one => (one ? { uid: one.uid, outputs: one.outputs } : null);
+    let answer;
+    try {
+      answer = await worker({
+        task: 'exposureFailures', dir: project.dir, ctf: isCtf ? part(job) : null, motion: part(motion), movies,
+        home: config.home || HOME
+      }, { timeoutMs: movies ? MOVIES_TIMEOUT_MS : FAILURES_TIMEOUT_MS });
+    } catch (err) {
+      if (!(err instanceof WorkerError)) throw err;
+      console.warn(`[cryoem] AI exposure failures ${uid} ${juid}: ${err.message}`);
+      return send(res, no(503, err.timedOut
+        ? `Reading the files of ${juid} took too long.` : `The files of ${juid} could not be read from the project folder.`).stop);
+    }
+    const problems = [...answer.problems];
+    if (isCtf && !motion) problems.push(`No motion correction job was found before ${juid}.`);
+    return res.json({
+      project: uid,
+      uid: juid,
+      type: job.type,
+      status: job.status,
+      workspace: job.workspaces[0] || null,
+      ctf: answer.ctf,
+      motion: answer.motion ? { uid: motion.uid, type: motion.type, status: motion.status, ...answer.motion } : null,
+      positions: answer.positions,
+      movies: answer.movies,
+      problems
     });
   }));
 
