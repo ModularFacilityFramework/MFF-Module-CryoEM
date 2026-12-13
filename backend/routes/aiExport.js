@@ -9,12 +9,13 @@
 //     GET  /external/rawdata/datasets?search=&limit=
 //     GET  /external/rawdata/datasets/:id/export-options
 //     GET  /external/rawdata/datasets/:id/exports
-//   Writing, in two steps so that the person confirms exactly what is queued:
+//   Writing, in two steps, and only with the person's own go-ahead:
 //     POST /external/rawdata/datasets/:id/export-plans      checks, makes nothing
 //     POST /external/rawdata/export-plans/:planId/start     the Export button's own code
 //   What is left out of a plan is what the person's window would send
-//   (../export/standard.js). A start with carryOn and the person's click opens a
-//   run (./aiJobs.js).
+//   (../export/standard.js). A start needs the message in which the person asked
+//   for the export (or their click on the plan), checked with the AI module; with
+//   carryOn it also opens a run (./aiJobs.js).
 //   Single cryoSPARC jobs from an allow-list, and a job's results: ./aiJobs.js
 //   Which microscope data came from, as evidence and nothing more: ./aiMicroscope.js
 //
@@ -29,7 +30,7 @@ const { jobPlan } = require('../export/plan');
 const { createAiJobStore } = require('../export/aiJobStore');
 const { createAiRunStore } = require('../export/aiRunStore');
 const { completed } = require('../export/standard');
-const { addAiJobRoutes, CLICK_TOKEN } = require('./aiJobs');
+const { addAiJobRoutes, CLICK_TOKEN, WORDS_MAX, wordsOf, oneLine } = require('./aiJobs');
 const { addMicroscopeRoutes } = require('./aiMicroscope');
 
 const VIEW = ['rawdata', 'rawdata_manage'];
@@ -40,7 +41,6 @@ const MAX_PLANS = 200;
 const MAX_PLANS_EACH = 10;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
-const CONFIRMATION_MAX = 300;
 
 const PROJECT_UID = /^P\d{1,9}$/;
 const WORKSPACE_UID = /^W\d{1,9}$/;
@@ -273,7 +273,7 @@ function addAiRoutes(router, {
     return res.json({ exports: await detailed(await store().ofDataset(id)) });
   }));
 
-  // ---- the one write: a plan, then the person's confirmation ----
+  // ---- the one write: a plan, then its start at the person's request ----
 
   const plans = new Map();
   const sweep = () => {
@@ -347,13 +347,10 @@ function addAiRoutes(router, {
       return res.status(409).json({ error: 'That plan is too old. Make it again.' });
     }
     const body = req.body && typeof req.body === 'object' ? req.body : {};
-    const words = typeof body.confirmation === 'string' ? body.confirmation.trim() : '';
-    if (body.confirmed !== true || !words || words.length > CONFIRMATION_MAX || /\p{Cc}/u.test(words)) {
-      return res.status(409).json({ error: 'The person has not confirmed this plan.', code: 'not_confirmed' });
-    }
-    const carryOn = body.carryOn === true;
+    const words = wordsOf(body);
     const token = typeof body.clickToken === 'string' ? body.clickToken : '';
-    if (carryOn && !CLICK_TOKEN.test(token)) {
+    const carryOn = body.carryOn === true;
+    if (body.confirmed !== true || !words || words.length > WORDS_MAX || !CLICK_TOKEN.test(token)) {
       return res.status(409).json({ error: 'The person has not confirmed this plan.', code: 'not_confirmed' });
     }
     // one start only: set before the export is made, put back if it was refused
@@ -365,16 +362,14 @@ function addAiRoutes(router, {
     };
     let click = null;
     try {
-      // to carry on by itself the AI needs a click this module has checked itself
-      if (carryOn) {
-        await runs().ofUser(req.user.id);
-        click = await jobs.clickProblem(req.user.id, String(req.params.planId), plan.at, words, token);
-        if (click.why) {
-          plan.used = false;
-          return res.status(409).json({ error: click.why, code: 'not_confirmed' });
-        }
+      // asked first, so that a go-ahead is not used up where no run can be kept
+      if (carryOn) await runs().ofUser(req.user.id);
+      click = await jobs.clickProblem(req.user.id, String(req.params.planId), plan.at, words, token);
+      if (click.why) {
+        plan.used = false;
+        return res.status(409).json({ error: click.why, code: 'not_confirmed' });
       }
-      await startExport(req, answer, { id: plan.datasetId, body: plan.body, origin: 'ai', confirmation: words });
+      await startExport(req, answer, { id: plan.datasetId, body: plan.body, origin: 'ai', confirmation: oneLine(words) });
     } catch (err) {
       plan.used = false;
       throw err;
@@ -386,10 +381,10 @@ function addAiRoutes(router, {
     const exportId = Number(answer.data.export.id);
     const runId = await runs().create({
       userId: req.user.id, userName: req.user.username, at, datasetId: plan.datasetId, exportId,
-      confirmation: words, clickedAt: click.at
+      confirmation: oneLine(words), clickedAt: click.at
     });
     await runs().addStep(runId, { kind: 'export', at, exportId });
-    console.log(`[cryoem] AI run ${runId}: opened by user ${req.user.id}'s click, with export ${exportId}`);
+    console.log(`[cryoem] AI run ${runId}: opened at user ${req.user.id}'s request, with export ${exportId}`);
     return res.status(202).json({ ...answer.data, runId });
   }));
 

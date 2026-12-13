@@ -645,7 +645,7 @@ function addExportRoutes(router, {
   // and made. Everything but the parent folder is chosen from what the records
   // offer: no path or pattern is taken as typed
   // origin: '' for the Export button, 'ai' for a start from the AI chat, with
-  // `confirmation` the words the person clicked. `dry`: given, nothing is made;
+  // `confirmation` the words the person asked with. `dry`: given, nothing is made;
   // it is called with what the checks worked out and answers the request
   async function startExport(req, res, {
     id = toId(req.params.id), body: given = req.body, origin = '', confirmation = '', dry = null

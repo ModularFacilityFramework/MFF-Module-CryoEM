@@ -20,10 +20,11 @@
 //   POST /external/cryosparc/runs/:runId/stop  and  /done
 //
 // What can be asked for is ../export/jobTypes.js and nothing else. A start needs
-// the person's own "Yes, queue it" click, which this module asks the AI module
-// about itself. A click with carryOn also opens a run: in it, and only in its
+// the person's own go-ahead: the message in which they asked for it (or, as
+// before, their "Yes, queue it" click), which this module asks the AI module
+// about itself. A start with carryOn also opens a run: in it, and only in its
 // workspace, 2D Classification, Select 2D and particle subsets are queued without
-// a click until the person stops it, and a 2D Classification the run made may be
+// asking until the person stops it, and a 2D Classification the run made may be
 // cleared and queued again with other settings, within the limits
 // (../export/aiIterations.js), as long as nothing uses it. Nothing is ever
 // killed, deleted, moved, cloned or shared, no other job is cleared, and a call
@@ -49,6 +50,11 @@ const PLAN_KEEP_MS = 15 * 60 * 1000;
 const MAX_PLANS = 200;
 const MAX_PLANS_EACH = 10;
 const CLICK_WORDS = 'Yes, queue it';
+// what a start comes with: a click's words, or the start of the person's message
+const WORDS_MAX = 300;
+const wordsOf = body => (typeof body.confirmation === 'string' ? body.confirmation.trim() : '');
+// as they are kept and logged: on one line
+const oneLine = words => words.replace(/[\s\p{Cc}]+/gu, ' ').trim();
 const CLICK_TOKEN = /^[A-Za-z0-9_-]{1,128}$/;
 // the AI module keeps a click's time to the second at least
 const CLICK_SLACK_MS = 2000;
@@ -225,25 +231,31 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
       return res.json({ planId, expiresInSeconds: PLAN_KEEP_MS / 1000, summary, problems: [] });
     }));
 
-  // The person's click, asked of the AI module, which tells it once. '' or why not
-  async function clickProblem(userId, planId, planAt, words, token) {
-    if (typeof coreApi.callModuleAsUser !== 'function') return { why: 'This MFF-core cannot check your click.' };
+  // The record of the person's go-ahead, asked of the AI module, which tells it
+  // once: kind "instruction" is the message in which they asked for the job, sent
+  // before the plan was made; any other is their click on the plan, which carries
+  // clickWords where the start has set ones. { at } or { why }
+  async function clickProblem(userId, planId, planAt, words, token, clickWords = '') {
+    if (typeof coreApi.callModuleAsUser !== 'function') return { why: 'This MFF-core cannot check that you asked for this.' };
     let answer;
     try {
       answer = await coreApi.callModuleAsUser(userId, 'ai', 'GET', `/external/clicks/${token}`, { timeoutMs: CLICK_TIMEOUT_MS });
     } catch (err) {
       console.error(`[cryoem] AI job click not checked: ${err.stack || err.message}`);
-      return { why: 'Your click could not be checked with the AI module.' };
+      return { why: 'The AI module could not be asked whether you asked for this.' };
     }
     const click = answer && answer.ok && answer.data && typeof answer.data === 'object' ? answer.data : null;
     if (!click) {
       console.warn(`[cryoem] AI job click not found: ${(answer && (answer.reason || answer.status || answer.error)) || 'no answer'}`);
-      return { why: `The AI module does not confirm that you answered "${words}".` };
+      return { why: 'The AI module does not confirm that you asked for this.' };
     }
     const at = typeof click.clickedAt === 'number' ? click.clickedAt : Date.parse(click.clickedAt);
-    const matches = Number(click.userId) === Number(userId) && click.planId === planId && click.confirmation === words &&
-      at >= planAt - CLICK_SLACK_MS && at <= Date.now() + CLICK_SLACK_MS && Date.now() - at <= PLAN_KEEP_MS;
-    return matches ? { at } : { why: 'The click the AI module holds is not your answer to this plan.' };
+    const answers = click.kind === 'instruction' ||
+      ((!clickWords || words === clickWords) && at >= planAt - CLICK_SLACK_MS);
+    const matches = Number(click.userId) === Number(userId) && click.planId === planId &&
+      String(click.confirmation || '').trim() === words && answers &&
+      at <= Date.now() + CLICK_SLACK_MS && Date.now() - at <= PLAN_KEEP_MS;
+    return matches ? { at } : { why: 'What the AI module holds is not your go-ahead for this plan.' };
   }
 
   // Make the one job, connect it, look at it, queue it. Nothing is sent twice and
@@ -319,12 +331,12 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
     });
   }
 
-  // a run the person's click opened, with what it started with
+  // a run the person's go-ahead opened, with what it started with
   async function openRun(user, run, first) {
     const at = Date.now();
     const runId = await runStore().create({ userId: user.id, userName: user.username, at, ...run });
     await runStore().addStep(runId, { at, ...first });
-    console.log(`[cryoem] AI run ${runId}: opened by user ${user.id}'s click`);
+    console.log(`[cryoem] AI run ${runId}: opened at user ${user.id}'s request`);
     return runId;
   }
 
@@ -336,9 +348,11 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
     if (!plan || plan.userId !== req.user.id) return send(res, no(404, 'That plan is not there any more. Make it again.').stop);
     if (plan.used) return send(res, no(409, 'That plan was started already.').stop);
     const body = req.body && typeof req.body === 'object' ? req.body : {};
-    const words = typeof body.confirmation === 'string' ? body.confirmation.trim() : '';
+    const words = wordsOf(body);
     const token = typeof body.clickToken === 'string' ? body.clickToken : '';
-    if (body.confirmed !== true || words !== CLICK_WORDS || !CLICK_TOKEN.test(token)) {
+    // other words than the click's only where the AI module says they asked for it
+    if (body.confirmed !== true || !words || words.length > WORDS_MAX || (body.instructed !== true && words !== CLICK_WORDS) ||
+      !CLICK_TOKEN.test(token)) {
       return send(res, no(409, 'The person has not confirmed this plan.', { code: 'not_confirmed' }).stop);
     }
     if (queueing.has(req.user.id)) return send(res, no(409, 'Another job of yours is being queued at this moment.').stop);
@@ -354,7 +368,7 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
       }
       // asked first, so that a click is not used up where no run can be kept
       if (body.carryOn === true) await runStore().ofUser(req.user.id);
-      const click = await clickProblem(req.user.id, planId, plan.at, CLICK_WORDS, token);
+      const click = await clickProblem(req.user.id, planId, plan.at, words, token, CLICK_WORDS);
       if (click.why) return send(res, no(409, click.why, { code: 'not_confirmed' }).stop);
       spent = true;
       const rowId = await jobStore().add({
@@ -365,7 +379,7 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
         workspaceUid: plan.wuid,
         typeKey: plan.request.key,
         jobType: plan.request.spec.type,
-        confirmation: words,
+        confirmation: oneLine(words),
         planId,
         clickedAt: click.at,
         answerId: body.answerId,
@@ -375,7 +389,7 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
       if (done.stop) return send(res, done.stop);
       if (body.carryOn !== true) return res.status(202).json(done);
       const runId = await openRun(req.user, {
-        projectUid: plan.uid, workspaceUid: plan.wuid, confirmation: words, clickedAt: click.at
+        projectUid: plan.uid, workspaceUid: plan.wuid, confirmation: oneLine(words), clickedAt: click.at
       }, { kind: plan.request.key, job: done.job.uid, keep: plan.request.values.keep, why: plan.request.why });
       await firstRound(runId, plan.request, ready, done.job.uid);
       return res.status(202).json({ ...done, runId });
@@ -843,4 +857,4 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
   return { clickProblem };
 }
 
-module.exports = { addAiJobRoutes, CLICK_WORDS, CLICK_TOKEN, RUN_TYPES, MAX_RUN_STEPS, newest };
+module.exports = { addAiJobRoutes, CLICK_WORDS, CLICK_TOKEN, WORDS_MAX, wordsOf, oneLine, RUN_TYPES, MAX_RUN_STEPS, newest };
