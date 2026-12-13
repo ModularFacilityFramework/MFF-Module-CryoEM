@@ -91,18 +91,26 @@ function writeTiffFloat(pixels, nx, ny) {
   return out;
 }
 
-// Grey levels 0-255 from the picture's own darkest pixel to its brightest, so
-// that nothing is cut to white or black. (A range of so many standard deviations
-// turns the middle of a class average plain white: the particle is its brightest
-// part, on a wide flat background.)
+// the share of a picture's pixels left beyond black, and as many beyond white
+const CLIP = 0.005;
+
+// Grey levels 0-255 between the picture's own 0.5 and 99.5 percentiles: the few
+// pixels beyond are black or white, so that they do not set the contrast of all
+// the others. (A range of so many standard deviations turns the middle of a
+// class average plain white: the particle is its brightest part, on a wide flat
+// background. Darkest to brightest leaves it dim.)
 function toGrey(pixels) {
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (let i = 0; i < pixels.length; i += 1) {
-    if (!Number.isFinite(pixels[i])) continue;
-    if (pixels[i] < lo) lo = pixels[i];
-    if (pixels[i] > hi) hi = pixels[i];
-  }
+  const sorted = Float32Array.from(pixels).filter(Number.isFinite).sort();
+  const n = sorted.length;
+  const at = q => {
+    const where = q * (n - 1);
+    const i = Math.floor(where);
+    return i + 1 < n ? sorted[i] + (where - i) * (sorted[i + 1] - sorted[i]) : sorted[i];
+  };
+  let lo = n ? at(CLIP) : 0;
+  let hi = n ? at(1 - CLIP) : 0;
+  // all but a few pixels alike: those few are the picture
+  if (!(hi > lo) && n) [lo, hi] = [sorted[0], sorted[n - 1]];
   const span = hi > lo ? hi - lo : 1;
   const out = new Uint8Array(pixels.length);
   for (let i = 0; i < pixels.length; i += 1) out[i] = Math.max(0, Math.min(255, Math.round(((pixels[i] - lo) / span) * 255)));
