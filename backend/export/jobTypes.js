@@ -7,6 +7,9 @@ const { MAX_GPUS } = require('./gpuLimit');
 const MAX_AI_JOBS = 4;
 const TITLE_MAX = 200;
 const WHY_MAX = 2000;
+// of a 2D Classification: several million particles take 300 to 400, and above
+// that the time of an iteration rises steeply
+const MAX_CLASSES = 400;
 // a job in one of these counts towards a person's limit
 const ACTIVE = ['queued', 'launched', 'started', 'running', 'waiting'];
 
@@ -69,7 +72,7 @@ const TYPES = Object.freeze({
     })],
     // the settings the AI may tune, by cryoSPARC's own parameter names
     params: [
-      whole('classes', 'class2D_K', 2, 200, { standard: 50 }),
+      whole('classes', 'class2D_K', 2, MAX_CLASSES, { standard: 50 }),
       number('maxResolutionA', 'class2D_max_res', 1, 100),
       number('maxAlignResolutionA', 'class2D_max_res_align', 1, 100),
       number('minAlignResolutionA', 'class2D_min_res_align', 1, 1000),
@@ -179,7 +182,7 @@ function readValue(rule, value, say) {
   if (rule.kind === 'yesno') return typeof value === 'boolean' ? value : say(`${rule.name} must be true or false.`);
   if (rule.kind === 'classes') {
     const list = Array.isArray(value) ? value : null;
-    if (!list || !list.length || list.length > 200 || !list.every(n => Number.isInteger(n) && n >= 0 && n < 200)) {
+    if (!list || !list.length || list.length > MAX_CLASSES || !list.every(n => Number.isInteger(n) && n >= 0 && n < MAX_CLASSES)) {
       return say(`${rule.name} must list the class numbers to keep (whole numbers from 0).`);
     }
     return [...new Set(list)].sort((a, b) => a - b);
@@ -188,6 +191,15 @@ function readValue(rule, value, say) {
     (rule.kind !== 'whole' || Number.isInteger(value)) && (!rule.even || value % 2 === 0);
   const kind = rule.even ? 'an even whole number' : (rule.kind === 'whole' ? 'a whole number' : 'a number');
   return ok ? value : say(`${rule.name} must be ${kind} from ${rule.min} to ${rule.max}.`);
+}
+
+// the settings of a request: none where left out; anything but an object of them
+// is refused, so that none is dropped unsaid
+function readParams(value, say) {
+  if (value === undefined || value === null) return {};
+  if (isRecord(value)) return value;
+  say('params must be an object of settings by name, not text or a list.');
+  return {};
 }
 
 // a longer text, lines allowed; '' when not given
@@ -217,7 +229,7 @@ function readIteration(body) {
   for (const extra of Object.keys(asked).filter(k => !['params', 'reason', 'stage'].includes(k))) {
     say(`"${extra.slice(0, 40)}" is not something an iteration takes.`);
   }
-  const given = isRecord(asked.params) ? asked.params : {};
+  const given = readParams(asked.params, say);
   const rules = TYPES.class2d.params;
   for (const extra of Object.keys(given).filter(k => !rules.some(r => r.name === k))) {
     say(`2D Classification has no setting "${extra.slice(0, 40)}" that may be changed.`);
@@ -272,7 +284,7 @@ function readRequest(body) {
     } else sources[one.key] = uid;
   }
 
-  const set = isRecord(asked.params) ? asked.params : {};
+  const set = readParams(asked.params, say);
   const rules = spec.params.map(p => p.name);
   for (const extra of Object.keys(set).filter(k => !rules.includes(k))) say(`${spec.label} has no setting "${extra.slice(0, 40)}".`);
   const values = {};
@@ -355,4 +367,4 @@ function paramsOf(request, gpus) {
   return params;
 }
 
-module.exports = { TYPES, ACTIVE, MAX_AI_JOBS, offeredTypes, readRequest, readIteration, settingsOf, connectionsOf, paramsOf };
+module.exports = { TYPES, ACTIVE, MAX_AI_JOBS, MAX_CLASSES, offeredTypes, readRequest, readIteration, settingsOf, connectionsOf, paramsOf };

@@ -4,9 +4,9 @@
 // open(rel) one to read in pieces (the particles file can be over a GB).
 const { readNpy, npyColumn } = require('../training/npy');
 const { readMrc, toGrey, encodePng, shrunk } = require('../training/images');
+const { MAX_CLASSES } = require('./jobTypes');
 
 const MAX_SIDE = 128;
-const MAX_CLASSES = 200;
 const JOB_FILE = /^J\d{1,9}\/[^\0]{1,1000}$/;
 const round = (v, places) => (typeof v === 'number' && Number.isFinite(v) ? Number(v.toFixed(places)) : null);
 
