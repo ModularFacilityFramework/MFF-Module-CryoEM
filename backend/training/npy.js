@@ -4,9 +4,12 @@
 // field ('O', pickled) or another layout is refused: nothing in it is run.
 //
 // readNpy(buffer) -> { rows, fields: [{ name, type, shape }], column(name) -> [] }
+// npyColumn(file, name, each): one plain field of a file of any size, row by
+// row, a piece at a time (a particles file can be larger than a GB).
 
 const MAGIC = Buffer.from([0x93, 0x4e, 0x55, 0x4d, 0x50, 0x59]); // \x93NUMPY
 const MAX_HEADER = 1024 * 1024;
+const PIECE = 8 * 1024 * 1024;
 
 class NpyError extends Error {}
 
@@ -100,7 +103,9 @@ function halfToFloat(h) {
   return sign * 2 ** (exp - 15) * (1 + frac / 1024);
 }
 
-function readNpy(buf) {
+// Where the header ends and how the rows are laid out. `buf` holds at least the
+// whole header of a file of `size` bytes.
+function layoutOf(buf, size) {
   if (!Buffer.isBuffer(buf) || buf.length < 10 || !buf.subarray(0, 6).equals(MAGIC)) {
     throw new NpyError('not a readable .cs file (no NumPy header)');
   }
@@ -131,8 +136,14 @@ function readNpy(buf) {
   }
   const rowBytes = offset;
   const dataAt = start + headerLength;
-  if (dataAt + rowBytes * rows > buf.length) throw new NpyError('the .cs file is shorter than its header says');
-  const byName = new Map(fields.map(f => [f.name, f]));
+  if (!Number.isInteger(rows) || rows < 0 || dataAt + rowBytes * rows > size) {
+    throw new NpyError('the .cs file is shorter than its header says');
+  }
+  return { rows, fields, rowBytes, dataAt, byName: new Map(fields.map(f => [f.name, f])) };
+}
+
+function readNpy(buf) {
+  const { rows, fields, rowBytes, dataAt, byName } = layoutOf(buf, buf ? buf.length : 0);
   return {
     rows,
     fields: fields.filter(f => f.type.kind !== 'V').map(f => ({ name: f.name, type: f.code, shape: f.shape })),
@@ -156,4 +167,36 @@ function readNpy(buf) {
   };
 }
 
-module.exports = { readNpy, NpyError };
+// `length` bytes from `position`, or an error: one read may give less
+function exactly(file, buffer, length, position) {
+  let done = 0;
+  while (done < length) {
+    const got = file.read(buffer, done, length - done, position + done);
+    if (!got) throw new NpyError('the .cs file is shorter than its header says');
+    done += got;
+  }
+  return buffer;
+}
+
+// Calls each(value) for every row's value of one field with no shape, and
+// returns the number of rows. file: { size, read(buffer, offset, length, position) }
+function npyColumn(file, name, each) {
+  const start = exactly(file, Buffer.alloc(Math.min(12, file.size)), Math.min(12, file.size), 0);
+  let wanted = start.length;
+  if (start.length >= 12) wanted = start[6] === 1 ? 10 + start.readUInt16LE(8) : 12 + start.readUInt32LE(8);
+  const head = Math.min(wanted, file.size, 12 + MAX_HEADER);
+  const { rows, rowBytes, dataAt, byName } = layoutOf(exactly(file, Buffer.alloc(head), head, 0), file.size);
+  const f = byName.get(name);
+  if (!f) throw new NpyError(`the .cs file has no field ${name}`);
+  if (f.count !== 1 || f.shape.length) throw new NpyError(`the .cs field ${name} is not a single value`);
+  const perPiece = Math.max(1, Math.floor(PIECE / rowBytes));
+  const piece = Buffer.alloc(Math.min(rows, perPiece) * rowBytes);
+  for (let row = 0; row < rows; row += perPiece) {
+    const count = Math.min(perPiece, rows - row);
+    exactly(file, piece, count * rowBytes, dataAt + row * rowBytes);
+    for (let r = 0; r < count; r += 1) each(readOne(piece, r * rowBytes + f.offset, f.type));
+  }
+  return rows;
+}
+
+module.exports = { readNpy, npyColumn, NpyError };

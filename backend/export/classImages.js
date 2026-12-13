@@ -1,7 +1,8 @@
 // What each class of a finished 2D Classification looks like, for the AI chat
 // to judge: the class average as a PNG, how many particles it holds and its
-// resolution. Pure: read(rel) gives a file named inside the project folder.
-const { readNpy } = require('../training/npy');
+// resolution. Pure: read(rel) gives a file named inside the project folder,
+// open(rel) one to read in pieces (the particles file can be over a GB).
+const { readNpy, npyColumn } = require('../training/npy');
 const { readMrc, toGrey, encodePng, shrunk } = require('../training/images');
 
 const MAX_SIDE = 128;
@@ -13,7 +14,7 @@ const round = (v, places) => (typeof v === 'number' && Number.isFinite(v) ? Numb
 //   particles  the particles .cs, or null
 //   images     false: the numbers only
 //   { classes: [{ number, particles, resolutionA, width, height, png }], particles, problem }
-function classImages({ averages, particles, images = true }, readCs, readImage) {
+function classImages({ averages, particles, images = true }, readCs, readImage, openCs) {
   const cs = readNpy(readCs(averages));
   if (!cs.has('blob/path') || !cs.has('blob/idx')) throw new Error('the class averages file has no images');
   const paths = cs.column('blob/path');
@@ -25,14 +26,16 @@ function classImages({ averages, particles, images = true }, readCs, readImage) 
   let total = null;
   let problem = '';
   if (particles) {
+    let file = null;
     try {
-      const rows = readNpy(readCs(particles));
-      const classes = rows.column('alignments2D/class');
-      counts = new Map();
-      for (const c of classes) counts.set(c, (counts.get(c) || 0) + 1);
-      total = rows.rows;
+      file = openCs(particles);
+      const found = new Map();
+      total = npyColumn(file, 'alignments2D/class', c => found.set(c, (found.get(c) || 0) + 1));
+      counts = found;
     } catch (err) {
       problem = `The particles per class could not be counted: ${err.message}`;
+    } finally {
+      if (file) file.close();
     }
   } else problem = 'The job has no particles file, so the particles per class are not known.';
 

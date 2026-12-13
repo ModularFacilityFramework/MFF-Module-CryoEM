@@ -349,24 +349,31 @@ function jobFiles({ dir, jobs, timeoutMs }) {
   return { results };
 }
 
+// The full path of one file of a project, checked: inside the folder, no links
+// on the way, a plain file of at most `max` bytes
+function projectFile(dir, rel, max) {
+  if (typeof rel !== 'string' || rel.startsWith('/') || rel.split('/').some(p => p === '..' || p === '' || p === '.')) {
+    throw new Error('a file outside the project folder');
+  }
+  const full = path.join(dir, rel);
+  if (!isWithin(full, dir)) throw new Error('a file outside the project folder');
+  let at = dir;
+  for (const part of rel.split('/')) {
+    at = path.join(at, part);
+    const s = fs.lstatSync(at);
+    if (s.isSymbolicLink()) throw new Error(`${rel} goes through a link, which is not followed`);
+    if (at === full && (!s.isFile() || s.size > max)) throw new Error(`${rel} is not a file of at most ${Math.round(max / 1048576)} MB`);
+  }
+  return full;
+}
+
 // A file named inside a project folder, read whole: never through a link, never
 // outside the folder, never larger than `max`
 function projectReader(dir, max) {
   const cache = new Map();
   return rel => {
     if (cache.has(rel)) return cache.get(rel);
-    if (typeof rel !== 'string' || rel.startsWith('/') || rel.split('/').some(p => p === '..' || p === '' || p === '.')) {
-      throw new Error('a file outside the project folder');
-    }
-    const full = path.join(dir, rel);
-    if (!isWithin(full, dir)) throw new Error('a file outside the project folder');
-    let at = dir;
-    for (const part of rel.split('/')) {
-      at = path.join(at, part);
-      const s = fs.lstatSync(at);
-      if (s.isSymbolicLink()) throw new Error(`${rel} goes through a link, which is not followed`);
-      if (at === full && (!s.isFile() || s.size > max)) throw new Error(`${rel} is not a file of at most ${Math.round(max / 1048576)} MB`);
-    }
+    const full = projectFile(dir, rel, max);
     const data = fs.readFileSync(full);
     if (cache.size < 8) cache.set(rel, data);
     return data;
@@ -374,6 +381,20 @@ function projectReader(dir, max) {
 }
 const MAX_CS = 512 * 1024 * 1024;
 const MAX_IMAGE = 256 * 1024 * 1024;
+// read a piece at a time (npyColumn), so this only stops a runaway file
+const MAX_PARTICLES = 32 * 1024 * 1024 * 1024;
+
+// one project file opened to be read in pieces
+function projectOpener(dir, max) {
+  return rel => {
+    const fd = fs.openSync(projectFile(dir, rel, max), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    return {
+      size: fs.fstatSync(fd).size,
+      read: (buffer, offset, length, position) => fs.readSync(fd, buffer, offset, length, position),
+      close: () => fs.closeSync(fd)
+    };
+  };
+}
 
 // The training examples one project's jobs can give (see ../training/examples.js)
 //   dir, project, jobs (trimJob shape)
@@ -405,7 +426,8 @@ function trainingImages({ dir, items, maxBytes }) {
 // The classes of one 2D Classification with their pictures (../export/classImages.js)
 //   dir, averages, particles: result files named from the project folder; images: false for the numbers only
 function classPictures({ dir, averages, particles, images }) {
-  return classImages({ averages, particles, images }, projectReader(dir, MAX_CS), projectReader(dir, MAX_IMAGE));
+  return classImages({ averages, particles, images },
+    projectReader(dir, MAX_CS), projectReader(dir, MAX_IMAGE), projectOpener(dir, MAX_PARTICLES));
 }
 
 const TASKS = {
