@@ -764,6 +764,9 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
       queuedAt: job.queuedAt || null,
       startedAt: job.startedAt || null,
       endedAt: job.endedAt || null,
+      stoppedAt: job.run.stoppedAt,
+      completedCount: job.run.completedCount,
+      outputItems: job.run.outputItems,
       lane: job.lane || null,
       gpus: job.gpus,
       problems: job.problems

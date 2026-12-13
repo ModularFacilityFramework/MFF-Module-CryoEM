@@ -16,7 +16,7 @@
 const { CryosparcError } = require('../cryosparc/client');
 const { resultsOf, localResolutionOf } = require('./jobResults');
 const { statsOf, paramsOf, registerOf, eventsOf, errorOf } = require('./jobStats');
-const { trimJob } = require('./workspaceSummary');
+const { trimJob, runRecordOf } = require('./workspaceSummary');
 
 const REGISTER_KEPT = new Map();
 const REGISTER_KEEP_MS = 30 * 60 * 1000;
@@ -334,6 +334,7 @@ function jobOf(record) {
     workspaces: (Array.isArray(record.workspace_uids) ? record.workspace_uids : [])
       .map(String).filter(w => PARTS.workspace.test(w)),
     queuedAt: textOf(record.queued_at, 40),
+    run: runRecordOf(record),
     lane: textOf(record.queued_to_lane, 100),
     gpus: record.spec.resource_spec && Number.isInteger(record.spec.resource_spec.gpu) ? record.spec.resource_spec.gpu : null,
     buildErrors: (record.build_errors || []).map(e => textOf((e && e.message) || String(e), 300)),

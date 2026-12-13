@@ -17,6 +17,25 @@ const JOB_UID = /^J\d{1,9}$/;
 const IN_PROJECT = /^J\d{1,9}\/[^/]/;
 const PASSTHROUGH = /_passthrough_/;
 
+// What a job's record still says about whether it has run. Clearing a job in
+// cryoSPARC empties its dates and outputs and records no date of clearing; the
+// count of the times it completed is kept.
+//   queuedAt, startedAt, stoppedAt (failed or killed), completedCount,
+//   outputItems (the sum of its outputs' items); null where the record has none
+function runRecordOf(record) {
+  const date = value => (typeof value === 'string' && value ? value.slice(0, 40) : null);
+  const outputs = record.spec && record.spec.outputs;
+  return {
+    queuedAt: date(record.queued_at),
+    startedAt: date(record.started_at),
+    stoppedAt: date(record.failed_at) || date(record.killed_at),
+    completedCount: Number.isInteger(record.completed_count) ? record.completed_count : null,
+    outputItems: outputs && typeof outputs === 'object'
+      ? Object.values(outputs).reduce((sum, o) => sum + (o && Number.isInteger(o.num_items) ? o.num_items : 0), 0)
+      : null
+  };
+}
+
 // The part of a job's record the summary uses: the rest (the cluster script,
 // every result's fields) stays where it was read
 function trimJob(record) {
@@ -53,6 +72,7 @@ function trimJob(record) {
     workspaces: (Array.isArray(record.workspace_uids) ? record.workspace_uids : []).map(String),
     createdAt: text(record.created_at, 40),
     endedAt: text(record.completed_at, 40),
+    run: runRecordOf(record),
     params: isRecord(spec.params) ? spec.params : {},
     inputs,
     outputs
@@ -141,6 +161,7 @@ function summariseJob(job, register, found) {
     status: job.status,
     createdAt: job.createdAt || null,
     endedAt: job.endedAt || null,
+    ...job.run,
     inputs: job.inputs,
     // with the type's defaults known: only those changed; without: every one set (changed null)
     params,
@@ -151,4 +172,4 @@ function summariseJob(job, register, found) {
   };
 }
 
-module.exports = { trimJob, summariseJob, fscOf, crossing, filesToCheck, filesOf };
+module.exports = { trimJob, runRecordOf, summariseJob, fscOf, crossing, filesToCheck, filesOf };
