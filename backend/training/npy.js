@@ -4,8 +4,9 @@
 // field ('O', pickled) or another layout is refused: nothing in it is run.
 //
 // readNpy(buffer) -> { rows, fields: [{ name, type, shape }], column(name) -> [] }
-// npyColumn(file, name, each): one plain field of a file of any size, row by
-// row, a piece at a time (a particles file can be larger than a GB).
+// npyColumn(file, name, each, also): one plain field of a file of any size, row
+// by row, a piece at a time (a particles file can be larger than a GB), with a
+// second field of the same row if named.
 
 const MAGIC = Buffer.from([0x93, 0x4e, 0x55, 0x4d, 0x50, 0x59]); // \x93NUMPY
 const MAX_HEADER = 1024 * 1024;
@@ -178,9 +179,11 @@ function exactly(file, buffer, length, position) {
   return buffer;
 }
 
-// Calls each(value) for every row's value of one field with no shape, and
-// returns the number of rows. file: { size, read(buffer, offset, length, position) }
-function npyColumn(file, name, each) {
+// Calls each(value, other) for every row's value of one field with no shape, and
+// returns the number of rows. `also` names a second such field, given as `other`:
+// null where the file has no such field.
+// file: { size, read(buffer, offset, length, position) }
+function npyColumn(file, name, each, also) {
   const start = exactly(file, Buffer.alloc(Math.min(12, file.size)), Math.min(12, file.size), 0);
   let wanted = start.length;
   if (start.length >= 12) wanted = start[6] === 1 ? 10 + start.readUInt16LE(8) : 12 + start.readUInt32LE(8);
@@ -189,12 +192,17 @@ function npyColumn(file, name, each) {
   const f = byName.get(name);
   if (!f) throw new NpyError(`the .cs file has no field ${name}`);
   if (f.count !== 1 || f.shape.length) throw new NpyError(`the .cs field ${name} is not a single value`);
+  const extra = also ? byName.get(also) : null;
+  const second = extra && extra.count === 1 && !extra.shape.length ? extra : null;
   const perPiece = Math.max(1, Math.floor(PIECE / rowBytes));
   const piece = Buffer.alloc(Math.min(rows, perPiece) * rowBytes);
   for (let row = 0; row < rows; row += perPiece) {
     const count = Math.min(perPiece, rows - row);
     exactly(file, piece, count * rowBytes, dataAt + row * rowBytes);
-    for (let r = 0; r < count; r += 1) each(readOne(piece, r * rowBytes + f.offset, f.type));
+    for (let r = 0; r < count; r += 1) {
+      const at = r * rowBytes;
+      each(readOne(piece, at + f.offset, f.type), second ? readOne(piece, at + second.offset, second.type) : null);
+    }
   }
   return rows;
 }

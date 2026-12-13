@@ -1,6 +1,6 @@
 // What each class of a finished 2D Classification looks like, for the AI chat
-// to judge: the class average as a PNG, how many particles it holds and its
-// resolution. Pure: read(rel) gives a file named inside the project folder,
+// to judge: the class average as a PNG, how many particles it holds, its
+// resolution and its class ESS. Pure: read(rel) gives a file named inside the project folder,
 // open(rel) one to read in pieces (the particles file can be over a GB).
 const { readNpy, npyColumn } = require('../training/npy');
 const { readMrc, toGrey, encodePng, shrunk } = require('../training/images');
@@ -9,11 +9,18 @@ const { MAX_CLASSES } = require('./jobTypes');
 const MAX_SIDE = 128;
 const JOB_FILE = /^J\d{1,9}\/[^\0]{1,1000}$/;
 const round = (v, places) => (typeof v === 'number' && Number.isFinite(v) ? Number(v.toFixed(places)) : null);
+function median(values) {
+  const sorted = Float32Array.from(values).sort();
+  const half = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
+}
 
 //   averages   the class_averages .cs, named from the project folder
 //   particles  the particles .cs, or null
 //   images     false: the numbers only
-//   { classes: [{ number, particles, resolutionA, width, height, png }], particles, problem }
+//   { classes: [{ number, particles, resolutionA, classEss, width, height, png }], particles, problem }
+// classEss: the median over the class's particles of the number of classes each
+// one is shared between (what cryoSPARC prints as "ECA"); null where not known
 function classImages({ averages, particles, images = true }, readCs, readImage, openCs) {
   const cs = readNpy(readCs(averages));
   if (!cs.has('blob/path') || !cs.has('blob/idx')) throw new Error('the class averages file has no images');
@@ -21,8 +28,10 @@ function classImages({ averages, particles, images = true }, readCs, readImage, 
   const idx = cs.column('blob/idx');
   const res = cs.has('blob/res_A') ? cs.column('blob/res_A') : [];
 
-  // how many particles are in each class; null where that could not be read
+  // how many particles are in each class, and their class ESS; null where that
+  // could not be read
   let counts = null;
+  let shared = null;
   let total = null;
   let problem = '';
   if (particles) {
@@ -30,8 +39,15 @@ function classImages({ averages, particles, images = true }, readCs, readImage, 
     try {
       file = openCs(particles);
       const found = new Map();
-      total = npyColumn(file, 'alignments2D/class', c => found.set(c, (found.get(c) || 0) + 1));
+      const ess = new Map();
+      total = npyColumn(file, 'alignments2D/class', (c, e) => {
+        found.set(c, (found.get(c) || 0) + 1);
+        if (!Number.isFinite(e)) return;
+        if (!ess.has(c)) ess.set(c, []);
+        ess.get(c).push(e);
+      }, 'alignments2D/class_ess');
       counts = found;
+      shared = ess;
     } catch (err) {
       problem = `The particles per class could not be counted: ${err.message}`;
     } finally {
@@ -50,7 +66,8 @@ function classImages({ averages, particles, images = true }, readCs, readImage, 
       // cryoSPARC's class number: the average's place in the stack, from 0
       number: idx[r],
       particles: counts ? counts.get(idx[r]) || 0 : null,
-      resolutionA: round(res[r], 2)
+      resolutionA: round(res[r], 2),
+      classEss: shared && shared.has(idx[r]) ? round(median(shared.get(idx[r])), 3) : null
     };
     if (images) {
       if (!stacks.has(file)) stacks.set(file, readMrc(readImage(file)));

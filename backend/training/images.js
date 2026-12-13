@@ -91,16 +91,19 @@ function writeTiffFloat(pixels, nx, ny) {
   return out;
 }
 
-// grey levels 0-255: mean ± 3 standard deviations, as cryoSPARC shows them
+// Grey levels 0-255 from the picture's own darkest pixel to its brightest, so
+// that nothing is cut to white or black. (A range of so many standard deviations
+// turns the middle of a class average plain white: the particle is its brightest
+// part, on a wide flat background.)
 function toGrey(pixels) {
-  let sum = 0;
-  for (let i = 0; i < pixels.length; i += 1) sum += pixels[i];
-  const mean = sum / pixels.length;
-  let sq = 0;
-  for (let i = 0; i < pixels.length; i += 1) sq += (pixels[i] - mean) ** 2;
-  const sd = Math.sqrt(sq / pixels.length) || 1;
-  const lo = mean - 3 * sd;
-  const span = 6 * sd;
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i < pixels.length; i += 1) {
+    if (!Number.isFinite(pixels[i])) continue;
+    if (pixels[i] < lo) lo = pixels[i];
+    if (pixels[i] > hi) hi = pixels[i];
+  }
+  const span = hi > lo ? hi - lo : 1;
   const out = new Uint8Array(pixels.length);
   for (let i = 0; i < pixels.length; i += 1) out[i] = Math.max(0, Math.min(255, Math.round(((pixels[i] - lo) / span) * 255)));
   return out;
