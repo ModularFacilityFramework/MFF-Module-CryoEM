@@ -367,4 +367,7 @@ function paramsOf(request, gpus) {
   return params;
 }
 
-module.exports = { TYPES, ACTIVE, MAX_AI_JOBS, MAX_CLASSES, offeredTypes, readRequest, readIteration, settingsOf, connectionsOf, paramsOf };
+module.exports = {
+  ACTIVE, MAX_AI_JOBS, MAX_CLASSES, offeredTypes, readRequest, readIteration, settingsOf,
+  connectionsOf, paramsOf
+};

@@ -90,4 +90,4 @@ function startTraining(coreApi, { log = console, timers = true } = {}) {
   };
 }
 
-module.exports = { startTraining, chooseActor };
+module.exports = { startTraining };

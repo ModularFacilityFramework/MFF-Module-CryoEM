@@ -1,7 +1,7 @@
 // Words, numbers and styles shared by the cryoSPARC page's parts.
 import { formatDateTime } from './dates';
 
-export const STATES = {
+const STATES = {
   attached: { label: 'Attached', tone: 'good' },
   attached_problem: { label: 'Attached, problem', tone: 'bad' },
   deleting: { label: 'Deleting', tone: 'busy' },

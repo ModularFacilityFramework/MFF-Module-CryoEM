@@ -109,6 +109,4 @@ function suggested(candidates) {
   return movies.length === 1 ? movies[0].key : null;
 }
 
-module.exports = {
-  MOVIE_EXTENSIONS, isLeftOut, extensionOf, segmentRegex, patternProblem, namePattern, sampleOf, candidatesOf, suggested
-};
+module.exports = { isLeftOut, extensionOf, segmentRegex, patternProblem, candidatesOf, suggested };

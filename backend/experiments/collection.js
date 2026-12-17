@@ -107,4 +107,4 @@ function datasetFrom(body, isDay) {
   return { dataset, typed };
 }
 
-module.exports = { KINDS, KIND_WORDS, FIELDS, fieldsFor, valuesFromEvidence, shownValues, reportValues, datasetFrom };
+module.exports = { KIND_WORDS, FIELDS, fieldsFor, valuesFromEvidence, shownValues, reportValues, datasetFrom };

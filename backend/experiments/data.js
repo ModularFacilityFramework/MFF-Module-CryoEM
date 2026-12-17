@@ -300,4 +300,4 @@ function addDataRoutes(router, { coreApi, data, view, manage, handle, oneRow, to
 // those dated from the visit's start first, then the newest
 const choiceOrder = (a, b) => Number(b.suggested) - Number(a.suggested) || compareDates(a.date, b.date, 'desc');
 
-module.exports = { createData, addDataRoutes, choiceOrder };
+module.exports = { createData, addDataRoutes };

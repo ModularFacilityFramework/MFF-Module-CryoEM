@@ -37,7 +37,6 @@ const VERIFY_EVERY_MS = 30 * 1000;
 const TIMER_MS = 5 * 60 * 1000;
 // while a project waits to be shared, its jobs are asked about this often
 const SHARE_EVERY_MS = 60 * 1000;
-const UNFINISHED = ['creating', 'stopped', 'unknown'];
 // what the jobs add up to that the person is told of before everything is done
 // the only job event a person is e-mailed about before the end: a failure. Nothing is
 // sent while the chain is still going, and never for a job waiting for a person
@@ -821,10 +820,7 @@ function createExportRuns({
 
     isActive: id => active.has(id),
     settle,
-    unfinished: row => UNFINISHED.includes(row.status),
 
-    follow,
-    verify,
     refresh,
     lookForLost,
     // what the history last saw in cryoSPARC of one that ended early
@@ -854,12 +850,8 @@ function createExportRuns({
       }, shareEveryMs);
       if (timer.unref) timer.unref();
       return timer;
-    },
-
-    // for the tests: resolves when the export has stopped being made and what it
-    // had to e-mail by then is recorded
-    finished: id => (active.get(id) || Promise.resolve()).then(() => mail.idle())
+    }
   };
 }
 
-module.exports = { createExportRuns, stepLabel, whatToDo, UNKNOWN_WAIT_MS, UNFINISHED, SHARE_EVERY_MS, Stop };
+module.exports = { createExportRuns, stepLabel, whatToDo };

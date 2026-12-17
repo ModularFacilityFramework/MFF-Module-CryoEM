@@ -27,7 +27,7 @@ const offButtonStyle = { ...buttonStyle, backgroundColor: 'var(--ink-muted)', cu
 const COLOURS = { mine: 'var(--status-ok)', local: 'var(--danger)', other: 'var(--status-warn)', free: 'var(--ink-muted)', unknown: 'var(--ink-muted)' };
 
 // mine, local (the operator at the instrument), other, free, or unknown.
-export function controlOf(state) {
+function controlOf(state) {
   const lease = state && state.link === 'ok' ? state.lease : null;
   if (!lease) return 'unknown';
   if (lease.local.taken) return 'local';

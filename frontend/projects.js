@@ -18,7 +18,7 @@ export const NO_PROJECT_TABS = { ready: true, available: false, projectId: null,
 
 // A record saved before projects existed: it is in the Project template, or has
 // no project yet.
-export function isOldRecord(record) {
+function isOldRecord(record) {
   return !!record && (!!record.in_template || record.project_id === null || record.project_id === undefined);
 }
 

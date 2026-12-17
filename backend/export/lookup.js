@@ -123,4 +123,4 @@ function cryosparcUserOf(user, lists, signInEmail) {
   return { id: byMail ? byMail.id : '', signedIn: false };
 }
 
-module.exports = { createLookup, ownerProblem, cryosparcUserOf, NOT_FOUND };
+module.exports = { createLookup, ownerProblem, cryosparcUserOf };

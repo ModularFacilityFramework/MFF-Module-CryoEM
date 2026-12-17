@@ -339,4 +339,4 @@ function shrunk(pixels, nx, ny, max) {
   return { pixels: out, nx: w, ny: h };
 }
 
-module.exports = { readMrc, writeTiffFloat, toGrey, framed, encodeJpeg, encodePng, shrunk, ImageError };
+module.exports = { readMrc, writeTiffFloat, toGrey, framed, encodeJpeg, encodePng, shrunk };

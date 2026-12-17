@@ -105,4 +105,4 @@ function createEpuJobs(coreApi, { askMs = ASK_MS, actMs = ACT_MS, log = console 
   };
 }
 
-module.exports = { createEpuJobs, APP, IMPORT_TASK, COPY_TASK };
+module.exports = { createEpuJobs, IMPORT_TASK, COPY_TASK };

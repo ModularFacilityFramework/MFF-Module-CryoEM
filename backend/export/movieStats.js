@@ -286,4 +286,4 @@ function movieStats(file, name) {
   };
 }
 
-module.exports = { movieStats, unLzw, correlate, MovieError };
+module.exports = { movieStats };

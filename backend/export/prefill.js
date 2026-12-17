@@ -104,4 +104,4 @@ function prefill(chosen, disc) {
   return { values, warnings, errors };
 }
 
-module.exports = { prefill, EER_FRACTIONS, EER_UPSAMPLING };
+module.exports = { prefill };

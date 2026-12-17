@@ -326,4 +326,4 @@ function checkProblem(found, { newProject }) {
   return (failed.length ? failed : missed).map(s => `${s.label}: ${s.text}`).join(' ');
 }
 
-module.exports = { createExportChecks, checkProblem, TESTED_VERSIONS, MOTION_BYTES, STEPS };
+module.exports = { createExportChecks, checkProblem, TESTED_VERSIONS };

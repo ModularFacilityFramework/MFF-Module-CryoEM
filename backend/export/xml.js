@@ -69,4 +69,4 @@ function all(element, name, found = []) {
   return found;
 }
 
-module.exports = { parseXml, child, textAt, all };
+module.exports = { parseXml, textAt, all };

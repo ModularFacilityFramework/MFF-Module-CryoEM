@@ -45,4 +45,4 @@ function readHistory(json) {
   return { events, skipped };
 }
 
-module.exports = { readHistory, FORMAT };
+module.exports = { readHistory };

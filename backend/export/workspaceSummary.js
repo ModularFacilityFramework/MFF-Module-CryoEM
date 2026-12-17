@@ -172,4 +172,4 @@ function summariseJob(job, register, found) {
   };
 }
 
-module.exports = { trimJob, runRecordOf, summariseJob, fscOf, crossing, filesToCheck, filesOf };
+module.exports = { trimJob, runRecordOf, summariseJob, filesToCheck };

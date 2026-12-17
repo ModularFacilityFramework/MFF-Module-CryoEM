@@ -381,4 +381,4 @@ function errorOf(record) {
   return text ? hideServer(text.replace(/[^\S\n]+/g, ' ')).slice(-MAX_ERROR) : null;
 }
 
-module.exports = { statsOf, paramsOf, registerOf, eventsOf, errorOf, histogram, quantile, differs, asObject };
+module.exports = { statsOf, paramsOf, registerOf, eventsOf, errorOf };

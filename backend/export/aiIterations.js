@@ -68,4 +68,4 @@ async function beyondLimit({ client, iterations, projectUid, stage }) {
   return null;
 }
 
-module.exports = { LIMITS, gpuSecondsOf, numbersOf, closeIteration, gpuSecondsUsed, beyondLimit };
+module.exports = { LIMITS, closeIteration, beyondLimit };

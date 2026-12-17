@@ -221,4 +221,4 @@ function registerDailyReport(coreApi) {
   return true;
 }
 
-module.exports = { dailyReport, registerDailyReport };
+module.exports = { registerDailyReport };

@@ -54,4 +54,4 @@ async function readGpuLimit(coreApi, who) {
     `the request failed (${status || 'no answer'})`));
 }
 
-module.exports = { readGpuLimit, MAX_GPUS, ROUTE };
+module.exports = { readGpuLimit, MAX_GPUS };

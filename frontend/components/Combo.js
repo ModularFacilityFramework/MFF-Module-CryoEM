@@ -22,7 +22,7 @@ const inputStyle = {
 };
 
 // every typed word somewhere in the choice
-export const matches = (choice, words) => {
+const matches = (choice, words) => {
   const text = `${choice.label} ${choice.search || ''}`.toLowerCase();
   return words.every(w => text.includes(w));
 };

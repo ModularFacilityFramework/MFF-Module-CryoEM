@@ -285,4 +285,4 @@ async function exposureFailures({ ctf, motion, movies }, io) {
   };
 }
 
-module.exports = { exposureFailures, errorLine, pythonJson };
+module.exports = { exposureFailures };

@@ -74,4 +74,4 @@ function layout(mounts, config, away = []) {
   };
 }
 
-module.exports = { parseMountInfo, readMounts, serverOf, sameDisc, layout };
+module.exports = { readMounts, sameDisc, layout };

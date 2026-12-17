@@ -177,4 +177,4 @@ async function completed(parts, req, id, asked) {
   };
 }
 
-module.exports = { completed, defaultsOf, pickGain, projectOfDataset, suggestedParent, datasetName, merged };
+module.exports = { completed };

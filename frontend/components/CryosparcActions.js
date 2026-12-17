@@ -34,7 +34,7 @@ const KINDS = {
 const REMOVES_FILES = ['clear', 'delete'];
 // the actions that delete something for good: only these ask before they are sent
 export const NEEDS_DIALOG = ['clear', 'delete', 'records'];
-export const kindLabel = kind => (KINDS[kind] ? KINDS[kind].label : kind);
+const kindLabel = kind => (KINDS[kind] ? KINDS[kind].label : kind);
 
 const STATUS = {
   sending: 'Being sent',

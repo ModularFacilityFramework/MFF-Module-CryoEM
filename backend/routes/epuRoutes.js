@@ -23,7 +23,7 @@ const { runWorker } = require('../cryosparc/runWorker');
 const { createScanJobs } = require('../rawdata/scanJobs');
 const { createEpuStore, hash } = require('../epu/store');
 const { createEpuJobs, IMPORT_TASK, COPY_TASK } = require('../epu/jobs');
-const { buildView, UNFINISHED } = require('../epu/view');
+const { buildView } = require('../epu/view');
 const { readHistory } = require('../epu/history');
 
 const VIEW = 'epu';
@@ -342,4 +342,3 @@ module.exports = function buildRouter(coreApi, {
 
   return router;
 };
-module.exports.UNFINISHED = UNFINISHED;

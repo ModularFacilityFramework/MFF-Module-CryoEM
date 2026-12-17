@@ -430,10 +430,8 @@ function shareMoment(jobs, curationAt = SHARE_CURATION_AT) {
 }
 
 // nothing further is expected to change by itself
-const settled = state => ['done', 'gone', 'built'].includes(state);
 
 module.exports = {
-  STEPS, readSettings, jobPlan, differences, markerOf, hasMarker, descriptionOf, jobTitle,
-  stateOf, settled, dayOf, numberIn, shareDue, shareMoment, SHARE_CURATION_AT, readNotify, MAX_NOTIFY_PEOPLE, MAX_NOTIFY_ADDRESSES,
-  sharePeopleOf, unsharedBy, firstAddress, ADDRESS, labelOf
+  readSettings, jobPlan, differences, hasMarker, descriptionOf, jobTitle, stateOf, dayOf, shareDue,
+  shareMoment, SHARE_CURATION_AT, readNotify, sharePeopleOf, unsharedBy, firstAddress, labelOf
 };

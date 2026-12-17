@@ -54,7 +54,6 @@ function createService({
   // servers with a disc process that could not be killed: they get no more work
   const stuck = new Set();
   const owners = new Map();
-  const idleWaiters = [];
   // folder id -> those waiting for its next count to end
   const countWaiters = new Map();
 
@@ -137,7 +136,7 @@ function createService({
   }
 
   // what is at each recorded path that is inside /home and reachable
-  async function lookAt(lay, paths, unread) {
+  async function lookAt(lay, paths) {
     const byServer = new Map();
     for (const target of paths) {
       if (!lay.searched(target) || lay.reasonAway(target)) continue;
@@ -291,7 +290,7 @@ function createService({
     const recorded = records ? records.map(r => r.dir).filter(Boolean) : [];
     const stored = await store.listFolders();
     const found = new Set(search.folders.map(f => f.path));
-    const looks = await lookAt(lay, [...new Set(recorded)].filter(p => !found.has(p)), search.unread);
+    const looks = await lookAt(lay, [...new Set(recorded)].filter(p => !found.has(p)));
     // a reading cut short by a restart is not kept
     refuseWhenStopping();
     // a folder found by the search needs no second look
@@ -511,10 +510,6 @@ function createService({
   // only a folder that is there, in a searched place, can be counted
   const countable = row => row.searched && row.hasFolder === true && row.state !== 'unavailable';
 
-  function settle() {
-    if (!waiting.size && !counting.size) idleWaiters.splice(0).forEach(done => done());
-  }
-
   async function countOne(job) {
     await readAdded();
     const lay = currentLayout();
@@ -601,7 +596,6 @@ function createService({
           pump();
           (countWaiters.get(job.id) || []).forEach(done => done());
           countWaiters.delete(job.id);
-          settle();
         });
     }
   }
@@ -853,14 +847,8 @@ function createService({
     queueAll,
     view,
     detail,
-    linkCheckGaps,
-    snapshot: () => snapshot,
-    // resolves when no count is waiting or running (tests)
-    idle: () => new Promise(done => {
-      idleWaiters.push(done);
-      settle();
-    })
+    snapshot: () => snapshot
   };
 }
 
-module.exports = { createService, shownRows, STALE_MS, LINK_CHECK_MS };
+module.exports = { createService, shownRows };

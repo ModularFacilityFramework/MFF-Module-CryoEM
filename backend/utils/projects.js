@@ -86,4 +86,4 @@ async function targetProject(coreApi, req, requested, current) {
   return { projectId, inTemplate: false };
 }
 
-module.exports = { projectsAvailable, projectRights, recordRights, withRights, targetProject, isOldRecord };
+module.exports = { recordRights, withRights, targetProject };

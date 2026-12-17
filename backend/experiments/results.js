@@ -228,4 +228,4 @@ function addResultRoutes(router, { coreApi, results, data, view, manage, handle,
   }));
 }
 
-module.exports = { createResults, addResultRoutes, Unavailable };
+module.exports = { createResults, addResultRoutes };

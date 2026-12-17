@@ -125,4 +125,4 @@ function createScanJobs(coreApi, {
   return { available, submit, latest, cancel };
 }
 
-module.exports = { createScanJobs, keyOf: keyOfFolder, jobView, problemOf, APP, TASK, TOO_OLD, MOST_KEYS };
+module.exports = { createScanJobs, problemOf, TOO_OLD };

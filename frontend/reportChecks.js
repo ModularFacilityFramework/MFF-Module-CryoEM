@@ -3,7 +3,7 @@
 // reports often hold words ("same", "varied", "~ 13,000"). Pure functions.
 
 // the first number of a text, "130k", "130,000" and "~ 13,000" included; null if none
-export function numberIn(text) {
+function numberIn(text) {
   const found = /-?\d+(?:[,\s]\d{3})*(?:\.\d+)?\s*(k\b)?/i.exec(String(text || ''));
   if (!found) return null;
   const value = Number(found[0].replace(/k/i, '').replace(/[,\s]/g, ''));

@@ -57,7 +57,4 @@ function diametersOfJobs(jobs) {
   return null;
 }
 
-module.exports = {
-  quickAtLeast, micrographPixel, boxFor, cropFor, diametersOfJobs,
-  BOX_PER_DIAMETER, CROP_PIXEL_A, MIN_BOX, MAX_BOX, MIN_CROP
-};
+module.exports = { micrographPixel, boxFor, cropFor, diametersOfJobs, MIN_BOX, MAX_BOX, MIN_CROP };

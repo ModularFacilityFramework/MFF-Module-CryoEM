@@ -6,7 +6,6 @@
 const ROWS = require('./reportRows.json');
 
 const STATUSES = ['draft', 'ready', 'submitted'];
-const MICROSCOPES = ['Krios 1', 'Krios 2', 'Krios 3', 'Krios 4'];
 const IMAGE_KINDS = ['class2d', 'fsc', 'map', 'micrograph', 'other'];
 const MAX_SAMPLES = 20;
 const SAMPLE_KEY = /^[a-z0-9]{4,24}$/;
@@ -153,6 +152,4 @@ function layout(report, images = []) {
   };
 }
 
-module.exports = {
-  ROWS, STATUSES, MICROSCOPES, IMAGE_KINDS, MAX_SAMPLES, SAMPLE_KEY, reportFrom, samplesOf, shownTitle, titleLine, layout, when
-};
+module.exports = { STATUSES, IMAGE_KINDS, MAX_SAMPLES, reportFrom, samplesOf, shownTitle, layout, when };

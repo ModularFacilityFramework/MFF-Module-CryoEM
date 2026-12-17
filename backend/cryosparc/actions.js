@@ -581,4 +581,4 @@ function createActions({
   return { buttons, prepare, execute, watch, resume, markChecked };
 }
 
-module.exports = { createActions, KINDS, TESTED_VERSION, sameVersion };
+module.exports = { createActions };

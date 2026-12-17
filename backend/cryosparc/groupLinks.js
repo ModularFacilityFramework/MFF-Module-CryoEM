@@ -227,18 +227,7 @@ function checkSharing(shared, groupId, { users, groups, pis = {} }, find = accou
   });
 }
 
-// the cryoSPARC users who are members of a group in MFF: who an export proposes
-// to share with. Disabled MFF accounts are left out
-//   people  cryoSPARC's users [{ id, login, name, emails }]
-function groupMembers(people, groupId, { users, pis = {} }, find = accountFinder(users)) {
-  if (groupId === null) return [];
-  return people.filter(person => {
-    const found = find(person);
-    return !!found && found.user.status !== 'inactive' && inGroup(found.user, groupId, pis);
-  });
-}
-
 module.exports = {
   namingRoots, rootOf, ownName, matchFolder, rowGroups, projectGroupFolders, folderGroup, accountFinder,
-  checkSharing, groupMembers
+  checkSharing
 };

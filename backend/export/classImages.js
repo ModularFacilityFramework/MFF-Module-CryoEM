@@ -89,4 +89,4 @@ function latestFile(metafiles, ending) {
     .pop() || null;
 }
 
-module.exports = { classImages, latestFile, MAX_SIDE };
+module.exports = { classImages, latestFile };

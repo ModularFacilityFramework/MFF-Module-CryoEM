@@ -20,8 +20,6 @@ const TONES = {
   plain: { color: 'var(--ink)', backgroundColor: 'var(--line)', borderColor: 'var(--line)' }
 };
 
-export const stateLabel = key => (FOLDER_STATES.find(s => s.key === key) || { label: key }).label;
-
 export const badgeStyle = key => ({
   display: 'inline-block', padding: '1px 8px', borderRadius: '10px', fontSize: '11px', border: '1px solid',
   ...TONES[(FOLDER_STATES.find(s => s.key === key) || {}).tone || 'plain']

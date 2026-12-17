@@ -32,4 +32,4 @@ function sortByDate(rows, valueOf, direction = 'asc', then = null) {
   return [...rows].sort((a, b) => compareDates(valueOf(a), valueOf(b), direction) || (then ? then(a, b) : 0));
 }
 
-module.exports = { timeOf, compareDates, sortByDate };
+module.exports = { compareDates, sortByDate };

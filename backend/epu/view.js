@@ -144,4 +144,4 @@ function buildView({ places, sessions, jobs, core, events, datasets }) {
   return { rows, past };
 }
 
-module.exports = { buildView, stateOf, jobRecord, eventRecord, STATES, FROM_CORE, UNFINISHED };
+module.exports = { buildView, jobRecord, eventRecord };

@@ -14,4 +14,4 @@ function usernameChange(coreApi) {
   };
 }
 
-module.exports = { usernameChange, REFUSAL };
+module.exports = { usernameChange };

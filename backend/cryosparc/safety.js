@@ -136,4 +136,4 @@ async function settingProblems({ client, service, uid, target, rows, searched })
   }
 }
 
-module.exports = { placeProblems, linkProblems, pathsInto, splitSetting, settingProblems };
+module.exports = { placeProblems, linkProblems, settingProblems };

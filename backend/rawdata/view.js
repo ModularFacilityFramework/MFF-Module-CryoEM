@@ -84,4 +84,4 @@ const movieCount = dataset => {
 
 const kindList = () => KINDS.map(k => ({ code: k.code, key: k.key, label: k.label }));
 
-module.exports = { datasetView, jobUnderWay, unknownExtensions, kindList, movieCount, ASKING_MS, ROWS_LATE_MS };
+module.exports = { datasetView, jobUnderWay, unknownExtensions, kindList, movieCount };

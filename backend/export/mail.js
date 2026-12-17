@@ -517,13 +517,8 @@ function createExportMail({
           await deliver(kept.exportId, kept.mark);
         }
       }
-    },
-
-    // for the tests: resolves when nothing is on its way
-    async idle() {
-      while (flying.size) await Promise.all([...flying.values()]);
     }
   };
 }
 
-module.exports = { createExportMail, recipientsOf, namedOf, mails, jobLines, FINISHED, AGAIN, ADDRESS, ACCESS, TRIES, WAITS_MS, MAX_MESSAGE };
+module.exports = { createExportMail, recipientsOf, mails, FINISHED, AGAIN, ADDRESS, ACCESS };

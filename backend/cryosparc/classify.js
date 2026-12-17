@@ -276,4 +276,4 @@ function applyFixes(result, fixes, { datasets, accounts }) {
   return { projects, accounts: result.accounts.map(withAccount) };
 }
 
-module.exports = { classify, visibleTo, applyFixes, sampleFolderOf, matchFolder, datasetIndex, accountOf, distance };
+module.exports = { classify, visibleTo, applyFixes };

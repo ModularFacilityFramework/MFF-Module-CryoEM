@@ -275,4 +275,4 @@ function buildRows({ records, folders, looks, stored, gone, layout, unread, inst
   return rows;
 }
 
-module.exports = { buildRows, normaliseRecord, recordState, newestFirst, COUNT_RULES };
+module.exports = { buildRows, normaliseRecord, recordState, COUNT_RULES };

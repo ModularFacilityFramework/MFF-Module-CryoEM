@@ -19,8 +19,7 @@ const { createExportChecks, checkProblem } = require('../export/checks');
 const { createExportStore } = require('../export/store');
 const { createExportRuns, stepLabel, whatToDo } = require('../export/runs');
 const { ACCESS, AGAIN, FINISHED, recipientsOf } = require('../export/mail');
-const { createLookup, ownerProblem, cryosparcUserOf } = require('../export/lookup');
-const { shareProjectNow } = require('../export/sharing');
+const { createLookup, ownerProblem } = require('../export/lookup');
 const { CryosparcError } = require('../cryosparc/client');
 const { createWriter } = require('../export/client');
 const { addAiRoutes } = require('./aiExport');
@@ -806,46 +805,6 @@ function addExportRoutes(router, {
     return res.json({ export: await oneDetail(row.id, req.user) });
   }));
 
-  // Share a project that is there already with one person, from the export screen:
-  // at once, and only ever adding access. The person is an MFF user; their
-  // cryoSPARC user is the one with the same user name, else the same e-mail address
-  router.post('/rawdata/export/projects/:uid/share', guard, express.json(), handle('export share project', async (req, res) => {
-    const no = (error, status = 409) => {
-      console.log(`[cryoem] sharing ${req.params.uid} refused for user ${req.user.id}: ${error}`);
-      return res.status(status).json({ error });
-    };
-    const uid = String(req.params.uid);
-    if (!/^P\d{1,9}$/.test(uid)) return no('That is not a cryoSPARC project number.', 400);
-    const level = (req.body || {}).level;
-    const config = readConfig(coreApi);
-    if (!config.connection) return no(config.connectionProblem);
-    const lists = await lookUp(config, { fresh: true });
-    if (lists.problem) return no(lists.problem);
-    const notTheirs = notFor(req.user, lists, config);
-    if (notTheirs) return no(notTheirs);
-    if (!lists.projects.some(p => p.uid === uid)) return no(`${uid} is not a project MFF may share: it must belong to the account MFF signs in with.`);
-    const accounts = listUsers ? await listUsers() : [];
-    const wanted = accounts.find(u => Number(u.id) === Number((req.body || {}).mffUserId));
-    if (!wanted) return no('That person is not an MFF user.', 404);
-    const person = [wanted.first_name, wanted.last_name].filter(Boolean).join(' ') || wanted.username;
-    const found = cryosparcUserOf(wanted, lists, (config.connection || {}).email);
-    if (found.signedIn) return no(`${person} is the account that owns the project.`);
-    if (!found.id) return no(`${person} has no cryoSPARC user MFF can match: it needs the same user name or the same e-mail address.`);
-    const client = (exporting.clientFor || createWriter)(config.connection);
-    let done;
-    try {
-      done = await shareProjectNow({ client, config, uid, userId: found.id, level });
-    } catch (err) {
-      if (err.status) return no(err.message, err.status);
-      if (err instanceof CryosparcError) return no(err.message, 502);
-      throw err;
-    }
-    console.log(`[cryoem] ${uid}: shared with ${done.login} (${level}) by user ${req.user.id}: ${done.result}`);
-    const again = await lookUp(config, { fresh: true });
-    const project = again.problem ? null : again.projects.find(p => p.uid === uid);
-    return res.json({ result: done.result, shared: project ? project.shared : null });
-  }));
-
   // "Send the finished e-mail again": for an export whose jobs are all finished and
   // whose project is shared (or needed no sharing); mayResend says who may
   router.post('/rawdata/exports/:exportId/resend', guard, handle('export resend e-mail', async (req, res) => {
@@ -919,7 +878,7 @@ function addExportRoutes(router, {
     earlierDiameters, datasetEvidence, runStore, worker: exporting.worker
   });
 
-  return { runs, summaries, datasetEvidence, waker };
+  return { runs, summaries, datasetEvidence };
 }
 
-module.exports = { addExportRoutes, blockedExport, stateWords, EXPORT };
+module.exports = { addExportRoutes };

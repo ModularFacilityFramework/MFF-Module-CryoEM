@@ -317,4 +317,4 @@ function addMethodRoutes(router, { coreApi, data, results, view, manage, handle,
   }));
 }
 
-module.exports = { addMethodRoutes, gridFacts };
+module.exports = { addMethodRoutes };

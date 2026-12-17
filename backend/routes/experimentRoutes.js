@@ -95,10 +95,6 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor 
     }));
   }
 
-  router.get('/facilities', view, handle('list the facilities', async (req, res, conn) => {
-    res.json(await facilities(conn));
-  }));
-
   async function saveFacility(req, res, conn, existing) {
     const made = model.facilityFrom(req.body);
     if (made.error) return res.status(400).json({ error: made.error });

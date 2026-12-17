@@ -219,4 +219,4 @@ function render(candidate, readStack) {
   return { raw, marked: encodeJpeg(pic.rgb, pic.width, pic.height, 90), width: stack.nx, height: stack.ny, markedWidth: pic.width, markedHeight: pic.height };
 }
 
-module.exports = { candidates, render, AREA, PER_LABEL, keyOf, naming };
+module.exports = { candidates, render, AREA, keyOf };

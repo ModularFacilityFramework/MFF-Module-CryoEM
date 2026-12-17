@@ -100,9 +100,7 @@ function createDataRecords(pool, epuJobs) {
     };
   }
 
-  return { find, sessions: folderIds => epu.sessions(folderIds), sessionRow: async id => (await pool.query(
-    'SELECT * FROM cryoem_epu_sessions WHERE id = ?', [id]
-  ))[0] || null };
+  return { find, sessions: folderIds => epu.sessions(folderIds) };
 }
 
 module.exports = { createDataRecords, iso };

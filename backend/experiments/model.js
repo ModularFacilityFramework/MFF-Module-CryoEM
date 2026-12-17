@@ -141,7 +141,7 @@ function missingOf(experiment, lines, facility, report, shipments = [], datasets
 const newestVisitFirst = rows => sortByDate(rows, e => e.start_at, 'desc', (a, b) => b.id - a.id);
 
 module.exports = {
-  newestVisitFirst,
-  STATUSES, DECISIONS, GRID_FIELDS, EXPERIMENT_FIELDS, LINE_FIELDS, FACILITY_FIELDS, FIRST_FACILITIES,
-  SHIPMENT_FIELDS, isDay, experimentFrom, lineFrom, shipmentFrom, placeFrom, facilityFrom, microscopesOf, missingOf
+  newestVisitFirst, EXPERIMENT_FIELDS, LINE_FIELDS, FACILITY_FIELDS, FIRST_FACILITIES,
+  SHIPMENT_FIELDS, isDay, experimentFrom, lineFrom, shipmentFrom, placeFrom, facilityFrom,
+  microscopesOf, missingOf
 };

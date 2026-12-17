@@ -23,8 +23,8 @@ function quickAtLeast(value) {
   while (!quick(n)) n += 2;
   return n;
 }
-export const boxFor = (maxDiameterA, pixelA) => Math.min(2048, Math.max(32, quickAtLeast(BOX_PER_DIAMETER * maxDiameterA / pixelA)));
-export function cropFor(boxPx, pixelA) {
+const boxFor = (maxDiameterA, pixelA) => Math.min(2048, Math.max(32, quickAtLeast(BOX_PER_DIAMETER * maxDiameterA / pixelA)));
+function cropFor(boxPx, pixelA) {
   const crop = Math.max(16, quickAtLeast(boxPx * pixelA / CROP_PIXEL_A));
   return crop < boxPx ? crop : null;
 }
@@ -315,7 +315,7 @@ function pickingMissing(form) {
 // ---- where the work goes, and who has access to it ----
 
 // "Name (login)", or the login alone
-export const personOf = person => (person.name && person.name !== person.login ? `${person.name} (${person.login})` : person.login);
+const personOf = person => (person.name && person.name !== person.login ? `${person.name} (${person.login})` : person.login);
 
 export const ACCESS_WORDS = { read: 'Read-only', full: 'Full access' };
 

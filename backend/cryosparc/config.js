@@ -131,4 +131,4 @@ function readConfig(coreApi) {
   };
 }
 
-module.exports = { readConfig, checkUrl, setting, settingIn, ACTIONS, ENV_FILE, RESTART, NO_SUCH_TABLE, missingTable };
+module.exports = { readConfig, settingIn, NO_SUCH_TABLE, missingTable };

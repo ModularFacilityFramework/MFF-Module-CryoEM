@@ -2,7 +2,7 @@
 import { formatNumber, formatWhen, styles } from './cryosparcFormat';
 import { datesInText } from './dates';
 
-export const STATES = {
+const STATES = {
   never: { label: 'Never scanned', color: 'var(--ink-muted)' },
   scanning: { label: 'Scanning…', color: 'var(--ink)' },
   rescan_waiting: { label: 'Waiting for rescan', color: 'var(--ink)' },
@@ -56,7 +56,7 @@ export const nonMovies = dataset => (dataset.files === null ? null : dataset.fil
 export const lastScan = d => (d.scannedAt ? formatWhen(d.scannedAt) : '');
 
 // what the scanner says of a data folder (scan_state)
-export const FOLDER_SCANS = {
+const FOLDER_SCANS = {
   never: { label: 'Not scanned yet', color: 'var(--ink-muted)' },
   running: { label: 'Scanning…', color: 'var(--ink)' },
   ok: { label: 'Scanned', color: 'var(--ink)' },

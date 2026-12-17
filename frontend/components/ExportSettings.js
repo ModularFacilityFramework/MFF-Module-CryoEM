@@ -97,7 +97,7 @@ function Projects({ coreApi, projects, others = [], chosen, choose }) {
 //   earlier    { found, problem } of earlier diameters, or null while unread
 //   gpu       the server's { gpus } or { problem }, or undefined while unread
 function ExportSettings({
-  coreApi, form, set, values, lists, eer, gain, defects, folder, folded, toggle, group, ownProject, gpu, parent, adopt, earlier
+  coreApi, form, set, values, lists, eer, gain, folder, folded, toggle, group, ownProject, gpu, parent, adopt, earlier
 }) {
   const read = key => values.find(v => v.key === key);
   const tip = (tipKey, words) => <Tip coreApi={coreApi} tab="cryosparc_export" tipKey={tipKey}>{words}</Tip>;

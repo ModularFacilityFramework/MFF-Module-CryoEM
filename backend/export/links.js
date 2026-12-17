@@ -221,4 +221,4 @@ async function withGroups(lists, {
   };
 }
 
-module.exports = { withGroups, placesUnder };
+module.exports = { withGroups };

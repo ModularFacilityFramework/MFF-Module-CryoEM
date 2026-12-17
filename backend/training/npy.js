@@ -227,4 +227,4 @@ function readArray(buf) {
   return { shape, values };
 }
 
-module.exports = { readNpy, npyColumn, readArray, NpyError };
+module.exports = { readNpy, npyColumn, readArray };

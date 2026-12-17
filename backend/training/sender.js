@@ -259,4 +259,4 @@ function createTrainingSender({
   return { pass, store };
 }
 
-module.exports = { createTrainingSender, createTrainingStore, exampleOf, sendExample };
+module.exports = { createTrainingSender };

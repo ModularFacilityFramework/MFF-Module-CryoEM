@@ -555,4 +555,4 @@ function createWriter(connection, { fetchImpl, waitMs, browseWaitMs = BROWSE_WAI
   };
 }
 
-module.exports = { createProbeClient, createWriter, ROUTES, READS, WRITES };
+module.exports = { createProbeClient, createWriter };

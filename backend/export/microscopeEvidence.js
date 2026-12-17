@@ -155,5 +155,6 @@ const WHY = {
 const reason = code => WHY[code] || 'could not be read';
 
 module.exports = {
-  readMicroscopes, ofImageXml, ofSession, ofGains, ofDocument, ofMovie, ofImport, ofRecord, scrub, reason, hideServer, text
+  readMicroscopes, ofImageXml, ofSession, ofGains, ofDocument, ofMovie, ofImport, ofRecord, scrub,
+  reason, hideServer
 };

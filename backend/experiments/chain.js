@@ -151,4 +151,4 @@ function figuresOf(chain) {
   };
 }
 
-module.exports = { orderOf, chainOf, chainView, figuresOf, countsOf };
+module.exports = { chainOf, chainView, figuresOf };

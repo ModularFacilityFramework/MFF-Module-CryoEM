@@ -100,4 +100,4 @@ function linesOf(kind, read, size) {
   return pickLines(text.split(/\r?\n|\r/));
 }
 
-module.exports = { linesOf, pickLines, paragraphsOf, docxXml, MAX_LINES };
+module.exports = { linesOf };

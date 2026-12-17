@@ -186,4 +186,4 @@ function createAiWaker({
   return { tick, start };
 }
 
-module.exports = { createAiWaker, exportEnd, ROUTE, WAITS_MS };
+module.exports = { createAiWaker };

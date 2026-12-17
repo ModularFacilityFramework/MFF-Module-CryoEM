@@ -31,4 +31,4 @@ const holding = (coreApi, pages) => async (req, res, next) => {
   return res.status(403).json({ error: 'You do not have the right to use that.' });
 };
 
-module.exports = { writes, onlyReading, holding, READ_ONLY };
+module.exports = { writes, onlyReading, holding };
