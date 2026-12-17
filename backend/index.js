@@ -17,6 +17,7 @@ const { buildClassifyRouter } = require('./routes/classifyRoutes');
 const { usernameChange } = require('./utils/usernameChange');
 const { stopWithServer } = require('./cryosparc/runWorker');
 const { startTraining } = require('./training/start');
+const { registerDailyReport } = require('./report/daily');
 
 module.exports = function register(coreApi) {
   stopWithServer(coreApi);
@@ -39,6 +40,8 @@ module.exports = function register(coreApi) {
     datasets: rawdataRouter.data.records, counts: rawdataRouter.data.counts, noteEditor: training.noteActor
   }));
   if (coreApi.onUsernameChange) coreApi.onUsernameChange(usernameChange(coreApi));
+  // this module's part of MFF's daily report (core 0.1.379 and later)
+  registerDailyReport(moduleApi);
   return {
     router,
     moduleId: manifest.id,
