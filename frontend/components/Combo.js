@@ -10,7 +10,7 @@ const SHOWN = 8;
 const listStyle = {
   position: 'absolute', zIndex: 20, left: 0, top: '100%', minWidth: '100%', width: 'max-content', maxWidth: '440px',
   margin: '2px 0 0', padding: '4px 0', listStyle: 'none', backgroundColor: 'var(--surface)',
-  border: '1px solid var(--line)', borderRadius: '6px', boxShadow: '0 6px 18px rgba(0, 0, 0, 0.18)', fontSize: '13px'
+  border: '1px solid var(--line)', borderRadius: '6px', boxShadow: '0 6px 18px color-mix(in srgb, var(--chrome) 25%, transparent)', fontSize: '13px'
 };
 const optionStyle = marked => ({
   padding: '5px 10px', cursor: 'pointer', overflowWrap: 'anywhere',

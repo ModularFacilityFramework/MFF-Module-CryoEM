@@ -572,7 +572,7 @@ function CryosparcProjects({ coreApi, data, reload, canManage, renderActions, re
         <div data-bulk="groups" style={{
           position: 'sticky', bottom: 0, zIndex: 5, marginTop: '12px', padding: '10px 14px', borderRadius: '8px',
           display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center',
-          border: '2px solid var(--brand)', backgroundColor: 'var(--surface)', boxShadow: '0 -4px 16px rgba(0, 0, 0, 0.15)'
+          border: '2px solid var(--brand)', backgroundColor: 'var(--surface)', boxShadow: '0 -4px 16px color-mix(in srgb, var(--chrome) 20%, transparent)'
         }}>
           <strong style={{ fontSize: '14px' }}>{ticked.length} ticked</strong>
           <span style={small}>Give them the group</span>

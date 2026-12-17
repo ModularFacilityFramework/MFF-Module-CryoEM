@@ -128,7 +128,7 @@ function MffProjectShown({ p, byId, problem }) {
     <>
       <div><strong>{chosen.name}</strong></div>
       {problem
-        ? <div style={{ ...small, color: 'var(--status-error, #b42318)' }} data-name-problem>Not an MFF project yet: {problem}</div>
+        ? <div style={{ ...small, color: 'var(--danger)' }} data-name-problem>Not an MFF project yet: {problem}</div>
         : <div style={small} data-new-name-shown>Not an MFF project yet: MFF creates it when this list is read again.</div>}
       <div style={small}>by {chosen.byName}, {formatDateTime(chosen.at)}</div>
     </>
@@ -866,7 +866,7 @@ function CryosparcClassification({ coreApi }) {
           {canEdit && tickedCount > 0 && (
             <div data-bulk={part} style={{
               position: 'sticky', bottom: 0, zIndex: 5, marginTop: '12px', padding: '10px 14px', borderRadius: '8px',
-              border: '2px solid var(--brand)', backgroundColor: 'var(--surface)', boxShadow: '0 -4px 16px rgba(0, 0, 0, 0.15)'
+              border: '2px solid var(--brand)', backgroundColor: 'var(--surface)', boxShadow: '0 -4px 16px color-mix(in srgb, var(--chrome) 20%, transparent)'
             }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-start' }}>
                 <strong style={{ fontSize: '14px', alignSelf: 'center' }}>{tickedCount} ticked</strong>

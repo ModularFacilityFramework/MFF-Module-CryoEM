@@ -121,7 +121,6 @@ function ExperimentMethods({ coreApi, data }) {
     act(coreApi.api.post(`${base}/take`, { line_id: lineId, version: current.version }), drop);
   };
   const discard = () => {
-    if (!window.confirm('Throw the AI draft away?')) return;
     act(coreApi.api.post(`${base}/discard`, { line_id: lineId }));
   };
 

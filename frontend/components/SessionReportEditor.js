@@ -290,9 +290,7 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
     });
   }
 
-  function removeSample(sample, index) {
-    const has = images.some(i => i.sample_key === sample.key) || sample.paragraph;
-    if (has && !window.confirm(`Remove ${sample.name || `dataset ${index + 1}`}? Its paragraph and pictures go when you save.`)) return;
+  function removeSample(sample) {
     change(d => ({ ...d, samples: d.samples.filter(s => s.key !== sample.key) }));
   }
 

@@ -5,6 +5,8 @@
 // not open for others.
 import React, { useEffect, useRef, useState } from 'react';
 
+// Written colours on purpose, not the theme's: this is a printed page, white with
+// black lines also in dark mode, and what Copy pastes has no theme to read.
 const page = { backgroundColor: '#ffffff', color: '#222222', fontFamily: 'Arial, sans-serif', fontSize: '10pt', padding: '16px', maxWidth: '640px', border: '1px solid var(--line)', borderRadius: '4px', overflowX: 'auto' };
 const headingStyle = { fontSize: '12pt', fontWeight: 500, margin: '0 0 10px' };
 const cell = { border: '1px solid #000000', padding: '2px 6px', fontSize: '9pt', verticalAlign: 'middle', textAlign: 'left' };
