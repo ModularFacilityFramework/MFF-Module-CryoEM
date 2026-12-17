@@ -148,8 +148,10 @@ function dailyReport(coreApi, { log = console } = {}) {
     const ofDay = found.filter(m => m.at >= start);
     const total = ofDay.reduce((sum, m) => sum + m.n, 0);
     const sessions = new Set(ofDay.map(m => m.dataset)).size;
-    // raw data folders not looked at since the day ended
-    const behind = raw.filter(f => !(LOOKED.includes(f.scanState) && f.scanStartedAt >= end)).length;
+    // "today so far", asked for by hand: a scan made today is as late as can be
+    const today = shownDay(from) === shownDay(new Date());
+    // raw data folders not looked at since the day ended (today: not looked at today)
+    const behind = raw.filter(f => !(LOOKED.includes(f.scanState) && f.scanStartedAt >= (today ? start : end))).length;
 
     const [waiting, jobs, scans, exports, aiJobs] = await Promise.all([
       waitingSessions(epu, start, end, new Set(ofDay.map(m => m.name))),
@@ -170,11 +172,12 @@ function dailyReport(coreApi, { log = console } = {}) {
 
     const day = shownDay(from);
     const amounts = `${some(sessions, 'session')} and ${some(total, 'movie')}`;
-    const unscanned = `${count(behind)} of ${some(raw.length, 'raw data folder')} not scanned since`;
+    const unscanned = `${count(behind)} of ${some(raw.length, 'raw data folder')} not scanned ${today ? 'today' : 'since'}`;
+    const when = today ? `so far on ${day}` : `on ${day}`;
     let collected;
     if (!raw.length) collected = `Movies of ${day} are not counted: no raw data folder is added`;
-    else if (!behind) collected = `${amounts} collected on ${day}`;
-    else if (total) collected = `At least ${amounts} collected on ${day} (${unscanned})`;
+    else if (!behind) collected = `${amounts} collected ${when}`;
+    else if (total) collected = `At least ${amounts} collected ${when} (${unscanned})`;
     else collected = `No movie count for ${day} yet (${unscanned})`;
     if (waiting) collected += `, ${some(waiting, 'session')} in the EPU folders not copied yet`;
     const unknown = !raw.length || (behind && !total);
