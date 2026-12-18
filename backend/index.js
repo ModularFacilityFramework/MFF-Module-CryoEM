@@ -18,9 +18,11 @@ const { usernameChange } = require('./utils/usernameChange');
 const { stopWithServer } = require('./cryosparc/runWorker');
 const { startTraining } = require('./training/start');
 const { registerDailyReport } = require('./report/daily');
+const { setCoreDates } = require('./utils/dates');
 
 module.exports = function register(coreApi) {
   stopWithServer(coreApi);
+  setCoreDates(coreApi.dates);
   const moduleApi = { ...coreApi, pool: createPool(coreApi) };
   const router = express.Router();
   router.use(buildSampleRouter(moduleApi));

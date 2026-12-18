@@ -7,7 +7,6 @@
 // its own lease and carries on, and otherwise it runs out within two minutes.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText } from '../temcontrolFeed';
-import { formatClock } from '../dates';
 
 const RENEW_EVERY_MS = 30000;
 // "in use": mouse, keyboard or touch within this time
@@ -153,12 +152,12 @@ export function useControl(api, state, refresh) {
   };
 }
 
-function headline(control, lease) {
-  if (control === 'mine') return `You have control (until ${formatClock(lease.remote.expires)}).`;
-  if (control === 'other') return `${lease.remote.holder} has control (until ${formatClock(lease.remote.expires)}).`;
+function headline(control, lease, dates) {
+  if (control === 'mine') return `You have control (until ${dates.formatTime(lease.remote.expires)}).`;
+  if (control === 'other') return `${lease.remote.holder} has control (until ${dates.formatTime(lease.remote.expires)}).`;
   if (control === 'free') return 'Nobody has remote control.';
   if (control === 'local') {
-    const since = formatClock(lease.local.since);
+    const since = dates.formatTime(lease.local.since);
     const who = [lease.local.by, since ? `since ${since}` : ''].filter(Boolean).join(', ');
     return `Local operator has control${who ? ` (${who})` : ''}.`;
   }
@@ -178,7 +177,7 @@ export function ControlPanel({ coreApi, state, controls, canWrite = true }) {
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px', fontSize: '13px' }}>
         <span aria-hidden="true"
           style={{ width: '14px', height: '14px', borderRadius: '50%', flexShrink: 0, backgroundColor: COLOURS[control] }} />
-        <strong role="status">{headline(control, lease)}</strong>
+        <strong role="status">{headline(control, lease, coreApi.dates)}</strong>
         {control === 'mine' ? (
           <button type="button" style={busy ? offButtonStyle : buttonStyle} disabled={!!busy} onClick={release}>
             {busy === 'release' ? 'Releasing…' : 'Release control'}

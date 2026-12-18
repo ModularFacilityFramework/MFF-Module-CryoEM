@@ -8,7 +8,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useStatus, useStream, errorText } from '../temcontrolFeed';
 import { ControlPanel, useControl, controlBlock } from './TemControlControl';
-import { datesInText, formatClock, formatDateTimeSeconds } from '../dates';
+import { datesInText } from '../dates';
 
 const sectionStyle = { border: '1px solid var(--line)', borderRadius: '4px', padding: '12px 16px', marginBottom: '16px' };
 const headingStyle = { margin: '0 0 10px', fontSize: '14px' };
@@ -47,12 +47,15 @@ const isString = v => typeof v === 'string';
 const isDrafts = v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every(isString);
 const isKeyList = v => Array.isArray(v) && v.every(isString);
 
+// day, month, year and the time with seconds
+const seconds = (value, dates) => `${dates.formatDate(value)} ${dates.formatTime(value)}`;
+
 function formatTime(value, dates) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return datesInText(String(value || ''));
-  const withMs = `${formatClock(date)}.${String(date.getMilliseconds()).padStart(3, '0')}`;
+  const withMs = `${dates.formatTime(date)}.${String(date.getMilliseconds()).padStart(3, '0')}`;
   // today's entries need no date
-  return dates.formatDate(date) === dates.formatDate(new Date()) ? withMs : formatDateTimeSeconds(date);
+  return dates.formatDate(date) === dates.formatDate(new Date()) ? withMs : seconds(date, dates);
 }
 
 function whenText(value, dates) {
@@ -390,7 +393,7 @@ function StreamList({ coreApi, feed }) {
               return (
                 <React.Fragment key={key}>
                   <tr>
-                    <td style={tdStyle} title={formatDateTimeSeconds(row.time)}>{formatTime(row.time, coreApi.dates)}</td>
+                    <td style={tdStyle} title={seconds(row.time, coreApi.dates)}>{formatTime(row.time, coreApi.dates)}</td>
                     <td style={tdStyle}>{row.seq}</td>
                     <td style={{ ...tdStyle, color: typeColour(row.entry), fontWeight: 'bold' }}>{row.type}</td>
                     <td style={tdStyle}>{row.command}</td>
