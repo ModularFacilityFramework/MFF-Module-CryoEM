@@ -38,14 +38,13 @@ const dayRange = (dates, f) => [dates.formatDate(f.start), dates.formatDate(f.en
 function FormsList({ coreApi, selection, proposals, reports, reportsError, proposal, openReport, newReport, removeReport, exportReport, busy }) {
   const scope = pageScope(selection);
   const [typeFilter, setTypeFilter] = coreApi.usePageState(`cryoem.forms.${scope}.type`, 'all', ['all', ...Object.keys(TYPES)]);
-  const [search, setSearch] = coreApi.usePageState(`cryoem.forms.${scope}.search`, '', v => typeof v === 'string');
   const [choosing, setChoosing] = useState(false);
 
   const all = mergeForms(proposals, reports).filter(f => inSelectedProject(f.record, selection));
-  const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = all.filter(f => (typeFilter === 'all' || f.type === typeFilter) &&
-    words.every(w => [TYPES[f.type].label, f.title, f.session, f.owner, statusLabel(f.status), dayRange(coreApi.dates, f)].join(' ').toLowerCase().includes(w)));
-  const table = coreApi.useSortedRows(shown, COLUMNS, { rememberAs: 'cryoem.forms.list', defaultSort: null });
+  const filtered = all.filter(f => typeFilter === 'all' || f.type === typeFilter);
+  const search = coreApi.useSearchedRows(filtered, { rememberAs: `cryoem.forms.${scope}.list`,
+    text: f => [TYPES[f.type].label, f.title, f.session, f.owner, statusLabel(f.status), dayRange(coreApi.dates, f)].join(' ') });
+  const table = coreApi.useSortedRows(search.rows, COLUMNS, { rememberAs: 'cryoem.forms.list', defaultSort: null });
 
   const start = type => {
     setChoosing(false);
@@ -67,8 +66,7 @@ function FormsList({ coreApi, selection, proposals, reports, reportsError, propo
           <option value="all">All types</option>
           {Object.entries(TYPES).map(([key, type]) => <option key={key} value={key}>{type.label}</option>)}
         </select>
-        <input className="mff-input" style={{ width: '240px' }} type="search" value={search} onChange={e => setSearch(e.target.value)}
-          placeholder="Search title, session, owner…" aria-label="Search the forms" />
+        <coreApi.ui.SearchBox search={search} placeholder="Search title, session, owner…" />
         <coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="new_form" />
       </div>
       {choosing && selection.canCreate !== false && (

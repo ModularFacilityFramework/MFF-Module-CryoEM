@@ -5,7 +5,6 @@ import React, { useState } from 'react';
 import { errorText } from '../cryosparcFeed';
 import { formatNumber } from '../cryosparcFormat';
 import { Head, Badge, row, datesInText } from './ExportParts';
-import { useListSearch, hasWords } from '../listSearch';
 
 const COLUMNS = {
   asked: { value: e => e.createdAt, type: 'date' },
@@ -223,9 +222,9 @@ function One({ coreApi, item, onChanged }) {
 
 //   open, setOpen   the export chosen to be open; 0 for none, null for no choice
 function ExportHistory({ coreApi, exports: list, onChanged, open, setOpen }) {
-  const { words, box } = useListSearch(coreApi, 'cryoem.rawdata.export.historySearch', 'Search person, project, state…', 'Search the exports');
-  const found = list.filter(e => hasWords(words, e.createdByName, e.state.label, e.projectUid, e.workspaceUid, coreApi.dates.formatDateTime(e.createdAt)));
-  const table = coreApi.useSortedRows(found, COLUMNS, { rememberAs: 'cryoem.rawdata.export.history', defaultSort: null });
+  const search = coreApi.useSearchedRows(list, { rememberAs: 'cryoem.rawdata.export.historyList',
+    text: e => [e.createdByName, e.state.label, e.projectUid, e.workspaceUid, coreApi.dates.formatDateTime(e.createdAt)].join(' ') });
+  const table = coreApi.useSortedRows(search.rows, COLUMNS, { rememberAs: 'cryoem.rawdata.export.history', defaultSort: null });
   // the one chosen; with no choice, or one that is gone, an unfinished one, else
   // one whose project MFF did not share
   const shown = open === 0 || list.some(e => e.id === open) ? open
@@ -233,8 +232,8 @@ function ExportHistory({ coreApi, exports: list, onChanged, open, setOpen }) {
       list.find(e => e.sharing && e.sharing.state === 'held') || (list[0] && list[0].status === 'failed' ? list[0] : {})).id;
   return (
     <div>
-    <div className="mff-toolbar">{box}</div>
-    {!found.length && <div className="mff-hint">No export matches the search.</div>}
+    <div className="mff-toolbar"><coreApi.ui.SearchBox search={search} placeholder="Search person, project, state…" /></div>
+    {!search.rows.length && <div className="mff-hint">No export matches the search.</div>}
     <div className="mff-table-wrap">
       <table className="mff-table" style={{ minWidth: '520px' }}>
         <thead>

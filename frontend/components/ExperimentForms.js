@@ -6,7 +6,6 @@ import React, { useEffect, useState } from 'react';
 import ProposalTab, { STATUSES } from './ProposalTab';
 import SessionReportEditor from './SessionReportEditor';
 import { downloadBlob } from '../download';
-import { useListSearch, hasWords } from '../listSearch';
 import { DECISIONS, wordOf, messageOf } from '../experimentFormat';
 
 const statusOf = value => wordOf(STATUSES, value);
@@ -38,9 +37,9 @@ function ExperimentForms({ coreApi, data, canManage, onChanged, onReload }) {
   const [busy, setBusy] = useState(false);
   const mayMake = canManage && forms.may_make;
   const { ProjectPicker } = coreApi.ui;
-  const { words, box } = useListSearch(coreApi, `cryoem.experiments.formSearch.${experiment.id}`, 'Search sample, proposal…', 'Search the samples');
-  const shownLines = lines.filter(l => hasWords(words, l.name, wordOf(DECISIONS, l.decision), l.proposal ? `${l.proposal.title} ${statusOf(l.proposal.status)} ${l.proposal.project_label}` : ''));
-  const table = coreApi.useSortedRows(shownLines, COLUMNS, { rememberAs: 'cryoem.experiments.forms', defaultSort: null });
+  const search = coreApi.useSearchedRows(lines, { rememberAs: `cryoem.experiments.formList.${experiment.id}`,
+    text: l => [l.name, wordOf(DECISIONS, l.decision), l.proposal ? `${l.proposal.title} ${statusOf(l.proposal.status)} ${l.proposal.project_label}` : ''].join(' ') });
+  const table = coreApi.useSortedRows(search.rows, COLUMNS, { rememberAs: 'cryoem.experiments.forms', defaultSort: null });
 
   useEffect(() => {
     if (!mayMake || open) return;
@@ -132,7 +131,7 @@ function ExperimentForms({ coreApi, data, canManage, onChanged, onReload }) {
       {showProposals && (
         <div className="mff-box">
           <h4 className="mff-box-title">eBIC sample proposals</h4>
-          {lines.length > 0 && <div className="mff-toolbar">{box}</div>}
+          {lines.length > 0 && <div className="mff-toolbar"><coreApi.ui.SearchBox search={search} placeholder="Search sample, proposal…" /></div>}
           {!lines.length ? <div className="mff-hint">Add samples first, on the Samples sub-tab.</div> : !table.rows.length ? <div className="mff-hint">No sample matches the search.</div> : (
             <div className="mff-table-wrap">
               <table className="mff-table">

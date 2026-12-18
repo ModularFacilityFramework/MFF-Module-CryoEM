@@ -2,7 +2,6 @@
 // a person chose, with the figures read from cryoSPARC.
 import React, { useCallback, useEffect, useState } from 'react';
 import { messageOf } from '../experimentFormat';
-import { useListSearch, hasWords } from '../listSearch';
 
 const figure = (d, key) => (d.chosen && d.chosen.figures[key] !== undefined && d.chosen.figures[key] !== null ? d.chosen.figures[key] : '');
 const where = d => (d.chosen ? [d.chosen.project, d.chosen.workspace, d.chosen.job].filter(Boolean).join(' ') : '');
@@ -80,8 +79,9 @@ function ExperimentResults({ coreApi, data, canManage }) {
   const [changing, setChanging] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const { words, box } = useListSearch(coreApi, `cryoem.experiments.resultSearch.${data.experiment.id}`, 'Search dataset, sample…', 'Search the datasets');
-  const table = coreApi.useSortedRows(((shown && shown.datasets) || []).filter(d => hasWords(words, d.label, d.sample)), COLUMNS, { rememberAs: 'cryoem.experiments.results', defaultSort: null });
+  const search = coreApi.useSearchedRows((shown && shown.datasets) || [], { rememberAs: `cryoem.experiments.resultList.${data.experiment.id}`,
+    text: d => [d.label, d.sample].join(' ') });
+  const table = coreApi.useSortedRows(search.rows, COLUMNS, { rememberAs: 'cryoem.experiments.results', defaultSort: null });
 
   const load = useCallback(() => coreApi.api.get(`${base}/results`)
     .then(res => { setShown(res.data); setError(''); })
@@ -153,7 +153,7 @@ function ExperimentResults({ coreApi, data, canManage }) {
 
   return (
     <div>
-      <div className="mff-toolbar">{box}</div>
+      <div className="mff-toolbar"><coreApi.ui.SearchBox search={search} placeholder="Search dataset, sample…" /></div>
       {error && openId === null && <div className="mff-error" role="alert">{error}</div>}
       {!shown.datasets.length ? <div className="mff-hint">Add the datasets first, on the Data sub-tab.</div> : !table.rows.length ? <div className="mff-hint">No dataset matches the search.</div> : (
         <div className="mff-table-wrap">

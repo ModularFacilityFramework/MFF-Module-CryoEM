@@ -5,7 +5,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Day } from './When';
 import { timeOf } from '../dates';
-import { useListSearch, hasWords } from '../listSearch';
 import { KINDS, wordOf, isStale, messageOf } from '../experimentFormat';
 
 const TYPED = [['downloaded_on', 'Downloaded'], ['copied_on', 'Copied to the data store'], ['exported_on', 'Sent to cryoSPARC']];
@@ -69,9 +68,10 @@ function ExperimentData({ coreApi, data, canManage }) {
   const [bad, setBad] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const { words, box } = useListSearch(coreApi, `cryoem.experiments.dataSearch.${experiment.id}`, 'Search dataset, sample…', 'Search the datasets');
   const all = (shown && shown.datasets) || [];
-  const table = coreApi.useSortedRows(all.filter(d => hasWords(words, d.label, d.sample, wordOf(KINDS, d.kind))), COLUMNS, { rememberAs: 'cryoem.experiments.data', defaultSort: null });
+  const search = coreApi.useSearchedRows(all, { rememberAs: `cryoem.experiments.dataList.${experiment.id}`,
+    text: d => [d.label, d.sample, wordOf(KINDS, d.kind)].join(' ') });
+  const table = coreApi.useSortedRows(search.rows, COLUMNS, { rememberAs: 'cryoem.experiments.data', defaultSort: null });
 
   const load = useCallback(() => coreApi.api.get(`${base}/data`)
     .then(res => { setShown(res.data); setError(''); })
@@ -245,7 +245,7 @@ function ExperimentData({ coreApi, data, canManage }) {
     <div>
       <div className="mff-toolbar">
         {canManage && <button type="button" className="mff-btn mff-btn-primary" onClick={() => setAdding(EMPTY)}>+ Add dataset</button>}
-        {box}
+        <coreApi.ui.SearchBox search={search} placeholder="Search dataset, sample…" />
       </div>
       {error && adding === null && openId === null && <div className="mff-error" role="alert">{error}</div>}
       {canManage && adding !== null && addForm()}

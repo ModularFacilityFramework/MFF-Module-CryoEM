@@ -1,7 +1,6 @@
 // The Samples sub-tab of an experiment: one line per sample, of any project,
 // with the decision and the grid preparation.
 import React, { useEffect, useState } from 'react';
-import { useListSearch, hasWords } from '../listSearch';
 import { DECISIONS, GRID_FIELDS, wordOf, experimentName, isStale, messageOf } from '../experimentFormat';
 
 const COLUMNS = {
@@ -29,7 +28,6 @@ const gridStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minm
 function AddSamples({ coreApi, experimentId, onAdded, onClose }) {
   const [choices, setChoices] = useState(null);
   const [error, setError] = useState('');
-  const [search, setSearch] = coreApi.usePageState('cryoem.experiments.sampleSearch', '', v => typeof v === 'string');
   const [ticked, setTicked] = useState([]);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -37,9 +35,9 @@ function AddSamples({ coreApi, experimentId, onAdded, onClose }) {
       .then(res => setChoices(res.data))
       .catch(err => { setChoices([]); setError(messageOf(err)); });
   }, [coreApi.api, experimentId]);
-  const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = (choices || []).filter(s => words.every(w => `${s.name} ${s.owner_name} ${s.project_label}`.toLowerCase().includes(w)));
-  const table = coreApi.useSortedRows(shown, CHOICE_COLUMNS, { rememberAs: 'cryoem.experiments.choices', defaultSort: null });
+  const search = coreApi.useSearchedRows(choices || [], { rememberAs: 'cryoem.experiments.sampleChoices',
+    text: s => [s.name, s.owner_name, s.project_label].join(' ') });
+  const table = coreApi.useSortedRows(search.rows, CHOICE_COLUMNS, { rememberAs: 'cryoem.experiments.choices', defaultSort: null });
   const toggle = id => setTicked(list => (list.includes(id) ? list.filter(i => i !== id) : [...list, id]));
 
   function add() {
@@ -58,8 +56,7 @@ function AddSamples({ coreApi, experimentId, onAdded, onClose }) {
         </button>
       ]}>
       <div className="mff-toolbar">
-        <input className="mff-input" style={{ width: '240px' }} type="search" placeholder="Search sample, owner, project…" value={search}
-          aria-label="Search the samples to add" onChange={e => setSearch(e.target.value)} />
+        <coreApi.ui.SearchBox search={search} placeholder="Search sample, owner, project…" />
       </div>
       {error && <div className="mff-error" role="alert">{error}</div>}
       {choices === null ? <div className="mff-hint">Loading…</div> : (
@@ -100,9 +97,9 @@ function ExperimentSamples({ coreApi, data, experiments, canManage, onChanged, o
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [copyTo, setCopyTo] = useState('');
-  const { words, box } = useListSearch(coreApi, `cryoem.experiments.lineSearch.${experiment.id}`, 'Search sample, owner, project…', 'Search the samples of this experiment');
-  const shownLines = lines.filter(l => hasWords(words, l.name, l.owner_name, l.project_label, wordOf(DECISIONS, l.decision), l.grid_type));
-  const table = coreApi.useSortedRows(shownLines, COLUMNS, { rememberAs: 'cryoem.experiments.samples', defaultSort: null });
+  const search = coreApi.useSearchedRows(lines, { rememberAs: `cryoem.experiments.lineList.${experiment.id}`,
+    text: l => [l.name, l.owner_name, l.project_label, wordOf(DECISIONS, l.decision), l.grid_type].join(' ') });
+  const table = coreApi.useSortedRows(search.rows, COLUMNS, { rememberAs: 'cryoem.experiments.samples', defaultSort: null });
   // a saved open line that is gone shows nothing
   const editing = lines.find(l => l.id === openLine);
 
@@ -190,7 +187,7 @@ function ExperimentSamples({ coreApi, data, experiments, canManage, onChanged, o
     <div>
       <div className="mff-toolbar">
         {canManage && <button type="button" className="mff-btn mff-btn-primary" onClick={() => setAdding(true)}>+ Add samples</button>}
-        {box}
+        <coreApi.ui.SearchBox search={search} placeholder="Search sample, owner, project…" />
       </div>
       {adding && canManage && <AddSamples coreApi={coreApi} experimentId={experiment.id} onAdded={onChanged} onClose={() => setAdding(false)} />}
       {error && <div className="mff-error" role="alert">{error}</div>}

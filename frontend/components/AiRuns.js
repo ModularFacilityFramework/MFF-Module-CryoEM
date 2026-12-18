@@ -5,7 +5,6 @@
 // is open, whether the section is folded and the sorting are page state.
 import React, { useEffect, useState } from 'react';
 import { errorText } from '../cryosparcFeed';
-import { useListSearch, hasWords } from '../listSearch';
 
 const EVERY_MS = 30 * 1000;
 const RUN_STATES = { running: 'AI is carrying on', stopped: 'Stopped', done: 'Finished' };
@@ -168,9 +167,9 @@ function AiRuns({ coreApi }) {
     return () => { stopped = true; clearTimeout(timer); };
   }, [api, again]);
 
-  const { words, box } = useListSearch(coreApi, 'cryoem.rawdata.airunsSearch', 'Search dataset, project…', 'Search the AI runs');
-  const found = (runs || []).filter(r => hasWords(words, r.dataset, placeOf(r), RUN_STATES[r.status] || r.status, coreApi.dates.formatDateTime(r.startedAt)));
-  const table = coreApi.useSortedRows(found, COLUMNS, { rememberAs: 'cryoem.rawdata.airuns', defaultSort: null });
+  const search = coreApi.useSearchedRows(runs || [], { rememberAs: 'cryoem.rawdata.airunsList',
+    text: r => [r.dataset, placeOf(r), RUN_STATES[r.status] || r.status, coreApi.dates.formatDateTime(r.startedAt)].join(' ') });
+  const table = coreApi.useSortedRows(search.rows, COLUMNS, { rememberAs: 'cryoem.rawdata.airuns', defaultSort: null });
   const stop = id => {
     api.post(`/cryoem/rawdata/ai-runs/${id}/stop`)
       .then(() => setAgain(n => n + 1))
@@ -188,8 +187,8 @@ function AiRuns({ coreApi }) {
       {problem && <div className="mff-error" role="alert">{problem}</div>}
       {!folded && !!(runs && runs.length) && (
         <div style={{ overflowX: 'auto', marginTop: '8px' }}>
-          <div className="mff-toolbar">{box}</div>
-          {!found.length && <div className="mff-hint">No run matches the search.</div>}
+          <div className="mff-toolbar"><coreApi.ui.SearchBox search={search} placeholder="Search dataset, project…" /></div>
+          {!search.rows.length && <div className="mff-hint">No run matches the search.</div>}
           <table className="mff-table" style={{ minWidth: '520px' }}>
             <thead>
               <tr>

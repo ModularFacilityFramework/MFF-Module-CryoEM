@@ -10,7 +10,6 @@ import {
   CreateTask, InfoNote, MoveField, NewRecordProject, ReadOnlyNote, WarningNote, WriteButton,
   inSelectedProject, isReadOnly, movedMessage, pageScope, refreshTabs, useEarlierDraft
 } from '../projects';
-import { useListSearch, hasWords } from '../listSearch';
 
 const SYMMETRY_OPTIONS = [
   'C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11', 'C12',
@@ -297,9 +296,9 @@ function SampleTab({ coreApi, selection }) {
   // the saved sample being edited (null for a new one)
   const record = typeof editing === 'number' && samples ? samples.find(s => s.id === editing) || null : null;
   const visible = (samples || []).filter(s => inSelectedProject(s, selection));
-  const { words, box } = useListSearch(coreApi, `cryoem.sample.${scope}.search`, 'Search acronym, composition…', 'Search the samples');
-  const found = visible.filter(s => hasWords(words, s.acronym, s.composition_summary, s.nomenclature, s.stoichiometry_code, s.symmetry, LEFTOVER_LABELS[s.leftover_disposition]));
-  const table = coreApi.useSortedRows(found, SAMPLE_COLUMNS, { rememberAs: 'cryoem.sample.samples', defaultSort: null });
+  const search = coreApi.useSearchedRows(visible, { rememberAs: `cryoem.sample.${scope}.list`,
+    text: s => [s.acronym, s.composition_summary, s.nomenclature, s.stoichiometry_code, s.symmetry, LEFTOVER_LABELS[s.leftover_disposition]].join(' ') });
+  const table = coreApi.useSortedRows(search.rows, SAMPLE_COLUMNS, { rememberAs: 'cryoem.sample.samples', defaultSort: null });
 
   function loadSamples() {
     api.get('/cryoem/samples')
@@ -378,7 +377,7 @@ function SampleTab({ coreApi, selection }) {
         <CreateTask coreApi={coreApi} selection={selection}>
           <button type="button" className="mff-btn mff-btn-accent" onClick={startNew}>+ New Sample</button>
         </CreateTask>
-        {box}
+        <coreApi.ui.SearchBox search={search} placeholder="Search acronym, composition…" />
       </div>
 
       {editing === 'new' && (
@@ -388,7 +387,7 @@ function SampleTab({ coreApi, selection }) {
         <SampleForm coreApi={coreApi} selection={selection} record={record} form={form} setForm={setForm} onSave={handleSave} onCancel={cancelEdit} saving={saving} error={formError} />
       )}
 
-      {found.length === 0 ? (
+      {search.rows.length === 0 ? (
         <div className="mff-empty">{visible.length ? 'No sample matches the search.' : (selection.isTemplate ? 'No samples from before projects.' : 'No samples in this project yet.')}</div>
       ) : (
         <div className="mff-table-wrap">

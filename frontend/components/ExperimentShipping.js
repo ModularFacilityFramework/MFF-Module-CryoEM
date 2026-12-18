@@ -2,7 +2,6 @@
 // sample is in which puck and slot. Left empty where nothing travels.
 import React, { useState } from 'react';
 import { Day } from './When';
-import { useListSearch, hasWords } from '../listSearch';
 import { DECISIONS, wordOf, isStale, messageOf } from '../experimentFormat';
 
 const DAYS = [['sent_on', 'Sent'], ['arrived_on', 'Arrived'], ['returned_on', 'Returned']];
@@ -63,9 +62,9 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
     const parcel = shipments.find(s => s.id === Number(place.shipment_id));
     return { ...l, parcel: parcel ? parcel.label : '', place };
   });
-  const { words, box } = useListSearch(coreApi, `cryoem.experiments.placeSearch.${experiment.id}`, 'Search sample, parcel, puck…', 'Search the samples in parcels');
-  const foundPlaces = travelling.filter(l => hasWords(words, l.name, wordOf(DECISIONS, l.decision), l.parcel, l.place.puck, l.place.slot));
-  const placeTable = coreApi.useSortedRows(foundPlaces, PLACE_COLUMNS, { rememberAs: 'cryoem.experiments.places', defaultSort: null });
+  const search = coreApi.useSearchedRows(travelling, { rememberAs: `cryoem.experiments.placeList.${experiment.id}`,
+    text: l => [l.name, wordOf(DECISIONS, l.decision), l.parcel, l.place.puck, l.place.slot].join(' ') });
+  const placeTable = coreApi.useSortedRows(search.rows, PLACE_COLUMNS, { rememberAs: 'cryoem.experiments.places', defaultSort: null });
   const changed = travelling.filter(l => !samePlace(l.place, placeOf(l)));
   const taken = travelling.filter(l => l.place.puck && l.place.slot)
     .map(l => `${l.place.shipment_id}|${l.place.puck.trim().toLowerCase()}|${l.place.slot.trim().toLowerCase()}`);
@@ -164,8 +163,8 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
         <h4 className="mff-box-title">Which sample is where</h4>
         {!travelling.length ? <div className="mff-hint">Add samples first, on the Samples sub-tab.</div> : (
           <>
-            <div className="mff-toolbar">{box}</div>
-            {!foundPlaces.length && <div className="mff-hint">No sample matches the search.</div>}
+            <div className="mff-toolbar"><coreApi.ui.SearchBox search={search} placeholder="Search sample, parcel, puck…" /></div>
+            {!search.rows.length && <div className="mff-hint">No sample matches the search.</div>}
             <div className="mff-table-wrap">
               <table className="mff-table" aria-label="Which sample is where">
                 <thead>

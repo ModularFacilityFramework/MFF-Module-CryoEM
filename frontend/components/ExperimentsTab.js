@@ -28,7 +28,6 @@ const isText = v => typeof v === 'string';
 
 function ExperimentsTab({ coreApi, canManage }) {
   const [open, setOpen] = coreApi.usePageState('cryoem.experiments.open', null, v => v === null || Number.isInteger(v));
-  const [search, setSearch] = coreApi.usePageState('cryoem.experiments.search', '', isText);
   const [facility, setFacility] = coreApi.usePageState('cryoem.experiments.facility', '', isText);
   const [status, setStatus] = coreApi.usePageState('cryoem.experiments.status', '', ['', ...STATUSES.map(s => s[0])]);
   const [showFacilities, setShowFacilities] = coreApi.usePageState('cryoem.experiments.facilitiesOpen', false, v => typeof v === 'boolean');
@@ -48,12 +47,12 @@ function ExperimentsTab({ coreApi, canManage }) {
 
   const all = (data && data.experiments) || [];
   const facilities = (data && data.facilities) || [];
-  const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   // a saved filter on a facility that is gone shows all
   const chosen = facilities.some(f => String(f.id) === facility) ? facility : '';
-  const shown = all.filter(e => (!chosen || String(e.facility_id) === chosen) && (!status || e.status === status) &&
-    words.every(w => [e.facility_name, e.visit, e.title, e.microscope, e.led_by, wordOf(STATUSES, e.status), dayRange(e, coreApi.dates)].join(' ').toLowerCase().includes(w)));
-  const table = coreApi.useSortedRows(shown, COLUMNS, { rememberAs: 'cryoem.experiments.list', defaultSort: null });
+  const filtered = all.filter(e => (!chosen || String(e.facility_id) === chosen) && (!status || e.status === status));
+  const search = coreApi.useSearchedRows(filtered, { rememberAs: 'cryoem.experiments.listSearch',
+    text: e => [e.facility_name, e.visit, e.title, e.microscope, e.led_by, wordOf(STATUSES, e.status), dayRange(e, coreApi.dates)].join(' ') });
+  const table = coreApi.useSortedRows(search.rows, COLUMNS, { rememberAs: 'cryoem.experiments.list', defaultSort: null });
 
   if (!data) return error ? <div className="mff-error" role="alert">{error}</div> : <div className="mff-hint">Loading…</div>;
   if (open !== null) {
@@ -76,8 +75,7 @@ function ExperimentsTab({ coreApi, canManage }) {
       {error && <div className="mff-error" role="alert">{error}</div>}
       <div className="mff-toolbar">
         {canManage && <button type="button" className="mff-btn mff-btn-primary" onClick={() => { setFormError(''); setDraft({ ...EMPTY_EXPERIMENT }); }}>+ New experiment</button>}
-        <input className="mff-input" style={{ width: '240px' }} type="search" value={search} placeholder="Search visit, title, person…"
-          aria-label="Search the experiments" onChange={e => setSearch(e.target.value)} />
+        <coreApi.ui.SearchBox search={search} placeholder="Search visit, title, person…" />
         <select className="mff-input" value={chosen} aria-label="Facility" onChange={e => setFacility(e.target.value)}>
           <option value="">All facilities</option>
           {facilities.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}

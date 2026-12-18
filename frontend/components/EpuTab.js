@@ -1,6 +1,6 @@
 // The EPU tab, like the other two: "Add folder", and a scan (CREMP's, asked for
 // through Nucleo) documents what is in each folder. The app assumes no places and
-// no layout; it shows the sessions the scan found, what state each is in
+// no layout; it shows the sessions the scan search.rows, what state each is in
 // (arrived, imported, copied, in Raw data), and the buttons that ask CREMP,
 // through Nucleo, to import and copy them as the signed-in user.
 // Who may use it is core's page access ("epu" to see, "epu_run" to press the
@@ -11,7 +11,6 @@ import React, { useRef, useState } from 'react';
 import FoldersPanel from './FoldersPanel';
 import EpuCopy from './EpuCopy';
 import { useEpu } from '../epuFeed';
-import { useListSearch, hasWords } from '../listSearch';
 import { errorText } from '../cryosparcFeed';
 import { formatBytes, formatNumber } from '../cryosparcFormat';
 import { FOLDER_STATES, stateChip, recordLine, recordDetail, latestOf, copyableImport, runningJob } from '../epuFormat';
@@ -86,14 +85,13 @@ function HistoryReader({ coreApi, reload }) {
 }
 
 function PastEvents({ coreApi, past }) {
-  const { words, box } = useListSearch(coreApi, 'cryoem.epu.pastSearch', 'Search folder, kind, state…', 'Search the past events');
-  const found = past.filter(r => hasWords(words, r.kind, r.sourcePath, r.state));
-  const table = coreApi.useSortedRows(found, PAST_COLUMNS, { rememberAs: 'cryoem.epu.past', defaultSort: null });
+  const search = coreApi.useSearchedRows(past, { rememberAs: 'cryoem.epu.pastList', text: r => [r.kind, r.sourcePath, r.state].join(' ') });
+  const table = coreApi.useSortedRows(search.rows, PAST_COLUMNS, { rememberAs: 'cryoem.epu.past', defaultSort: null });
   if (!past.length) return <p className="mff-hint">No past event is left without a folder.</p>;
   return (
     <>
-    <div className="mff-toolbar">{box}</div>
-    {!found.length && <p className="mff-hint">No past event matches the search.</p>}
+    <div className="mff-toolbar"><coreApi.ui.SearchBox search={search} placeholder="Search folder, kind, state…" /></div>
+    {!search.rows.length && <p className="mff-hint">No past event matches the search.</p>}
     <div className="mff-table-wrap">
       <table className="mff-table">
         <thead>
@@ -218,7 +216,7 @@ function EpuTab({ coreApi, canRun, onOpenDataset }) {
               onClose={() => setCopying(null)} onAsked={copied} />
           )}
           {folders.length === 0 ? (
-            <p className="mff-hint">{data.places.length ? 'The scan has found nothing in the folders yet.' : 'Add a folder: its scan then lists what is in it.'}</p>
+            <p className="mff-hint">{data.places.length ? 'The scan has search.rows nothing in the folders yet.' : 'Add a folder: its scan then lists what is in it.'}</p>
           ) : (
             <div className="mff-table-wrap">
               <table className="mff-table">
