@@ -4,7 +4,7 @@
 import React, { useState } from 'react';
 import { errorText } from '../cryosparcFeed';
 import { formatNumber } from '../cryosparcFormat';
-import { Head, Badge, row, button, styles, datesInText } from './ExportParts';
+import { Head, Badge, row, button, datesInText } from './ExportParts';
 
 const COLUMNS = {
   asked: { value: e => e.createdAt, type: 'date' },
@@ -47,8 +47,8 @@ function Jobs({ coreApi, jobs }) {
   }));
   const table = coreApi.useSortedRows(rows, JOB_COLUMNS, { rememberAs: 'cryoem.rawdata.export.jobs', defaultSort: null });
   return (
-    <div style={styles.scroll}>
-      <table style={{ ...styles.table, minWidth: '460px' }}>
+    <div className="mff-table-wrap">
+      <table className="mff-table" style={{ minWidth: '460px' }}>
         <thead>
           <tr>
             <Head coreApi={coreApi} table={table}
@@ -58,10 +58,10 @@ function Jobs({ coreApi, jobs }) {
         <tbody>
           {table.rows.map(j => (
             <tr key={j.key} data-job-row={j.key}>
-              <td style={styles.td}>{j.label}</td>
-              <td style={styles.td}>{j.uid || 'not made'}</td>
-              <td style={styles.td}>{j.status === 'gone' ? 'Deleted in cryoSPARC' : (j.status || '')}</td>
-              <td style={{ ...styles.td, minWidth: '180px', overflowWrap: 'anywhere' }}>{datesInText(j.says)}</td>
+              <td>{j.label}</td>
+              <td>{j.uid || 'not made'}</td>
+              <td>{j.status === 'gone' ? 'Deleted in cryoSPARC' : (j.status || '')}</td>
+              <td style={{ minWidth: '180px', overflowWrap: 'anywhere' }}>{datesInText(j.says)}</td>
             </tr>
           ))}
         </tbody>
@@ -84,23 +84,23 @@ function Sharing({ coreApi, item, working, shareNow }) {
   return (
     <div data-sharing={sharing.state} style={{ margin: '8px 0' }}>
       {sharing.state === 'pending' && (
-        <div style={styles.info} role="status">
+        <div className="mff-note" role="status">
           {sharing.again
             ? `Shared with nobody while the export runs: given back ${sharing.moment}, or as soon as the export stops.`
             : `Not shared yet: to be shared ${sharing.moment}.`}
           {sharing.detail ? ` ${datesInText(sharing.detail)}` : ''}
         </div>
       )}
-      {sharing.state === 'sharing' && <div style={styles.info} role="status">The project is being shared.</div>}
+      {sharing.state === 'sharing' && <div className="mff-note" role="status">The project is being shared.</div>}
       {sharing.state === 'shared' && (
-        <p style={styles.hint}>
+        <p className="mff-hint">
           {sharing.again ? 'Shared again' : 'Shared'} {coreApi.dates.formatDateTime(sharing.sharedAt)}{' '}
           {sharing.sharedByName ? `by ${sharing.sharedByName}, with "Share now".` : 'by MFF.'}
         </p>
       )}
-      {sharing.state === 'held' && <div style={styles.error} role="alert">Not shared. {datesInText(sharing.detail)}</div>}
-      <div style={styles.scroll}>
-        <table style={{ ...styles.table, minWidth: '320px' }}>
+      {sharing.state === 'held' && <div className="mff-error" role="alert">Not shared. {datesInText(sharing.detail)}</div>}
+      <div className="mff-table-wrap">
+        <table className="mff-table" style={{ minWidth: '320px' }}>
           <thead>
             <tr>
               <Head coreApi={coreApi} table={table}
@@ -110,9 +110,9 @@ function Sharing({ coreApi, item, working, shareNow }) {
           <tbody>
             {table.rows.map(p => (
               <tr key={p.login} data-share-row={p.login}>
-                <td style={styles.td}>{p.login}</td>
-                <td style={styles.td}>{p.access}</td>
-                <td style={styles.td}>{p.result}</td>
+                <td>{p.login}</td>
+                <td>{p.access}</td>
+                <td>{p.result}</td>
               </tr>
             ))}
           </tbody>
@@ -123,7 +123,7 @@ function Sharing({ coreApi, item, working, shareNow }) {
           <button type="button" style={{ ...button(off), marginTop: '6px' }} disabled={off} onClick={shareNow}>
             Share now
           </button>
-          {sharing.waitSeconds > 0 && <p style={styles.hint}>Wait about {Math.ceil(sharing.waitSeconds / 60)} min.</p>}
+          {sharing.waitSeconds > 0 && <p className="mff-hint">Wait about {Math.ceil(sharing.waitSeconds / 60)} min.</p>}
         </>
       )}
     </div>
@@ -137,8 +137,8 @@ function Mails({ coreApi, mails }) {
   }));
   const table = coreApi.useSortedRows(rows, MAIL_COLUMNS, { rememberAs: 'cryoem.rawdata.export.mails', defaultSort: null });
   return (
-    <div style={styles.scroll} data-mails>
-      <table style={{ ...styles.table, minWidth: '460px' }}>
+    <div className="mff-table-wrap" data-mails>
+      <table className="mff-table" style={{ minWidth: '460px' }}>
         <thead>
           <tr>
             <Head coreApi={coreApi} table={table}
@@ -148,10 +148,10 @@ function Mails({ coreApi, mails }) {
         <tbody>
           {table.rows.map(m => (
             <tr key={m.mark} data-mail-row={m.mark}>
-              <td style={styles.td}>{coreApi.dates.formatDateTime(m.at)}</td>
-              <td style={styles.td}>{m.label}</td>
-              <td style={styles.td}>{MAIL_STATES[m.state] || m.state}</td>
-              <td style={{ ...styles.td, minWidth: '220px', overflowWrap: 'anywhere' }}>{m.to}</td>
+              <td>{coreApi.dates.formatDateTime(m.at)}</td>
+              <td>{m.label}</td>
+              <td>{MAIL_STATES[m.state] || m.state}</td>
+              <td style={{ minWidth: '220px', overflowWrap: 'anywhere' }}>{m.to}</td>
             </tr>
           ))}
         </tbody>
@@ -175,20 +175,20 @@ function One({ coreApi, item, onChanged }) {
   return (
     <div style={{ padding: '4px 0' }}>
       {item.detail && (
-        <div style={stopped || item.status === 'failed' ? styles.error : styles.warn} role="alert">
+        <div className={stopped || item.status === 'failed' ? 'mff-error' : 'mff-warning'} role="alert">
           {datesInText(item.detail)}
         </div>
       )}
       {item.todo && (
-        <div style={styles.info} data-todo><b>What to do:</b> {datesInText(item.todo)}</div>
+        <div className="mff-note" data-todo><b>What to do:</b> {datesInText(item.todo)}</div>
       )}
-      <p style={{ ...styles.hint, marginTop: 0 }}>
+      <p className="mff-hint" style={{ marginTop: 0 }}>
         {item.projectTitle && <>Project &quot;{item.projectTitle}&quot;. </>}
-        {item.projectDir && <>Folder <span style={styles.path}>{item.projectDir}</span>. </>}
+        {item.projectDir && <>Folder <span className="mff-mono mff-meta">{item.projectDir}</span>. </>}
         {item.checkedAt ? `Checked in cryoSPARC ${coreApi.dates.formatDateTime(item.checkedAt)}.` : ''}
       </p>
       {item.projectGone && (
-        <div style={styles.warn} role="status" data-project-gone={item.projectGone}>
+        <div className="mff-warning" role="status" data-project-gone={item.projectGone}>
           The project was {item.projectGone} in cryoSPARC. Its sharing and e-mails still to come were cancelled.
         </div>
       )}
@@ -198,24 +198,24 @@ function One({ coreApi, item, onChanged }) {
       )}
       {(item.mails || []).length > 0 && <Mails coreApi={coreApi} mails={item.mails} />}
       {item.mailProblem && (
-        <div style={styles.error} role="alert" data-mail-problem>E-mail not sent: {datesInText(item.mailProblem)}</div>
+        <div className="mff-error" role="alert" data-mail-problem>E-mail not sent: {datesInText(item.mailProblem)}</div>
       )}
       {/* canResend: the server's own answer for this person */}
       {item.state.key === 'done' && item.status === 'created' && (item.canResend || (item.resent || []).length > 0) && (
         <div style={{ ...row, marginTop: '6px' }}>
           {item.canResend && (
-            <button type="button" style={styles.smallButton} disabled={working} data-resend onClick={() => post('resend')}>
+            <button type="button" className="mff-btn mff-btn-small" disabled={working} data-resend onClick={() => post('resend')}>
               Send the finished e-mail again
             </button>
           )}
           {(item.resent || []).length > 0 && (
-            <span style={styles.hint} data-resent>
+            <span className="mff-hint" data-resent>
               Sent again: {item.resent.map(r => `${coreApi.dates.formatDateTime(r.at)}${r.state === 'sent' ? '' : ` (${r.state === 'failed' ? 'not sent' : 'on its way'})`}`).join(', ')}
             </span>
           )}
         </div>
       )}
-      {problem && <div style={styles.error} role="alert">{problem}</div>}
+      {problem && <div className="mff-error" role="alert">{problem}</div>}
     </div>
   );
 }
@@ -229,8 +229,8 @@ function ExportHistory({ coreApi, exports: list, onChanged, open, setOpen }) {
     : (list.find(e => ['creating', 'stopped', 'unknown'].includes(e.status)) ||
       list.find(e => e.sharing && e.sharing.state === 'held') || (list[0] && list[0].status === 'failed' ? list[0] : {})).id;
   return (
-    <div style={styles.scroll}>
-      <table style={{ ...styles.table, minWidth: '520px' }}>
+    <div className="mff-table-wrap">
+      <table className="mff-table" style={{ minWidth: '520px' }}>
         <thead>
           <tr>
             <Head coreApi={coreApi} table={table} heads={[['asked', 'Asked for'], ['by', 'By'], ['state', 'State'],
@@ -241,32 +241,32 @@ function ExportHistory({ coreApi, exports: list, onChanged, open, setOpen }) {
           {table.rows.map(item => (
             <React.Fragment key={item.id}>
               <tr data-export={item.id}>
-                <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>
+                <td style={{ whiteSpace: 'nowrap' }}>
                   <button type="button" aria-expanded={shown === item.id} style={{
                     border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: '12px'
                   }} onClick={() => setOpen(shown === item.id ? 0 : item.id)}>
                     {shown === item.id ? '▾' : '▸'} {coreApi.dates.formatDateTime(item.createdAt)}
                   </button>
                 </td>
-                <td style={styles.td}>
+                <td>
                   {item.createdByName}
                   {item.origin === 'ai' && <div style={{ color: 'var(--ink-muted)', fontSize: '11px' }} data-from-ai>Started from AI chat</div>}
                 </td>
-                <td style={styles.td}>
+                <td>
                   <Badge state={item.state} />
                   {item.sharing && item.sharing.state === 'held' && (
                     <div style={{ color: 'var(--danger)', marginTop: '2px' }} data-not-shared>Not shared</div>
                   )}
                 </td>
-                <td style={styles.td}>{item.projectUid}</td>
-                <td style={styles.td}>
+                <td>{item.projectUid}</td>
+                <td>
                   {item.workspaceUid}
                   {item.workspaceMissing && <div style={{ color: 'var(--danger)' }}>not in cryoSPARC</div>}
                 </td>
               </tr>
               {shown === item.id && (
                 <tr>
-                  <td colSpan={5} style={{ ...styles.td, backgroundColor: 'var(--surface-alt)' }}>
+                  <td colSpan={5} style={{ backgroundColor: 'var(--surface-alt)' }}>
                     <One coreApi={coreApi} item={item} onChanged={onChanged} />
                   </td>
                 </tr>

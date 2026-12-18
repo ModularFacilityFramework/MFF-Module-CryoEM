@@ -214,7 +214,7 @@ function DatasetFinder({ coreApi, stateKey, choices, exclude = [], onPick, busy,
     words.every(w => `${d.id} ${d.name} ${d.path}`.toLowerCase().includes(w))).slice(0, 30) : [];
   return (
     <div>
-      <input style={{ ...styles.input, width: '100%' }} type="search" value={find} placeholder={text}
+      <input className="mff-input" style={{ width: '100%' }} type="search" value={find} placeholder={text}
         aria-label={text} onChange={e => setFind(e.target.value)} />
       {found.map(d => (
         <div key={d.id} style={{ marginTop: '4px' }}>
@@ -782,7 +782,7 @@ function CryosparcClassification({ coreApi }) {
   const tickedCount = isProjects ? selected.length : selectedAccounts.length;
 
   return (
-    <div style={{ ...styles.section, padding: '16px 18px' }} data-classification>
+    <div className="mff-box" style={{ padding: '16px 18px' }} data-classification>
       <style>{CSS}</style>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center', marginBottom: '14px' }}>
         <h3 style={{ margin: 0, fontSize: '17px' }}>
@@ -805,11 +805,11 @@ function CryosparcClassification({ coreApi }) {
         <button type="button" style={button} disabled={reading} onClick={() => load(true)}>Read again</button>
       </div>
 
-      {problem && <div style={styles.error} role="alert">{problem}</div>}
-      {data && data.why && <div style={styles.warn}>{data.why}</div>}
-      {data && data.mffProjectsProblem && <div style={styles.warn}>{data.mffProjectsProblem} A typed name is still found or created when saved.</div>}
+      {problem && <div className="mff-error" role="alert">{problem}</div>}
+      {data && data.why && <div className="mff-warning">{data.why}</div>}
+      {data && data.mffProjectsProblem && <div className="mff-warning">{data.mffProjectsProblem} A typed name is still found or created when saved.</div>}
       {data && data.canEdit && data.canMakeProjects === false && (
-        <div style={styles.warn} data-cannot-create>This MFF cannot create MFF projects yet (MFF-core needs an update): pick an existing MFF project for now.</div>
+        <div className="mff-warning" data-cannot-create>This MFF cannot create MFF projects yet (MFF-core needs an update): pick an existing MFF project for now.</div>
       )}
 
       {data && (
@@ -830,7 +830,7 @@ function CryosparcClassification({ coreApi }) {
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center', marginBottom: '10px' }}>
-            <input style={{ ...styles.input, flex: '0 1 320px' }} type="search" value={search} placeholder="Search everything shown"
+            <input className="mff-input" style={{ flex: '0 1 320px' }} type="search" value={search} placeholder="Search everything shown"
               aria-label="Search" onChange={e => setSearch(e.target.value)} />
             {isProjects
               ? <Chips choices={NARROW} value={narrow} onChange={setNarrow} counts={projectCounts} />
@@ -842,7 +842,7 @@ function CryosparcClassification({ coreApi }) {
             {canEdit && ' Click a cell, or move to it with the arrow keys and type: Enter saves and goes down, Tab saves and goes right, Esc gives up. Shift-click ticks every row between.'}
           </div>
 
-          {message && <div style={styles.info} role="status" data-done>{message}</div>}
+          {message && <div className="mff-note" role="status" data-done>{message}</div>}
 
           {isProjects ? (
             <ProjectsGrid coreApi={coreApi} rows={projects} table={projectTable} people={people} names={names} mffProjects={mffProjects} projectById={projectById}

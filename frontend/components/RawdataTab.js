@@ -50,22 +50,22 @@ function Unrecognised({ coreApi, extensions }) {
   const table = coreApi.useSortedRows(extensions, EXT_COLUMNS, { rememberAs: 'cryoem.rawdata.unknown', defaultSort: null });
   if (!extensions.length) return null;
   return (
-    <div style={{ ...styles.section, marginTop: '16px' }}>
+    <div className="mff-box" style={{ marginTop: '16px' }}>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
         style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>
         {open ? '▾' : '▸'} Commonest unrecognised extensions
       </button>
       {open && (
-        <table style={{ ...styles.table, maxWidth: '360px', marginTop: '8px' }}>
+        <table className="mff-table" style={{ maxWidth: '360px', marginTop: '8px' }}>
           <thead>
             <tr>
-              <coreApi.ui.SortHeader table={table} column="ext" label="Extension" style={styles.th}>Extension</coreApi.ui.SortHeader>
-              <coreApi.ui.SortHeader table={table} column="files" label="Files of kind Other" style={styles.th}>Files of kind Other</coreApi.ui.SortHeader>
+              <coreApi.ui.SortHeader table={table} column="ext" label="Extension">Extension</coreApi.ui.SortHeader>
+              <coreApi.ui.SortHeader table={table} column="files" label="Files of kind Other">Files of kind Other</coreApi.ui.SortHeader>
             </tr>
           </thead>
           <tbody>
             {table.rows.map(e => (
-              <tr key={e.ext}><td style={styles.td}>{e.ext || '(none)'}</td><td style={styles.number}>{formatNumber(e.files)}</td></tr>
+              <tr key={e.ext}><td>{e.ext || '(none)'}</td><td className="mff-num">{formatNumber(e.files)}</td></tr>
             ))}
           </tbody>
         </table>
@@ -83,7 +83,7 @@ function RawdataTab({ coreApi, canManage, canExport }) {
   const [drafts, setDrafts] = coreApi.usePageState('cryoem.rawdata.export.drafts', NONE, isDrafts);
 
   if (!data) {
-    return problem ? <div style={styles.error} role="alert">{problem}</div> : <div style={styles.hint}>Loading…</div>;
+    return problem ? <div className="mff-error" role="alert">{problem}</div> : <div className="mff-hint">Loading…</div>;
   }
 
   const openDataset = (datasetId, dirId) => {
@@ -100,20 +100,20 @@ function RawdataTab({ coreApi, canManage, canExport }) {
   const opened = open && data.datasets.find(d => d.id === open.datasetId);
   return (
     <div>
-      <div style={styles.toolbar}>
+      <div className="mff-toolbar">
         {VIEWS.map(v => (
           <button key={v.key} type="button" aria-pressed={view === v.key} style={viewStyle(view === v.key)}
             onClick={() => setView(v.key)}>{v.label}</button>
         ))}
       </div>
-      {problem && <div style={styles.error} role="alert">{problem}</div>}
+      {problem && <div className="mff-error" role="alert">{problem}</div>}
       {data.scans.problem && (
-        <div style={styles.warn}>
+        <div className="mff-warning">
           {data.scans.ready ? 'Not every scan job could be looked up.' : 'Scan jobs cannot be used.'} {datesInText(data.scans.problem)}
         </div>
       )}
       {data.folders.filter(f => f.away).map(f => (
-        <div key={f.id} style={styles.warn}>{f.path} is not available: {f.away}.</div>
+        <div key={f.id} className="mff-warning">{f.path} is not available: {f.away}.</div>
       ))}
       {!(view === 'datasets' && opened) && (
         <FoldersPanel coreApi={coreApi} tab="rawdata" title="Data folders" added={data.folders || NONE} scans={data.scans}

@@ -61,7 +61,7 @@ function GroupSelect({ groups, value, onChange, label, disabled }) {
     .sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true, sensitivity: 'base' }));
   const known = value === null || choices.some(g => g.id === value);
   return (
-    <select aria-label={label} style={{ ...styles.input, fontSize: '12px', padding: '3px 4px', width: '100%' }}
+    <select aria-label={label} className="mff-input" style={{ fontSize: '12px', padding: '3px 4px', width: '100%' }}
       value={known && value !== null ? String(value) : ''} disabled={disabled}
       onChange={e => onChange(e.target.value ? Number(e.target.value) : null)}>
       <option value="">Not assigned</option>
@@ -96,10 +96,10 @@ function HandDiffers({ row, groups, canManage, onAssign }) {
   const link = row.groupLink || {};
   if (!['name', 'pi'].includes(link.how) || row.handGroupId === null || row.handGroupId === row.groupId) return null;
   return (
-    <div style={{ ...styles.hint, color: 'var(--ink)' }}>
+    <div className="mff-hint" style={{ color: 'var(--ink)' }}>
       Given by hand: {groupName(groups, row.handGroupId)} (not used).{' '}
       {canManage && (
-        <button type="button" style={styles.smallButton} onClick={() => onAssign([row.id], null)}>
+        <button type="button" className="mff-btn mff-btn-small" onClick={() => onAssign([row.id], null)}>
           Forget the hand choice
         </button>
       )}
@@ -114,7 +114,7 @@ function SharingCell({ row }) {
   if (!shared) return null;
   if (!shared.total) return <span style={{ color: 'var(--ink-muted)' }}>nobody else</span>;
   if (row.groupId === null) {
-    return <div>{row.sharing.map(personName).join(', ')}<div style={styles.hint}>no group to check against</div></div>;
+    return <div>{row.sharing.map(personName).join(', ')}<div className="mff-hint">no group to check against</div></div>;
   }
   if (!shared.outside.length) {
     return <span style={{ color: 'var(--ink)' }}>✓ {shared.total === 1 ? '1, in the group' : `${shared.total}, all in the group`}</span>;
@@ -160,7 +160,7 @@ function RowDetail({ coreApi, row, groups, canManage, actions, onRemove, now, lo
   const group = groups.find(g => g.id === row.groupId);
   const lock = { this: 'this cryoSPARC', another: 'another cryoSPARC', none: 'no lock file', locked: 'locked (by which cryoSPARC is not known)' }[row.lock];
   const facts = [
-    ['Folder', <span key="p" style={styles.path}>{row.path}</span>],
+    ['Folder', <span key="p" className="mff-mono mff-meta">{row.path}</span>],
     ['cryoSPARC owner', row.owner],
     ['Group', [group ? group.name : 'Not assigned', groupSource(row, groups)].filter(Boolean).join(': ')],
     ['Lock', lock]
@@ -182,7 +182,7 @@ function RowDetail({ coreApi, row, groups, canManage, actions, onRemove, now, lo
 
   return (
     <div style={{ padding: '10px 12px', backgroundColor: 'var(--surface-alt)', fontSize: '12px' }}>
-      {row.notes.map(note => <div key={note} style={styles.warn}>{datesInText(note)}</div>)}
+      {row.notes.map(note => <div key={note} className="mff-warning">{datesInText(note)}</div>)}
       <dl style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '2px 14px', margin: 0 }}>
         {facts.filter(f => f[1]).map(([name, value]) => (
           <React.Fragment key={name}><dt style={{ color: 'var(--ink-muted)' }}>{name}</dt><dd style={{ margin: 0 }}>{value}</dd></React.Fragment>
@@ -193,48 +193,48 @@ function RowDetail({ coreApi, row, groups, canManage, actions, onRemove, now, lo
           ? row.sharing.map(p => (
             <li key={p.login} style={outsideGroup(p, row.groupId !== null) ? { color: 'var(--ink)' } : undefined}>
               {personName(p)}, {p.level === 'full' ? 'full access' : 'read-only'}: {personResult(p)}
-              {p.account ? <span style={styles.hint}> MFF: {p.account}</span> : null}
+              {p.account ? <span className="mff-hint"> MFF: {p.account}</span> : null}
             </li>
           )) : [<li key="none">nobody</li>]} />
       )}
-      {problem && <div style={styles.error}>{problem}</div>}
-      {!detail && !problem && <div style={styles.hint}>Loading…</div>}
+      {problem && <div className="mff-error">{problem}</div>}
+      {!detail && !problem && <div className="mff-hint">Loading…</div>}
       {detail && (
         <>
           {detail.errorCount > 0 && (
-            <div style={{ ...styles.warn, marginTop: '8px' }}>
+            <div className="mff-warning" style={{ marginTop: '8px' }}>
               {formatNumber(detail.errorCount)} item(s) could not be read. First: {detail.errors[0]}
             </div>
           )}
-          {detail.timedOut && <div style={{ ...styles.warn, marginTop: '8px' }}>The last count ran out of time.</div>}
+          {detail.timedOut && <div className="mff-warning" style={{ marginTop: '8px' }}>The last count ran out of time.</div>}
           <List title="Links in other project folders that lead into this one" items={detail.linksFromOthers.slice(0, 50).map(l => (
             <li key={`${l.folderId}:${l.target}`}>
-              <span style={styles.path}>{l.path}</span>: {formatNumber(l.links)} link(s), for example <span style={styles.path}>{l.example}</span>
+              <span className="mff-mono mff-meta">{l.path}</span>: {formatNumber(l.links)} link(s), for example <span className="mff-mono mff-meta">{l.example}</span>
             </li>
           ))} />
           <List title="Links here that lead into other project folders" items={detail.linksIntoOthers.map(l => (
-            <li key={l.path}><span style={styles.path}>{l.path}</span>{l.uid ? ` (${l.uid})` : ''}: {formatNumber(l.links)}</li>
+            <li key={l.path}><span className="mff-mono mff-meta">{l.path}</span>{l.uid ? ` (${l.uid})` : ''}: {formatNumber(l.links)}</li>
           ))} />
           <List title={`Where links lead outside the folder${detail.outsidePlaces > detail.outsideExamples.length ? ` (first ${detail.outsideExamples.length} of ${formatNumber(detail.outsidePlaces)} places)` : ''}`}
             items={detail.outsideExamples.map(l => (
-              <li key={l.target}><span style={styles.path}>{l.target}</span>: {formatNumber(l.links)}</li>
+              <li key={l.target}><span className="mff-mono mff-meta">{l.target}</span>: {formatNumber(l.links)}</li>
             ))} />
           <List title="At the top of the folder, besides job folders" items={detail.topItems.map(i => (
-            <li key={i.name}><span style={styles.path}>{i.name}</span> ({i.kind})</li>
+            <li key={i.name}><span className="mff-mono mff-meta">{i.name}</span> ({i.kind})</li>
           ))} />
-          <List title="Project folders inside this one" items={detail.nested.map(p => <li key={p}><span style={styles.path}>{p}</span></li>)} />
-          <List title="Discs mounted inside this folder (not counted)" items={detail.mountsInside.map(p => <li key={p}><span style={styles.path}>{p}</span></li>)} />
+          <List title="Project folders inside this one" items={detail.nested.map(p => <li key={p}><span className="mff-mono mff-meta">{p}</span></li>)} />
+          <List title="Discs mounted inside this folder (not counted)" items={detail.mountsInside.map(p => <li key={p}><span className="mff-mono mff-meta">{p}</span></li>)} />
         </>
       )}
       <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginTop: '10px', flexWrap: 'wrap' }}>
         {row.searched && row.hasFolder && (
-          <button type="button" style={styles.smallButton} disabled={!!row.counting} onClick={recount}>Recount</button>
+          <button type="button" className="mff-btn mff-btn-small" disabled={!!row.counting} onClick={recount}>Recount</button>
         )}
         {canManage && row.state === 'deleted' && !row.hasFolder && (
-          <button type="button" style={styles.smallButton} onClick={() => onRemove(row)}>Remove from this list</button>
+          <button type="button" className="mff-btn mff-btn-small" onClick={() => onRemove(row)}>Remove from this list</button>
         )}
         {asked && <span>{asked}</span>}
-        {row.countedAt !== null && <span style={styles.hint}>Counted {coreApi.dates.formatDateTime(row.countedAt)} ({age(row.countedAt, now)}).</span>}
+        {row.countedAt !== null && <span className="mff-hint">Counted {coreApi.dates.formatDateTime(row.countedAt)} ({age(row.countedAt, now)}).</span>}
       </div>
       {actions}
       {detail && <ActionLog coreApi={coreApi} actions={detail.actions || []} />}
@@ -379,7 +379,7 @@ function GroupTable({ coreApi, section, groups, canManage, selected, onTick, ope
                 </td>
                 <td style={cell}>
                   <div><strong>{rowName(row)}</strong></div>
-                  <div style={styles.path}>{row.path}</div>
+                  <div className="mff-mono mff-meta">{row.path}</div>
                   <HandDiffers row={row} groups={groups} canManage={canManage} onAssign={onAssign} />
                   {row.groupSuggestion && canManage && groups.some(g => g.id === row.groupSuggestion.groupId && !g.archived) && (
                     <div style={small}>
@@ -518,7 +518,7 @@ function CryosparcProjects({ coreApi, data, reload, canManage, renderActions, re
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px 18px', alignItems: 'center', marginBottom: '10px' }}>
         <input type="search" aria-label="Search projects" placeholder="Search title, folder, number, owner"
-          style={{ ...styles.input, flex: '0 1 320px' }} value={filters.search} onChange={e => set('search', e.target.value)} />
+          className="mff-input" style={{ flex: '0 1 320px' }} value={filters.search} onChange={e => set('search', e.target.value)} />
         <Chips label="State" choices={stateChoices} value={state} onChange={v => set('state', v)} />
         {mounts.length > 1 && <Chips label="Disc" choices={mountChoices} value={mount} onChange={v => set('mount', v)} />}
       </div>
@@ -526,9 +526,9 @@ function CryosparcProjects({ coreApi, data, reload, canManage, renderActions, re
         Showing <strong style={{ color: 'var(--ink)' }}>{shown.length}</strong> of {data.rows.length}.
         {canManage && ' A group chosen in a row is saved at once. Shift-click ticks every row between.'}
       </div>
-      {data.sharingProblem && <div style={styles.warn}>Sharing cannot be checked: {data.sharingProblem}</div>}
-      {problem && <div style={styles.error} role="alert">{problem}</div>}
-      {message && <div style={styles.info} role="status">{message}</div>}
+      {data.sharingProblem && <div className="mff-warning">Sharing cannot be checked: {data.sharingProblem}</div>}
+      {problem && <div className="mff-error" role="alert">{problem}</div>}
+      {message && <div className="mff-note" role="status">{message}</div>}
       {!sections.length && (
         <div style={{ padding: '24px', textAlign: 'center', border: '1px dashed var(--line)', borderRadius: '6px' }}>
           {data.rows.length ? 'Nothing matches what is chosen above.' : 'No project folder is listed.'}

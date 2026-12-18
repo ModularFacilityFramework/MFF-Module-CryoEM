@@ -55,13 +55,13 @@ function ExperimentForms({ coreApi, data, canManage, onChanged, onReload }) {
   if (shownForm) {
     return (
       <div>
-        <div style={styles.toolbar}><button type="button" style={styles.smallButton} onClick={back}>← Back to the forms</button></div>
+        <div className="mff-toolbar"><button type="button" className="mff-btn mff-btn-small" onClick={back}>← Back to the forms</button></div>
         {open.type === 'report' ? (
           <SessionReportEditor coreApi={coreApi} selection={selectionOf(shownForm)} editing={shownForm.id} setEditing={back}
             stateScope={`experiment.${experiment.id}`} />
         ) : (
           <ProposalTab coreApi={coreApi} selection={selectionOf(shownForm)} only={shownForm.id} onClose={back}
-            stateScope={`experiment.${experiment.id}.${shownForm.id}`} list={() => <div style={styles.hint}>Loading…</div>} />
+            stateScope={`experiment.${experiment.id}.${shownForm.id}`} list={() => <div className="mff-hint">Loading…</div>} />
         )}
       </div>
     );
@@ -87,7 +87,7 @@ function ExperimentForms({ coreApi, data, canManage, onChanged, onReload }) {
   const attachProposal = (line, id) => act(coreApi.api.put(`${base}/lines/${line.id}/proposal`, { proposal_id: id }));
   const attachReport = id => act(coreApi.api.put(`${base}/report`, { report_id: id }));
   const button = (label, onClick, disabled) => (
-    <button type="button" style={{ ...styles.smallButton, marginRight: '4px' }} disabled={disabled || busy} onClick={onClick}>{label}</button>
+    <button type="button" className="mff-btn mff-btn-small" style={{ marginRight: '4px' }} disabled={disabled || busy} onClick={onClick}>{label}</button>
   );
 
   const showReport = (facility && facility.uses_report) || forms.report;
@@ -96,25 +96,25 @@ function ExperimentForms({ coreApi, data, canManage, onChanged, onReload }) {
 
   return (
     <div>
-      {error && <div style={styles.error} role="alert">{error}</div>}
-      {warning && <div style={styles.warn}>{warning}</div>}
+      {error && <div className="mff-error" role="alert">{error}</div>}
+      {warning && <div className="mff-warning">{warning}</div>}
       {canManage && !forms.may_make && (
-        <div style={styles.info}>{forms.may_open ? 'Making forms needs write access to Forms.' : 'Making and opening forms needs the Forms right.'}</div>
+        <div className="mff-note">{forms.may_open ? 'Making forms needs write access to Forms.' : 'Making and opening forms needs the Forms right.'}</div>
       )}
       {mayMake && (
-        <div style={styles.toolbar}>
+        <div className="mff-toolbar">
           <span>Project for new forms:</span>
           <ProjectPicker mode="single" requireWrite rememberAs="cryoem.experiments.formProject" value={project}
             onChange={id => setProject(id ? Number(id) : null)} />
-          <span style={styles.hint}>Used for the report. A new proposal goes into its sample&apos;s own project; this one is used if you cannot write there.</span>
+          <span className="mff-hint">Used for the report. A new proposal goes into its sample&apos;s own project; this one is used if you cannot write there.</span>
         </div>
       )}
 
       {showReport && (
-        <div style={styles.section}>
+        <div className="mff-box">
           <h4 style={styles.heading}>eBIC session report</h4>
           {report ? (
-            <div style={styles.toolbar}>
+            <div className="mff-toolbar">
               <span>
                 {report.can_open ? <strong>{report.title}</strong> : 'A session report (not yours to open)'}
                 {' · '}{statusOf(report.status)}{report.project_label ? ` · ${report.project_label}` : ''}
@@ -125,33 +125,33 @@ function ExperimentForms({ coreApi, data, canManage, onChanged, onReload }) {
               {canManage && button('Detach', () => attachReport(null))}
             </div>
           ) : (
-            <div style={styles.toolbar}>
+            <div className="mff-toolbar">
               {mayMake ? (
                 <>
                   {button('New report from this experiment', () => act(coreApi.api.post(`${base}/report`, { project_id: project })), !project)}
-                  {!project && <span style={styles.hint}>Choose the project for it above.</span>}
-                  <select style={styles.input} value="" aria-label="Attach an existing session report" disabled={busy}
+                  {!project && <span className="mff-hint">Choose the project for it above.</span>}
+                  <select className="mff-input" value="" aria-label="Attach an existing session report" disabled={busy}
                     onChange={e => { if (e.target.value) attachReport(Number(e.target.value)); }}>
                     <option value="">Attach an existing report…</option>
                     {((choices && choices.reports) || []).map(r => <option key={r.id} value={r.id}>{r.title} · {r.project_label}</option>)}
                   </select>
                 </>
-              ) : <span style={styles.hint}>No session report yet.</span>}
+              ) : <span className="mff-hint">No session report yet.</span>}
             </div>
           )}
         </div>
       )}
 
       {showProposals && (
-        <div style={styles.section}>
+        <div className="mff-box">
           <h4 style={styles.heading}>eBIC sample proposals</h4>
-          {!lines.length ? <div style={styles.hint}>Add samples first, on the Samples sub-tab.</div> : (
-            <div style={styles.scroll}>
-              <table style={styles.table}>
+          {!lines.length ? <div className="mff-hint">Add samples first, on the Samples sub-tab.</div> : (
+            <div className="mff-table-wrap">
+              <table className="mff-table">
                 <thead>
                   <tr>
-                    {HEADS.map(([column, label]) => <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={styles.th}>{label}</coreApi.ui.SortHeader>)}
-                    <th style={styles.th}></th>
+                    {HEADS.map(([column, label]) => <coreApi.ui.SortHeader key={column} table={table} column={column} label={label}>{label}</coreApi.ui.SortHeader>)}
+                    <th></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -159,18 +159,18 @@ function ExperimentForms({ coreApi, data, canManage, onChanged, onReload }) {
                     const p = line.proposal;
                     return (
                       <tr key={line.id}>
-                        <td style={styles.td}>{line.name}</td>
-                        <td style={styles.td}>{wordOf(DECISIONS, line.decision)}</td>
-                        <td style={styles.td}>{p ? (p.can_open ? p.title : 'A proposal (not yours to open)') : 'None'}</td>
-                        <td style={styles.td}>{p ? statusOf(p.status) : ''}</td>
-                        <td style={styles.td}>{p ? p.project_label : ''}</td>
-                        <td style={styles.td}>
+                        <td>{line.name}</td>
+                        <td>{wordOf(DECISIONS, line.decision)}</td>
+                        <td>{p ? (p.can_open ? p.title : 'A proposal (not yours to open)') : 'None'}</td>
+                        <td>{p ? statusOf(p.status) : ''}</td>
+                        <td>{p ? p.project_label : ''}</td>
+                        <td>
                           {p && p.can_open && button(p.can_write ? 'Open' : 'View', () => setOpen({ type: 'proposal', id: p.id }))}
                           {p && p.can_open && button('Export .docx', () => exportForm(`/cryoem/proposals/${p.id}/export`, `BAG_time_request_${safeName(p.title)}.docx`))}
                           {p && canManage && button('Detach', () => attachProposal(line, null))}
                           {!p && mayMake && button('New from sample', () => makeProposal(line), !line.can_see)}
                           {!p && mayMake && (
-                            <select style={styles.input} value="" aria-label={`Attach an existing proposal to ${line.name}`} disabled={busy}
+                            <select className="mff-input" value="" aria-label={`Attach an existing proposal to ${line.name}`} disabled={busy}
                               onChange={e => { if (e.target.value) attachProposal(line, Number(e.target.value)); }}>
                               <option value="">Attach…</option>
                               {((choices && choices.proposals) || []).map(c => <option key={c.id} value={c.id}>{c.title} · {c.project_label}</option>)}

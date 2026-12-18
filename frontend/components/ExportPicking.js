@@ -3,7 +3,7 @@
 // and Extract From Micrographs with the box worked out from it.
 import React from 'react';
 import { jobsOn, extractionOf } from '../exportForm';
-import { row, column, tick, input, styles } from './ExportParts';
+import { row, column, tick, input } from './ExportParts';
 
 function Box({ label, value, onChange, basis = '150px', disabled = false, placeholder }) {
   return (
@@ -60,10 +60,10 @@ export function Picking({ coreApi, form, set, eer, earlier }) {
         )}
       </div>
       {on.pick && from && (
-        <div style={styles.hint} data-diameter-from>Diameters from {found.project} {found.job} ({found.type}).</div>
+        <div className="mff-hint" data-diameter-from>Diameters from {found.project} {found.job} ({found.type}).</div>
       )}
       {on.pick && earlier && !found && (
-        <div style={styles.hint} data-no-earlier>No diameter found in earlier processing{earlier.problem ? `: ${earlier.problem}` : '.'}</div>
+        <div className="mff-hint" data-no-earlier>No diameter found in earlier processing{earlier.problem ? `: ${earlier.problem}` : '.'}</div>
       )}
       <div style={{ ...row, alignItems: 'flex-end', marginTop: '8px' }} data-job="extract">
         <Check label="Extract From Micrographs" checked={on.extract} disabled={!on.pick}
@@ -75,7 +75,7 @@ export function Picking({ coreApi, form, set, eer, earlier }) {
             <Box label="Fourier crop to (pixels)" value={shown(form.extract.fourierCropPx, sizes.cropPx)}
               placeholder={String(sizes.cropPx || '')}
               onChange={v => set('fourierCropPx', v, 'extract')} />
-            {sizes.finalPixelA && <span style={styles.hint} data-final-pixel>{sizes.finalPixelA.toFixed(2)} Å per pixel</span>}
+            {sizes.finalPixelA && <span className="mff-hint" data-final-pixel>{sizes.finalPixelA.toFixed(2)} Å per pixel</span>}
           </>
         )}
       </div>

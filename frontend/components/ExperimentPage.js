@@ -54,21 +54,21 @@ function Summary({ coreApi, data, facilities, canManage, onChanged, onReload, on
   return (
     <div>
       {missing.length > 0 && experiment.status !== 'closed' && (
-        <div style={styles.info} data-missing="">Still missing: <ul style={{ margin: '4px 0 0' }}>{missing.map(m => <li key={m}>{m}</li>)}</ul></div>
+        <div className="mff-note" data-missing="">Still missing: <ul style={{ margin: '4px 0 0' }}>{missing.map(m => <li key={m}>{m}</li>)}</ul></div>
       )}
       <ExperimentForm coreApi={coreApi} draft={draft} facilities={facilities} locked={!canManage} onChange={change}
         onBad={(key, value) => setBad(all => ({ ...all, [key]: value }))} />
-      {error && <div style={styles.error} role="alert">{error}</div>}
+      {error && <div className="mff-error" role="alert">{error}</div>}
       {canManage && (
-        <div style={styles.toolbar}>
-          <button type="button" style={styles.button} disabled={busy || !stored} onClick={save}>Save</button>
-          {stored && <button type="button" style={styles.smallButton} onClick={() => { reset(); setError(''); }}>{newer ? 'Load the saved one' : 'Undo changes'}</button>}
-          {saved && !stored && <span style={styles.hint} role="status">Saved</span>}
+        <div className="mff-toolbar">
+          <button type="button" className="mff-btn mff-btn-primary" disabled={busy || !stored} onClick={save}>Save</button>
+          {stored && <button type="button" className="mff-btn mff-btn-small" onClick={() => { reset(); setError(''); }}>{newer ? 'Load the saved one' : 'Undo changes'}</button>}
+          {saved && !stored && <span className="mff-hint" role="status">Saved</span>}
           <span style={{ flex: 1 }} />
-          <button type="button" style={{ ...styles.smallButton, color: 'var(--danger)' }} onClick={remove}>Delete experiment</button>
+          <button type="button" className="mff-btn mff-btn-small" style={{ color: 'var(--danger)' }} onClick={remove}>Delete experiment</button>
         </div>
       )}
-      <div style={styles.hint}>Created by {experiment.owner_name || 'someone no longer listed'} on {coreApi.dates.formatDateTime(experiment.created_at)}.</div>
+      <div className="mff-hint">Created by {experiment.owner_name || 'someone no longer listed'} on {coreApi.dates.formatDateTime(experiment.created_at)}.</div>
     </div>
   );
 }
@@ -90,24 +90,24 @@ function ExperimentPage({ coreApi, id, facilities, experiments, canManage, onClo
     }), [coreApi.api, id]);
   useEffect(() => { load(); }, [load]);
 
-  if (!data) return error ? <div style={styles.error} role="alert">{error}</div> : <div style={styles.hint}>Loading…</div>;
+  if (!data) return error ? <div className="mff-error" role="alert">{error}</div> : <div className="mff-hint">Loading…</div>;
   const { experiment, facility } = data;
   const subs = SUBS.filter(([key]) => key !== 'forms' || hasForms(data));
   const shownSub = subs.some(s => s[0] === sub) ? sub : 'summary';
   return (
     <div>
-      <div style={styles.toolbar}>
-        <button type="button" style={styles.smallButton} onClick={onClose}>← All experiments</button>
+      <div className="mff-toolbar">
+        <button type="button" className="mff-btn mff-btn-small" onClick={onClose}>← All experiments</button>
         <strong style={{ fontSize: '14px' }}>{experimentName(experiment)}</strong>
-        <span style={styles.hint}>{[facility && facility.name, experiment.microscope, dayRange(experiment, coreApi.dates)].filter(Boolean).join(' · ')}</span>
+        <span className="mff-hint">{[facility && facility.name, experiment.microscope, dayRange(experiment, coreApi.dates)].filter(Boolean).join(' · ')}</span>
       </div>
-      <div style={styles.toolbar}>
+      <div className="mff-toolbar">
         {subs.map(([key, label]) => (
           <button key={key} type="button" style={subStyle(shownSub === key)} aria-pressed={shownSub === key} onClick={() => { setSub(key); load(); }}>{label}</button>
         ))}
         <coreApi.ui.HelpIcon module="cryoem" page="experiments" anchor={shownSub} label={subs.find(s => s[0] === shownSub)[1]} />
       </div>
-      {error && <div style={styles.error} role="alert">{error}</div>}
+      {error && <div className="mff-error" role="alert">{error}</div>}
       {shownSub === 'summary' && <Summary coreApi={coreApi} data={data} facilities={facilities} canManage={canManage} onChanged={setData} onReload={load} onDeleted={onClose} />}
       {shownSub === 'samples' && <ExperimentSamples coreApi={coreApi} data={data} experiments={experiments} canManage={canManage} onChanged={setData} onReload={load} />}
       {shownSub === 'forms' && <ExperimentForms coreApi={coreApi} data={data} canManage={canManage} onChanged={setData} onReload={load} />}

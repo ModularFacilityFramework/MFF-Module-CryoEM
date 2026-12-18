@@ -11,7 +11,7 @@ const sectionButton = {
 export function Section({ name, title, folded, toggle, help, children }) {
   const open = !folded.includes(name);
   return (
-    <div style={{ ...styles.section, marginBottom: '10px' }} data-section={name}>
+    <div className="mff-box" style={{ marginBottom: '10px' }} data-section={name}>
       <button type="button" aria-expanded={open} onClick={() => toggle(name)} style={sectionButton}>
         {open ? '▾' : '▸'} {title}
       </button>{' '}
@@ -23,7 +23,7 @@ export function Section({ name, title, folded, toggle, help, children }) {
 
 export function Head({ coreApi, table, heads }) {
   return heads.map(([column, label]) => (
-    <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={styles.th}>{label}</coreApi.ui.SortHeader>
+    <coreApi.ui.SortHeader key={column} table={table} column={column} label={label}>{label}</coreApi.ui.SortHeader>
   ));
 }
 

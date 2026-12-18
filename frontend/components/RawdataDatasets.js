@@ -7,7 +7,7 @@
 // page state.
 import React, { useState } from 'react';
 import { errorText } from '../cryosparcFeed';
-import { formatBytes, formatNumber, styles } from '../cryosparcFormat';
+import { formatBytes, formatNumber } from '../cryosparcFormat';
 import {
   NO_YEAR, datasetName, filterRow, lastScan, linkButton, movies, noExport, nonMovies, otherKinds, scanNote,
   stateColor, stateLabel
@@ -85,8 +85,8 @@ function EditRow({ coreApi, dataset, draft, setDraft, api, reload }) {
   const field = (key, label, guess, width, extra = {}) => (
     <label style={{ display: 'flex', flexDirection: 'column', gap: '2px', flex: `1 1 ${width}` }}>
       {label}
-      <input type="text" value={draft[key]} onChange={set(key)} style={styles.input} {...extra} />
-      <span style={styles.hint}>From the name: {guess || 'nothing'}</span>
+      <input type="text" value={draft[key]} onChange={set(key)} className="mff-input" {...extra} />
+      <span className="mff-hint">From the name: {guess || 'nothing'}</span>
     </label>
   );
   const dateGuess = coreApi.dates.formatDate(dataset.guess.date);
@@ -105,16 +105,16 @@ function EditRow({ coreApi, dataset, draft, setDraft, api, reload }) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', flex: '1 1 160px' }}>
         <label htmlFor={id}>Date (dd/mm/yyyy)</label>
-        <DateInput id={id} value={unfinished ? '' : boxDate} onChange={change} style={styles.input} />
-        <span style={styles.hint}>From the name: {dateGuess || 'nothing'}</span>
+        <DateInput id={id} value={unfinished ? '' : boxDate} onChange={change} className="mff-input" />
+        <span className="mff-hint">From the name: {dateGuess || 'nothing'}</span>
       </div>
     );
   };
   return (
     <tr>
-      <td colSpan={WIDTH} style={{ ...styles.td, backgroundColor: 'var(--surface-alt)' }}>
+      <td colSpan={WIDTH} style={{ backgroundColor: 'var(--surface-alt)' }}>
         <form onSubmit={submit} aria-label={`Correct ${dataset.name}`}>
-          <div style={{ marginBottom: '6px' }}><span style={styles.path}>{dataset.path}</span></div>
+          <div style={{ marginBottom: '6px' }}><span className="mff-mono mff-meta">{dataset.path}</span></div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', maxWidth: '760px', fontSize: '12px' }}>
             {field('place', 'Place', dataset.guess.place, '140px', { maxLength: 200 })}
             {field('sample', 'Sample', dataset.guess.sample, '220px', { maxLength: 255 })}
@@ -123,15 +123,15 @@ function EditRow({ coreApi, dataset, draft, setDraft, api, reload }) {
               { maxLength: 4, inputMode: 'numeric' })}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
-            <button type="submit" style={styles.button} disabled={saving}>Save</button>
+            <button type="submit" className="mff-btn mff-btn-primary" disabled={saving}>Save</button>
             {dataset.edited && (
-              <button type="button" style={styles.smallButton} disabled={saving} onClick={() => save({ reset: true })}>
+              <button type="button" className="mff-btn mff-btn-small" disabled={saving} onClick={() => save({ reset: true })}>
                 Back to the guess
               </button>
             )}
-            <button type="button" style={styles.smallButton} onClick={() => setDraft(null)}>Cancel</button>
+            <button type="button" className="mff-btn mff-btn-small" onClick={() => setDraft(null)}>Cancel</button>
           </div>
-          {problem && <div style={{ ...styles.error, marginTop: '8px' }} role="alert">{problem}</div>}
+          {problem && <div className="mff-error" style={{ marginTop: '8px' }} role="alert">{problem}</div>}
         </form>
       </td>
     </tr>
@@ -143,36 +143,36 @@ function DatasetRow({ coreApi, dataset: d, kinds, canManage, withExports, onOpen
   const dim = d.state === 'not_found' ? { color: 'var(--ink-muted)' } : {};
   return (
     <tr data-dataset={d.id}>
-      <td style={{ ...styles.td, ...dim }}>{d.place}</td>
-      <td style={{ ...styles.td, ...dim, overflowWrap: 'anywhere' }}>{d.sample}</td>
-      <td style={{ ...styles.td, ...dim, whiteSpace: 'nowrap' }}>
+      <td style={{ ...dim }}>{d.place}</td>
+      <td style={{ ...dim, overflowWrap: 'anywhere' }}>{d.sample}</td>
+      <td style={{ ...dim, whiteSpace: 'nowrap' }}>
         {coreApi.dates.formatDate(d.date)}
         {d.check && <span title={d.check} style={{ marginLeft: '4px', color: 'var(--ink)', fontWeight: 'bold' }}>check</span>}
       </td>
-      <td style={{ ...styles.td, minWidth: '240px' }}>
+      <td style={{ minWidth: '240px' }}>
         <button type="button" style={linkButton} onClick={onOpen}>{datasetName(d)}</button>
-        <div style={styles.path}>{d.path}</div>
-        {d.edited && <span style={styles.hint}>corrected by hand</span>}
+        <div className="mff-mono mff-meta">{d.path}</div>
+        {d.edited && <span className="mff-hint">corrected by hand</span>}
       </td>
-      <td style={styles.number}>{formatNumber(d.files)}</td>
-      <td style={styles.number}>{formatBytes(d.bytes)}</td>
-      <td style={styles.number}>{formatNumber(movies(d))}</td>
-      <td style={{ ...styles.td, fontSize: '11px', minWidth: '140px' }}>{otherKinds(d, kinds)}</td>
-      <td style={styles.number}>{formatNumber(d.links)}</td>
-      <td style={styles.td}>{lastScan(d, coreApi.dates)}</td>
-      <td style={{ ...styles.td, color: stateColor(d.state) }} data-state={d.state}
+      <td className="mff-num">{formatNumber(d.files)}</td>
+      <td className="mff-num">{formatBytes(d.bytes)}</td>
+      <td className="mff-num">{formatNumber(movies(d))}</td>
+      <td style={{ fontSize: '11px', minWidth: '140px' }}>{otherKinds(d, kinds)}</td>
+      <td className="mff-num">{formatNumber(d.links)}</td>
+      <td>{lastScan(d, coreApi.dates)}</td>
+      <td style={{ color: stateColor(d.state) }} data-state={d.state}
         title={datesInText([d.why, scanNote(d, coreApi.dates), ...d.problems].filter(Boolean).join('\n'))}>
         {stateLabel(d.state)}
       </td>
-      <td style={{ ...styles.td, ...(withExports ? PINNED : {}) }} data-last>
+      <td style={{ ...(withExports ? PINNED : {}) }} data-last>
         {/* one above the other, so that the table stays narrow */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px' }}>
-          {canManage && !d.loose && <button type="button" style={styles.smallButton} onClick={onEdit}>Edit</button>}
+          {canManage && !d.loose && <button type="button" className="mff-btn mff-btn-small" onClick={onEdit}>Edit</button>}
           {onExport && !d.loose && (
             // the reason is on the span: a button that is off shows no tooltip everywhere
             <span title={noExport(d) || undefined}>
               <button type="button" disabled={!!noExport(d)} onClick={onExport}
-                style={{ ...styles.smallButton, width: '86px', ...(noExport(d) ? { opacity: 0.5, cursor: 'default' } : {}) }}>
+                className="mff-btn mff-btn-small" style={{ width: '86px', ...(noExport(d) ? { opacity: 0.5, cursor: 'default' } : {}) }}>
                 Export to cryoSPARC
               </button>
             </span>
@@ -190,7 +190,7 @@ function LatestExport({ coreApi, latest }) {
     <div style={{ fontSize: '11px', maxWidth: '120px' }}>
       <Badge state={latest.state} />
       {latest.notShared && <div style={{ color: 'var(--danger)' }} data-not-shared>Project not shared</div>}
-      <div style={styles.hint}>
+      <div className="mff-hint">
         {[where, coreApi.dates.formatDate(latest.createdAt)].filter(Boolean).join(', ')}
         {latest.earlier ? ` (and ${latest.earlier} earlier)` : ''}
       </div>
@@ -203,7 +203,7 @@ function Select({ label, value, onChange, options }) {
     <label style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
       {label}
       <select value={options.some(o => o.value === value) ? value : ''} onChange={e => onChange(e.target.value)}
-        style={{ ...styles.input, fontSize: '12px', padding: '3px 4px', maxWidth: '180px' }}>
+        className="mff-input" style={{ fontSize: '12px', padding: '3px 4px', maxWidth: '180px' }}>
         <option value="">All</option>
         {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
@@ -246,7 +246,7 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
 
   if (!data.datasets.length) {
     return (
-      <div style={styles.hint}>
+      <div className="mff-hint">
         {data.folders.length ? 'No dataset has been recorded yet.' : 'No data folder has been added yet.'}
       </div>
     );
@@ -254,7 +254,7 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
 
   return (
     <div>
-      <div style={filterRow}>
+      <div className="mff-toolbar" style={filterRow}>
         <Select label="Year" value={year} onChange={set('year')}
           options={years.map(y => ({ value: y, label: yearName(y) }))} />
         <Select label="Place" value={place} onChange={set('place')} options={places.map(p => ({ value: p, label: p }))} />
@@ -262,23 +262,23 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
           options={data.kinds.map(k => ({ value: k.key, label: k.label }))} />
         <input type="search" aria-label="Search datasets" placeholder="Search place, sample, date, folder"
           value={filters.search} onChange={e => set('search')(e.target.value)}
-          style={{ ...styles.input, fontSize: '12px', flex: '1 1 200px' }} />
-        {filtered && <button type="button" style={styles.smallButton} onClick={() => setFilters(NO_FILTERS)}>Clear filters</button>}
-        <span style={styles.hint}>{formatNumber(shown.length)} of {formatNumber(data.datasets.length)} datasets</span>
+          className="mff-input" style={{ fontSize: '12px', flex: '1 1 200px' }} />
+        {filtered && <button type="button" className="mff-btn mff-btn-small" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button>}
+        <span className="mff-hint">{formatNumber(shown.length)} of {formatNumber(data.datasets.length)} datasets</span>
       </div>
-      <div style={styles.scroll}>
-        <table style={{ ...styles.table, minWidth: '1180px' }}>
+      <div className="mff-table-wrap">
+        <table className="mff-table" style={{ minWidth: '1180px' }}>
           <thead>
             <tr>
               {HEADS.map(([column, label]) => (
-                <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={styles.th}>{TIPS[column] ? <coreApi.ui.HelpTip module="cryoem" tab="rawdata" tipKey={TIPS[column]}>{label}</coreApi.ui.HelpTip> : label}</coreApi.ui.SortHeader>
+                <coreApi.ui.SortHeader key={column} table={table} column={column} label={label}>{TIPS[column] ? <coreApi.ui.HelpTip module="cryoem" tab="rawdata" tipKey={TIPS[column]}>{label}</coreApi.ui.HelpTip> : label}</coreApi.ui.SortHeader>
               ))}
               {withExports ? (
                 <coreApi.ui.SortHeader table={table} column="cryosparc" label="cryoSPARC"
-                  style={{ ...styles.th, position: 'sticky', right: 0, zIndex: 1 }}>
+                  style={{ position: 'sticky', right: 0, zIndex: 1 }}>
                   cryoSPARC
                 </coreApi.ui.SortHeader>
-              ) : <th style={styles.th} />}
+              ) : <th />}
             </tr>
           </thead>
           {years.map(key => {
@@ -289,12 +289,12 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
             return (
               <tbody key={key} data-year={key}>
                 <tr>
-                  <th colSpan={WIDTH} style={{ ...styles.th, backgroundColor: 'var(--surface-alt)', textAlign: 'left' }}>
+                  <th colSpan={WIDTH} style={{ backgroundColor: 'var(--surface-alt)', textAlign: 'left' }}>
                     <button type="button" aria-expanded={!closed} onClick={() => toggle(key)}
                       style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontWeight: 'bold', fontSize: '13px' }}>
                       {closed ? '▸' : '▾'} {yearName(key)}
                     </button>
-                    <span style={{ ...styles.hint, marginLeft: '10px', fontWeight: 'normal' }}>
+                    <span className="mff-hint" style={{ marginLeft: '10px', fontWeight: 'normal' }}>
                       {formatNumber(rows.length)} datasets{bytes ? `, ${formatBytes(bytes)} scanned` : ''}
                     </span>
                   </th>
@@ -314,7 +314,7 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
           })}
         </table>
       </div>
-      {!shown.length && <div style={styles.hint}>No dataset matches the filters.</div>}
+      {!shown.length && <div className="mff-hint">No dataset matches the filters.</div>}
     </div>
   );
 }

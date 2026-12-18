@@ -30,22 +30,22 @@ function Notices({ coreApi, data, onRemoveDisc }) {
   return (
     <>
       {data.recordsError && (
-        <div style={styles.warn} data-records-problem="">
+        <div className="mff-warning" data-records-problem="">
           {datesInText(data.recordsError)} {data.recordsAt ? `Records were last read ${coreApi.dates.formatDateTime(data.recordsAt)}.` : ''}
         </div>
       )}
       {added.filter(f => f.away).map(f => (
-        <div key={f.id} style={styles.warn}>
+        <div key={f.id} className="mff-warning">
           {f.path} is not available: {f.away}.
         </div>
       ))}
       {data.missing.filter(point => !addedPaths.has(point)).map(point => (
-        <div key={point} style={styles.warn} data-missing-disc={point}>
+        <div key={point} className="mff-warning" data-missing-disc={point}>
           The disc at {point} is not mounted.
           {onRemoveDisc && (
             <>
               {' '}
-              <button type="button" style={styles.smallButton} onClick={() => onRemoveDisc(point)}>Remove disc</button>
+              <button type="button" className="mff-btn mff-btn-small" onClick={() => onRemoveDisc(point)}>Remove disc</button>
               {' '}
               <coreApi.ui.HelpIcon module="cryoem" page="cryosparc" anchor="remove-disc" label="Remove disc" />
             </>
@@ -53,9 +53,9 @@ function Notices({ coreApi, data, onRemoveDisc }) {
         </div>
       ))}
       {data.stuckServers.map(server => (
-        <div key={server} style={styles.warn}>A disc of {server} is not answering.</div>
+        <div key={server} className="mff-warning">A disc of {server} is not answering.</div>
       ))}
-      {data.searchProblems.map(p => <div key={p} style={styles.warn}>{p}</div>)}
+      {data.searchProblems.map(p => <div key={p} className="mff-warning">{p}</div>)}
     </>
   );
 }
@@ -105,33 +105,33 @@ function CryosparcTab({ coreApi, canManage }) {
   };
 
   if (!data) {
-    return problem ? <div style={styles.error} role="alert">{problem}</div> : <div style={styles.hint}>Loading…</div>;
+    return problem ? <div className="mff-error" role="alert">{problem}</div> : <div className="mff-hint">Loading…</div>;
   }
 
   const { scan } = data;
   const busy = scan.running + scan.waiting;
   return (
     <div>
-      <div style={styles.toolbar}>
+      <div className="mff-toolbar">
         {VIEWS.map(v => (
           <button key={v.key} type="button" aria-pressed={view === v.key} style={viewStyle(view === v.key)}
             onClick={() => setView(v.key)}>{v.label}</button>
         ))}
         <span style={{ flex: 1 }} />
-        <span role="status" style={styles.hint}>
+        <span role="status" className="mff-hint">
           {data.refreshing ? 'Reading cryoSPARC and the folders…' :
             (data.refreshedAt ? `Folders read ${age(data.refreshedAt, data.now)}.` : 'The folders have not been read yet.')}
           {busy ? ` Counting: ${scan.running} now, ${scan.waiting} waiting.` : ''}
         </span>
         {canManage && (
-          <button type="button" style={styles.smallButton} onClick={recountAll}>
+          <button type="button" className="mff-btn mff-btn-small" onClick={recountAll}>
             Recount all
           </button>
         )}
       </div>
-      {message && <div style={styles.info}>{message}</div>}
-      {refused && <div style={styles.error} role="alert">{refused}</div>}
-      {problem && <div style={styles.error} role="alert">{problem}</div>}
+      {message && <div className="mff-note">{message}</div>}
+      {refused && <div className="mff-error" role="alert">{refused}</div>}
+      {problem && <div className="mff-error" role="alert">{problem}</div>}
       <Notices coreApi={coreApi} data={data} onRemoveDisc={canManage ? removeDisc : undefined} />
       <FoldersPanel coreApi={coreApi} tab="cryosparc" title="Folders searched for projects"
         added={data.addedFolders}

@@ -56,7 +56,7 @@ function ExperimentsTab({ coreApi, canManage }) {
     words.every(w => [e.facility_name, e.visit, e.title, e.microscope, e.led_by, wordOf(STATUSES, e.status), dayRange(e, coreApi.dates)].join(' ').toLowerCase().includes(w)));
   const table = coreApi.useSortedRows(shown, COLUMNS, { rememberAs: 'cryoem.experiments.list', defaultSort: null });
 
-  if (!data) return error ? <div style={styles.error} role="alert">{error}</div> : <div style={styles.hint}>Loading…</div>;
+  if (!data) return error ? <div className="mff-error" role="alert">{error}</div> : <div className="mff-hint">Loading…</div>;
   if (open !== null) {
     return <ExperimentPage coreApi={coreApi} id={open} facilities={facilities} experiments={all} canManage={canManage} onClose={close} />;
   }
@@ -72,56 +72,56 @@ function ExperimentsTab({ coreApi, canManage }) {
 
   return (
     <div>
-      {error && <div style={styles.error} role="alert">{error}</div>}
-      <div style={styles.toolbar}>
-        {canManage && <button type="button" style={styles.button} onClick={() => { setFormError(''); setDraft(draft ? null : { ...EMPTY_EXPERIMENT }); }} aria-expanded={!!draft}>+ New experiment</button>}
-        <input style={{ ...styles.input, width: '240px' }} type="search" value={search} placeholder="Search visit, title, person…"
+      {error && <div className="mff-error" role="alert">{error}</div>}
+      <div className="mff-toolbar">
+        {canManage && <button type="button" className="mff-btn mff-btn-primary" onClick={() => { setFormError(''); setDraft(draft ? null : { ...EMPTY_EXPERIMENT }); }} aria-expanded={!!draft}>+ New experiment</button>}
+        <input className="mff-input" style={{ width: '240px' }} type="search" value={search} placeholder="Search visit, title, person…"
           aria-label="Search the experiments" onChange={e => setSearch(e.target.value)} />
-        <select style={styles.input} value={chosen} aria-label="Facility" onChange={e => setFacility(e.target.value)}>
+        <select className="mff-input" value={chosen} aria-label="Facility" onChange={e => setFacility(e.target.value)}>
           <option value="">All facilities</option>
           {facilities.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
         </select>
-        <select style={styles.input} value={status} aria-label="Status" onChange={e => setStatus(e.target.value)}>
+        <select className="mff-input" value={status} aria-label="Status" onChange={e => setStatus(e.target.value)}>
           <option value="">All statuses</option>
           {STATUSES.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
         <span style={{ flex: 1 }} />
-        {canManage && <button type="button" style={styles.smallButton} aria-expanded={showFacilities} onClick={() => setShowFacilities(!showFacilities)}>Facilities</button>}
+        {canManage && <button type="button" className="mff-btn mff-btn-small" aria-expanded={showFacilities} onClick={() => setShowFacilities(!showFacilities)}>Facilities</button>}
         <coreApi.ui.HelpIcon module="cryoem" page="experiments" anchor="list" label="Experiments" />
       </div>
       {canManage && showFacilities && <ExperimentFacilities coreApi={coreApi} facilities={facilities} onSaved={list => setData(d => ({ ...d, facilities: list }))} onReload={load} />}
       {canManage && draft && (
-        <div style={styles.section}>
+        <div className="mff-box">
           <h4 style={styles.heading}>New experiment</h4>
           <ExperimentForm coreApi={coreApi} draft={draft} facilities={facilities} onChange={patch => setDraft({ ...draft, ...patch })}
             onBad={(key, value) => setBad(b => ({ ...b, [key]: value }))} />
-          {formError && <div style={styles.error} role="alert">{formError}</div>}
-          <button type="button" style={styles.button} disabled={busy} onClick={create}>Create</button>{' '}
-          <button type="button" style={styles.smallButton} onClick={() => { setDraft(null); setFormError(''); }}>Cancel</button>
+          {formError && <div className="mff-error" role="alert">{formError}</div>}
+          <button type="button" className="mff-btn mff-btn-primary" disabled={busy} onClick={create}>Create</button>{' '}
+          <button type="button" className="mff-btn mff-btn-small" onClick={() => { setDraft(null); setFormError(''); }}>Cancel</button>
         </div>
       )}
-      {!table.rows.length ? <div style={styles.hint}>{all.length ? 'No experiment matches the filter.' : 'No experiment yet.'}</div> : (
-        <div style={styles.scroll}>
-          <table style={styles.table}>
+      {!table.rows.length ? <div className="mff-hint">{all.length ? 'No experiment matches the filter.' : 'No experiment yet.'}</div> : (
+        <div className="mff-table-wrap">
+          <table className="mff-table">
             <thead>
               <tr>
-                {HEADS.map(([column, label]) => <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={styles.th}>{label}</coreApi.ui.SortHeader>)}
-                <th style={styles.th}></th>
+                {HEADS.map(([column, label]) => <coreApi.ui.SortHeader key={column} table={table} column={column} label={label}>{label}</coreApi.ui.SortHeader>)}
+                <th></th>
               </tr>
             </thead>
             <tbody>
               {table.rows.map(e => (
                 <tr key={e.id}>
-                  <td style={styles.td}>{e.facility_name}</td>
-                  <td style={styles.td}>{e.visit}</td>
-                  <td style={styles.td}>{e.title}</td>
-                  <td style={styles.td}>{dayRange(e, coreApi.dates)}</td>
-                  <td style={styles.td}>{e.microscope}</td>
-                  <td style={styles.td}>{e.led_by}</td>
-                  <td style={styles.td}>{wordOf(STATUSES, e.status)}</td>
-                  <td style={styles.number}>{e.samples}</td>
-                  <td style={styles.number}>{e.datasets}</td>
-                  <td style={styles.td}><button type="button" style={styles.smallButton} onClick={() => setOpen(e.id)}>Open</button></td>
+                  <td>{e.facility_name}</td>
+                  <td>{e.visit}</td>
+                  <td>{e.title}</td>
+                  <td>{dayRange(e, coreApi.dates)}</td>
+                  <td>{e.microscope}</td>
+                  <td>{e.led_by}</td>
+                  <td>{wordOf(STATUSES, e.status)}</td>
+                  <td className="mff-num">{e.samples}</td>
+                  <td className="mff-num">{e.datasets}</td>
+                  <td><button type="button" className="mff-btn mff-btn-small" onClick={() => setOpen(e.id)}>Open</button></td>
                 </tr>
               ))}
             </tbody>

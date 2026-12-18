@@ -52,36 +52,36 @@ function AddSamples({ coreApi, experimentId, onAdded, onClose }) {
   }
 
   return (
-    <div style={styles.section}>
-      <div style={styles.toolbar}>
-        <input style={{ ...styles.input, width: '240px' }} type="search" placeholder="Search sample, owner, project…" value={search}
+    <div className="mff-box">
+      <div className="mff-toolbar">
+        <input className="mff-input" style={{ width: '240px' }} type="search" placeholder="Search sample, owner, project…" value={search}
           aria-label="Search the samples to add" onChange={e => setSearch(e.target.value)} />
-        <button type="button" style={styles.button} disabled={!ticked.length || busy} onClick={add}>
+        <button type="button" className="mff-btn mff-btn-primary" disabled={!ticked.length || busy} onClick={add}>
           Add {ticked.length || ''} sample{ticked.length === 1 ? '' : 's'}
         </button>
-        <button type="button" style={styles.smallButton} onClick={onClose}>Close</button>
+        <button type="button" className="mff-btn mff-btn-small" onClick={onClose}>Close</button>
       </div>
-      {error && <div style={styles.error} role="alert">{error}</div>}
-      {choices === null ? <div style={styles.hint}>Loading…</div> : (
-        <div style={{ ...styles.scroll, maxHeight: '320px', overflow: 'auto' }}>
-          <table style={styles.table}>
+      {error && <div className="mff-error" role="alert">{error}</div>}
+      {choices === null ? <div className="mff-hint">Loading…</div> : (
+        <div className="mff-table-wrap" style={{ maxHeight: '320px', overflow: 'auto' }}>
+          <table className="mff-table">
             <thead>
               <tr>
-                <th style={styles.th}></th>
-                {CHOICE_HEADS.map(([column, label]) => <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={styles.th}>{label}</coreApi.ui.SortHeader>)}
+                <th></th>
+                {CHOICE_HEADS.map(([column, label]) => <coreApi.ui.SortHeader key={column} table={table} column={column} label={label}>{label}</coreApi.ui.SortHeader>)}
               </tr>
             </thead>
             <tbody>
               {table.rows.map(s => (
                 <tr key={s.id}>
-                  <td style={styles.td}><input type="checkbox" checked={ticked.includes(s.id)} aria-label={`Add ${s.name}`} onChange={() => toggle(s.id)} /></td>
-                  <td style={styles.td}>{s.name}</td>
-                  <td style={styles.td}>{s.owner_name}</td>
-                  <td style={styles.td}>{s.project_label}</td>
-                  <td style={styles.td}>{coreApi.dates.formatDate(s.updated_at)}</td>
+                  <td><input type="checkbox" checked={ticked.includes(s.id)} aria-label={`Add ${s.name}`} onChange={() => toggle(s.id)} /></td>
+                  <td>{s.name}</td>
+                  <td>{s.owner_name}</td>
+                  <td>{s.project_label}</td>
+                  <td>{coreApi.dates.formatDate(s.updated_at)}</td>
                 </tr>
               ))}
-              {!table.rows.length && <tr><td style={styles.td} colSpan={5}>No sample to add. Samples are entered on the Sample tab.</td></tr>}
+              {!table.rows.length && <tr><td colSpan={5}>No sample to add. Samples are entered on the Sample tab.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -135,19 +135,19 @@ function ExperimentSamples({ coreApi, data, experiments, canManage, onChanged, o
     return (
       <div>
         {line.details ? (
-          <div style={styles.hint}>
+          <div className="mff-hint">
             {[['Symmetry', line.details.symmetry], ['Concentration', line.details.concentration], ['Buffer', line.details.buffer]]
               .filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`).join(' · ') || 'The sample record holds no more.'}
           </div>
         ) : (
-          <div style={styles.hint}>{line.sample_there ? 'This sample is in a project you cannot see: its details are not shown.' : 'The sample record has been deleted.'}</div>
+          <div className="mff-hint">{line.sample_there ? 'This sample is in a project you cannot see: its details are not shown.' : 'The sample record has been deleted.'}</div>
         )}
         <div style={gridStyle}>
           <div style={{ gridColumn: '1 / -1' }}>
             <label style={labelStyle} htmlFor={`line-${line.id}-reason`}>Reason for the decision</label>
             <input id={`line-${line.id}-reason`} style={inputStyle} value={draft.reason} disabled={!canManage} onChange={e => change({ reason: e.target.value })} />
           </div>
-          <div style={{ gridColumn: '1 / -1', ...styles.hint }}>
+          <div className="mff-hint" style={{ gridColumn: '1 / -1' }}>
             <coreApi.ui.HelpTip module="cryoem" tab="experiments" tipKey="grid_preparation">Grid preparation</coreApi.ui.HelpTip>
           </div>
           {GRID_FIELDS.map(([key, label]) => (
@@ -158,20 +158,20 @@ function ExperimentSamples({ coreApi, data, experiments, canManage, onChanged, o
           ))}
         </div>
         {canManage && (
-          <div style={styles.toolbar}>
-            <button type="button" style={styles.button} disabled={!drafts[line.id]} onClick={() => save(line)}>Save</button>
-            {drafts[line.id] && <button type="button" style={styles.smallButton} onClick={() => drop(line.id)}>{newer ? 'Load the saved one' : 'Undo changes'}</button>}
+          <div className="mff-toolbar">
+            <button type="button" className="mff-btn mff-btn-primary" disabled={!drafts[line.id]} onClick={() => save(line)}>Save</button>
+            {drafts[line.id] && <button type="button" className="mff-btn mff-btn-small" onClick={() => drop(line.id)}>{newer ? 'Load the saved one' : 'Undo changes'}</button>}
             <span style={{ flex: 1 }} />
             {others.length > 0 && (
               <>
-                <select style={styles.input} value={copyTo} aria-label={`Experiment to copy ${line.name} to`} onChange={e => setCopyTo(e.target.value)}>
+                <select className="mff-input" value={copyTo} aria-label={`Experiment to copy ${line.name} to`} onChange={e => setCopyTo(e.target.value)}>
                   <option value="">Also put on…</option>
                   {others.map(e => <option key={e.id} value={e.id}>{experimentName(e)}</option>)}
                 </select>
-                <button type="button" style={styles.smallButton} disabled={!copyTo} onClick={() => copy(line)}>Copy</button>
+                <button type="button" className="mff-btn mff-btn-small" disabled={!copyTo} onClick={() => copy(line)}>Copy</button>
               </>
             )}
-            <button type="button" style={{ ...styles.smallButton, color: 'var(--danger)' }} onClick={() => remove(line)}>Remove from experiment</button>
+            <button type="button" className="mff-btn mff-btn-small" style={{ color: 'var(--danger)' }} onClick={() => remove(line)}>Remove from experiment</button>
           </div>
         )}
       </div>
@@ -180,49 +180,49 @@ function ExperimentSamples({ coreApi, data, experiments, canManage, onChanged, o
 
   return (
     <div>
-      <div style={styles.toolbar}>
-        {canManage && <button type="button" style={styles.button} aria-expanded={adding} onClick={() => setAdding(!adding)}>+ Add samples</button>}
+      <div className="mff-toolbar">
+        {canManage && <button type="button" className="mff-btn mff-btn-primary" aria-expanded={adding} onClick={() => setAdding(!adding)}>+ Add samples</button>}
       </div>
       {adding && canManage && <AddSamples coreApi={coreApi} experimentId={experiment.id} onAdded={onChanged} onClose={() => setAdding(false)} />}
-      {error && <div style={styles.error} role="alert">{error}</div>}
-      {note && <div style={styles.info} role="status">{note}</div>}
-      {!lines.length ? <div style={styles.hint}>No sample on this experiment yet.</div> : (
-        <div style={styles.scroll}>
-          <table style={styles.table}>
+      {error && <div className="mff-error" role="alert">{error}</div>}
+      {note && <div className="mff-note" role="status">{note}</div>}
+      {!lines.length ? <div className="mff-hint">No sample on this experiment yet.</div> : (
+        <div className="mff-table-wrap">
+          <table className="mff-table">
             <thead>
               <tr>
                 {HEADS.map(([column, label]) => (
-                  <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={styles.th}>
+                  <coreApi.ui.SortHeader key={column} table={table} column={column} label={label}>
                     {TIPS[column] ? <coreApi.ui.HelpTip module="cryoem" tab="experiments" tipKey={TIPS[column]}>{label}</coreApi.ui.HelpTip> : label}
                   </coreApi.ui.SortHeader>
                 ))}
-                <th style={styles.th}></th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
               {table.rows.map(line => (
                 <React.Fragment key={line.id}>
                   <tr>
-                    <td style={styles.td}>{line.name}</td>
-                    <td style={styles.td}>{line.owner_name}</td>
-                    <td style={styles.td}>{line.project_label}</td>
-                    <td style={styles.td}>
+                    <td>{line.name}</td>
+                    <td>{line.owner_name}</td>
+                    <td>{line.project_label}</td>
+                    <td>
                       {canManage ? (
-                        <select style={styles.input} value={line.decision} aria-label={`Decision for ${line.name}`} onChange={e => decide(line, e.target.value)}>
+                        <select className="mff-input" value={line.decision} aria-label={`Decision for ${line.name}`} onChange={e => decide(line, e.target.value)}>
                           {DECISIONS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                         </select>
                       ) : wordOf(DECISIONS, line.decision)}
                     </td>
-                    <td style={styles.td}>{line.grid_type}</td>
-                    <td style={styles.td}>
-                      <button type="button" style={styles.smallButton} aria-expanded={openLine === line.id}
+                    <td>{line.grid_type}</td>
+                    <td>
+                      <button type="button" className="mff-btn mff-btn-small" aria-expanded={openLine === line.id}
                         onClick={() => { setOpenLine(openLine === line.id ? null : line.id); setCopyTo(''); }}>
                         {openLine === line.id ? 'Close' : 'Details'}
                       </button>
-                      {drafts[line.id] && <span style={styles.hint}> not saved</span>}
+                      {drafts[line.id] && <span className="mff-hint"> not saved</span>}
                     </td>
                   </tr>
-                  {openLine === line.id && <tr><td style={{ ...styles.td, backgroundColor: 'var(--surface-alt)' }} colSpan={HEADS.length + 1}>{panel(line)}</td></tr>}
+                  {openLine === line.id && <tr><td style={{ backgroundColor: 'var(--surface-alt)' }} colSpan={HEADS.length + 1}>{panel(line)}</td></tr>}
                 </React.Fragment>
               ))}
             </tbody>

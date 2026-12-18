@@ -98,7 +98,7 @@ function ExperimentData({ coreApi, data, canManage }) {
     setOpenId(res.datasets[res.datasets.length - 1].id);
   });
 
-  if (!shown) return error ? <div style={styles.error} role="alert">{error}</div> : <div style={styles.hint}>Loading…</div>;
+  if (!shown) return error ? <div className="mff-error" role="alert">{error}</div> : <div className="mff-hint">Loading…</div>;
   const { may, fields } = shown;
   const sampleSelect = (id, value, onChange) => (
     <div>
@@ -121,7 +121,7 @@ function ExperimentData({ coreApi, data, canManage }) {
   function addForm() {
     const change = patch => setAdding({ ...adding, ...patch });
     return (
-      <div style={styles.section}>
+      <div className="mff-box">
         <h4 style={styles.heading}>New dataset</h4>
         <div style={gridStyle}>
           {may.sessions && <Choice coreApi={coreApi} id="new-session" label="Incoming session folder" list={(choices && choices.sessions) || []}
@@ -135,10 +135,10 @@ function ExperimentData({ coreApi, data, canManage }) {
             <input id="new-label" style={inputStyle} value={adding.label} placeholder="the folder's name" onChange={e => change({ label: e.target.value })} />
           </div>
         </div>
-        {!may.sessions && !may.datasets && <div style={styles.hint}>Linking folders needs the EPU import or the Raw data right. You can still add a dataset by name and type its dates and values.</div>}
-        <div style={styles.toolbar}>
-          <button type="button" style={styles.button} disabled={busy} onClick={add}>{busy ? 'Working…' : 'Add'}</button>
-          <button type="button" style={styles.smallButton} onClick={() => setAdding(null)}>Cancel</button>
+        {!may.sessions && !may.datasets && <div className="mff-hint">Linking folders needs the EPU import or the Raw data right. You can still add a dataset by name and type its dates and values.</div>}
+        <div className="mff-toolbar">
+          <button type="button" className="mff-btn mff-btn-primary" disabled={busy} onClick={add}>{busy ? 'Working…' : 'Add'}</button>
+          <button type="button" className="mff-btn mff-btn-small" onClick={() => setAdding(null)}>Cancel</button>
         </div>
       </div>
     );
@@ -153,13 +153,13 @@ function ExperimentData({ coreApi, data, canManage }) {
     if (d.copy) rows.push(['Copied', `${[d.copy.started, d.copy.ended].filter(Boolean).map(d => coreApi.dates.formatDateTime(d)).join(' to ')}${d.copy.by ? ` by ${d.copy.by}` : ''}`]);
     if (d.raw) rows.push(['Raw data', <span style={pathStyle}>{d.raw.path}</span>]);
     d.exports.forEach((e, i) => rows.push([i ? '' : 'cryoSPARC', `${coreApi.dates.formatDateTime(e.at)}${e.by ? ` by ${e.by}` : ''}${e.project ? ` · ${[e.project, e.workspace].filter(Boolean).join(' ')}` : ''}`]));
-    if (!rows.length) return <div style={styles.hint}>MFF has no record of this data. Type the dates below.</div>;
+    if (!rows.length) return <div className="mff-hint">MFF has no record of this data. Type the dates below.</div>;
     return (
       <div>
         <table style={{ fontSize: '12px', borderSpacing: '0 2px' }}>
           <tbody>{rows.map(([label, value], i) => <tr key={i}><td style={{ paddingRight: '10px', verticalAlign: 'top', fontWeight: 'bold' }}>{label}</td><td>{value}</td></tr>)}</tbody>
         </table>
-        {d.gone.length > 0 && <div style={styles.hint}>Part of this is no longer in MFF&apos;s records: it is shown as last read, on {coreApi.dates.formatDate(d.kept_at)}.</div>}
+        {d.gone.length > 0 && <div className="mff-hint">Part of this is no longer in MFF&apos;s records: it is shown as last read, on {coreApi.dates.formatDate(d.kept_at)}.</div>}
       </div>
     );
   }
@@ -191,7 +191,7 @@ function ExperimentData({ coreApi, data, canManage }) {
           {canManage && may.datasets && <Choice coreApi={coreApi} id={`ds-${d.id}-raw`} label="Raw data dataset" list={(choices && choices.datasets) || []}
             value={draft.dataset} first={d.linked.dataset ? 'As it is' : 'Found from the folder'} unlink={d.linked.dataset} onChange={v => change({ dataset: v })} />}
         </div>
-        <div style={styles.hint}><coreApi.ui.HelpTip module="cryoem" tab="experiments" tipKey="typed_dates">Dates typed over what MFF recorded</coreApi.ui.HelpTip></div>
+        <div className="mff-hint"><coreApi.ui.HelpTip module="cryoem" tab="experiments" tipKey="typed_dates">Dates typed over what MFF recorded</coreApi.ui.HelpTip></div>
         <div style={gridStyle}>
           {TYPED.map(([key, label]) => (
             <div key={key}>
@@ -202,13 +202,13 @@ function ExperimentData({ coreApi, data, canManage }) {
           ))}
         </div>
         <h4 style={styles.heading}>Data collection</h4>
-        <div style={styles.toolbar}>
+        <div className="mff-toolbar">
           {canManage && may.datasets && d.raw && (
-            <button type="button" style={styles.smallButton} disabled={busy} onClick={() => act(coreApi.api.post(`${base}/datasets/${d.id}/read`))}>Read values from the files</button>
+            <button type="button" className="mff-btn mff-btn-small" disabled={busy} onClick={() => act(coreApi.api.post(`${base}/datasets/${d.id}/read`))}>Read values from the files</button>
           )}
-          {d.read_at && <span style={styles.hint}>Read from the files on {coreApi.dates.formatDateTime(d.read_at)}.</span>}
+          {d.read_at && <span className="mff-hint">Read from the files on {coreApi.dates.formatDateTime(d.read_at)}.</span>}
         </div>
-        {d.read_problems.length > 0 && <div style={styles.hint}>Not read: {d.read_problems.join(' ')}</div>}
+        {d.read_problems.length > 0 && <div className="mff-hint">Not read: {d.read_problems.join(' ')}</div>}
         <div style={gridStyle}>
           {fields.filter(f => !f.tomo || draft.kind === 'tomo').map(f => {
             const value = d.values[f.key] || { read: '', source: '' };
@@ -218,18 +218,18 @@ function ExperimentData({ coreApi, data, canManage }) {
                 <label style={labelStyle} htmlFor={`ds-${d.id}-${f.key}`}>{f.label}{f.unit ? ` (${f.unit})` : ''}</label>
                 <input id={`ds-${d.id}-${f.key}`} style={inputStyle} value={canManage ? typed : value.value || ''} placeholder={value.read || ''}
                   disabled={!canManage} onChange={e => change({ values: { ...draft.values, [f.key]: e.target.value } })} />
-                {value.read && !typed && <div style={styles.hint}>{canManage ? `${value.read}, ` : ''}from {value.status === 'recorded' ? value.source : 'the files'}</div>}
-                {value.read && typed && typed !== value.read && <div style={styles.hint}>The files say {value.read}.</div>}
+                {value.read && !typed && <div className="mff-hint">{canManage ? `${value.read}, ` : ''}from {value.status === 'recorded' ? value.source : 'the files'}</div>}
+                {value.read && typed && typed !== value.read && <div className="mff-hint">The files say {value.read}.</div>}
               </div>
             );
           })}
         </div>
         {canManage && (
-          <div style={styles.toolbar}>
-            <button type="button" style={styles.button} disabled={busy || !drafts[d.id]} onClick={save}>Save</button>
-            {drafts[d.id] && <button type="button" style={styles.smallButton} onClick={() => { drop(d.id); setBad({}); }}>{newer ? 'Load the saved one' : 'Undo changes'}</button>}
+          <div className="mff-toolbar">
+            <button type="button" className="mff-btn mff-btn-primary" disabled={busy || !drafts[d.id]} onClick={save}>Save</button>
+            {drafts[d.id] && <button type="button" className="mff-btn mff-btn-small" onClick={() => { drop(d.id); setBad({}); }}>{newer ? 'Load the saved one' : 'Undo changes'}</button>}
             <span style={{ flex: 1 }} />
-            <button type="button" style={{ ...styles.smallButton, color: 'var(--danger)' }} onClick={remove}>Remove dataset</button>
+            <button type="button" className="mff-btn mff-btn-small" style={{ color: 'var(--danger)' }} onClick={remove}>Remove dataset</button>
           </div>
         )}
       </div>
@@ -237,50 +237,50 @@ function ExperimentData({ coreApi, data, canManage }) {
   }
 
   const cell = (d, typed, auto) => (d[typed]
-    ? <span>{coreApi.dates.formatDate(d[typed])} <span style={styles.hint}>typed</span></span>
+    ? <span>{coreApi.dates.formatDate(d[typed])} <span className="mff-hint">typed</span></span>
     : coreApi.dates.formatDateTime(d.dates[auto]));
 
   return (
     <div>
-      <div style={styles.toolbar}>
-        {canManage && adding === null && <button type="button" style={styles.button} onClick={() => setAdding(EMPTY)}>+ Add dataset</button>}
+      <div className="mff-toolbar">
+        {canManage && adding === null && <button type="button" className="mff-btn mff-btn-primary" onClick={() => setAdding(EMPTY)}>+ Add dataset</button>}
       </div>
-      {error && <div style={styles.error} role="alert">{error}</div>}
+      {error && <div className="mff-error" role="alert">{error}</div>}
       {canManage && adding !== null && addForm()}
-      {!shown.datasets.length ? <div style={styles.hint}>No dataset yet.</div> : (
-        <div style={styles.scroll}>
-          <table style={styles.table} aria-label="Datasets">
+      {!shown.datasets.length ? <div className="mff-hint">No dataset yet.</div> : (
+        <div className="mff-table-wrap">
+          <table className="mff-table" aria-label="Datasets">
             <thead>
               <tr>
                 {HEADS.map(([column, label]) => (
-                  <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={styles.th}>
+                  <coreApi.ui.SortHeader key={column} table={table} column={column} label={label}>
                     {TIPS[column] ? <coreApi.ui.HelpTip module="cryoem" tab="experiments" tipKey={TIPS[column]}>{label}</coreApi.ui.HelpTip> : label}
                   </coreApi.ui.SortHeader>
                 ))}
-                <th style={styles.th}></th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
               {table.rows.map(d => (
                 <React.Fragment key={d.id}>
                   <tr>
-                    <td style={styles.td}>{d.can_see ? d.label : 'A dataset'}</td>
-                    <td style={styles.td}>{d.sample}</td>
-                    <td style={styles.td}>{wordOf(KINDS, d.kind)}</td>
-                    <td style={styles.td}>{cell(d, 'downloaded_on', 'downloaded')}</td>
-                    <td style={styles.td}>{cell(d, 'copied_on', 'copied')}</td>
-                    <td style={styles.td}>{cell(d, 'exported_on', 'exported')}</td>
-                    <td style={styles.td}>
+                    <td>{d.can_see ? d.label : 'A dataset'}</td>
+                    <td>{d.sample}</td>
+                    <td>{wordOf(KINDS, d.kind)}</td>
+                    <td>{cell(d, 'downloaded_on', 'downloaded')}</td>
+                    <td>{cell(d, 'copied_on', 'copied')}</td>
+                    <td>{cell(d, 'exported_on', 'exported')}</td>
+                    <td>
                       {d.can_see && (
-                        <button type="button" style={styles.smallButton} aria-expanded={openId === d.id}
+                        <button type="button" className="mff-btn mff-btn-small" aria-expanded={openId === d.id}
                           onClick={() => { setOpenId(openId === d.id ? null : d.id); setBad({}); }}>
                           {openId === d.id ? 'Close' : 'Details'}
                         </button>
                       )}
-                      {drafts[d.id] && <span style={styles.hint}> not saved</span>}
+                      {drafts[d.id] && <span className="mff-hint"> not saved</span>}
                     </td>
                   </tr>
-                  {openId === d.id && d.can_see && <tr><td style={{ ...styles.td, backgroundColor: 'var(--surface-alt)' }} colSpan={HEADS.length + 1}>{panel(d)}</td></tr>}
+                  {openId === d.id && d.can_see && <tr><td style={{ backgroundColor: 'var(--surface-alt)' }} colSpan={HEADS.length + 1}>{panel(d)}</td></tr>}
                 </React.Fragment>
               ))}
             </tbody>

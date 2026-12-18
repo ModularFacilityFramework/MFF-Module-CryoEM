@@ -22,24 +22,24 @@ function CollectionTable({ coreApi, table: { fields, datasets } }) {
   const columns = { label: { value: r => r.label, type: 'text' } };
   datasets.forEach(d => { columns[`d${d.id}`] = { value: r => r.values[d.id], type: 'auto' }; });
   const table = coreApi.useSortedRows(rows, columns, { rememberAs: 'cryoem.experiments.methods', defaultSort: null });
-  if (!datasets.length) return <div style={styles.hint}>No dataset to show yet: add the datasets on the Data sub-tab.</div>;
+  if (!datasets.length) return <div className="mff-hint">No dataset to show yet: add the datasets on the Data sub-tab.</div>;
   const nameOf = d => (d.sample ? `${d.label} (${d.sample})` : d.label);
   return (
-    <div style={styles.scroll}>
-      <table style={styles.table} aria-label="Data collection">
+    <div className="mff-table-wrap">
+      <table className="mff-table" aria-label="Data collection">
         <thead>
           <tr>
-            <coreApi.ui.SortHeader table={table} column="label" label="Value" style={styles.th}>Value</coreApi.ui.SortHeader>
+            <coreApi.ui.SortHeader table={table} column="label" label="Value">Value</coreApi.ui.SortHeader>
             {datasets.map(d => (
-              <coreApi.ui.SortHeader key={d.id} table={table} column={`d${d.id}`} label={nameOf(d)} style={styles.th}>{nameOf(d)}</coreApi.ui.SortHeader>
+              <coreApi.ui.SortHeader key={d.id} table={table} column={`d${d.id}`} label={nameOf(d)}>{nameOf(d)}</coreApi.ui.SortHeader>
             ))}
           </tr>
         </thead>
         <tbody>
           {table.rows.map(r => (
             <tr key={r.key}>
-              <td style={styles.td}>{r.label}</td>
-              {datasets.map(d => <td key={d.id} style={styles.td}>{r.values[d.id] || <span style={styles.hint}>missing</span>}</td>)}
+              <td>{r.label}</td>
+              {datasets.map(d => <td key={d.id}>{r.values[d.id] || <span className="mff-hint">missing</span>}</td>)}
             </tr>
           ))}
         </tbody>
@@ -90,9 +90,9 @@ function ExperimentMethods({ coreApi, data }) {
   };
 
   const picker = (
-    <div style={styles.toolbar}>
+    <div className="mff-toolbar">
       <label htmlFor="methods-line"><strong>Text of</strong></label>
-      <select id="methods-line" style={{ ...styles.input, fontSize: '12px' }} value={lineId} onChange={e => { setError(''); setLine(Number(e.target.value)); }}>
+      <select id="methods-line" className="mff-input" style={{ fontSize: '12px' }} value={lineId} onChange={e => { setError(''); setLine(Number(e.target.value)); }}>
         <option value={0}>The whole experiment</option>
         {lines.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
       </select>
@@ -102,7 +102,7 @@ function ExperimentMethods({ coreApi, data }) {
     return (
       <div>
         {picker}
-        {error ? <div style={styles.error} role="alert">{error}</div> : <div style={styles.hint}>Loading…</div>}
+        {error ? <div className="mff-error" role="alert">{error}</div> : <div className="mff-hint">Loading…</div>}
       </div>
     );
   }
@@ -126,51 +126,51 @@ function ExperimentMethods({ coreApi, data }) {
       <h4 style={styles.heading}>Data collection</h4>
       <CollectionTable coreApi={coreApi} table={current.table} />
       <h4 style={{ ...styles.heading, marginTop: '16px' }}>Materials and methods</h4>
-      {error && <div style={styles.error} role="alert">{error}</div>}
-      {!current.may_read ? <div style={styles.hint}>This text is about a project you cannot see.</div> : (
+      {error && <div className="mff-error" role="alert">{error}</div>}
+      {!current.may_read ? <div className="mff-hint">This text is about a project you cannot see.</div> : (
         <div>
-          {current.problem && <div style={styles.warn} role="status">{current.problem}</div>}
+          {current.problem && <div className="mff-warning" role="status">{current.problem}</div>}
           {current.writing && (
-            <div style={styles.info} role="status">
+            <div className="mff-note" role="status">
               {current.writing_is_mine
                 ? 'The AI is writing. It usually takes a few minutes, longer when it is busy. You can leave this page: the draft arrives here.'
                 : 'A draft someone else asked for is being written. Asking for your own replaces theirs.'}
             </div>
           )}
           {current.may_write && current.ai_available && (
-            <div style={styles.toolbar}>
-              <button type="button" style={styles.button} disabled={busy || waiting} onClick={askAi}>{waiting ? 'Writing…' : 'Write with AI'}</button>
+            <div className="mff-toolbar">
+              <button type="button" className="mff-btn mff-btn-primary" disabled={busy || waiting} onClick={askAi}>{waiting ? 'Writing…' : 'Write with AI'}</button>
               <coreApi.ui.HelpTip module="cryoem" tab="experiments" tipKey="write_ai">Check every sentence of an AI draft.</coreApi.ui.HelpTip>
             </div>
           )}
           {current.may_write && current.ai_draft && (
-            <div style={styles.section} aria-label="New AI draft">
+            <div className="mff-box" aria-label="New AI draft">
               <strong style={{ fontSize: '13px' }}>A new AI draft is waiting</strong>
               <div style={waitingStyle}>{current.ai_draft}</div>
-              <div style={styles.toolbar}>
-                <button type="button" style={styles.button} disabled={busy} onClick={useDraft}>Use this draft</button>
-                <button type="button" style={styles.smallButton} disabled={busy} onClick={discard}>Discard draft</button>
+              <div className="mff-toolbar">
+                <button type="button" className="mff-btn mff-btn-primary" disabled={busy} onClick={useDraft}>Use this draft</button>
+                <button type="button" className="mff-btn mff-btn-small" disabled={busy} onClick={discard}>Discard draft</button>
               </div>
             </div>
           )}
           {newer && (
-            <div style={styles.warn}>
+            <div className="mff-warning">
               <div>The saved text has changed since you started typing. Yours is in the box below. The saved one:</div>
               <div style={waitingStyle}>{current.text || '(empty)'}</div>
-              <div style={styles.toolbar}>
-                <button type="button" style={styles.smallButton} onClick={drop}>Use the saved one</button>
-                <button type="button" style={styles.smallButton} onClick={() => setDrafts(all => ({ ...all, [lineId]: { ...all[lineId], version: current.version } }))}>Keep mine</button>
+              <div className="mff-toolbar">
+                <button type="button" className="mff-btn mff-btn-small" onClick={drop}>Use the saved one</button>
+                <button type="button" className="mff-btn mff-btn-small" onClick={() => setDrafts(all => ({ ...all, [lineId]: { ...all[lineId], version: current.version } }))}>Keep mine</button>
               </div>
             </div>
           )}
           <textarea aria-label="Materials and methods" style={textStyle} value={text} readOnly={!current.may_write}
             placeholder={current.may_write ? 'Type the text here, or ask for a draft.' : 'No text yet.'} onChange={e => type(e.target.value)} />
-          {current.edited_at && <div style={styles.hint}>Last saved {coreApi.dates.formatDateTime(current.edited_at)}{current.edited_by ? ` · ${current.edited_by}` : ''}.</div>}
+          {current.edited_at && <div className="mff-hint">Last saved {coreApi.dates.formatDateTime(current.edited_at)}{current.edited_by ? ` · ${current.edited_by}` : ''}.</div>}
           {current.may_write && (
-            <div style={styles.toolbar}>
-              <button type="button" style={styles.button} disabled={busy || !draft || newer} onClick={save}>Save</button>
-              {draft && !newer && <button type="button" style={styles.smallButton} onClick={drop}>Undo changes</button>}
-              {draft && <span style={styles.hint}>not saved</span>}
+            <div className="mff-toolbar">
+              <button type="button" className="mff-btn mff-btn-primary" disabled={busy || !draft || newer} onClick={save}>Save</button>
+              {draft && !newer && <button type="button" className="mff-btn mff-btn-small" onClick={drop}>Undo changes</button>}
+              {draft && <span className="mff-hint">not saved</span>}
             </div>
           )}
         </div>

@@ -67,13 +67,13 @@ const ROUND_COLUMNS = {
 };
 
 const heads = (coreApi, table, list) => list.map(([column, label]) => (
-  <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={styles.th}>{label}</coreApi.ui.SortHeader>
+  <coreApi.ui.SortHeader key={column} table={table} column={column} label={label}>{label}</coreApi.ui.SortHeader>
 ));
 
 function Steps({ coreApi, steps }) {
   const table = coreApi.useSortedRows(steps, STEP_COLUMNS, { rememberAs: 'cryoem.rawdata.airuns.steps', defaultSort: null });
   return (
-    <table style={{ ...styles.table, minWidth: '620px' }}>
+    <table className="mff-table" style={{ minWidth: '620px' }}>
       <thead>
         <tr>
           {heads(coreApi, table, [['n', 'Step'], ['what', 'Job'], ['number', 'Number'], ['state', 'State'],
@@ -83,15 +83,15 @@ function Steps({ coreApi, steps }) {
       <tbody>
         {table.rows.map(s => (
           <tr key={s.n} data-step={s.n}>
-            <td style={styles.td}>{s.n}</td>
-            <td style={styles.td}>{KINDS[s.kind] || s.kind}</td>
-            <td style={styles.td}>{s.job || ''}</td>
-            <td style={{ ...styles.td, overflowWrap: 'anywhere' }}>
+            <td>{s.n}</td>
+            <td>{KINDS[s.kind] || s.kind}</td>
+            <td>{s.job || ''}</td>
+            <td style={{ overflowWrap: 'anywhere' }}>
               {STEP_STATES[s.status] || s.status}{s.error ? `: ${s.error}` : ''}
             </td>
-            <td style={{ ...styles.td, overflowWrap: 'anywhere' }}>{s.keep.join(', ')}</td>
-            <td style={{ ...styles.td, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', minWidth: '220px' }}>{s.why}</td>
-            <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>{coreApi.dates.formatDateTime(s.at)}</td>
+            <td style={{ overflowWrap: 'anywhere' }}>{s.keep.join(', ')}</td>
+            <td style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', minWidth: '220px' }}>{s.why}</td>
+            <td style={{ whiteSpace: 'nowrap' }}>{coreApi.dates.formatDateTime(s.at)}</td>
           </tr>
         ))}
       </tbody>
@@ -111,7 +111,7 @@ function Rounds({ coreApi, rounds, limits }) {
           GPU time used: {limits.gpuHoursUsed} of {limits.maxGpuHours} hours. At most {limits.maxIterationsPerStage} iterations a stage.
         </div>
       )}
-      <table style={{ ...styles.table, minWidth: '900px' }}>
+      <table className="mff-table" style={{ minWidth: '900px' }}>
         <thead>
           <tr>
             {heads(coreApi, table, [['stage', 'Stage and iteration'], ['number', 'Job'], ['settings', 'Settings'],
@@ -122,17 +122,17 @@ function Rounds({ coreApi, rounds, limits }) {
         <tbody>
           {table.rows.map(i => (
             <tr key={`${i.stage}${i.n}`} data-round={`${i.stage}${i.n}`}>
-              <td style={styles.td}>{STAGES[i.stage] || i.stage}, {i.n}</td>
-              <td style={styles.td}>{i.job}</td>
+              <td>{STAGES[i.stage] || i.stage}, {i.n}</td>
+              <td>{i.job}</td>
               <td style={{ ...wrapped, minWidth: '180px' }}>{settingsText(i.params) || 'cryoSPARC\'s own'}</td>
-              <td style={styles.number}>{numberOf(i, 'classes')}</td>
-              <td style={styles.number}>{numberOf(i, 'particles')}</td>
-              <td style={styles.number}>{numberOf(i, 'bestResolutionA')}</td>
-              <td style={styles.number}>{numberOf(i, 'medianResolutionA')}</td>
-              <td style={styles.number}>{i.gpuSeconds ? minutes(i.gpuSeconds) : ''}</td>
-              <td style={styles.td}>{STEP_STATES[i.status] || i.status}</td>
+              <td className="mff-num">{numberOf(i, 'classes')}</td>
+              <td className="mff-num">{numberOf(i, 'particles')}</td>
+              <td className="mff-num">{numberOf(i, 'bestResolutionA')}</td>
+              <td className="mff-num">{numberOf(i, 'medianResolutionA')}</td>
+              <td className="mff-num">{i.gpuSeconds ? minutes(i.gpuSeconds) : ''}</td>
+              <td>{STEP_STATES[i.status] || i.status}</td>
               <td style={{ ...wrapped, minWidth: '200px' }}>{i.reason}</td>
-              <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>{coreApi.dates.formatDateTime(i.at)}</td>
+              <td style={{ whiteSpace: 'nowrap' }}>{coreApi.dates.formatDateTime(i.at)}</td>
             </tr>
           ))}
         </tbody>
@@ -177,46 +177,46 @@ function AiRuns({ coreApi }) {
 
   if (!problem && !(runs && runs.length)) return null;
   return (
-    <div style={styles.section} data-section="ai-runs">
+    <div className="mff-box" data-section="ai-runs">
       <button type="button" aria-expanded={!folded} onClick={() => setFolded(!folded)}
         style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>
         {folded ? '▸' : '▾'} AI runs ({runs ? runs.length : 0})
       </button>{' '}
       <coreApi.ui.HelpIcon module="cryoem" page="rawdata" anchor="ai-runs" label="AI runs" />
-      {problem && <div style={styles.error} role="alert">{problem}</div>}
+      {problem && <div className="mff-error" role="alert">{problem}</div>}
       {!folded && !!(runs && runs.length) && (
         <div style={{ overflowX: 'auto', marginTop: '8px' }}>
-          <table style={{ ...styles.table, minWidth: '520px' }}>
+          <table className="mff-table" style={{ minWidth: '520px' }}>
             <thead>
               <tr>
                 {heads(coreApi, table, [['started', 'Started'], ['dataset', 'Dataset'], ['place', 'cryoSPARC'], ['state', 'State'],
                   ['jobs', 'Jobs']])}
-                <th style={styles.th} />
+                <th />
               </tr>
             </thead>
             <tbody>
               {table.rows.map(run => (
                 <React.Fragment key={run.id}>
                   <tr data-run={run.id}>
-                    <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>
+                    <td style={{ whiteSpace: 'nowrap' }}>
                       <button type="button" aria-expanded={open === run.id} onClick={() => setOpen(open === run.id ? null : run.id)}
                         style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: '12px' }}>
                         {open === run.id ? '▾' : '▸'} {coreApi.dates.formatDateTime(run.startedAt)}
                       </button>
                     </td>
-                    <td style={{ ...styles.td, overflowWrap: 'anywhere' }}>{run.dataset}</td>
-                    <td style={styles.td}>{placeOf(run)}</td>
-                    <td style={styles.td}>{RUN_STATES[run.status] || run.status}{run.note ? `: ${run.note}` : ''}</td>
-                    <td style={styles.number}>{run.steps.length}</td>
-                    <td style={styles.td}>
+                    <td style={{ overflowWrap: 'anywhere' }}>{run.dataset}</td>
+                    <td>{placeOf(run)}</td>
+                    <td>{RUN_STATES[run.status] || run.status}{run.note ? `: ${run.note}` : ''}</td>
+                    <td className="mff-num">{run.steps.length}</td>
+                    <td>
                       {run.status === 'running' && (
-                        <button type="button" style={styles.smallButton} onClick={() => stop(run.id)}>Stop</button>
+                        <button type="button" className="mff-btn mff-btn-small" onClick={() => stop(run.id)}>Stop</button>
                       )}
                     </td>
                   </tr>
                   {open === run.id && (
                     <tr>
-                      <td style={styles.td} colSpan={6}>
+                      <td colSpan={6}>
                         <Steps coreApi={coreApi} steps={run.steps} />
                         {!!(run.iterations && run.iterations.length) && (
                           <Rounds coreApi={coreApi} rounds={run.iterations} limits={run.limits} />

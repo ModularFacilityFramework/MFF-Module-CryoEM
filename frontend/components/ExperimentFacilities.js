@@ -48,31 +48,31 @@ function ExperimentFacilities({ coreApi, facilities, onSaved, onReload }) {
   );
 
   return (
-    <div style={styles.section}>
+    <div className="mff-box">
       <h4 style={styles.heading}>Facilities <coreApi.ui.HelpIcon module="cryoem" page="experiments" anchor="facilities" label="Facilities" /></h4>
-      <div style={styles.scroll}>
-        <table style={styles.table}>
+      <div className="mff-table-wrap">
+        <table className="mff-table">
           <thead>
             <tr>
-              {HEADS.map(([column, label]) => <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={styles.th}>{label}</coreApi.ui.SortHeader>)}
-              <th style={styles.th}></th>
+              {HEADS.map(([column, label]) => <coreApi.ui.SortHeader key={column} table={table} column={column} label={label}>{label}</coreApi.ui.SortHeader>)}
+              <th></th>
             </tr>
           </thead>
           <tbody>
             {table.rows.map(f => (
               <tr key={f.id}>
-                <td style={styles.td}>{f.name}</td>
-                <td style={styles.td}>{f.is_own ? 'Yes' : 'No'}</td>
-                <td style={styles.td}>{f.microscopes.join(', ')}</td>
-                <td style={styles.td}>{usesOf(f)}</td>
-                <td style={styles.td}>{f.retired ? 'Retired' : 'In use'}</td>
-                <td style={styles.td}><button type="button" style={styles.smallButton} onClick={() => edit(f)}>Edit</button></td>
+                <td>{f.name}</td>
+                <td>{f.is_own ? 'Yes' : 'No'}</td>
+                <td>{f.microscopes.join(', ')}</td>
+                <td>{usesOf(f)}</td>
+                <td>{f.retired ? 'Retired' : 'In use'}</td>
+                <td><button type="button" className="mff-btn mff-btn-small" onClick={() => edit(f)}>Edit</button></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {!draft && <button type="button" style={{ ...styles.smallButton, marginTop: '8px' }} onClick={() => { setError(''); setDraft(EMPTY); }}>+ Add facility</button>}
+      {!draft && <button type="button" className="mff-btn mff-btn-small" style={{ marginTop: '8px' }} onClick={() => { setError(''); setDraft(EMPTY); }}>+ Add facility</button>}
       {draft && (
         <div style={{ marginTop: '10px', maxWidth: '640px' }}>
           <label style={labelStyle} htmlFor="facility-name">Name</label>
@@ -86,11 +86,11 @@ function ExperimentFacilities({ coreApi, facilities, onSaved, onReload }) {
           <div style={{ margin: '8px 0' }}>{tick('is_own', 'Our own facility')}</div>
           <div style={{ marginBottom: '8px' }}>{USES.map(([key, label]) => tick(key, `Uses the ${label}`))}</div>
           {draft.id && <div style={{ marginBottom: '8px' }}>{tick('retired', 'Retired (not offered for new experiments)')}</div>}
-          {error && <div style={styles.error} role="alert">{error}</div>}
-          <button type="button" style={styles.button} disabled={busy} onClick={save}>{draft.id ? 'Save facility' : 'Add facility'}</button>{' '}
-          <button type="button" style={styles.smallButton} onClick={() => { setDraft(null); setError(''); }}>Cancel</button>
+          {error && <div className="mff-error" role="alert">{error}</div>}
+          <button type="button" className="mff-btn mff-btn-primary" disabled={busy} onClick={save}>{draft.id ? 'Save facility' : 'Add facility'}</button>{' '}
+          <button type="button" className="mff-btn mff-btn-small" onClick={() => { setDraft(null); setError(''); }}>Cancel</button>
           {current && current.version !== draft.version && (
-            <>{' '}<button type="button" style={styles.smallButton} onClick={() => edit(current)}>Load the saved one</button></>
+            <>{' '}<button type="button" className="mff-btn mff-btn-small" onClick={() => edit(current)}>Load the saved one</button></>
           )}
         </div>
       )}

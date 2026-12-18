@@ -10,7 +10,7 @@
 // nothing.
 import React, { useState } from 'react';
 import { errorText } from '../cryosparcFeed';
-import { styles } from '../cryosparcFormat';
+
 import { folderScan, jobLine, jobUnderWay, addedMessage } from '../rawdataFormat';
 import { datesInText } from '../dates';
 
@@ -41,7 +41,7 @@ function ScanCell({ coreApi, folder }) {
     <>
       <span style={{ color }}>{label}</span>
       {folder.scanState === 'running' && folder.scanStartedAt
-        ? <span style={styles.hint}> since {coreApi.dates.formatDateTime(folder.scanStartedAt)}</span> : null}
+        ? <span className="mff-hint"> since {coreApi.dates.formatDateTime(folder.scanStartedAt)}</span> : null}
       {folder.scanError ? <div style={{ color, overflowWrap: 'anywhere' }}>{datesInText(folder.scanError)}</div> : null}
       {job ? <div style={{ color: job.color, overflowWrap: 'anywhere' }}>{job.text}</div> : null}
     </>
@@ -121,7 +121,7 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, reload, sc
   };
 
   return (
-    <div style={styles.section} data-folders={tab}>
+    <div className="mff-box" data-folders={tab}>
       <button type="button" aria-expanded={shown} onClick={() => setOpen(!shown)}
         style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>
         {shown ? '▾' : '▸'} {title} ({rows.length})
@@ -129,41 +129,41 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, reload, sc
       <coreApi.ui.HelpIcon module="cryoem" page={tab} anchor={HELP_ANCHOR[tab]} label={title} />
       <div style={{ marginTop: '8px' }}>
         {shown && rows.length > 0 && (
-          <div style={styles.scroll}>
-            <table style={styles.table}>
+          <div className="mff-table-wrap">
+            <table className="mff-table">
               <thead>
                 <tr>
-                  <coreApi.ui.SortHeader table={table} column="folder" style={styles.th}>Folder</coreApi.ui.SortHeader>
-                  <coreApi.ui.SortHeader table={table} column="state" style={styles.th}>State</coreApi.ui.SortHeader>
-                  {scans && <coreApi.ui.SortHeader table={table} column="scan" style={styles.th}>Scan</coreApi.ui.SortHeader>}
-                  {scans && <coreApi.ui.SortHeader table={table} column="scanned" label="last scan" style={styles.th}>
+                  <coreApi.ui.SortHeader table={table} column="folder">Folder</coreApi.ui.SortHeader>
+                  <coreApi.ui.SortHeader table={table} column="state">State</coreApi.ui.SortHeader>
+                  {scans && <coreApi.ui.SortHeader table={table} column="scan">Scan</coreApi.ui.SortHeader>}
+                  {scans && <coreApi.ui.SortHeader table={table} column="scanned" label="last scan">
                     {tab === 'rawdata' ? <coreApi.ui.HelpTip module="cryoem" tab="rawdata" tipKey="rescan">Last scan</coreApi.ui.HelpTip> : 'Last scan'}
                   </coreApi.ui.SortHeader>}
-                  <coreApi.ui.SortHeader table={table} column="by" label="added by" style={styles.th}>Added by</coreApi.ui.SortHeader>
-                  <coreApi.ui.SortHeader table={table} column="added" style={styles.th}>Added</coreApi.ui.SortHeader>
-                  {canManage && <th style={styles.th} />}
+                  <coreApi.ui.SortHeader table={table} column="by" label="added by">Added by</coreApi.ui.SortHeader>
+                  <coreApi.ui.SortHeader table={table} column="added">Added</coreApi.ui.SortHeader>
+                  {canManage && <th />}
                 </tr>
               </thead>
               <tbody>
                 {table.rows.map(f => (
                   <tr key={f.id}>
-                    <td style={styles.td}><span style={styles.path}>{f.path}</span></td>
-                    <td style={f.away ? { ...styles.td, color: 'var(--ink)' } : styles.td}>{f.state}</td>
-                    {scans && <td style={{ ...styles.td, minWidth: '160px' }}><ScanCell coreApi={coreApi} folder={f} /></td>}
-                    {scans && <td style={styles.td}>{f.scanFinishedAt ? coreApi.dates.formatDateTime(f.scanFinishedAt) : (f.scanState === 'never' ? 'Never' : '—')}</td>}
-                    <td style={styles.td}>{f.addedByName || ''}</td>
-                    <td style={styles.td}>{f.addedAt ? coreApi.dates.formatDateTime(f.addedAt) : ''}</td>
+                    <td><span className="mff-mono mff-meta">{f.path}</span></td>
+                    <td style={f.away ? { color: 'var(--ink)' } : undefined}>{f.state}</td>
+                    {scans && <td style={{ minWidth: '160px' }}><ScanCell coreApi={coreApi} folder={f} /></td>}
+                    {scans && <td>{f.scanFinishedAt ? coreApi.dates.formatDateTime(f.scanFinishedAt) : (f.scanState === 'never' ? 'Never' : '—')}</td>}
+                    <td>{f.addedByName || ''}</td>
+                    <td>{f.addedAt ? coreApi.dates.formatDateTime(f.addedAt) : ''}</td>
                     {canManage && (
-                      <td style={styles.td}>
+                      <td>
                         <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '6px' }}>
                           {scans && (
-                            <button type="button" style={styles.smallButton} onClick={() => rescan(f)}
+                            <button type="button" className="mff-btn mff-btn-small" onClick={() => rescan(f)}
                               disabled={working || !!f.away || !scans.ready || (jobUnderWay(f.job) && !f.job.stale)}
                               title={rescanTitle(f)}>
                               Rescan
                             </button>
                           )}
-                          <button type="button" style={styles.smallButton} disabled={working} onClick={() => remove(f)}>
+                          <button type="button" className="mff-btn mff-btn-small" disabled={working} onClick={() => remove(f)}>
                             Remove folder
                           </button>
                         </span>
@@ -177,7 +177,7 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, reload, sc
         )}
         {canManage && (
           <div style={{ marginTop: '8px' }}>
-            <button type="button" style={styles.button} disabled={working} onClick={browse}>Add folder</button>
+            <button type="button" className="mff-btn mff-btn-primary" disabled={working} onClick={browse}>Add folder</button>
           </div>
         )}
         {canManage && picking && (
@@ -186,12 +186,12 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, reload, sc
             chooseLabel="Add this folder" onChoose={choose} onCancel={() => setPicking(false)} />
         )}
         {!canManage && (
-          <p style={styles.hint}>
+          <p className="mff-hint">
             Adding and removing folders needs the permission “{MANAGE_PAGE[tab]}”.
           </p>
         )}
         {message && (
-          <div style={{ ...(message.bad ? styles.error : styles.info), marginTop: '8px' }}
+          <div className={message.bad ? 'mff-error' : 'mff-note'} style={{ marginTop: '8px' }}
             role={message.bad ? 'alert' : 'status'}>{message.text}</div>
         )}
       </div>

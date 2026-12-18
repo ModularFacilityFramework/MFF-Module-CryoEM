@@ -104,10 +104,10 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
 
   return (
     <div>
-      {error && <div style={styles.error} role="alert">{error}</div>}
-      <div style={styles.section}>
+      {error && <div className="mff-error" role="alert">{error}</div>}
+      <div className="mff-box">
         <h4 style={styles.heading}>Parcels and dewars</h4>
-        {canManage && !draft && <div style={styles.toolbar}><button type="button" style={styles.button} onClick={() => open(null)}>+ Add parcel or dewar</button></div>}
+        {canManage && !draft && <div className="mff-toolbar"><button type="button" className="mff-btn mff-btn-primary" onClick={() => open(null)}>+ Add parcel or dewar</button></div>}
         {draft && (
           <div>
             <div style={gridStyle}>
@@ -126,32 +126,32 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
                 <textarea id="parcel-notes" style={{ ...inputStyle, minHeight: '50px' }} value={draft.notes} onChange={e => change({ notes: e.target.value })} />
               </div>
             </div>
-            <div style={styles.toolbar}>
-              <button type="button" style={styles.button} disabled={busy} onClick={saveParcel}>{draft.id === 'new' ? 'Add' : 'Save'}</button>
-              <button type="button" style={styles.smallButton} onClick={() => { reset(); setError(''); }}>{newer ? 'Load the saved one' : 'Cancel'}</button>
+            <div className="mff-toolbar">
+              <button type="button" className="mff-btn mff-btn-primary" disabled={busy} onClick={saveParcel}>{draft.id === 'new' ? 'Add' : 'Save'}</button>
+              <button type="button" className="mff-btn mff-btn-small" onClick={() => { reset(); setError(''); }}>{newer ? 'Load the saved one' : 'Cancel'}</button>
               <span style={{ flex: 1 }} />
-              {current && <button type="button" style={{ ...styles.smallButton, color: 'var(--danger)' }} onClick={removeParcel}>Remove parcel</button>}
+              {current && <button type="button" className="mff-btn mff-btn-small" style={{ color: 'var(--danger)' }} onClick={removeParcel}>Remove parcel</button>}
             </div>
           </div>
         )}
-        {!shipments.length ? <div style={styles.hint}>Nothing is being sent. Leave this empty if nothing travels.</div> : (
-          <div style={styles.scroll}>
-            <table style={styles.table} aria-label="Parcels and dewars">
+        {!shipments.length ? <div className="mff-hint">Nothing is being sent. Leave this empty if nothing travels.</div> : (
+          <div className="mff-table-wrap">
+            <table className="mff-table" aria-label="Parcels and dewars">
               <thead>
                 <tr>
-                  {PARCEL_HEADS.map(([column, label]) => <coreApi.ui.SortHeader key={column} table={parcelTable} column={column} label={label} style={styles.th}>{label}</coreApi.ui.SortHeader>)}
-                  <th style={styles.th}></th>
+                  {PARCEL_HEADS.map(([column, label]) => <coreApi.ui.SortHeader key={column} table={parcelTable} column={column} label={label}>{label}</coreApi.ui.SortHeader>)}
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
                 {parcelTable.rows.map(s => (
                   <tr key={s.id}>
-                    <td style={styles.td} title={s.notes}>{s.label}</td>
-                    {DAYS.map(([key]) => <td key={key} style={styles.td}>{coreApi.dates.formatDate(s[key])}</td>)}
-                    <td style={styles.td}>{s.carrier}</td>
-                    <td style={styles.td}>{s.tracking}</td>
-                    <td style={styles.td}>{s.samples}</td>
-                    <td style={styles.td}>{canManage && <button type="button" style={styles.smallButton} onClick={() => open(s)}>Edit</button>}</td>
+                    <td title={s.notes}>{s.label}</td>
+                    {DAYS.map(([key]) => <td key={key}>{coreApi.dates.formatDate(s[key])}</td>)}
+                    <td>{s.carrier}</td>
+                    <td>{s.tracking}</td>
+                    <td>{s.samples}</td>
+                    <td>{canManage && <button type="button" className="mff-btn mff-btn-small" onClick={() => open(s)}>Edit</button>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -160,23 +160,23 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
         )}
       </div>
 
-      <div style={styles.section}>
+      <div className="mff-box">
         <h4 style={styles.heading}>Which sample is where</h4>
-        {!travelling.length ? <div style={styles.hint}>Add samples first, on the Samples sub-tab.</div> : (
+        {!travelling.length ? <div className="mff-hint">Add samples first, on the Samples sub-tab.</div> : (
           <>
-            <div style={styles.scroll}>
-              <table style={styles.table} aria-label="Which sample is where">
+            <div className="mff-table-wrap">
+              <table className="mff-table" aria-label="Which sample is where">
                 <thead>
-                  <tr>{PLACE_HEADS.map(([column, label]) => <coreApi.ui.SortHeader key={column} table={placeTable} column={column} label={label} style={styles.th}>{label}</coreApi.ui.SortHeader>)}</tr>
+                  <tr>{PLACE_HEADS.map(([column, label]) => <coreApi.ui.SortHeader key={column} table={placeTable} column={column} label={label}>{label}</coreApi.ui.SortHeader>)}</tr>
                 </thead>
                 <tbody>
                   {placeTable.rows.map(l => (
                     <tr key={l.id}>
-                      <td style={styles.td}>{l.name}</td>
-                      <td style={styles.td}>{wordOf(DECISIONS, l.decision)}</td>
-                      <td style={styles.td}>
+                      <td>{l.name}</td>
+                      <td>{wordOf(DECISIONS, l.decision)}</td>
+                      <td>
                         {canManage ? (
-                          <select style={styles.input} value={l.place.shipment_id} aria-label={`Parcel of ${l.name}`}
+                          <select className="mff-input" value={l.place.shipment_id} aria-label={`Parcel of ${l.name}`}
                             onChange={e => place(l, { shipment_id: e.target.value ? Number(e.target.value) : '' })}>
                             <option value="">None</option>
                             {shipments.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
@@ -184,7 +184,7 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
                         ) : l.parcel}
                       </td>
                       {[['puck', 'Puck'], ['slot', 'Slot']].map(([key, label]) => (
-                        <td key={key} style={styles.td}>
+                        <td key={key}>
                           {canManage
                             ? <input style={shortStyle} value={l.place[key]} aria-label={`${label} of ${l.name}`} onChange={e => place(l, { [key]: e.target.value })} />
                             : l[key]}
@@ -195,12 +195,12 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
                 </tbody>
               </table>
             </div>
-            {doubled && <div style={styles.warn} role="status">Two samples are in the same puck and slot.</div>}
+            {doubled && <div className="mff-warning" role="status">Two samples are in the same puck and slot.</div>}
             {canManage && (
-              <div style={styles.toolbar}>
-                <button type="button" style={styles.button} disabled={busy || !changed.length} onClick={savePlaces}>Save places</button>
-                {changed.length > 0 && <button type="button" style={styles.smallButton} onClick={() => setPlaces({})}>Undo changes</button>}
-                {changed.length > 0 && <span style={styles.hint}>not saved</span>}
+              <div className="mff-toolbar">
+                <button type="button" className="mff-btn mff-btn-primary" disabled={busy || !changed.length} onClick={savePlaces}>Save places</button>
+                {changed.length > 0 && <button type="button" className="mff-btn mff-btn-small" onClick={() => setPlaces({})}>Undo changes</button>}
+                {changed.length > 0 && <span className="mff-hint">not saved</span>}
               </div>
             )}
           </>

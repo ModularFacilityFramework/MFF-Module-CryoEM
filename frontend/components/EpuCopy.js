@@ -63,51 +63,51 @@ function EpuCopy({ coreApi, folder, source, destinations, draft, patch, onClose,
   };
 
   return (
-    <div style={{ ...styles.section, backgroundColor: 'var(--surface-alt)' }} role="group" aria-label={`Copy ${folder.name}`}>
+    <div className="mff-box" style={{ backgroundColor: 'var(--surface-alt)' }} role="group" aria-label={`Copy ${folder.name}`}>
       <h4 style={styles.heading}>Copy from EPU: {folder.name} <coreApi.ui.HelpIcon module="cryoem" page="epu" anchor="what-to-do" label="Copy from EPU" /></h4>
-      {problem && <div style={styles.error} role="alert">{problem}</div>}
-      {!options && <div style={styles.hint}>Looking up what the import found…</div>}
+      {problem && <div className="mff-error" role="alert">{problem}</div>}
+      {!options && <div className="mff-hint">Looking up what the import found…</div>}
       {options && (
         <>
           <Checklist title="Atlases" options={options.atlases} chosen={form.atlases} onChange={atlases => patch({ atlases })} />
           <Checklist title="Collections" options={options.collections} chosen={form.collections} onChange={collections => patch({ collections })} />
           {!options.atlases.length && !options.collections.length && !problem && (
-            <div style={styles.warn}>The import found no atlas or collection to copy.</div>
+            <div className="mff-warning">The import found no atlas or collection to copy.</div>
           )}
         </>
       )}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginBottom: '8px', fontSize: '12px' }}>
         <label>Into{' '}
-          <select style={styles.input} value={form.place} onChange={e => patch({ place: e.target.value })}>
+          <select className="mff-input" value={form.place} onChange={e => patch({ place: e.target.value })}>
             <option value="">Choose a Raw data folder…</option>
             {destinations.map(p => <option key={p} value={p}>{p}</option>)}
           </select>
         </label>
         <label>Folder name{' '}
-          <input style={{ ...styles.input, width: '260px' }} value={form.name} maxLength={200}
+          <input className="mff-input" style={{ width: '260px' }} value={form.name} maxLength={200}
             placeholder={folder.name} onChange={e => patch({ name: e.target.value })} />
         </label>
       </div>
-      {dest && <div style={{ ...styles.path, marginBottom: '8px' }}>Destination: {dest}</div>}
-      <button type="button" style={styles.smallButton} onClick={() => setMore(!more)} aria-expanded={more}>
+      {dest && <div className="mff-mono mff-meta" style={{ marginBottom: '8px' }}>Destination: {dest}</div>}
+      <button type="button" className="mff-btn mff-btn-small" onClick={() => setMore(!more)} aria-expanded={more}>
         {more ? '▾' : '▸'} CREMP settings
       </button>
       {more && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', margin: '8px 0', fontSize: '12px' }}>
-          <label>Copy threads <input type="number" min="1" max="32" style={{ ...styles.input, width: '70px' }} value={form.threads}
+          <label>Copy threads <input type="number" min="1" max="32" className="mff-input" style={{ width: '70px' }} value={form.threads}
             onChange={e => patch({ threads: number(e.target.value) })} /></label>
-          <label>Dose floor <input type="number" min="0" max="75" style={{ ...styles.input, width: '70px' }} value={form.doseFloor}
+          <label>Dose floor <input type="number" min="0" max="75" className="mff-input" style={{ width: '70px' }} value={form.doseFloor}
             onChange={e => patch({ doseFloor: number(e.target.value) })} /></label>
-          <label>Dose k low <input type="number" min="1" max="10" step="0.1" style={{ ...styles.input, width: '70px' }} value={form.doseKLo}
+          <label>Dose k low <input type="number" min="1" max="10" step="0.1" className="mff-input" style={{ width: '70px' }} value={form.doseKLo}
             onChange={e => patch({ doseKLo: number(e.target.value) })} /></label>
-          <label>Dose k high <input type="number" min="1" max="10" step="0.1" style={{ ...styles.input, width: '70px' }} value={form.doseKHi}
+          <label>Dose k high <input type="number" min="1" max="10" step="0.1" className="mff-input" style={{ width: '70px' }} value={form.doseKHi}
             onChange={e => patch({ doseKHi: number(e.target.value) })} /></label>
           <label><input type="checkbox" checked={form.dryRun} onChange={e => patch({ dryRun: e.target.checked })} /> <coreApi.ui.HelpTip module="cryoem" tab="epu" tipKey="dry_run">Dry run (copies nothing)</coreApi.ui.HelpTip></label>
         </div>
       )}
       <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-        <button type="button" style={styles.button} disabled={working || !dest || nothing} onClick={send}>Copy</button>
-        <button type="button" style={styles.smallButton} onClick={onClose}>Close</button>
+        <button type="button" className="mff-btn mff-btn-primary" disabled={working || !dest || nothing} onClick={send}>Copy</button>
+        <button type="button" className="mff-btn mff-btn-small" onClick={onClose}>Close</button>
       </div>
     </div>
   );

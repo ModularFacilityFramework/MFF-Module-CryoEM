@@ -51,7 +51,7 @@ function RecordCell({ coreApi, record }) {
   return (
     <>
       <div>{recordLine(record, coreApi.dates)}</div>
-      {detail && <div style={{ ...styles.hint, overflowWrap: 'anywhere' }}>{detail}</div>}
+      {detail && <div className="mff-hint" style={{ overflowWrap: 'anywhere' }}>{detail}</div>}
     </>
   );
 }
@@ -81,37 +81,37 @@ function HistoryReader({ coreApi, reload }) {
     <div style={{ marginTop: '8px' }}>
       <input ref={input} type="file" accept="application/json,.json" style={{ display: 'none' }}
         onChange={e => read(e.target.files && e.target.files[0])} />
-      <button type="button" style={styles.smallButton} disabled={working} onClick={() => input.current && input.current.click()}>
+      <button type="button" className="mff-btn mff-btn-small" disabled={working} onClick={() => input.current && input.current.click()}>
         Read in old CREMP events…
       </button>
-      {message && <div style={{ ...(message.bad ? styles.error : styles.info), marginTop: '6px' }} role={message.bad ? 'alert' : 'status'}>{message.text}</div>}
+      {message && <div className={message.bad ? 'mff-error' : 'mff-note'} style={{ marginTop: '6px' }} role={message.bad ? 'alert' : 'status'}>{message.text}</div>}
     </div>
   );
 }
 
 function PastEvents({ coreApi, past }) {
   const table = coreApi.useSortedRows(past, PAST_COLUMNS, { rememberAs: 'cryoem.epu.past', defaultSort: null });
-  if (!past.length) return <p style={styles.hint}>No past event is left without a folder.</p>;
+  if (!past.length) return <p className="mff-hint">No past event is left without a folder.</p>;
   return (
-    <div style={styles.scroll}>
-      <table style={styles.table}>
+    <div className="mff-table-wrap">
+      <table className="mff-table">
         <thead>
           <tr>
-            <coreApi.ui.SortHeader table={table} column="kind" style={styles.th}>Kind</coreApi.ui.SortHeader>
-            <coreApi.ui.SortHeader table={table} column="folder" style={styles.th}>Source folder</coreApi.ui.SortHeader>
-            <coreApi.ui.SortHeader table={table} column="state" style={styles.th}>State</coreApi.ui.SortHeader>
-            <coreApi.ui.SortHeader table={table} column="when" style={styles.th}>When</coreApi.ui.SortHeader>
-            <th style={styles.th}>Detail</th>
+            <coreApi.ui.SortHeader table={table} column="kind">Kind</coreApi.ui.SortHeader>
+            <coreApi.ui.SortHeader table={table} column="folder">Source folder</coreApi.ui.SortHeader>
+            <coreApi.ui.SortHeader table={table} column="state">State</coreApi.ui.SortHeader>
+            <coreApi.ui.SortHeader table={table} column="when">When</coreApi.ui.SortHeader>
+            <th>Detail</th>
           </tr>
         </thead>
         <tbody>
           {table.rows.map(r => (
             <tr key={`${r.origin}${r.id}`}>
-              <td style={styles.td}>{r.kind === 'import' ? 'Import' : 'Copy'}</td>
-              <td style={styles.td}><span style={styles.path}>{r.sourcePath}</span>{r.destPath && <div style={styles.path}>→ {r.destPath}</div>}</td>
-              <td style={styles.td}>{recordLine(r, coreApi.dates)}</td>
-              <td style={styles.td}>{coreApi.dates.formatDateTime(r.endedAt || r.startedAt || r.at)}</td>
-              <td style={styles.td}>{recordDetail(r)}</td>
+              <td>{r.kind === 'import' ? 'Import' : 'Copy'}</td>
+              <td><span className="mff-mono mff-meta">{r.sourcePath}</span>{r.destPath && <div className="mff-mono mff-meta">→ {r.destPath}</div>}</td>
+              <td>{recordLine(r, coreApi.dates)}</td>
+              <td>{coreApi.dates.formatDateTime(r.endedAt || r.startedAt || r.at)}</td>
+              <td>{recordDetail(r)}</td>
             </tr>
           ))}
         </tbody>
@@ -141,7 +141,7 @@ function EpuTab({ coreApi, canRun, onOpenDataset }) {
   const table = coreApi.useSortedRows(shown, COLUMNS, { rememberAs: 'cryoem.epu.folders', defaultSort: null });
 
   if (!data) {
-    return problem ? <div style={styles.error} role="alert">{problem}</div> : <div style={styles.hint}>Loading…</div>;
+    return problem ? <div className="mff-error" role="alert">{problem}</div> : <div className="mff-hint">Loading…</div>;
   }
 
   const patchDraft = path => changes => setDrafts(before => {
@@ -176,37 +176,37 @@ function EpuTab({ coreApi, canRun, onOpenDataset }) {
 
   return (
     <div>
-      <div style={styles.toolbar}>
+      <div className="mff-toolbar">
         {VIEWS.map(v => (
           <button key={v.key} type="button" aria-pressed={view === v.key} style={viewStyle(view === v.key)}
             onClick={() => setView(v.key)}>{v.label}</button>
         ))}
       </div>
-      {problem && <div style={styles.error} role="alert">{problem}</div>}
-      {data.nucleo.problem && <div style={styles.warn}>{datesInText(data.nucleo.problem)}</div>}
+      {problem && <div className="mff-error" role="alert">{problem}</div>}
+      {data.nucleo.problem && <div className="mff-warning">{datesInText(data.nucleo.problem)}</div>}
       {data.scans.problem && (
-        <div style={styles.warn}>
+        <div className="mff-warning">
           {data.scans.ready ? 'Not every scan job could be looked up.' : 'Scan jobs cannot be used.'} {datesInText(data.scans.problem)}
         </div>
       )}
-      {data.places.filter(p => p.away).map(p => <div key={p.id} style={styles.warn}>{p.path} is not available: {p.away}.</div>)}
+      {data.places.filter(p => p.away).map(p => <div key={p.id} className="mff-warning">{p.path} is not available: {p.away}.</div>)}
       <FoldersPanel coreApi={coreApi} tab="epu" title="Folders" added={data.places} scans={data.scans}
         canManage={canRun} reload={reload} />
-      {message && <div style={message.bad ? styles.error : styles.info} role={message.bad ? 'alert' : 'status'}>{message.text}</div>}
+      {message && <div className={message.bad ? 'mff-error' : 'mff-note'} role={message.bad ? 'alert' : 'status'}>{message.text}</div>}
       {view === 'folders' && (
         <>
-          <div style={styles.toolbar}>
-            <input style={{ ...styles.input, width: '220px' }} placeholder="Search folders" value={search}
+          <div className="mff-toolbar">
+            <input className="mff-input" style={{ width: '220px' }} placeholder="Search folders" value={search}
               onChange={e => setSearch(e.target.value)} aria-label="Search folders" />
-            <select style={styles.input} value={stateFilter} onChange={e => setStateFilter(e.target.value)} aria-label="State">
+            <select className="mff-input" value={stateFilter} onChange={e => setStateFilter(e.target.value)} aria-label="State">
               <option value="all">Every state</option>
               {FOLDER_STATES.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
             </select>
-            <select style={styles.input} value={placeFilter} onChange={e => setPlaceFilter(e.target.value)} aria-label="Place">
+            <select className="mff-input" value={placeFilter} onChange={e => setPlaceFilter(e.target.value)} aria-label="Place">
               <option value="all">Every folder</option>
               {data.places.map(p => <option key={p.id} value={p.path}>{p.path}</option>)}
             </select>
-            <span style={styles.hint}>{shown.length} of {folders.length} sessions</span>
+            <span className="mff-hint">{shown.length} of {folders.length} sessions</span>
           </div>
           {open && source && (
             <EpuCopy key={open.path} coreApi={coreApi} folder={open} source={source} destinations={data.destinations}
@@ -214,20 +214,20 @@ function EpuTab({ coreApi, canRun, onOpenDataset }) {
               onClose={() => setCopying(null)} onAsked={copied} />
           )}
           {folders.length === 0 ? (
-            <p style={styles.hint}>{data.places.length ? 'The scan has found nothing in the folders yet.' : 'Add a folder: its scan then lists what is in it.'}</p>
+            <p className="mff-hint">{data.places.length ? 'The scan has found nothing in the folders yet.' : 'Add a folder: its scan then lists what is in it.'}</p>
           ) : (
-            <div style={styles.scroll}>
-              <table style={styles.table}>
+            <div className="mff-table-wrap">
+              <table className="mff-table">
                 <thead>
                   <tr>
-                    <coreApi.ui.SortHeader table={table} column="folder" style={styles.th}>Folder</coreApi.ui.SortHeader>
-                    <coreApi.ui.SortHeader table={table} column="arrived" label="newest file" style={styles.th}>Newest file</coreApi.ui.SortHeader>
-                    <coreApi.ui.SortHeader table={table} column="files" style={styles.th}>Files</coreApi.ui.SortHeader>
-                    <coreApi.ui.SortHeader table={table} column="size" style={styles.th}>Size</coreApi.ui.SortHeader>
-                    <coreApi.ui.SortHeader table={table} column="state" label="State" style={styles.th}><coreApi.ui.HelpTip module="cryoem" tab="epu" tipKey="state">State</coreApi.ui.HelpTip></coreApi.ui.SortHeader>
-                    <coreApi.ui.SortHeader table={table} column="import" style={styles.th}>Import</coreApi.ui.SortHeader>
-                    <coreApi.ui.SortHeader table={table} column="copy" style={styles.th}>Copy</coreApi.ui.SortHeader>
-                    <th style={styles.th} />
+                    <coreApi.ui.SortHeader table={table} column="folder">Folder</coreApi.ui.SortHeader>
+                    <coreApi.ui.SortHeader table={table} column="arrived" label="newest file">Newest file</coreApi.ui.SortHeader>
+                    <coreApi.ui.SortHeader table={table} column="files">Files</coreApi.ui.SortHeader>
+                    <coreApi.ui.SortHeader table={table} column="size">Size</coreApi.ui.SortHeader>
+                    <coreApi.ui.SortHeader table={table} column="state" label="State"><coreApi.ui.HelpTip module="cryoem" tab="epu" tipKey="state">State</coreApi.ui.HelpTip></coreApi.ui.SortHeader>
+                    <coreApi.ui.SortHeader table={table} column="import">Import</coreApi.ui.SortHeader>
+                    <coreApi.ui.SortHeader table={table} column="copy">Copy</coreApi.ui.SortHeader>
+                    <th />
                   </tr>
                 </thead>
                 <tbody>
@@ -236,29 +236,29 @@ function EpuTab({ coreApi, canRun, onOpenDataset }) {
                     const next = copyableImport(f);
                     return (
                       <tr key={f.key}>
-                        <td style={styles.td}>{f.name}{!f.isEpu && <span style={styles.hint}> (not recognised as an EPU session)</span>}
-                          <div style={styles.path}>{f.path}</div></td>
-                        <td style={styles.td}>{coreApi.dates.formatDateTime(f.newestAt)}</td>
-                        <td style={styles.number}>{formatNumber(f.files)}</td>
-                        <td style={styles.number}>{f.bytes === null ? '' : formatBytes(f.bytes)}</td>
-                        <td style={styles.td}><span style={badgeStyle(f.state)}>{f.label}</span></td>
-                        <td style={{ ...styles.td, minWidth: '200px' }}><RecordCell coreApi={coreApi} record={latestOf(f, 'import')} /></td>
-                        <td style={{ ...styles.td, minWidth: '200px' }}><RecordCell coreApi={coreApi} record={latestOf(f, 'copy')} /></td>
-                        <td style={styles.td}>
+                        <td>{f.name}{!f.isEpu && <span className="mff-hint"> (not recognised as an EPU session)</span>}
+                          <div className="mff-mono mff-meta">{f.path}</div></td>
+                        <td>{coreApi.dates.formatDateTime(f.newestAt)}</td>
+                        <td className="mff-num">{formatNumber(f.files)}</td>
+                        <td className="mff-num">{f.bytes === null ? '' : formatBytes(f.bytes)}</td>
+                        <td><span style={badgeStyle(f.state)}>{f.label}</span></td>
+                        <td style={{ minWidth: '200px' }}><RecordCell coreApi={coreApi} record={latestOf(f, 'import')} /></td>
+                        <td style={{ minWidth: '200px' }}><RecordCell coreApi={coreApi} record={latestOf(f, 'copy')} /></td>
+                        <td>
                           <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '6px' }}>
                             {canRun && !job && (
-                              <button type="button" style={styles.smallButton} disabled={working || !!cannotWhy} title={cannotWhy}
+                              <button type="button" className="mff-btn mff-btn-small" disabled={working || !!cannotWhy} title={cannotWhy}
                                 onClick={() => importFolder(f)}>Import from EPU</button>
                             )}
                             {canRun && !job && next && (
-                              <button type="button" style={styles.smallButton} disabled={!!cannotWhy} title={cannotWhy}
+                              <button type="button" className="mff-btn mff-btn-small" disabled={!!cannotWhy} title={cannotWhy}
                                 onClick={() => setCopying(f.path)}>Copy from EPU…</button>
                             )}
                             {canRun && job && (
-                              <button type="button" style={styles.smallButton} disabled={working} onClick={() => cancel(job)}>Cancel</button>
+                              <button type="button" className="mff-btn mff-btn-small" disabled={working} onClick={() => cancel(job)}>Cancel</button>
                             )}
                             {f.datasetId && onOpenDataset && (
-                              <button type="button" style={styles.smallButton} onClick={() => onOpenDataset(f.datasetId)}>Open in Raw data</button>
+                              <button type="button" className="mff-btn mff-btn-small" onClick={() => onOpenDataset(f.datasetId)}>Open in Raw data</button>
                             )}
                           </span>
                         </td>

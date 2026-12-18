@@ -45,8 +45,8 @@ function Chooser({ coreApi, base, picked, onPick, onChoose, busy, onError }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coreApi.api, base, project, offered]);
 
-  if (!projects) return <div style={styles.hint}>Asking cryoSPARC…</div>;
-  if (!projects.length) return <div style={styles.hint}>This dataset has not been sent to cryoSPARC through MFF. Choosing another project needs the cryoSPARC right.</div>;
+  if (!projects) return <div className="mff-hint">Asking cryoSPARC…</div>;
+  if (!projects.length) return <div className="mff-hint">This dataset has not been sent to cryoSPARC through MFF. Choosing another project needs the cryoSPARC right.</div>;
   const list = jobs.project === project && jobs.list ? [...jobs.list].reverse() : [];
   return (
     <div style={gridStyle}>
@@ -66,7 +66,7 @@ function Chooser({ coreApi, base, picked, onPick, onChoose, busy, onError }) {
         </select>
       </div>
       <div style={{ alignSelf: 'end' }}>
-        <button type="button" style={styles.button} disabled={busy || !list.some(j => j.uid === job)} onClick={onChoose}>
+        <button type="button" className="mff-btn mff-btn-primary" disabled={busy || !list.some(j => j.uid === job)} onClick={onChoose}>
           {busy ? 'Reading…' : 'Use this job'}
         </button>
       </div>
@@ -97,7 +97,7 @@ function ExperimentResults({ coreApi, data, canManage }) {
       .finally(() => setBusy(false));
   };
 
-  if (!shown) return error ? <div style={styles.error} role="alert">{error}</div> : <div style={styles.hint}>Loading…</div>;
+  if (!shown) return error ? <div className="mff-error" role="alert">{error}</div> : <div className="mff-hint">Loading…</div>;
 
   function panel(d) {
     const url = `${base}/datasets/${d.id}`;
@@ -111,7 +111,7 @@ function ExperimentResults({ coreApi, data, canManage }) {
       <div>
         {c && (
           <div>
-            <div style={styles.toolbar}>
+            <div className="mff-toolbar">
               <span><strong>{where(d)}</strong> {c.title}</span>
               {c.link && <a href={c.link}>Open in cryoSPARC</a>}
             </div>
@@ -119,22 +119,22 @@ function ExperimentResults({ coreApi, data, canManage }) {
               {FIGURES.map(([key, label]) => (
                 <div key={key}>
                   <div style={labelStyle}>{label}</div>
-                  <div style={{ fontSize: '13px' }}>{figure(d, key) === '' ? <span style={styles.hint}>not recorded</span> : String(figure(d, key))}</div>
+                  <div style={{ fontSize: '13px' }}>{figure(d, key) === '' ? <span className="mff-hint">not recorded</span> : String(figure(d, key))}</div>
                 </div>
               ))}
             </div>
-            <div style={styles.hint}>
+            <div className="mff-hint">
               Read from cryoSPARC on {coreApi.dates.formatDateTime(c.read_at)}{c.chosen_by ? `; job chosen by ${c.chosen_by}` : ''}.
               {c.figures.resolution_job ? ` The resolution and B-factor are those of ${c.figures.resolution_job}, the refinement before it.` : ''}
             </div>
           </div>
         )}
         {canManage && c && (
-          <div style={styles.toolbar}>
-            <button type="button" style={styles.smallButton} disabled={busy} onClick={() => act(coreApi.api.post(`${url}/final/read`, {}, { timeout: 180000 }))}>Read again</button>
-            <button type="button" style={styles.smallButton} aria-expanded={changing} onClick={() => setChanging(!changing)}>Choose another job</button>
+          <div className="mff-toolbar">
+            <button type="button" className="mff-btn mff-btn-small" disabled={busy} onClick={() => act(coreApi.api.post(`${url}/final/read`, {}, { timeout: 180000 }))}>Read again</button>
+            <button type="button" className="mff-btn mff-btn-small" aria-expanded={changing} onClick={() => setChanging(!changing)}>Choose another job</button>
             <span style={{ flex: 1 }} />
-            <button type="button" style={{ ...styles.smallButton, color: 'var(--danger)' }} disabled={busy}
+            <button type="button" className="mff-btn mff-btn-small" style={{ color: 'var(--danger)' }} disabled={busy}
               onClick={() => act(coreApi.api.delete(`${url}/final`))}>
               Remove choice
             </button>
@@ -144,47 +144,47 @@ function ExperimentResults({ coreApi, data, canManage }) {
           <Chooser coreApi={coreApi} base={url} picked={picked} busy={busy} onError={setError} onChoose={choose}
             onPick={next => setPicks(all => ({ ...all, [d.id]: next }))} />
         )}
-        {!canManage && !c && <div style={styles.hint}>No final job is chosen yet.</div>}
+        {!canManage && !c && <div className="mff-hint">No final job is chosen yet.</div>}
       </div>
     );
   }
 
   return (
     <div>
-      {error && <div style={styles.error} role="alert">{error}</div>}
-      {!shown.datasets.length ? <div style={styles.hint}>Add the datasets first, on the Data sub-tab.</div> : (
-        <div style={styles.scroll}>
-          <table style={styles.table} aria-label="Results">
+      {error && <div className="mff-error" role="alert">{error}</div>}
+      {!shown.datasets.length ? <div className="mff-hint">Add the datasets first, on the Data sub-tab.</div> : (
+        <div className="mff-table-wrap">
+          <table className="mff-table" aria-label="Results">
             <thead>
               <tr>
                 {HEADS.map(([column, label]) => (
-                  <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={styles.th}>
+                  <coreApi.ui.SortHeader key={column} table={table} column={column} label={label}>
                     {TIPS[column] ? <coreApi.ui.HelpTip module="cryoem" tab="experiments" tipKey={TIPS[column]}>{label}</coreApi.ui.HelpTip> : label}
                   </coreApi.ui.SortHeader>
                 ))}
-                <th style={styles.th}></th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
               {table.rows.map(d => (
                 <React.Fragment key={d.id}>
                   <tr>
-                    <td style={styles.td}>{d.can_see ? d.label : 'A dataset'}</td>
-                    <td style={styles.td}>{d.sample}</td>
-                    <td style={styles.td}>{d.can_see ? where(d) : (d.chosen_there ? 'Chosen' : '')}</td>
-                    <td style={styles.number}>{figure(d, 'resolution_a')}</td>
-                    <td style={styles.number}>{figure(d, 'particles')}</td>
-                    <td style={styles.number}>{figure(d, 'micrographs')}</td>
-                    <td style={styles.td}>
+                    <td>{d.can_see ? d.label : 'A dataset'}</td>
+                    <td>{d.sample}</td>
+                    <td>{d.can_see ? where(d) : (d.chosen_there ? 'Chosen' : '')}</td>
+                    <td className="mff-num">{figure(d, 'resolution_a')}</td>
+                    <td className="mff-num">{figure(d, 'particles')}</td>
+                    <td className="mff-num">{figure(d, 'micrographs')}</td>
+                    <td>
                       {d.can_see && (
-                        <button type="button" style={styles.smallButton} aria-expanded={openId === d.id}
+                        <button type="button" className="mff-btn mff-btn-small" aria-expanded={openId === d.id}
                           onClick={() => { setOpenId(openId === d.id ? null : d.id); setChanging(false); setError(''); }}>
                           {openId === d.id ? 'Close' : 'Details'}
                         </button>
                       )}
                     </td>
                   </tr>
-                  {openId === d.id && d.can_see && <tr><td style={{ ...styles.td, backgroundColor: 'var(--surface-alt)' }} colSpan={HEADS.length + 1}>{panel(d)}</td></tr>}
+                  {openId === d.id && d.can_see && <tr><td style={{ backgroundColor: 'var(--surface-alt)' }} colSpan={HEADS.length + 1}>{panel(d)}</td></tr>}
                 </React.Fragment>
               ))}
             </tbody>

@@ -5,7 +5,7 @@
 // Filters, sorts, the page and how much is shown are page state.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { errorText } from '../cryosparcFeed';
-import { formatBytes, formatNumber, styles } from '../cryosparcFormat';
+import { formatBytes, formatNumber } from '../cryosparcFormat';
 import { datesInText } from '../dates';
 import {
   datasetName, filterRow, lastScan, linkButton, scanNote, stateColor, stateLabel
@@ -52,7 +52,7 @@ function Facts({ coreApi, dataset, kinds }) {
         {[dataset.place, dataset.sample, coreApi.dates.formatDate(dataset.date), dataset.year].filter(Boolean).join(' · ')}
         {dataset.check ? <span style={{ color: 'var(--ink)' }}> (check the date: {dataset.check})</span> : null}
       </div>
-      <div style={styles.path}>{dataset.path}</div>
+      <div className="mff-mono mff-meta">{dataset.path}</div>
       <div style={{ color: stateColor(dataset.state), marginTop: '4px' }}>
         {stateLabel(dataset.state)}
         {dataset.why ? `: ${dataset.why}. What was recorded before is shown.` : ''}
@@ -65,7 +65,7 @@ function Facts({ coreApi, dataset, kinds }) {
           {formatNumber(dataset.files)} files, {formatBytes(dataset.bytes)}, {formatNumber(dataset.links)} links,
           {' '}{formatNumber(dataset.dirs)} folders{dataset.goneFiles ? `, ${formatNumber(dataset.goneFiles)} files gone` : ''}.
           {totals.length > 0 && (
-            <span style={styles.hint}>
+            <span className="mff-hint">
               {' '}{totals.map(k => `${k.label} ${formatNumber(dataset.kinds[k.key][0])}` +
                 (dataset.kinds[k.key][1] ? ` (${formatBytes(dataset.kinds[k.key][1])})` : '')).join(' · ')}
             </span>
@@ -73,7 +73,7 @@ function Facts({ coreApi, dataset, kinds }) {
         </div>
       )}
       {dataset.problems.length > 0 && (
-        <div style={{ ...styles.warn, marginTop: '8px' }}>
+        <div className="mff-warning" style={{ marginTop: '8px' }}>
           {dataset.problems.map(p => <div key={p}>{datesInText(p)}</div>)}
         </div>
       )}
@@ -148,14 +148,14 @@ function RawdataBrowser({ coreApi, kinds, dataset, dirId, onOpen, onBack }) {
 
   return (
     <div>
-      <div style={filterRow}>
-        <button type="button" style={styles.smallButton} onClick={onBack}>← All datasets</button>
+      <div className="mff-toolbar" style={filterRow}>
+        <button type="button" className="mff-btn mff-btn-small" onClick={onBack}>← All datasets</button>
         <strong style={{ overflowWrap: 'anywhere' }}>{datasetName(dataset)}</strong>
       </div>
       <Facts coreApi={coreApi} dataset={dataset} kinds={kinds} />
-      {problem && <div style={styles.error} role="alert">{problem}</div>}
-      {loading && <div style={styles.hint}>Loading…</div>}
-      {current && !current.dir && <div style={styles.hint}>This dataset has not been scanned, so no file is recorded yet.</div>}
+      {problem && <div className="mff-error" role="alert">{problem}</div>}
+      {loading && <div className="mff-hint">Loading…</div>}
+      {current && !current.dir && <div className="mff-hint">This dataset has not been scanned, so no file is recorded yet.</div>}
       {current && current.dir && (
         <>
           <nav aria-label="Folder" style={{ fontSize: '12px', marginBottom: '8px' }}>
@@ -174,13 +174,13 @@ function RawdataBrowser({ coreApi, kinds, dataset, dirId, onOpen, onBack }) {
             {current.dir.goneSince ? <span style={{ color: 'var(--danger)' }}> (gone since {coreApi.dates.formatDateTime(current.dir.goneSince)})</span> : null}
           </nav>
           {current.subdirs.length > 0 && (
-            <div style={{ ...styles.scroll, marginBottom: '14px', maxHeight: '420px', overflowY: 'auto' }}>
-              <table style={styles.table} data-subfolders="">
+            <div className="mff-table-wrap" style={{ marginBottom: '14px', maxHeight: '420px', overflowY: 'auto' }}>
+              <table className="mff-table" data-subfolders="">
                 <thead>
                   <tr>
                     {[['name', 'Folder'], ['files', 'Files'], ['size', 'Size'], ['links', 'Links'], ['changed', 'Date changed'], ['state', '']]
                       .map(([key, label]) => (
-                        <coreApi.ui.SortHeader key={key} table={subTable} column={key} label={label || 'State'} style={styles.th}>
+                        <coreApi.ui.SortHeader key={key} table={subTable} column={key} label={label || 'State'}>
                           {label || 'State'}
                         </coreApi.ui.SortHeader>
                       ))}
@@ -189,39 +189,39 @@ function RawdataBrowser({ coreApi, kinds, dataset, dirId, onOpen, onBack }) {
                 <tbody>
                   {subTable.rows.map(d => (
                     <tr key={d.id} style={d.goneSince ? { color: 'var(--ink-muted)' } : undefined}>
-                      <td style={styles.td}>
+                      <td>
                         <button type="button" style={linkButton} onClick={() => onOpen(dataset.id, d.id)}>{d.name}/</button>
                       </td>
-                      <td style={styles.number}>{formatNumber(d.files)}</td>
-                      <td style={styles.number}>{formatBytes(d.bytes)}</td>
-                      <td style={styles.number}>{formatNumber(d.links)}</td>
-                      <td style={styles.td}>{d.mtime ? coreApi.dates.formatDateTime(d.mtime) : ''}</td>
-                      <td style={styles.td}>{dirState(d, coreApi.dates)}</td>
+                      <td className="mff-num">{formatNumber(d.files)}</td>
+                      <td className="mff-num">{formatBytes(d.bytes)}</td>
+                      <td className="mff-num">{formatNumber(d.links)}</td>
+                      <td>{d.mtime ? coreApi.dates.formatDateTime(d.mtime) : ''}</td>
+                      <td>{dirState(d, coreApi.dates)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-          {current.total === 0 && <div style={styles.hint}>No file lies directly in this folder.</div>}
+          {current.total === 0 && <div className="mff-hint">No file lies directly in this folder.</div>}
           {current.total > 0 && (
             <>
-              <div style={filterRow}>
+              <div className="mff-toolbar" style={filterRow}>
                 <label style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
                   Kind
                   <select value={kind} onChange={e => setFilter({ ...filter, kind: e.target.value })}
-                    style={{ ...styles.input, fontSize: '12px', padding: '3px 4px' }}>
+                    className="mff-input" style={{ fontSize: '12px', padding: '3px 4px' }}>
                     <option value="">All</option>
                     {kinds.map(k => <option key={k.code} value={String(k.code)}>{k.label}</option>)}
                   </select>
                 </label>
                 <input type="search" aria-label="Filter files by name" placeholder="File name contains" maxLength={200}
                   value={filter.q} onChange={e => setFilter({ ...filter, q: e.target.value })}
-                  style={{ ...styles.input, fontSize: '12px', flex: '1 1 180px' }} />
+                  className="mff-input" style={{ fontSize: '12px', flex: '1 1 180px' }} />
                 {(kind || filter.q) && (
-                  <button type="button" style={styles.smallButton} onClick={() => setFilter(NO_FILTER)}>Clear filters</button>
+                  <button type="button" className="mff-btn mff-btn-small" onClick={() => setFilter(NO_FILTER)}>Clear filters</button>
                 )}
-                <span style={styles.hint}>
+                <span className="mff-hint">
                   {formatNumber(whole ? matching.length : current.matches)} of {formatNumber(current.total)} files
                 </span>
               </div>
@@ -229,7 +229,7 @@ function RawdataBrowser({ coreApi, kinds, dataset, dirId, onOpen, onBack }) {
                 <>
                   <FileTable coreApi={coreApi} table={fileTable} kinds={kinds} files={fileTable.rows.slice(0, kept.shown)} />
                   {fileTable.rows.length > kept.shown && (
-                    <button type="button" style={{ ...styles.smallButton, marginTop: '8px' }}
+                    <button type="button" className="mff-btn mff-btn-small" style={{ marginTop: '8px' }}
                       onClick={() => setPlace({ ...kept, shown: kept.shown + STEP })}>
                       Show more ({formatNumber(kept.shown)} of {formatNumber(fileTable.rows.length)} shown)
                     </button>

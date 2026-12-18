@@ -7,7 +7,7 @@ import { errorText } from '../cryosparcFeed';
 import {
   ACCESS_WORDS, accessList, canStillBeShared, cryosparcUserOf, destinationOf, grantsOf
 } from '../exportForm';
-import { Head, styles } from './ExportParts';
+import { Head } from './ExportParts';
 
 // core takes at most 20 addresses; some may be for those given access
 const MAX_ADDRESSES = 10;
@@ -111,25 +111,25 @@ export function Destination({ coreApi, lists, form, set, group, parent, adopt })
         {project ? (
           <>
             <b data-destination-project>{project.uid} &quot;{project.title}&quot;</b>, a project that is there already
-            <div style={styles.path}>{project.dir}</div>
+            <div className="mff-mono mff-meta">{project.dir}</div>
           </>
         ) : (
           <>
             <b data-destination-project>A new project{form.projectTitle ? ` "${form.projectTitle}"` : ''}</b>, made by this export
-            <div style={styles.path}>{parent || 'No folder chosen yet'}</div>
+            <div className="mff-mono mff-meta">{parent || 'No folder chosen yet'}</div>
           </>
         )}
-        {group && <div style={styles.hint}>Group: {group.name}</div>}
+        {group && <div className="mff-hint">Group: {group.name}</div>}
       </div>
-      {!lists && <div style={styles.hint}>cryoSPARC has not been read.</div>}
+      {!lists && <div className="mff-hint">cryoSPARC has not been read.</div>}
       {lists && (
         <>
           <div style={{ fontWeight: 'bold', marginTop: '8px' }}>
             {project ? 'Shared with: nobody while the export runs, then again with these people'
               : 'To be shared with when the jobs have finished'}
           </div>
-          {!lists.readOnly && <div style={styles.warn}>cryoSPARC cannot share read-only now.</div>}
-          <div style={styles.hint} data-can-share>
+          {!lists.readOnly && <div className="mff-warning">cryoSPARC cannot share read-only now.</div>}
+          <div className="mff-hint" data-can-share>
             {more} {more === 1 ? 'person' : 'people'} with a cryoSPARC user can be added.
           </div>
           <ShareDialog inline showGroups={false} candidateFilter={panel.candidateFilter}
@@ -178,14 +178,14 @@ function Recipients({ coreApi, form, set }) {
   return (
     <div data-recipients style={{ marginTop: '8px' }}>
       <div style={{ fontWeight: 'bold' }}>Who gets the e-mail when the export ends: one e-mail, everyone ticked in To</div>
-      {problem && <div style={styles.error} role="alert">{problem}</div>}
-      {!answer && !problem && <div style={styles.hint}>Working out who gets it…</div>}
+      {problem && <div className="mff-error" role="alert">{problem}</div>}
+      {!answer && !problem && <div className="mff-hint">Working out who gets it…</div>}
       {answer && (
-        <div style={styles.scroll}>
-          <table style={{ ...styles.table, minWidth: '420px' }}>
+        <div className="mff-table-wrap">
+          <table className="mff-table" style={{ minWidth: '420px' }}>
             <thead>
               <tr>
-                <coreApi.ui.SortHeader table={table} column="email" label="E-mail" style={styles.th}>
+                <coreApi.ui.SortHeader table={table} column="email" label="E-mail">
                   <coreApi.ui.HelpTip module="cryoem" tab="cryosparc_export" tipKey="mailtick">E-mail</coreApi.ui.HelpTip>
                 </coreApi.ui.SortHeader>
                 <Head coreApi={coreApi} table={table} heads={[['name', 'Name'], ['address', 'Address'], ['as', 'Why']]} />
@@ -194,13 +194,13 @@ function Recipients({ coreApi, form, set }) {
             <tbody>
               {table.rows.map(r => (
                 <tr key={r.address} data-recipient={r.address}>
-                  <td style={styles.td}>
+                  <td>
                     <input type="checkbox" aria-label={`E-mail ${r.name || r.address}`} checked={r.on}
                       onChange={e => tickRow(r, e.target.checked)} />
                   </td>
-                  <td style={styles.td}>{r.name}</td>
-                  <td style={{ ...styles.td, overflowWrap: 'anywhere' }}>{r.address}</td>
-                  <td style={styles.td}>{r.as}</td>
+                  <td>{r.name}</td>
+                  <td style={{ overflowWrap: 'anywhere' }}>{r.address}</td>
+                  <td>{r.as}</td>
                 </tr>
               ))}
             </tbody>
@@ -208,7 +208,7 @@ function Recipients({ coreApi, form, set }) {
         </div>
       )}
       {answer && (answer.missing || []).map(m => (
-        <div key={`${m.name} ${m.why}`} style={styles.warn} data-not-emailed>Not e-mailed: {m.name}. {m.why}</div>
+        <div key={`${m.name} ${m.why}`} className="mff-warning" data-not-emailed>Not e-mailed: {m.name}. {m.why}</div>
       ))}
     </div>
   );

@@ -5,7 +5,7 @@
 import React from 'react';
 import { jobsOn } from '../exportForm';
 import { Picking } from './ExportPicking';
-import { Section, Head, row, column, tick, input, styles, datesInText, exportHelp } from './ExportParts';
+import { Section, Head, row, column, tick, input, datesInText, exportHelp } from './ExportParts';
 import { Destination, NotifyWhenDone } from './ExportPeople';
 
 const PROJECT_COLUMNS = {
@@ -45,11 +45,11 @@ function Projects({ coreApi, projects, others = [], chosen, choose }) {
     <div>
       <input type="search" aria-label="Search projects" placeholder="Search number, title, group, folder" value={search}
         onChange={e => setSearch(e.target.value)} style={{ ...input, maxWidth: '320px', marginBottom: '6px' }} />
-      <div style={{ ...styles.scroll, maxHeight: '240px', overflowY: 'auto' }}>
-        <table style={{ ...styles.table, minWidth: '640px' }}>
+      <div className="mff-table-wrap" style={{ maxHeight: '240px', overflowY: 'auto' }}>
+        <table className="mff-table" style={{ minWidth: '640px' }}>
           <thead>
             <tr>
-              <th style={styles.th} />
+              <th />
               <Head coreApi={coreApi} table={table}
                 heads={[['uid', 'Number'], ['title', 'Title'], ['group', 'Group'], ['folder', 'Folder']]} />
             </tr>
@@ -57,22 +57,22 @@ function Projects({ coreApi, projects, others = [], chosen, choose }) {
           <tbody>
             {table.rows.map(p => (
               <tr key={p.id} data-project={p.uid}>
-                <td style={styles.td}>
+                <td>
                   <input type="radio" name="cryoem-export-project" aria-label={`Add to ${p.uid}`}
                     checked={chosen === p.id} onChange={() => choose(p.id)} />
                 </td>
-                <td style={styles.td}>{p.uid}</td>
-                <td style={{ ...styles.td, overflowWrap: 'anywhere' }}>{p.title}</td>
-                <td style={styles.td}>{p.groupName}</td>
-                <td style={{ ...styles.td, minWidth: '220px' }}><span style={styles.path}>{p.dir}</span></td>
+                <td>{p.uid}</td>
+                <td style={{ overflowWrap: 'anywhere' }}>{p.title}</td>
+                <td>{p.groupName}</td>
+                <td style={{ minWidth: '220px' }}><span className="mff-mono mff-meta">{p.dir}</span></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {!rows.length && <div style={styles.hint}>No project matches.</div>}
+      {!rows.length && <div className="mff-hint">No project matches.</div>}
       {others.length > 0 && (
-        <p style={styles.hint} data-projects-unavailable>
+        <p className="mff-hint" data-projects-unavailable>
           Made by earlier exports, but not offered now:{' '}
           {others.map(o => `${o.uid}${o.title ? ` (${o.title})` : ''} ${o.state === 'deleted' ? 'deleted in cryoSPARC' : o.state}`).join('; ')}.
         </p>
@@ -125,9 +125,9 @@ function ExportSettings({
           ))}
         </div>
         {ownProject && !(form.mode === 'existing' && form.projectId === ownProject.id) && (
-          <div style={styles.info} data-own-project>
+          <div className="mff-note" data-own-project>
             {ownProject.uid} &quot;{ownProject.title}&quot;{' '}
-            <button type="button" style={styles.smallButton}
+            <button type="button" className="mff-btn mff-btn-small"
               onClick={() => { set('mode', 'existing'); set('projectId', ownProject.id); }}>
               Add a workspace to it instead
             </button>
@@ -145,7 +145,7 @@ function ExportSettings({
         ) : (
           <>
             {lists ? <Projects coreApi={coreApi} projects={lists.projects} others={lists.others} chosen={form.projectId}
-              choose={id => set('projectId', id)} /> : <div style={styles.hint}>Projects not read yet.</div>}
+              choose={id => set('projectId', id)} /> : <div className="mff-hint">Projects not read yet.</div>}
           </>
         )}
         <label style={{ ...column('auto'), maxWidth: '520px', marginTop: '8px' }}>
@@ -183,7 +183,7 @@ function ExportSettings({
           {gain && (
             <label style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
               Gain rotations
-              <select value={form.import.gainref_rotate_num} style={{ ...styles.input, fontSize: '12px' }}
+              <select value={form.import.gainref_rotate_num} className="mff-input" style={{ fontSize: '12px' }}
                 onChange={e => set('gainref_rotate_num', e.target.value, 'import')}>
                 {['0', '1', '2', '3'].map(v => <option key={v} value={v}>{v}</option>)}
               </select>
@@ -198,9 +198,9 @@ function ExportSettings({
 
       <Section name="processing" title="Processing" folded={folded} toggle={toggle}
         help={exportHelp(coreApi, 'export-jobs', 'Processing')}>
-        {on.motion && gpu && gpu.problem && <div style={styles.warn} data-gpu="problem">{datesInText(gpu.problem)}</div>}
+        {on.motion && gpu && gpu.problem && <div className="mff-warning" data-gpu="problem">{datesInText(gpu.problem)}</div>}
         {on.motion && gpu && gpu.gpus && (
-          <p style={{ ...styles.hint, marginTop: 0 }} data-gpu={gpu.gpus}>GPUs per GPU job: {gpu.gpus}</p>
+          <p className="mff-hint" style={{ marginTop: 0 }} data-gpu={gpu.gpus}>GPUs per GPU job: {gpu.gpus}</p>
         )}
         <div style={{ ...row, alignItems: 'flex-end' }} data-job="motion">
           <div style={column('220px')}>
@@ -237,7 +237,7 @@ function ExportSettings({
           <Tick label="Queue the jobs at once" checked={form.queue} onChange={v => set('queue', v)} />
           <label style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
             {tip('lane', 'Cluster lane')}
-            <select value={form.lane} style={{ ...styles.input, fontSize: '12px' }} disabled={!lists}
+            <select value={form.lane} className="mff-input" style={{ fontSize: '12px' }} disabled={!lists}
               onChange={e => set('lane', e.target.value)}>
               {!form.lane && <option value="">{lists ? 'No fit lane' : 'Not read yet'}</option>}
               {(lists ? lists.lanes : []).map(lane => <option key={lane} value={lane}>{lane}</option>)}

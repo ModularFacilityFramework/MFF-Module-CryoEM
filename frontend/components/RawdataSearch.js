@@ -3,7 +3,7 @@
 // typed, the search made, its sort and its page are page state.
 import React, { useEffect, useMemo, useState } from 'react';
 import { errorText } from '../cryosparcFeed';
-import { formatNumber, styles } from '../cryosparcFormat';
+import { formatNumber } from '../cryosparcFormat';
 import { datasetName, filterRow, linkButton } from '../rawdataFormat';
 import FileTable, { Pager, fileColumns } from './RawdataFiles';
 
@@ -71,7 +71,7 @@ function RawdataSearch({ coreApi, data, onOpen }) {
     <label style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
       {label}
       <select value={options.some(o => o.value === form[key]) ? form[key] : ''} onChange={set(key)}
-        style={{ ...styles.input, fontSize: '12px', padding: '3px 4px', maxWidth: '240px' }}>
+        className="mff-input" style={{ fontSize: '12px', padding: '3px 4px', maxWidth: '240px' }}>
         <option value="">All</option>
         {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
@@ -80,23 +80,23 @@ function RawdataSearch({ coreApi, data, onOpen }) {
 
   return (
     <div>
-      <form onSubmit={submit} style={filterRow}>
+      <form onSubmit={submit} className="mff-toolbar" style={filterRow}>
         <input type="search" aria-label="File name contains" placeholder="File name contains" value={form.q}
-          onChange={set('q')} maxLength={200} style={{ ...styles.input, fontSize: '13px', flex: '1 1 220px' }} />
+          onChange={set('q')} maxLength={200} className="mff-input" style={{ fontSize: '13px', flex: '1 1 220px' }} />
         {choice('kind', 'Kind', data.kinds.map(k => ({ value: String(k.code), label: k.label })))}
         {choice('year', 'Year', years.map(y => ({ value: String(y), label: String(y) })))}
         {choice('dataset', 'Dataset', datasets.map(d => ({ value: String(d.id), label: `${datasetName(d)}${d.year ? ` (${d.year})` : ''}` })))}
-        <button type="submit" style={styles.button} disabled={!enough}>Search</button>
+        <button type="submit" className="mff-btn mff-btn-primary" disabled={!enough}>Search</button>
         {(made || form !== BLANK) && (
-          <button type="button" style={styles.smallButton} onClick={() => { setForm(BLANK); setMade(null); }}>Clear</button>
+          <button type="button" className="mff-btn mff-btn-small" onClick={() => { setForm(BLANK); setMade(null); }}>Clear</button>
         )}
       </form>
-      <p style={styles.hint}>Give part of a name, a kind or a dataset.</p>
-      {problem && <div style={styles.error} role="alert">{problem}</div>}
-      {usable && !shown && !problem && <div style={styles.hint}>Searching…</div>}
+      <p className="mff-hint">Give part of a name, a kind or a dataset.</p>
+      {problem && <div className="mff-error" role="alert">{problem}</div>}
+      {usable && !shown && !problem && <div className="mff-hint">Searching…</div>}
       {shown && (
         <>
-          <p style={styles.hint} role="status">
+          <p className="mff-hint" role="status">
             {shown.capped ? 'More than ' : ''}{formatNumber(shown.matches)} file(s) found.
           </p>
           {shown.matches > 0 && (

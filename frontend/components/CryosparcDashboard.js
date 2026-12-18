@@ -12,12 +12,12 @@ function SortedTable({ coreApi, name, rows, columns, rowKey }) {
   for (const c of columns) sortColumns[c.key] = { value: c.value, type: c.type };
   const table = coreApi.useSortedRows(rows, sortColumns, { rememberAs: `cryoem.cryosparc.${name}`, defaultSort: null });
   return (
-    <div style={styles.scroll}>
-      <table style={styles.table} data-table={name}>
+    <div className="mff-table-wrap">
+      <table className="mff-table" data-table={name}>
         <thead>
           <tr>
             {columns.map(c => (
-              <coreApi.ui.SortHeader key={c.key} table={table} column={c.key} label={c.label} style={styles.th}>{c.label}</coreApi.ui.SortHeader>
+              <coreApi.ui.SortHeader key={c.key} table={table} column={c.key} label={c.label}>{c.label}</coreApi.ui.SortHeader>
             ))}
           </tr>
         </thead>
@@ -25,7 +25,7 @@ function SortedTable({ coreApi, name, rows, columns, rowKey }) {
           {table.rows.map(row => (
             <tr key={rowKey(row)}>
               {columns.map(c => (
-                <td key={c.key} style={c.type === 'number' ? styles.number : styles.td}>{c.show ? c.show(row) : c.value(row)}</td>
+                <td key={c.key} className={c.type === 'number' ? 'mff-num' : undefined}>{c.show ? c.show(row) : c.value(row)}</td>
               ))}
             </tr>
           ))}
@@ -64,7 +64,7 @@ function CryosparcDashboard({ coreApi, data, onRemoveDisc }) {
 
   return (
     <div>
-      <div style={styles.section}>
+      <div className="mff-box">
         <h4 style={styles.heading}>Totals <coreApi.ui.HelpIcon module="cryoem" page="cryosparc" anchor="what-you-see" label="Totals" /></h4>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '24px', fontSize: '13px' }}>
           <span><strong>{formatNumber(data.rows.length)}</strong> projects and folders</span>
@@ -72,7 +72,7 @@ function CryosparcDashboard({ coreApi, data, onRemoveDisc }) {
           <span><strong>{formatNumber(all.files)}</strong> files</span>
           <span><strong>{formatNumber(all.links)}</strong> links, {formatNumber(all.brokenLinks)} broken</span>
         </div>
-        <p style={styles.hint} data-completeness="">
+        <p className="mff-hint" data-completeness="">
           {scan.counted} of {scan.folders} folders on disc counted
           {scan.oldestCountedAt ? `, the oldest ${age(scan.oldestCountedAt, data.now)}` : ''}
           {scan.incomplete ? `; ${scan.incomplete} incomplete or failed` : ''}
@@ -81,18 +81,18 @@ function CryosparcDashboard({ coreApi, data, onRemoveDisc }) {
         </p>
       </div>
 
-      <div style={styles.section}>
+      <div className="mff-box">
         <h4 style={styles.heading}>Discs</h4>
         {discs.length ? (
           <SortedTable coreApi={coreApi} name="discs" rows={discs} rowKey={d => d.point} columns={[
             text('point', 'Disc', d => d.point, d => (
               <>
-                {d.point}<div style={styles.path}>{d.source}</div>
+                {d.point}<div className="mff-mono mff-meta">{d.source}</div>
                 {d.error && <div style={{ color: 'var(--danger)' }}>{datesInText(d.error)}</div>}
                 {/* a disc MFF remembers and finds nothing mounted for has no source */}
                 {onRemoveDisc && !d.source && d.error === 'not mounted' && (
                   <div>
-                    <button type="button" style={styles.smallButton} onClick={() => onRemoveDisc(d.point)}>Remove disc</button>
+                    <button type="button" className="mff-btn mff-btn-small" onClick={() => onRemoveDisc(d.point)}>Remove disc</button>
                     {' '}
                     <coreApi.ui.HelpIcon module="cryoem" page="cryosparc" anchor="remove-disc" label="Remove disc" />
                   </div>
@@ -106,10 +106,10 @@ function CryosparcDashboard({ coreApi, data, onRemoveDisc }) {
               d => (d.total ? `${Math.round((100 * d.used) / d.total)} %` : '')),
             bytes('projects', 'cryoSPARC projects counted here', d => d.projects)
           ]} />
-        ) : <div style={styles.hint}>No disc to show yet.</div>}
+        ) : <div className="mff-hint">No disc to show yet.</div>}
       </div>
 
-      <div style={styles.section}>
+      <div className="mff-box">
         <h4 style={styles.heading}>Size by group</h4>
         {DrillDownPie && slices.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px' }}>
@@ -135,7 +135,7 @@ function CryosparcDashboard({ coreApi, data, onRemoveDisc }) {
         ]} />
       </div>
 
-      <div style={styles.section}>
+      <div className="mff-box">
         <h4 style={styles.heading}>Projects by state</h4>
         <SortedTable coreApi={coreApi} name="dashstates" rows={states} rowKey={s => s.state} columns={[
           text('state', 'State', s => stateLabel(s.state)),

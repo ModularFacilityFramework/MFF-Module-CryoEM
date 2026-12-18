@@ -1,6 +1,6 @@
 // A table of files, and the page buttons of a listing the server pages.
 import React from 'react';
-import { formatBytes, formatNumber, styles } from '../cryosparcFormat';
+import { formatBytes, formatNumber } from '../cryosparcFormat';
 import { kindLabel } from '../rawdataFormat';
 
 export const fileColumns = kinds => ({
@@ -15,11 +15,11 @@ export const fileColumns = kinds => ({
 //   extra   more columns, between the name and the kind: [{ key, label, cell }]
 function FileTable({ coreApi, table, kinds, files, extra = [] }) {
   const head = (key, label) => (
-    <coreApi.ui.SortHeader key={key} table={table} column={key} label={label} style={styles.th}>{label}</coreApi.ui.SortHeader>
+    <coreApi.ui.SortHeader key={key} table={table} column={key} label={label}>{label}</coreApi.ui.SortHeader>
   );
   return (
-    <div style={styles.scroll}>
-      <table style={styles.table} data-files="">
+    <div className="mff-table-wrap">
+      <table className="mff-table" data-files="">
         <thead>
           <tr>
             {head('name', 'File')}
@@ -32,14 +32,14 @@ function FileTable({ coreApi, table, kinds, files, extra = [] }) {
         <tbody>
           {files.map(f => (
             <tr key={`${f.dirId || ''}/${f.name}`} style={f.goneSince ? { color: 'var(--ink-muted)' } : undefined}>
-              <td style={{ ...styles.td, overflowWrap: 'anywhere' }}>
+              <td style={{ overflowWrap: 'anywhere' }}>
                 {f.name}
                 {f.goneSince ? <span style={{ color: 'var(--danger)' }}> · gone since {coreApi.dates.formatDateTime(f.goneSince)}</span> : null}
               </td>
-              {extra.map(c => <td key={c.key} style={{ ...styles.td, overflowWrap: 'anywhere' }}>{c.cell(f)}</td>)}
-              <td style={styles.td}>{kindLabel(kinds, f.kind)}</td>
-              <td style={styles.number}>{formatBytes(f.size)}</td>
-              <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>{coreApi.dates.formatDateTime(f.mtime)}</td>
+              {extra.map(c => <td key={c.key} style={{ overflowWrap: 'anywhere' }}>{c.cell(f)}</td>)}
+              <td>{kindLabel(kinds, f.kind)}</td>
+              <td className="mff-num">{formatBytes(f.size)}</td>
+              <td style={{ whiteSpace: 'nowrap' }}>{coreApi.dates.formatDateTime(f.mtime)}</td>
             </tr>
           ))}
         </tbody>
@@ -52,12 +52,12 @@ export function Pager({ offset, size, total, capped, onGo }) {
   if (total <= size && !offset) return null;
   const end = Math.min(offset + size, total);
   return (
-    <div style={{ ...styles.toolbar, marginTop: '8px' }}>
-      <button type="button" style={styles.smallButton} disabled={!offset} onClick={() => onGo(0)}>First</button>
-      <button type="button" style={styles.smallButton} disabled={!offset}
+    <div className="mff-toolbar" style={{ marginTop: '8px' }}>
+      <button type="button" className="mff-btn mff-btn-small" disabled={!offset} onClick={() => onGo(0)}>First</button>
+      <button type="button" className="mff-btn mff-btn-small" disabled={!offset}
         onClick={() => onGo(Math.max(0, offset - size))}>Previous</button>
       <span>{formatNumber(Math.min(offset + 1, total))}–{formatNumber(end)} of {capped ? 'more than ' : ''}{formatNumber(total)}</span>
-      <button type="button" style={styles.smallButton} disabled={offset + size >= total && !capped}
+      <button type="button" className="mff-btn mff-btn-small" disabled={offset + size >= total && !capped}
         onClick={() => onGo(offset + size)}>Next</button>
     </div>
   );

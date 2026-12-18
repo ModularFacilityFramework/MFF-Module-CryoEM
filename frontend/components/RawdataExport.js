@@ -10,7 +10,7 @@ import ExportSettings from './ExportSettings';
 import ExportHistory from './ExportHistory';
 import { Section, Head, row, button, exportHelp } from './ExportParts';
 import { errorText } from '../cryosparcFeed';
-import { formatBytes, formatNumber, styles } from '../cryosparcFormat';
+import { formatBytes, formatNumber } from '../cryosparcFormat';
 import { datasetName } from '../rawdataFormat';
 import { datesInText } from '../dates';
 import {
@@ -38,15 +38,6 @@ const PATTERN_HEADS = [
   ['pattern', 'Movie files'], ['sample', 'Sample'], ['kind', 'Kind'], ['folders', 'Folders'], ['files', 'Files'],
   ['size', 'Size'], ['newest', 'Newest']
 ];
-const overlay = {
-  position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'color-mix(in srgb, var(--chrome) 70%, transparent)', zIndex: 1000,
-  display: 'flex', justifyContent: 'center', alignItems: 'flex-start', padding: '2vh 8px', overflowY: 'auto'
-};
-const box = {
-  backgroundColor: 'var(--surface)', borderRadius: '6px', width: '95%', maxWidth: '1600px', padding: '14px 16px',
-  boxShadow: '0 6px 24px color-mix(in srgb, var(--chrome) 30%, transparent)', fontSize: '13px', boxSizing: 'border-box', margin: 'auto 0'
-};
-
 // when to ask about the exports again: soon while one is under way, and as soon
 // as a sharing that waits may be tried
 function againIn(exports) {
@@ -62,28 +53,28 @@ const outsideEntry = (g, folder) => ({ ...g, folder, outside: true });
 function Patterns({ coreApi, candidates, chosen, choose }) {
   const table = coreApi.useSortedRows(candidates, PATTERN_COLUMNS, { rememberAs: 'cryoem.rawdata.export.patterns', defaultSort: null });
   return (
-    <div style={styles.scroll}>
-      <table style={{ ...styles.table, minWidth: '720px' }}>
+    <div className="mff-table-wrap">
+      <table className="mff-table" style={{ minWidth: '720px' }}>
         <thead>
           <tr>
-            <th style={styles.th} />
+            <th />
             <Head coreApi={coreApi} table={table} heads={PATTERN_HEADS} />
           </tr>
         </thead>
         <tbody>
           {table.rows.map(c => (
             <tr key={c.key} data-pattern={c.pattern}>
-              <td style={styles.td}>
+              <td>
                 <input type="radio" name="cryoem-export-pattern" aria-label={`Import ${c.pattern}`}
                   checked={!!chosen && chosen.key === c.key} onChange={() => choose(c.key)} />
               </td>
-              <td style={{ ...styles.td, minWidth: '220px' }}><span style={styles.path}>{c.pattern}</span></td>
-              <td style={styles.td}>{c.sample}</td>
-              <td style={styles.td}>{c.links ? 'Links' : 'Files'}</td>
-              <td style={styles.number}>{formatNumber(c.folders)}</td>
-              <td style={styles.number}>{formatNumber(c.files)}</td>
-              <td style={styles.number}>{c.bytes === null ? '' : formatBytes(c.bytes)}</td>
-              <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>{coreApi.dates.formatDateTime(c.newest)}</td>
+              <td style={{ minWidth: '220px' }}><span className="mff-mono mff-meta">{c.pattern}</span></td>
+              <td>{c.sample}</td>
+              <td>{c.links ? 'Links' : 'Files'}</td>
+              <td className="mff-num">{formatNumber(c.folders)}</td>
+              <td className="mff-num">{formatNumber(c.files)}</td>
+              <td className="mff-num">{c.bytes === null ? '' : formatBytes(c.bytes)}</td>
+              <td style={{ whiteSpace: 'nowrap' }}>{coreApi.dates.formatDateTime(c.newest)}</td>
             </tr>
           ))}
         </tbody>
@@ -120,7 +111,7 @@ function ParentFolder({ lists, parent, choose, browse }) {
       Folder for the new project
       {places.length > 0 && (
         <select aria-label="Folder for the new project" value={places.includes(parent) ? parent : ''}
-          style={{ ...styles.input, fontSize: '12px', display: 'block', width: '100%', maxWidth: '620px', marginTop: '4px' }}
+          className="mff-input" style={{ fontSize: '12px', display: 'block', width: '100%', maxWidth: '620px', marginTop: '4px' }}
           onChange={e => { if (e.target.value) choose(e.target.value); }}>
           <option value="">{parent && !places.includes(parent) ? 'Another folder (below)' : 'Choose a group folder…'}</option>
           {first.length > 0 && (
@@ -133,21 +124,21 @@ function ParentFolder({ lists, parent, choose, browse }) {
           )}
         </select>
       )}
-      {lists && !places.length && <p style={styles.hint}>No group folder to list.</p>}
+      {lists && !places.length && <p className="mff-hint">No group folder to list.</p>}
       {problems.length > 0 && (
-        <div style={styles.warn} data-folder-problems>
+        <div className="mff-warning" data-folder-problems>
           {problems.slice(0, 8).map(p => <div key={`${p.path} ${p.why}`} style={{ overflowWrap: 'anywhere' }}>{p.path ? `${p.path}: ` : ''}{p.why}</div>)}
           {problems.length > 8 && <div>and {problems.length - 8} more.</div>}
         </div>
       )}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center', marginTop: '4px' }}>
-        <span style={styles.path} data-parent>{parent || 'none chosen'}</span>
-        <button type="button" style={styles.smallButton} onClick={browse}>
+        <span className="mff-mono mff-meta" data-parent>{parent || 'none chosen'}</span>
+        <button type="button" className="mff-btn mff-btn-small" onClick={browse}>
           Choose another folder
         </button>
-        {parent && <button type="button" style={styles.smallButton} onClick={() => choose('')}>Clear</button>}
+        {parent && <button type="button" className="mff-btn mff-btn-small" onClick={() => choose('')}>Clear</button>}
       </div>
-      {meaningText(lists, parent) && <p style={styles.hint} data-parent-group>{meaningText(lists, parent)}</p>}
+      {meaningText(lists, parent) && <p className="mff-hint" data-parent-group>{meaningText(lists, parent)}</p>}
     </div>
   );
 }
@@ -182,7 +173,6 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
     v => v === null || Number.isInteger(v));
   const { api } = coreApi;
   const { ServerFolderPicker: Picker } = coreApi.ui;
-  const closeButton = useRef(null);
   const toggle = name => setFolded(folded.includes(name) ? folded.filter(n => n !== name) : [...folded, name]);
 
   useEffect(() => {
@@ -234,10 +224,6 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   // patch changes with every render: what is read later saves with the newest one
   const save = useRef(patch);
   save.current = patch;
-
-  useEffect(() => {
-    if (closeButton.current) closeButton.current.focus();
-  }, []);
 
   const candidates = options ? options.candidates : [];
   const recorded = options ? options.gains : [];
@@ -444,23 +430,15 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   );
 
   return (
-    <div style={overlay}>
-      <div style={box} role="dialog" aria-modal="true" aria-label={`Export ${datasetName(dataset)} to cryoSPARC`}
-        onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-          <div style={{ minWidth: 0 }}>
-            <h3 style={{ margin: 0, fontSize: '15px', overflowWrap: 'anywhere' }}>
-              Export to cryoSPARC: {datasetName(dataset)}{' '}
-              <coreApi.ui.HelpIcon module="cryoem" page="cryosparc_export" label="Export to cryoSPARC" />
-            </h3>
-            <div style={styles.path}>{dataset.path}</div>
-          </div>
-          <button type="button" ref={closeButton} style={styles.smallButton} onClick={onClose}>Close</button>
+    <coreApi.ui.Dialog title={`Export to cryoSPARC: ${datasetName(dataset)}`} width={1600} onClose={onClose}>
+        <div style={{ minWidth: 0 }}>
+          <coreApi.ui.HelpIcon module="cryoem" page="cryosparc_export" label="Export to cryoSPARC" />
+          <div className="mff-mono mff-meta">{dataset.path}</div>
         </div>
-        {problem && <div style={styles.error} role="alert">{problem}</div>}
-        {!options && !problem && <div style={styles.hint}>Loading…</div>}
+        {problem && <div className="mff-error" role="alert">{problem}</div>}
+        {!options && !problem && <div className="mff-hint">Loading…</div>}
         {current.followProblem && (
-          <div style={styles.warn}>The jobs&apos; states could not be asked: {datesInText(current.followProblem)}</div>
+          <div className="mff-warning">The jobs&apos; states could not be asked: {datesInText(current.followProblem)}</div>
         )}
         {exportsList.length > 0 && (
           <Section name="exports" title={`Exports of this dataset (${exportsList.length})`} folded={folded} toggle={toggle}
@@ -469,15 +447,15 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
               open={openExport} setOpen={setOpenExport} />
           </Section>
         )}
-        {options && options.blocked && <div style={styles.warn}>{options.blocked}</div>}
+        {options && options.blocked && <div className="mff-warning">{options.blocked}</div>}
         {usable && (
           <>
-            {!configured && <div style={styles.warn}>{options.cryosparc.problem}</div>}
-            {configured && !lists && !listsProblem && <div style={styles.hint}>Reading cryoSPARC…</div>}
+            {!configured && <div className="mff-warning">{options.cryosparc.problem}</div>}
+            {configured && !lists && !listsProblem && <div className="mff-hint">Reading cryoSPARC…</div>}
             {listsProblem && (
-              <div style={styles.warn}>
+              <div className="mff-warning">
                 cryoSPARC could not be read: {datesInText(listsProblem)}{' '}
-                <button type="button" style={styles.smallButton} onClick={() => setListsAsked(n => n + 1)}>Try again</button>
+                <button type="button" className="mff-btn mff-btn-small" onClick={() => setListsAsked(n => n + 1)}>Try again</button>
               </div>
             )}
             <Section name="movies" title="Movies to import" folded={folded} toggle={toggle}
@@ -489,20 +467,20 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
                     if (chosen || draft.candidate) changes.current = withoutAcquisition(changes.current);
                     patch({ candidate: key, gain: null, form: changes.current });
                   }} />
-                : <div style={styles.hint}>No movie file that cryoSPARC can import is recorded in this dataset.</div>}
+                : <div className="mff-hint">No movie file that cryoSPARC can import is recorded in this dataset.</div>}
               {options.unusable > 0 && (
-                <div style={styles.warn}>
+                <div className="mff-warning">
                   {formatNumber(options.unusable)} folders have names cryoSPARC cannot be given.
                 </div>
               )}
-              {options.capped && <div style={styles.warn}>Not all folders are listed.</div>}
+              {options.capped && <div className="mff-warning">Not all folders are listed.</div>}
             </Section>
             <Section name="gain" title="Gain reference" folded={folded} toggle={toggle}
               help={<>
                 <coreApi.ui.HelpTip module="cryoem" tab="cryosparc_export" tipKey="gain" anchor="export-gain" />{' '}
                 {exportHelp(coreApi, 'export-gain', 'Gain reference')}
               </>}>
-              <select aria-label="Gain reference" value={gain} style={{ ...styles.input, fontSize: '12px', width: '100%' }}
+              <select aria-label="Gain reference" value={gain} className="mff-input" style={{ fontSize: '12px', width: '100%' }}
                 onChange={e => patch({ gain: e.target.value === NOT_CHOSEN ? null : e.target.value })}>
                 <option value={NOT_CHOSEN}>Choose…</option>
                 <option value={NO_GAIN}>None (the movies are already gain-corrected)</option>
@@ -511,47 +489,47 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
                 {waiting && gain.startsWith(`${gainFolder}/`) && <option value={gain}>{gain}</option>}
               </select>
               {gain !== NOT_CHOSEN && gain !== NO_GAIN && isEstimatedGain(gain) && (
-                <div style={{ ...styles.hint, marginTop: '8px' }} data-estimated-gain>
+                <div className="mff-hint" style={{ marginTop: '8px' }} data-estimated-gain>
                   {gain.startsWith('/') ? 'Gain estimated by RELION.' : "Gain estimated by RELION from this dataset's movies."}
                 </div>
               )}
               {!recorded.length && gain !== NO_GAIN && !gain.startsWith('/') && (
-                <div style={{ ...styles.warn, marginTop: '8px' }} data-no-gain>No gain file is recorded in this dataset.</div>
+                <div className="mff-warning" style={{ marginTop: '8px' }} data-no-gain>No gain file is recorded in this dataset.</div>
               )}
               <div style={{ ...row, alignItems: 'center', marginTop: '6px' }}>
-                <button type="button" style={styles.smallButton} onClick={() => setPicking('gain')}>
+                <button type="button" className="mff-btn mff-btn-small" onClick={() => setPicking('gain')}>
                   Gain from another folder…
                 </button>
                 {gainFolder && (
                   <>
-                    <span style={styles.hint}>
-                      Also looking in <span style={styles.path}>{gainFolder}</span>
+                    <span className="mff-hint">
+                      Also looking in <span className="mff-mono mff-meta">{gainFolder}</span>
                       {waiting ? '…' : `: ${formatNumber(outsideGains.length)} gain file(s)`}
                       {outside && outside.links ? `, ${formatNumber(outside.links)} link(s) left out` : ''}
                     </span>
-                    <button type="button" style={styles.smallButton} onClick={() => patch({ gainFolder: null, gain: null })}>
+                    <button type="button" className="mff-btn mff-btn-small" onClick={() => patch({ gainFolder: null, gain: null })}>
                       Forget this folder
                     </button>
                   </>
                 )}
               </div>
-              {outside && outside.problem && <div style={{ ...styles.warn, marginTop: '8px' }}>{datesInText(outside.problem)}</div>}
+              {outside && outside.problem && <div className="mff-warning" style={{ marginTop: '8px' }}>{datesInText(outside.problem)}</div>}
             </Section>
-            {chosen && !mine && !readProblem && <div style={styles.hint}>Reading the values from the files…</div>}
-            {readProblem && <div style={styles.warn}>The values could not be read: {datesInText(readProblem)}</div>}
-            {mine && mine.problems.map(text => <div key={text} style={styles.warn}>{datesInText(text)}</div>)}
+            {chosen && !mine && !readProblem && <div className="mff-hint">Reading the values from the files…</div>}
+            {readProblem && <div className="mff-warning">The values could not be read: {datesInText(readProblem)}</div>}
+            {mine && mine.problems.map(text => <div key={text} className="mff-warning">{datesInText(text)}</div>)}
             <ExportSettings coreApi={coreApi} form={form} set={set} values={values} lists={lists} eer={eer}
               gain={gainPath}
               folder={folder} folded={folded} toggle={toggle} group={group} ownProject={ownProject}
               gpu={(options || {}).gpu} parent={parent} adopt={setLists} earlier={earlierNow} />
             <div style={{ ...row, alignItems: 'center', marginBottom: '10px' }}>
               {draft.form && (
-                <button type="button" style={styles.smallButton}
+                <button type="button" className="mff-btn mff-btn-small"
                   onClick={() => { changes.current = null; patch({ form: null }); }}>
                   Reset
                 </button>
               )}
-              <button type="button" style={styles.smallButton} disabled={!configured}
+              <button type="button" className="mff-btn mff-btn-small" disabled={!configured}
                 onClick={() => setListsAsked(n => n + 1)}>
                 Read cryoSPARC again
               </button>
@@ -560,15 +538,15 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
         )}
         {/* always there once the dataset is read: where it is off, why is said beside it */}
         {(options || problem) && (
-          <div style={{ ...styles.section, marginBottom: 0 }} data-section="start">
+          <div className="mff-box" style={{ marginBottom: 0 }} data-section="start">
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'flex-start' }}>
               <button type="button" style={button(!usable || !canExport || exporting)}
                 disabled={!usable || !canExport || exporting} onClick={startExport}>
                 Export to cryoSPARC
               </button>
-              {exporting && <span style={styles.hint}>Sending…</span>}
+              {exporting && <span className="mff-hint">Sending…</span>}
               {!exporting && whyOff.length > 0 && (
-                <div style={{ ...styles.warn, margin: 0, flex: '1 1 260px' }} data-reasons role="status">
+                <div className="mff-warning" style={{ margin: 0, flex: '1 1 260px' }} data-reasons role="status">
                   <b>Export is off:</b>
                   <ul style={{ margin: '2px 0 0', paddingLeft: '18px' }}>
                     {whyOff.map(text => <li key={text}>{datesInText(text)}</li>)}
@@ -578,9 +556,8 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
             </div>
           </div>
         )}
-        {refused && <div style={{ ...styles.error, marginTop: '8px' }} role="alert">{datesInText(refused)}</div>}
-      </div>
-    </div>
+        {refused && <div className="mff-error" style={{ marginTop: '8px' }} role="alert">{datesInText(refused)}</div>}
+    </coreApi.ui.Dialog>
   );
 }
 

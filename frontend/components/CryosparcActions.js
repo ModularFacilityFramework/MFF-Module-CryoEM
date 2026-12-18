@@ -5,7 +5,7 @@
 // An open confirmation and anything typed into it are deliberately not kept.
 import React, { useEffect, useRef, useState } from 'react';
 import { errorText } from '../cryosparcFeed';
-import { formatBytes, formatNumber, styles } from '../cryosparcFormat';
+import { formatBytes, formatNumber } from '../cryosparcFormat';
 import { datesInText } from '../dates';
 
 // the first request reads cryoSPARC and the folders again
@@ -53,7 +53,7 @@ export function ActionButtons({ row, onStart }) {
         // the reason shows on the wrapper: a disabled button may not show its own
         <span key={kind} title={button.why}>
           <button type="button" disabled={!button.enabled} aria-label={`${button.label} ${row.path}`}
-            style={{ ...styles.smallButton, width: '100%', ...(button.enabled ? {} : { cursor: 'default', color: 'var(--ink-muted)' }) }}
+            className="mff-btn mff-btn-small" style={{ width: '100%', ...(button.enabled ? {} : { cursor: 'default', color: 'var(--ink-muted)' }) }}
             onClick={() => onStart(row, kind)}>
             {button.label}
           </button>
@@ -69,7 +69,7 @@ export function GreyReasons({ row }) {
   if (!greyed.length) return null;
   // the row it sits in is as wide as the table: the text must not be
   return (
-    <div style={{ ...styles.hint, marginTop: '8px', maxWidth: 'min(720px, calc(100vw - 80px))', overflowWrap: 'anywhere' }}
+    <div className="mff-hint" style={{ marginTop: '8px', maxWidth: 'min(720px, calc(100vw - 80px))', overflowWrap: 'anywhere' }}
       data-grey-reasons="">
       {greyed.map(b => <div key={b.label}>{b.label} is not available: {datesInText(b.why)}</div>)}
     </div>
@@ -88,18 +88,18 @@ export function UnresolvedActions({ coreApi, api, actions, canManage, reload }) 
   return (
     <>
       {actions.map(action => (
-        <div key={action.id} data-unresolved={action.id} style={action.status === 'unknown' ? styles.warn : styles.info}>
+        <div key={action.id} data-unresolved={action.id} className={action.status === 'unknown' ? 'mff-warning' : 'mff-note'}>
           <strong>{kindLabel(action.kind)} of {action.projectUid}: {statusLabel(action.status).toLowerCase()}.</strong>{' '}
-          {datesInText(action.detail)} <span style={styles.path}>{action.path}</span>{' '}
+          {datesInText(action.detail)} <span className="mff-mono mff-meta">{action.path}</span>{' '}
           Asked by {action.userName || `user ${action.userId}`}, {coreApi.dates.formatDateTime(action.requestedAt)}.
           {canManage && action.status === 'unknown' && (
-            <button type="button" style={{ ...styles.smallButton, marginLeft: '8px' }} onClick={() => dismiss(action)}>
+            <button type="button" className="mff-btn mff-btn-small" style={{ marginLeft: '8px' }} onClick={() => dismiss(action)}>
               Dismiss
             </button>
           )}
         </div>
       ))}
-      {problem && <div style={styles.error} role="alert">{problem}</div>}
+      {problem && <div className="mff-error" role="alert">{problem}</div>}
     </>
   );
 }
@@ -128,19 +128,19 @@ export function ActionLog({ coreApi, actions }) {
   return (
     <div style={{ marginTop: '10px' }}>
       <strong>What MFF has done here</strong>
-      <div style={{ ...styles.scroll, marginTop: '4px' }}>
-        <table style={styles.table} data-table="actionlog">
+      <div className="mff-table-wrap" style={{ marginTop: '4px' }}>
+        <table className="mff-table" data-table="actionlog">
           <thead>
             <tr>
               {LOG_COLUMNS.map(c => (
-                <coreApi.ui.SortHeader key={c.key} table={table} column={c.key} label={c.label} style={styles.th}>{c.label}</coreApi.ui.SortHeader>
+                <coreApi.ui.SortHeader key={c.key} table={table} column={c.key} label={c.label}>{c.label}</coreApi.ui.SortHeader>
               ))}
             </tr>
           </thead>
           <tbody>
             {table.rows.map(a => (
               <tr key={a.id}>
-                {LOG_COLUMNS.map(c => <td key={c.key} style={styles.td}>{c.show ? c.show(a, coreApi.dates) : c.value(a)}</td>)}
+                {LOG_COLUMNS.map(c => <td key={c.key}>{c.show ? c.show(a, coreApi.dates) : c.value(a)}</td>)}
               </tr>
             ))}
           </tbody>
@@ -151,7 +151,7 @@ export function ActionLog({ coreApi, actions }) {
 }
 
 const names = (list, name) => list.map(item => (
-  <li key={name(item)}><span style={styles.path}>{name(item)}</span></li>
+  <li key={name(item)}><span className="mff-mono mff-meta">{name(item)}</span></li>
 ));
 
 // what cryoSPARC says it will delete, and what MFF saw in the folder
@@ -189,15 +189,6 @@ function Preview({ preview, kind }) {
     </div>
   );
 }
-
-const overlay = {
-  position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'color-mix(in srgb, var(--chrome) 70%, transparent)', zIndex: 1000,
-  display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '5vh 12px', overflowY: 'auto'
-};
-const box = {
-  backgroundColor: 'var(--surface)', color: 'var(--ink)', borderRadius: '6px', padding: '18px 20px', width: '100%', maxWidth: '640px',
-  boxShadow: '0 8px 30px color-mix(in srgb, var(--chrome) 30%, transparent)', fontSize: '13px', boxSizing: 'border-box'
-};
 
 // An action that deletes nothing is sent on the click, with no dialog.
 // -> { done, text }; done false: why it was not done
@@ -287,7 +278,7 @@ export function ConfirmAction({ coreApi, api, row, kind, groups, onClose }) {
   const facts = ticket && ticket.target ? [
     ['Number', ticket.target.uid],
     ['Title', ticket.target.title],
-    ['Folder', <span key="p" style={styles.path}>{ticket.target.path}</span>],
+    ['Folder', <span key="p" className="mff-mono mff-meta">{ticket.target.path}</span>],
     ['cryoSPARC owner', figures.owner || 'not known'],
     ['Group', group ? group.name : 'Not assigned'],
     ['Files', counted ? formatNumber(figures.files) : 'not counted'],
@@ -297,16 +288,25 @@ export function ConfirmAction({ coreApi, api, row, kind, groups, onClose }) {
   ] : [];
 
   return (
-    <div style={overlay} onKeyDown={e => { if (e.key === 'Escape' && !waiting) onClose(); }}>
-      <div style={box} role="dialog" aria-modal="true" aria-label={`${words.label} ${row.uid || row.path}`}>
-        <h3 style={{ margin: '0 0 12px', fontSize: '16px' }}>{words.label}: {row.uid} {row.title}</h3>
-
+    <coreApi.ui.Dialog title={`${words.label}: ${row.uid} ${row.title}`.trim()} width={640}
+      onClose={() => { if (!waiting) onClose(); }}
+      actions={[
+        <button key="cancel" ref={cancel} type="button" className="mff-btn" disabled={waiting} onClick={onClose}>
+          {step.name === 'confirm' || waiting || step.name === 'checking' ? 'Cancel' : 'Close'}
+        </button>,
+        ...((step.name === 'confirm' || waiting) ? [
+          <button key="do" type="button" className="mff-btn mff-btn-danger"
+            disabled={waiting || (ticket.type !== null && typed !== ticket.type)} onClick={confirm}>
+            {words.label}
+          </button>
+        ] : [])
+      ]}>
         {step.name === 'checking' && (
           <div role="status">Checking cryoSPARC and the folder…</div>
         )}
 
         {step.name === 'refused' && (
-          <div style={styles.error} role="alert" data-refused="">
+          <div className="mff-error" role="alert" data-refused="">
             <strong>It cannot be done now.</strong>
             <ul style={{ margin: '6px 0 0', paddingLeft: '18px' }}>
               {step.problems.map(p => <li key={p}>{datesInText(p)}</li>)}
@@ -321,11 +321,11 @@ export function ConfirmAction({ coreApi, api, row, kind, groups, onClose }) {
                 <React.Fragment key={name}><dt style={{ color: 'var(--ink-muted)' }}>{name}</dt><dd style={{ margin: 0 }}>{value}</dd></React.Fragment>
               ))}
             </dl>
-            {words.warning && <p style={{ ...styles.warn, fontSize: '13px' }}><strong>{words.warning}</strong></p>}
+            {words.warning && <p className="mff-warning" style={{ fontSize: '13px' }}><strong>{words.warning}</strong></p>}
             <p style={{ margin: '0 0 6px' }}>{words.effect}</p>
             {ticket.preview && <Preview preview={ticket.preview} kind={kind} />}
             {ticket.gone && ticket.gone.count > 0 && (
-              <div style={styles.warn} data-gone="">
+              <div className="mff-warning" data-gone="">
                 {formatNumber(ticket.gone.count)} path(s) in other projects&apos; job settings point to places that are
                 not there, for example:
                 <ul style={{ margin: '4px 0 0', paddingLeft: '18px' }}>{names(ticket.gone.examples, p => p)}</ul>
@@ -340,34 +340,20 @@ export function ConfirmAction({ coreApi, api, row, kind, groups, onClose }) {
               <label style={{ display: 'block', margin: '10px 0 0' }}>
                 Type <strong>{ticket.type}</strong> to confirm
                 <input type="text" autoComplete="off" spellCheck="false" value={typed} disabled={waiting}
-                  onChange={e => setTyped(e.target.value)} style={{ ...styles.input, display: 'block', marginTop: '4px' }} />
+                  onChange={e => setTyped(e.target.value)} className="mff-input" style={{ display: 'block', marginTop: '4px' }} />
               </label>
             )}
-            {hint && <div style={{ ...styles.error, marginTop: '8px' }}>{hint}</div>}
+            {hint && <div className="mff-error" style={{ marginTop: '8px' }}>{hint}</div>}
             {waiting && <div role="status" style={{ marginTop: '8px' }}>Asking cryoSPARC…</div>}
           </>
         )}
 
         {step.name === 'result' && (
           <div role="status" data-result={step.action.status}
-            style={step.action.status === 'running' ? styles.info : (step.action.status === 'unknown' ? styles.warn : styles.error)}>
+            className={step.action.status === 'running' ? 'mff-note' : (step.action.status === 'unknown' ? 'mff-warning' : 'mff-error')}>
             <strong>{statusLabel(step.action.status)}.</strong> {datesInText(step.action.detail)}
           </div>
         )}
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '16px' }}>
-          <button ref={cancel} type="button" style={{ ...styles.smallButton, fontSize: '13px', padding: '6px 14px' }}
-            disabled={waiting} onClick={onClose}>
-            {step.name === 'confirm' || waiting || step.name === 'checking' ? 'Cancel' : 'Close'}
-          </button>
-          {(step.name === 'confirm' || waiting) && (
-            <button type="button" style={{ ...styles.button, backgroundColor: 'var(--danger)', opacity: waiting || (ticket.type !== null && typed !== ticket.type) ? 0.5 : 1 }}
-              disabled={waiting || (ticket.type !== null && typed !== ticket.type)} onClick={confirm}>
-              {words.label}
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
+    </coreApi.ui.Dialog>
   );
 }

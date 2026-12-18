@@ -1,5 +1,5 @@
 // Words and styles shared by the Raw data tab's parts.
-import { formatNumber, styles } from './cryosparcFormat';
+import { formatNumber } from './cryosparcFormat';
 import { datesInText } from './dates';
 
 const STATES = {
@@ -108,4 +108,4 @@ export const linkButton = {
   fontSize: '12px', overflowWrap: 'anywhere'
 };
 
-export const filterRow = { ...styles.toolbar, marginBottom: '8px' };
+export const filterRow = { marginBottom: '8px' };
