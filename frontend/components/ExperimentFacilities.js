@@ -16,9 +16,6 @@ const COLUMNS = {
 const HEADS = [['name', 'Facility'], ['own', 'Our own'], ['microscopes', 'Microscopes'], ['uses', 'Uses'], ['state', 'State']];
 const EMPTY = { id: null, name: '', is_own: 0, microscopes: '', acknowledgement: '', uses_proposal: 0, uses_report: 0, uses_pato: 0, retired: 0 };
 const isDraft = v => v === null || (typeof v === 'object' && typeof v.name === 'string');
-const labelStyle = { display: 'block', fontSize: '12px', fontWeight: 'bold', margin: '8px 0 4px' };
-const inputStyle = { ...styles.input, width: '100%' };
-const tickStyle = { display: 'inline-flex', gap: '6px', alignItems: 'center', marginRight: '16px', fontSize: '12px' };
 
 function ExperimentFacilities({ coreApi, facilities, onSaved, onReload }) {
   const [draft, setDraft] = coreApi.usePageState('cryoem.experiments.facilityDraft', null, isDraft);
@@ -41,7 +38,7 @@ function ExperimentFacilities({ coreApi, facilities, onSaved, onReload }) {
   // someone saved it meanwhile: start again from what is stored
   const current = draft && draft.id ? facilities.find(f => f.id === draft.id) : null;
   const tick = (key, label) => (
-    <label key={key} style={tickStyle}>
+    <label key={key} className="mff-check">
       <input type="checkbox" checked={!!draft[key]} onChange={e => change({ [key]: e.target.checked ? 1 : 0 })} />
       {label}
     </label>
@@ -75,14 +72,14 @@ function ExperimentFacilities({ coreApi, facilities, onSaved, onReload }) {
       {!draft && <button type="button" className="mff-btn mff-btn-small" style={{ marginTop: '8px' }} onClick={() => { setError(''); setDraft(EMPTY); }}>+ Add facility</button>}
       {draft && (
         <div style={{ marginTop: '10px', maxWidth: '640px' }}>
-          <label style={labelStyle} htmlFor="facility-name">Name</label>
-          <input id="facility-name" style={inputStyle} value={draft.name} onChange={e => change({ name: e.target.value })} />
-          <label style={labelStyle} htmlFor="facility-microscopes">Microscopes, one per line</label>
-          <textarea id="facility-microscopes" style={{ ...inputStyle, minHeight: '60px' }} value={draft.microscopes} onChange={e => change({ microscopes: e.target.value })} />
-          <label style={labelStyle} htmlFor="facility-ack">
+          <label className="mff-label" htmlFor="facility-name">Name</label>
+          <input id="facility-name" className="mff-input mff-input-block" value={draft.name} onChange={e => change({ name: e.target.value })} />
+          <label className="mff-label" htmlFor="facility-microscopes">Microscopes, one per line</label>
+          <textarea id="facility-microscopes" className="mff-input mff-input-block" style={{ minHeight: '60px' }} value={draft.microscopes} onChange={e => change({ microscopes: e.target.value })} />
+          <label className="mff-label" htmlFor="facility-ack">
             <coreApi.ui.HelpTip module="cryoem" tab="experiments" tipKey="acknowledgement">Acknowledgement wording</coreApi.ui.HelpTip>
           </label>
-          <textarea id="facility-ack" style={{ ...inputStyle, minHeight: '52px' }} value={draft.acknowledgement} onChange={e => change({ acknowledgement: e.target.value })} />
+          <textarea id="facility-ack" className="mff-input mff-input-block" style={{ minHeight: '52px' }} value={draft.acknowledgement} onChange={e => change({ acknowledgement: e.target.value })} />
           <div style={{ margin: '8px 0' }}>{tick('is_own', 'Our own facility')}</div>
           <div style={{ marginBottom: '8px' }}>{USES.map(([key, label]) => tick(key, `Uses the ${label}`))}</div>
           {draft.id && <div style={{ marginBottom: '8px' }}>{tick('retired', 'Retired (not offered for new experiments)')}</div>}

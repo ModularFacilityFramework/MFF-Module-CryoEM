@@ -4,8 +4,6 @@
 // coreApi.api and shown from blob URLs.
 import React, { useEffect, useRef, useState } from 'react';
 
-const labelStyle = { display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px', marginTop: '14px' };
-const hintTextStyle = { fontSize: '11px', color: 'var(--ink-muted)', marginTop: '2px' };
 const buttonStyle = { padding: '5px 10px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: 'var(--ink-muted)', marginRight: '6px' };
 
 // Each area is one outlined area that shows its pictures and is the paste
@@ -148,8 +146,8 @@ export default function ImageBox({ api, srcOf, label, hint, images, onAdd, onRem
 
   return (
     <div>
-      <label style={labelStyle}>{label}</label>
-      {hint && <div style={{ ...hintTextStyle, marginBottom: '4px' }}>{hint}</div>}
+      <label className="mff-label">{label}</label>
+      {hint && <div className="mff-hint" style={{ marginBottom: '4px' }}>{hint}</div>}
       <div
         ref={zoneRef}
         tabIndex={0}

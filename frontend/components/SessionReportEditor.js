@@ -28,18 +28,12 @@ const SUGGESTIONS = {
 const MAX_SAMPLES = 20;
 const HEADER_KEYS = ['title', 'bag_session', 'microscope', 'start_at', 'end_at', 'people', 'magnification_note', 'notes', 'status'];
 
-const panelStyle = { backgroundColor: 'var(--surface)', padding: '16px', border: '1px solid var(--line)', borderRadius: '4px', marginBottom: '16px' };
 const headingStyle = { fontSize: '14px', fontWeight: 'bold', margin: '0 0 8px', display: 'flex', alignItems: 'center', gap: '6px' };
-const labelStyle = { display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px', marginTop: '10px' };
 const inputStyle = { width: '100%', padding: '5px 8px', fontSize: '13px', border: '1px solid var(--line)', borderRadius: '4px', boxSizing: 'border-box' };
 const cellInputStyle = { ...inputStyle, minWidth: '130px', padding: '3px 6px', fontSize: '12px' };
-const hintStyle = { fontSize: '11px', color: 'var(--ink-muted)', marginTop: '2px' };
-const warnStyle = { fontSize: '11px', color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-warn) 18%, var(--surface))', borderRadius: '3px', padding: '1px 4px', marginTop: '2px', maxWidth: '200px' };
-const errorStyle = { padding: '10px 12px', color: 'var(--danger)', backgroundColor: 'color-mix(in srgb, var(--danger) 10%, var(--surface))', borderRadius: '4px', margin: '0 0 10px', fontSize: '13px' };
 const gridStyle = { borderCollapse: 'collapse' };
 const gridCell = { border: '1px solid var(--line)', padding: '4px 6px', verticalAlign: 'top', fontSize: '12px', textAlign: 'left' };
 const rowHeadStyle = { ...gridCell, backgroundColor: 'var(--surface-alt)', fontWeight: 'normal', minWidth: '220px', maxWidth: '260px', position: 'sticky', left: 0, zIndex: 1 };
-const savedChipStyle = { display: 'inline-block', padding: '2px 6px', marginLeft: '4px', borderRadius: '3px', fontSize: '11px', color: 'var(--on-chrome)', backgroundColor: 'var(--status-ok)' };
 const btnStyle = color => ({ padding: '5px 10px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: color, marginRight: '6px', marginBottom: '4px' });
 const smallStyle = { padding: '1px 6px', fontSize: '11px', border: '1px solid var(--line)', borderRadius: '3px', backgroundColor: 'var(--surface)', color: 'var(--ink)', cursor: 'pointer', marginRight: '4px' };
 
@@ -91,17 +85,17 @@ function FillFromDataset({ coreApi, api, sample, datasets, onFill }) {
   return (
     <div style={{ marginTop: '10px' }}>
       <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-        <input style={{ ...inputStyle, width: '200px' }} type="search" placeholder="Find a dataset…" value={search}
+        <input className="mff-input mff-input-block" style={{ width: '200px' }} type="search" placeholder="Find a dataset…" value={search}
           aria-label={`Find a dataset for ${sample.name || 'this sample'}`} onChange={e => setSearch(e.target.value)} />
-        <select style={{ ...inputStyle, width: 'auto', maxWidth: '380px' }} value={chosen} aria-label="Dataset" onChange={e => setChosen(e.target.value)}>
+        <select className="mff-input mff-input-block" style={{ width: 'auto', maxWidth: '380px' }} value={chosen} aria-label="Dataset" onChange={e => setChosen(e.target.value)}>
           <option value="">Dataset in Raw data…</option>
           {matching.map(d => <option key={d.id} value={d.id}>{label(d)}</option>)}
         </select>
         <button type="button" style={btnStyle('var(--ink-muted)')} disabled={!chosen || busy} onClick={fill}>{busy ? 'Reading…' : 'Fill empty cells'}</button>
       </div>
-      {result && result.error && <div style={warnStyle}>{result.error}</div>}
+      {result && result.error && <div className="mff-warning">{result.error}</div>}
       {result && !result.error && (
-        <div style={hintStyle} role="status">
+        <div className="mff-hint" role="status">
           {result.filled.length ? `Filled: ${result.filled.map(rowLabel).join(', ')}.` : 'Nothing was filled.'}
           {result.differs.length > 0 && ` Kept what you had, where the files say otherwise: ${result.differs.map(d => `${rowLabel(d.key)} (files: ${d.value})`).join(', ')}.`}
           {result.problems.length > 0 && ` ${result.problems.join(' ')}`}
@@ -387,8 +381,8 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
 
   if (!ready) {
     return (
-      <div style={panelStyle}>
-        {error ? <div style={errorStyle}>{error}</div> : <div>Loading...</div>}
+      <div className="mff-box">
+        {error ? <div className="mff-error">{error}</div> : <div>Loading...</div>}
         <button type="button" style={btnStyle('var(--ink-muted)')} onClick={close}>Close</button>
       </div>
     );
@@ -396,34 +390,34 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
 
   const field = (key, label, tip, width, extra = {}) => (
     <div style={{ flex: `1 1 ${width}` }}>
-      <label style={labelStyle} htmlFor={`report-${key}`}>{tip ? <coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey={tip}>{label}</coreApi.ui.HelpTip> : label}</label>
-      <input id={`report-${key}`} style={inputStyle} value={draft[key]} disabled={locked} onChange={e => setField(key, e.target.value)} {...extra} />
+      <label className="mff-label" htmlFor={`report-${key}`}>{tip ? <coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey={tip}>{label}</coreApi.ui.HelpTip> : label}</label>
+      <input id={`report-${key}`} className="mff-input mff-input-block" value={draft[key]} disabled={locked} onChange={e => setField(key, e.target.value)} {...extra} />
     </div>
   );
   const sampleName = (sample, index) => sample.name || `Dataset ${index + 1}`;
 
   const form = (
     <div>
-      {error && <div style={errorStyle} role="alert">{error}</div>}
+      {error && <div className="mff-error" role="alert">{error}</div>}
       <WarningNote text={warning} />
       <ReadOnlyNote record={record} />
       {newer && (
-        <div style={errorStyle} role="alert">
+        <div className="mff-error" role="alert">
           Someone saved a newer version of this report. <button type="button" style={smallStyle} onClick={loadSaved}>Load the saved report</button>
         </div>
       )}
 
-      <div style={panelStyle}>
+      <div className="mff-box">
         <div style={headingStyle}>eBIC session report <coreApi.ui.HelpIcon module="cryoem" page="forms" anchor="session-report" label="Session report" /></div>
         {editing === 'new' && <NewRecordProject selection={selection} />}
         <MoveField coreApi={coreApi} record={record} selection={selection} rememberAs="cryoem.report.projectMove"
           value={draft.project_id} open={draft.moving} onChange={move => change(d => ({ ...d, ...move }))} />
-        <div style={hintStyle}>Printed as the session&apos;s line: start - end. Short description. Magnification note. Led by.</div>
+        <div className="mff-hint">Printed as the session&apos;s line: start - end. Short description. Magnification note. Led by.</div>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           {[['start_at', 'Start'], ['end_at', 'End']].map(([key, label]) => (
             <div key={`${editing}-${key}`} style={{ flex: '1 1 190px' }}>
-              <label style={labelStyle} htmlFor={`report-${key}`}>{label}</label>
-              <When coreApi={coreApi} style={inputStyle} id={`report-${key}`} value={draft[key]} disabled={locked}
+              <label className="mff-label" htmlFor={`report-${key}`}>{label}</label>
+              <When coreApi={coreApi} className="mff-input mff-input-block" id={`report-${key}`} value={draft[key]} disabled={locked}
                 onChange={value => { if (value !== draft[key]) setField(key, value); }}
                 onBad={bad => setBadDates(b => (!!b[key] === bad ? b : { ...b, [key]: bad }))} />
             </div>
@@ -436,27 +430,27 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
         </div>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 140px' }}>
-            <label style={labelStyle} htmlFor="report-microscope">Microscope (fills the table)</label>
-            <select id="report-microscope" style={inputStyle} value={draft.microscope} disabled={locked} onChange={e => setMicroscope(e.target.value)}>
+            <label className="mff-label" htmlFor="report-microscope">Microscope (fills the table)</label>
+            <select id="report-microscope" className="mff-input mff-input-block" value={draft.microscope} disabled={locked} onChange={e => setMicroscope(e.target.value)}>
               <option value="">—</option>
               {[...MICROSCOPES, ...(draft.microscope && !MICROSCOPES.includes(draft.microscope) ? [draft.microscope] : [])].map(m => <option key={m} value={m}>{m}</option>)}
             </select>
           </div>
           {field('bag_session', 'BAG session ID (optional, not printed)', 'bag_session', '200px', { maxLength: 40, placeholder: 'e.g. BI00000-1' })}
           <div style={{ flex: '0 1 140px' }}>
-            <label style={labelStyle} htmlFor="report-status"><coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="status">Status</coreApi.ui.HelpTip></label>
-            <select id="report-status" style={inputStyle} value={draft.status} disabled={locked} onChange={e => setField('status', e.target.value)}>
+            <label className="mff-label" htmlFor="report-status"><coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="status">Status</coreApi.ui.HelpTip></label>
+            <select id="report-status" className="mff-input mff-input-block" value={draft.status} disabled={locked} onChange={e => setField('status', e.target.value)}>
               {STATUSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </div>
         </div>
-        <label style={labelStyle} htmlFor="report-notes">Notes on the session (printed under the session&apos;s line)</label>
-        <textarea id="report-notes" style={{ ...inputStyle, minHeight: '52px' }} value={draft.notes} disabled={locked} onChange={e => setField('notes', e.target.value)} />
+        <label className="mff-label" htmlFor="report-notes">Notes on the session (printed under the session&apos;s line)</label>
+        <textarea id="report-notes" className="mff-input mff-input-block" style={{ minHeight: '52px' }} value={draft.notes} disabled={locked} onChange={e => setField('notes', e.target.value)} />
       </div>
 
-      <div style={panelStyle}>
+      <div className="mff-box">
         <div style={headingStyle}>Data collection table <coreApi.ui.HelpIcon module="cryoem" page="forms" anchor="data-table" label="Data collection table" /></div>
-        {draft.samples.length === 0 ? <div style={hintStyle}>Add a sample to fill the table.</div> : (
+        {draft.samples.length === 0 ? <div className="mff-hint">Add a sample to fill the table.</div> : (
           <div style={{ overflowX: 'auto' }}>
             <table style={gridStyle}>
               <thead>
@@ -483,7 +477,7 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
                   <tr key={row.key}>
                     <th scope="row" style={rowHeadStyle}>
                       <div style={{ fontWeight: 'bold' }}>{row.label}</div>
-                      <div style={hintStyle}>{row.hint}</div>
+                      <div className="mff-hint">{row.hint}</div>
                       {draft.samples.length > 1 && !locked && (
                         <button type="button" style={{ ...smallStyle, marginTop: '3px' }} onClick={() => sameForAll(row)}>Same for all</button>
                       )}
@@ -495,7 +489,7 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
                         <td key={sample.key} style={gridCell}>
                           <input style={cellInputStyle} value={value} maxLength={200} disabled={locked} list={SUGGESTIONS[row.key] ? `report-list-${row.key}` : undefined}
                             aria-label={`${row.label}, ${sampleName(sample, index)}`} onChange={e => setValue(sample.key, row.key, e.target.value)} />
-                          {note && <div style={warnStyle}>{note}</div>}
+                          {note && <div className="mff-warning">{note}</div>}
                         </td>
                       );
                     })}
@@ -510,14 +504,14 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
         ))}
         <div style={{ marginTop: '8px' }}>
           <button type="button" style={btnStyle('var(--status-ok)')} disabled={locked || draft.samples.length >= MAX_SAMPLES} onClick={addSample}>+ Add sample</button>
-          <span style={hintStyle}>A new sample starts with the settings of the one before it.</span>
+          <span className="mff-hint">A new sample starts with the settings of the one before it.</span>
         </div>
       </div>
 
       {draft.samples.map((sample, index) => {
         const mine = images.filter(i => i.sample_key === sample.key);
         return (
-          <div key={sample.key} style={panelStyle}>
+          <div key={sample.key} className="mff-box">
             <div style={headingStyle}>{sampleName(sample, index)}</div>
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
               <div style={{ flex: '1 1 260px' }}>
@@ -537,8 +531,8 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
                   onTextChange={text => setSample(sample.key, s => (s.group_id && !text ? {} : { group_name: text }))} />
               </div>
             </div>
-            <label style={labelStyle} htmlFor={`report-paragraph-${sample.key}`}><coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="paragraph">What happened (about one paragraph)</coreApi.ui.HelpTip></label>
-            <textarea id={`report-paragraph-${sample.key}`} style={{ ...inputStyle, minHeight: '96px' }} value={sample.paragraph} maxLength={5000} disabled={locked}
+            <label className="mff-label" htmlFor={`report-paragraph-${sample.key}`}><coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="paragraph">What happened (about one paragraph)</coreApi.ui.HelpTip></label>
+            <textarea id={`report-paragraph-${sample.key}`} className="mff-input mff-input-block" style={{ minHeight: '96px' }} value={sample.paragraph} maxLength={5000} disabled={locked}
               placeholder="How the collection and first processing went, with a few numbers. No biological interpretation."
               onChange={e => setSample(sample.key, { paragraph: e.target.value })} />
             {datasets && datasets.length > 0 && !locked && (
@@ -557,12 +551,12 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
         <button type="button" style={btnStyle('var(--status-ok)')} onClick={exportDocx} disabled={busy || newLocked}>{readOnly ? 'Export .docx' : 'Save and export .docx'}</button>
         <button type="button" style={btnStyle('var(--ink-muted)')} disabled={busy}
           onClick={close}>{draft.dirty && !readOnly ? 'Close without saving' : 'Close'}</button>
-        {saved && !draft.dirty && <span style={savedChipStyle}>Saved</span>}
-        {draft.dirty && <span style={hintStyle}> Not saved yet. What you typed is kept here until you save or close.</span>}
+        {saved && !draft.dirty && <span className="mff-chip mff-chip-ok">Saved</span>}
+        {draft.dirty && <span className="mff-hint"> Not saved yet. What you typed is kept here until you save or close.</span>}
       </div>
 
       {previewing && typeof editing === 'number' && (
-        <div style={panelStyle}>
+        <div className="mff-box">
           <div style={headingStyle}>Preview of what is saved</div>
           <SessionReportPreview api={api} reportId={editing} stamp={stamp} />
         </div>

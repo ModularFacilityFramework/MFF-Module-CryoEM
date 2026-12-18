@@ -13,12 +13,7 @@ const RENEW_EVERY_MS = 30000;
 const IDLE_AFTER_MS = 10 * 60 * 1000;
 const USE_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'];
 
-const boxStyle = { border: '1px solid var(--line)', borderRadius: '4px', padding: '12px 16px', marginBottom: '16px' };
 const headingStyle = { margin: '0 0 10px', fontSize: '14px' };
-const hintStyle = { fontSize: '11px', color: 'var(--ink-muted)', margin: '6px 0 0' };
-const noteStyle = { fontSize: '12px', borderRadius: '4px', padding: '8px 12px', margin: '8px 0 0', border: '1px solid' };
-const warnStyle = { ...noteStyle, color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-warn) 18%, var(--surface))', borderColor: 'var(--status-warn)' };
-const errorStyle = { ...noteStyle, color: 'var(--danger)', backgroundColor: 'color-mix(in srgb, var(--danger) 14%, var(--surface))', borderColor: 'var(--danger)' };
 const buttonStyle = { padding: '6px 18px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', backgroundColor: 'var(--brand)' };
 const offButtonStyle = { ...buttonStyle, backgroundColor: 'var(--ink-muted)', cursor: 'not-allowed' };
 
@@ -169,7 +164,7 @@ export function ControlPanel({ coreApi, state, controls, canWrite = true }) {
   const lease = state && state.lease;
   const online = !!(state && state.status && state.status.online);
   return (
-    <div style={boxStyle} data-control={control}>
+    <div className="mff-box" data-control={control}>
       <h4 style={headingStyle}>
         <coreApi.ui.HelpTip module="cryoem" tab="temcontrol" tipKey="control" anchor="control">Control</coreApi.ui.HelpTip>{' '}
         <coreApi.ui.HelpIcon module="cryoem" page="temcontrol" anchor="control" label="Control" />
@@ -192,16 +187,16 @@ export function ControlPanel({ coreApi, state, controls, canWrite = true }) {
         )}
       </div>
       {control === 'mine' && paused && (
-        <div style={warnStyle} role="alert">
+        <div className="mff-warning" role="alert">
           Not used for 10 minutes: your control is no longer renewed. Move the mouse to keep it.
         </div>
       )}
-      {control === 'mine' && !online && <div style={warnStyle}>The instrument is offline.</div>}
-      {ended && <div style={warnStyle} role="alert">{ended}</div>}
-      {problem && <div style={errorStyle} role="alert">{problem}</div>}
-      {state && state.leaseError && <div style={errorStyle}>{state.leaseError}</div>}
+      {control === 'mine' && !online && <div className="mff-warning">The instrument is offline.</div>}
+      {ended && <div className="mff-warning" role="alert">{ended}</div>}
+      {problem && <div className="mff-error" role="alert">{problem}</div>}
+      {state && state.leaseError && <div className="mff-error">{state.leaseError}</div>}
       {state && state.link === 'ok' && !lease && !state.leaseError && (
-        <div style={hintStyle}>This Nucleo has no control lease.</div>
+        <div className="mff-hint">This Nucleo has no control lease.</div>
       )}
     </div>
   );

@@ -2,7 +2,6 @@
 // with the decision and the grid preparation.
 import React, { useEffect, useState } from 'react';
 import { DECISIONS, GRID_FIELDS, wordOf, experimentName, isStale, messageOf } from '../experimentFormat';
-import { styles } from '../cryosparcFormat';
 
 const COLUMNS = {
   name: { value: l => l.name, type: 'text' },
@@ -23,8 +22,6 @@ const CHOICE_HEADS = [['name', 'Sample'], ['owner', 'Owner'], ['project', 'Proje
 const EDITED = ['decision', 'reason', ...GRID_FIELDS.map(f => f[0])];
 const isMap = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const draftOf = line => ({ version: line.version, ...Object.fromEntries(EDITED.map(k => [k, line[k]])) });
-const labelStyle = { display: 'block', fontSize: '11px', fontWeight: 'bold', marginBottom: '2px' };
-const inputStyle = { ...styles.input, width: '100%', fontSize: '12px', padding: '4px 6px' };
 const gridStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '8px 12px', margin: '8px 0' };
 
 // the picker of the samples to add: only those the person may see
@@ -144,16 +141,16 @@ function ExperimentSamples({ coreApi, data, experiments, canManage, onChanged, o
         )}
         <div style={gridStyle}>
           <div style={{ gridColumn: '1 / -1' }}>
-            <label style={labelStyle} htmlFor={`line-${line.id}-reason`}>Reason for the decision</label>
-            <input id={`line-${line.id}-reason`} style={inputStyle} value={draft.reason} disabled={!canManage} onChange={e => change({ reason: e.target.value })} />
+            <label className="mff-label" htmlFor={`line-${line.id}-reason`}>Reason for the decision</label>
+            <input id={`line-${line.id}-reason`} className="mff-input mff-input-block" value={draft.reason} disabled={!canManage} onChange={e => change({ reason: e.target.value })} />
           </div>
           <div className="mff-hint" style={{ gridColumn: '1 / -1' }}>
             <coreApi.ui.HelpTip module="cryoem" tab="experiments" tipKey="grid_preparation">Grid preparation</coreApi.ui.HelpTip>
           </div>
           {GRID_FIELDS.map(([key, label]) => (
             <div key={key}>
-              <label style={labelStyle} htmlFor={`line-${line.id}-${key}`}>{label}</label>
-              <input id={`line-${line.id}-${key}`} style={inputStyle} value={draft[key]} disabled={!canManage} onChange={e => change({ [key]: e.target.value })} />
+              <label className="mff-label" htmlFor={`line-${line.id}-${key}`}>{label}</label>
+              <input id={`line-${line.id}-${key}`} className="mff-input mff-input-block" value={draft[key]} disabled={!canManage} onChange={e => change({ [key]: e.target.value })} />
             </div>
           ))}
         </div>

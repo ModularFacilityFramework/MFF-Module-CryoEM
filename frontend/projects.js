@@ -7,9 +7,6 @@
 // The tabs and the greyed forms are only a screen aid.
 import React, { useEffect } from 'react';
 
-const hintStyle = { fontSize: '11px', color: 'var(--ink-muted)', margin: '4px 0' };
-const noteStyle = { fontSize: '12px', color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-warn) 18%, var(--surface))', border: '1px solid var(--status-warn)', borderRadius: '4px', padding: '8px 12px', margin: '10px 0' };
-const infoStyle = { fontSize: '12px', color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--info) 15%, var(--surface))', border: '1px solid var(--info)', borderRadius: '4px', padding: '8px 12px', margin: '0 0 12px' };
 const moveButtonStyle = { padding: '5px 10px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: 'var(--ink-muted)' };
 
 // A record saved before projects existed: it is in the Project template, or has
@@ -80,7 +77,7 @@ export function CreateTask({ coreApi, selection, children }) {
 export function NewRecordProject({ selection }) {
   const project = selection.project;
   if (!project) return null;
-  return <div style={hintStyle}>It will be saved in {[project.number, project.title].filter(Boolean).join(' ')}.</div>;
+  return <div className="mff-hint">It will be saved in {[project.number, project.title].filter(Boolean).join(' ')}.</div>;
 }
 
 // Moving a saved record to another project: a one-off choice, made with core's
@@ -93,15 +90,15 @@ export function MoveField({ coreApi, record, selection, value, open, onChange, r
   const target = value && Number(value) !== Number(record.project_id) ? Number(value) : null;
   return (
     <div style={{ marginTop: '10px' }}>
-      {!inSelectedProject(record, selection) && <div style={noteStyle}>This record is now in {record.project_label || 'another project'}.</div>}
-      {isOldRecord(record) && <div style={hintStyle}>Made before projects.</div>}
+      {!inSelectedProject(record, selection) && <div className="mff-warning">This record is now in {record.project_label || 'another project'}.</div>}
+      {isOldRecord(record) && <div className="mff-hint">Made before projects.</div>}
       <button type="button" style={moveButtonStyle} aria-expanded={!!open}
         onClick={() => onChange({ project_id: '', moving: !open })}>
         {open ? 'Do not move' : 'Move to another project…'}
       </button>
       {open && (
         <div>
-          <div style={hintStyle}>Pick the project, then save.</div>
+          <div className="mff-hint">Pick the project, then save.</div>
           {/* only the new choice is passed: with requireWrite the picker would drop any other shown project */}
           <ProjectPicker mode="single" requireWrite rememberAs={rememberAs} value={target}
             onChange={id => onChange({ project_id: id ? Number(id) : '', moving: true })} />
@@ -116,16 +113,16 @@ export function movedMessage(saved) {
 }
 
 export function InfoNote({ text }) {
-  return text ? <div style={infoStyle} role="status">{text}</div> : null;
+  return text ? <div className="mff-note" role="status">{text}</div> : null;
 }
 
 export function ReadOnlyNote({ record }) {
   if (!isReadOnly(record)) return null;
-  return <div style={noteStyle} role="status">Read-only: {record.read_only_reason || 'you cannot change this record.'}</div>;
+  return <div className="mff-warning" role="status">Read-only: {record.read_only_reason || 'you cannot change this record.'}</div>;
 }
 
 export function WarningNote({ text }) {
-  return text ? <div style={noteStyle} role="alert">{text}</div> : null;
+  return text ? <div className="mff-warning" role="alert">{text}</div> : null;
 }
 
 // A button that is greyed out, with the reason, when the record is read-only.

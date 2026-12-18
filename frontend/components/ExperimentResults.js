@@ -2,7 +2,6 @@
 // a person chose, with the figures read from cryoSPARC.
 import React, { useCallback, useEffect, useState } from 'react';
 import { messageOf } from '../experimentFormat';
-import { styles } from '../cryosparcFormat';
 
 const figure = (d, key) => (d.chosen && d.chosen.figures[key] !== undefined && d.chosen.figures[key] !== null ? d.chosen.figures[key] : '');
 const where = d => (d.chosen ? [d.chosen.project, d.chosen.workspace, d.chosen.job].filter(Boolean).join(' ') : '');
@@ -22,8 +21,6 @@ const FIGURES = [
   ['defocus_max_um', 'Defocus, highest (µm)'], ['version', 'cryoSPARC version']
 ];
 const isMap = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-const labelStyle = { display: 'block', fontSize: '11px', fontWeight: 'bold', marginBottom: '2px' };
-const inputStyle = { ...styles.input, width: '100%', fontSize: '12px', padding: '4px 6px' };
 const gridStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '8px 12px', margin: '8px 0' };
 
 // project, then job: the finished jobs of the project, newest first
@@ -51,15 +48,15 @@ function Chooser({ coreApi, base, picked, onPick, onChoose, busy, onError }) {
   return (
     <div style={gridStyle}>
       <div>
-        <label style={labelStyle} htmlFor="result-project">cryoSPARC project</label>
-        <select id="result-project" style={inputStyle} value={offered ? project : ''} onChange={e => onPick({ project: e.target.value, job: '' })}>
+        <label className="mff-label" htmlFor="result-project">cryoSPARC project</label>
+        <select id="result-project" className="mff-input mff-input-block" value={offered ? project : ''} onChange={e => onPick({ project: e.target.value, job: '' })}>
           <option value="">Choose…</option>
           {projects.map(p => <option key={p.uid} value={p.uid}>{p.uid} {p.title}{p.exported ? ' (this data)' : ''}</option>)}
         </select>
       </div>
       <div style={{ gridColumn: 'span 2', minWidth: 0 }}>
-        <label style={labelStyle} htmlFor="result-job">Final job</label>
-        <select id="result-job" style={inputStyle} value={list.some(j => j.uid === job) ? job : ''} disabled={!offered}
+        <label className="mff-label" htmlFor="result-job">Final job</label>
+        <select id="result-job" className="mff-input mff-input-block" value={list.some(j => j.uid === job) ? job : ''} disabled={!offered}
           onChange={e => onPick({ project, job: e.target.value })}>
           <option value="">{offered && !jobs.list ? 'Asking cryoSPARC…' : 'Choose…'}</option>
           {list.map(j => <option key={j.uid} value={j.uid}>{j.uid} {j.title || j.type}{j.workspace ? ` (${j.workspace})` : ''}</option>)}
@@ -118,7 +115,7 @@ function ExperimentResults({ coreApi, data, canManage }) {
             <div style={gridStyle}>
               {FIGURES.map(([key, label]) => (
                 <div key={key}>
-                  <div style={labelStyle}>{label}</div>
+                  <div className="mff-label">{label}</div>
                   <div style={{ fontSize: '13px' }}>{figure(d, key) === '' ? <span className="mff-hint">not recorded</span> : String(figure(d, key))}</div>
                 </div>
               ))}

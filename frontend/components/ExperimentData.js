@@ -24,8 +24,6 @@ const TIPS = { downloaded: 'downloaded' };
 const EMPTY = { line_id: '', kind: 'spa', label: '', session: '', dataset: '' };
 const isMap = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isNew = v => v === null || (isMap(v) && Object.keys(EMPTY).every(k => v[k] !== undefined));
-const labelStyle = { display: 'block', fontSize: '11px', fontWeight: 'bold', marginBottom: '2px' };
-const inputStyle = { ...styles.input, width: '100%', fontSize: '12px', padding: '4px 6px' };
 const gridStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '8px 12px', margin: '8px 0' };
 const pathStyle = { overflowWrap: 'anywhere' };
 
@@ -49,8 +47,8 @@ function Choice({ coreApi, id, label, list, value, onChange, first, unlink }) {
   const others = list.filter(c => !c.suggested);
   return (
     <div>
-      <label style={labelStyle} htmlFor={id}>{label}</label>
-      <select id={id} style={inputStyle} value={value} onChange={e => onChange(e.target.value)}>
+      <label className="mff-label" htmlFor={id}>{label}</label>
+      <select id={id} className="mff-input mff-input-block" value={value} onChange={e => onChange(e.target.value)}>
         <option value="">{first}</option>
         {unlink && <option value="none">None (remove the link)</option>}
         {suggested.length > 0 && <optgroup label="Dated from the visit's start on">{suggested.map(option)}</optgroup>}
@@ -102,8 +100,8 @@ function ExperimentData({ coreApi, data, canManage }) {
   const { may, fields } = shown;
   const sampleSelect = (id, value, onChange) => (
     <div>
-      <label style={labelStyle} htmlFor={id}>Sample</label>
-      <select id={id} style={inputStyle} value={value} onChange={e => onChange(e.target.value ? Number(e.target.value) : '')}>
+      <label className="mff-label" htmlFor={id}>Sample</label>
+      <select id={id} className="mff-input mff-input-block" value={value} onChange={e => onChange(e.target.value ? Number(e.target.value) : '')}>
         <option value="">Not of one sample</option>
         {lines.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
       </select>
@@ -111,8 +109,8 @@ function ExperimentData({ coreApi, data, canManage }) {
   );
   const kindSelect = (id, value, onChange, disabled) => (
     <div>
-      <label style={labelStyle} htmlFor={id}>Kind</label>
-      <select id={id} style={inputStyle} value={value} disabled={disabled} onChange={e => onChange(e.target.value)}>
+      <label className="mff-label" htmlFor={id}>Kind</label>
+      <select id={id} className="mff-input mff-input-block" value={value} disabled={disabled} onChange={e => onChange(e.target.value)}>
         {KINDS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select>
     </div>
@@ -131,8 +129,8 @@ function ExperimentData({ coreApi, data, canManage }) {
           {sampleSelect('new-sample', adding.line_id, v => change({ line_id: v }))}
           {kindSelect('new-kind', adding.kind, v => change({ kind: v }))}
           <div>
-            <label style={labelStyle} htmlFor="new-label">Name</label>
-            <input id="new-label" style={inputStyle} value={adding.label} placeholder="the folder's name" onChange={e => change({ label: e.target.value })} />
+            <label className="mff-label" htmlFor="new-label">Name</label>
+            <input id="new-label" className="mff-input mff-input-block" value={adding.label} placeholder="the folder's name" onChange={e => change({ label: e.target.value })} />
           </div>
         </div>
         {!may.sessions && !may.datasets && <div className="mff-hint">Linking folders needs the EPU import or the Raw data right. You can still add a dataset by name and type its dates and values.</div>}
@@ -181,8 +179,8 @@ function ExperimentData({ coreApi, data, canManage }) {
         {records(d)}
         <div style={gridStyle}>
           <div>
-            <label style={labelStyle} htmlFor={`ds-${d.id}-label`}>Name</label>
-            <input id={`ds-${d.id}-label`} style={inputStyle} value={draft.label} disabled={!canManage} onChange={e => change({ label: e.target.value })} />
+            <label className="mff-label" htmlFor={`ds-${d.id}-label`}>Name</label>
+            <input id={`ds-${d.id}-label`} className="mff-input mff-input-block" value={draft.label} disabled={!canManage} onChange={e => change({ label: e.target.value })} />
           </div>
           {canManage ? sampleSelect(`ds-${d.id}-sample`, draft.line_id, v => change({ line_id: v })) : null}
           {kindSelect(`ds-${d.id}-kind`, draft.kind, v => change({ kind: v }), !canManage)}
@@ -195,8 +193,8 @@ function ExperimentData({ coreApi, data, canManage }) {
         <div style={gridStyle}>
           {TYPED.map(([key, label]) => (
             <div key={key}>
-              <label style={labelStyle} htmlFor={`ds-${d.id}-${key}`}>{label}</label>
-              <Day coreApi={coreApi} id={`ds-${d.id}-${key}`} value={draft[key]} disabled={!canManage} style={inputStyle}
+              <label className="mff-label" htmlFor={`ds-${d.id}-${key}`}>{label}</label>
+              <Day coreApi={coreApi} id={`ds-${d.id}-${key}`} value={draft[key]} disabled={!canManage} className="mff-input mff-input-block"
                 onChange={value => change({ [key]: value })} onBad={value => setBad(all => ({ ...all, [key]: value }))} />
             </div>
           ))}
@@ -215,8 +213,8 @@ function ExperimentData({ coreApi, data, canManage }) {
             const typed = draft.values[f.key] || '';
             return (
               <div key={f.key}>
-                <label style={labelStyle} htmlFor={`ds-${d.id}-${f.key}`}>{f.label}{f.unit ? ` (${f.unit})` : ''}</label>
-                <input id={`ds-${d.id}-${f.key}`} style={inputStyle} value={canManage ? typed : value.value || ''} placeholder={value.read || ''}
+                <label className="mff-label" htmlFor={`ds-${d.id}-${f.key}`}>{f.label}{f.unit ? ` (${f.unit})` : ''}</label>
+                <input id={`ds-${d.id}-${f.key}`} className="mff-input mff-input-block" value={canManage ? typed : value.value || ''} placeholder={value.read || ''}
                   disabled={!canManage} onChange={e => change({ values: { ...draft.values, [f.key]: e.target.value } })} />
                 {value.read && !typed && <div className="mff-hint">{canManage ? `${value.read}, ` : ''}from {value.status === 'recorded' ? value.source : 'the files'}</div>}
                 {value.read && typed && typed !== value.read && <div className="mff-hint">The files say {value.read}.</div>}

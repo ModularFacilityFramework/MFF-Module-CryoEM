@@ -161,13 +161,7 @@ function exportFilename(title) {
 }
 
 // styles - values per docs/MFF-Core_module-ui-guide.md (same as SampleTab.js)
-const panelStyle = { backgroundColor: 'var(--surface)', padding: '20px', border: '1px solid var(--line)', borderRadius: '4px', marginBottom: '20px' };
 const loadingStyle = { textAlign: 'center', padding: '20px' };
-const errorStyle = { textAlign: 'center', padding: '20px', color: 'var(--danger)', backgroundColor: 'color-mix(in srgb, var(--danger) 10%, var(--surface))', borderRadius: '4px', margin: '10px 0' };
-const labelStyle = { display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px', marginTop: '14px' };
-const inputStyle = { width: '100%', padding: '6px 8px', fontSize: '13px', border: '1px solid var(--line)', borderRadius: '4px', boxSizing: 'border-box' };
-const hintTextStyle = { fontSize: '11px', color: 'var(--ink-muted)', marginTop: '2px' };
-const savedChipStyle = { display: 'inline-block', padding: '2px 6px', margin: '0 0 0 4px', borderRadius: '3px', fontSize: '11px', color: 'var(--on-chrome)', backgroundColor: 'var(--status-ok)' };
 const shortWidth = '150px';
 
 function btnStyle(color) {
@@ -460,8 +454,8 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
   function shortField(key, label) {
     return (
       <div key={key}>
-        <label style={labelStyle}>{label}</label>
-        <input style={{ ...inputStyle, width: shortWidth }} maxLength={20} value={draft[key]} onChange={e => setField(key, e.target.value)} />
+        <label className="mff-label">{label}</label>
+        <input className="mff-input mff-input-block" style={{ width: shortWidth }} maxLength={20} value={draft[key]} onChange={e => setField(key, e.target.value)} />
       </div>
     );
   }
@@ -481,18 +475,18 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
     const s = SECTIONS.find(sec => sec.key === key);
     return (
       <div key={s.key}>
-        <label style={labelStyle}>{s.label}</label>
-        {s.hint && <div style={{ ...hintTextStyle, marginBottom: '4px' }}>{s.hint}</div>}
+        <label className="mff-label">{s.label}</label>
+        {s.hint && <div className="mff-hint" style={{ marginBottom: '4px' }}>{s.hint}</div>}
         {s.fromSample && samples.length > 0 && (
           <div style={{ marginBottom: '6px' }}>
-            <select style={{ ...inputStyle, width: 'auto', maxWidth: '70%', marginRight: '6px' }} value={sampleChoice} onChange={e => setSampleChoice(e.target.value)}>
+            <select className="mff-input mff-input-block" style={{ width: 'auto', maxWidth: '70%', marginRight: '6px' }} value={sampleChoice} onChange={e => setSampleChoice(e.target.value)}>
               <option value="">Add details from a sample in the Sample tab…</option>
               {samples.map(sm => <option key={sm.id} value={sm.id}>{sm.acronym}</option>)}
             </select>
             <button type="button" style={btnStyle('var(--ink-muted)')} onClick={insertSample} disabled={!sampleChoice}>Insert</button>
           </div>
         )}
-        <textarea style={{ ...inputStyle, minHeight: `${Math.max(1, s.rows) * 22 + 14}px` }} value={draft[s.key]}
+        <textarea className="mff-input mff-input-block" style={{ minHeight: `${Math.max(1, s.rows) * 22 + 14}px` }} value={draft[s.key]}
           onChange={e => setField(s.key, e.target.value)} />
       </div>
     );
@@ -514,13 +508,13 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
     );
   }
 
-  if (error) return <div style={errorStyle}>{error}</div>;
+  if (error) return <div className="mff-error">{error}</div>;
   if (proposals === null) return <div style={loadingStyle}>Loading...</div>;
 
   if (editing !== null) {
     const editor = (
-      <div style={panelStyle}>
-        {formError && <div style={errorStyle}>{formError}</div>}
+      <div className="mff-box">
+        {formError && <div className="mff-error">{formError}</div>}
         <WarningNote text={warning} />
         <ReadOnlyNote record={record} />
 
@@ -529,24 +523,24 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
           value={draft.project_id} open={draft.moving}
           onChange={move => { setDraft(d => ({ ...d, ...move })); setSavedNote(false); }} />
 
-        <label style={labelStyle}><coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="title">Proposal title (for your own reference)</coreApi.ui.HelpTip></label>
-        <input style={inputStyle} value={draft.title} onChange={e => setField('title', e.target.value)} />
+        <label className="mff-label"><coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="title">Proposal title (for your own reference)</coreApi.ui.HelpTip></label>
+        <input className="mff-input mff-input-block" value={draft.title} onChange={e => setField('title', e.target.value)} />
 
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           <div>
-            <label style={labelStyle}><coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="bag_session">BAG / session</coreApi.ui.HelpTip></label>
-            <input style={{ ...inputStyle, width: '200px' }} maxLength={40} value={draft.bag_session} aria-label="BAG / session"
+            <label className="mff-label"><coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="bag_session">BAG / session</coreApi.ui.HelpTip></label>
+            <input className="mff-input mff-input-block" style={{ width: '200px' }} maxLength={40} value={draft.bag_session} aria-label="BAG / session"
               onChange={e => setField('bag_session', e.target.value)} />
           </div>
           <div>
-            <label style={labelStyle}><coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="status">Status</coreApi.ui.HelpTip></label>
-            <select style={{ ...inputStyle, width: '160px' }} value={draft.status} aria-label="Status" onChange={e => setField('status', e.target.value)}>
+            <label className="mff-label"><coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="status">Status</coreApi.ui.HelpTip></label>
+            <select className="mff-input mff-input-block" style={{ width: '160px' }} value={draft.status} aria-label="Status" onChange={e => setField('status', e.target.value)}>
               {STATUSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </div>
         </div>
 
-        <div style={{ ...hintTextStyle, marginTop: '14px', marginBottom: 0 }}>
+        <div className="mff-hint" style={{ marginTop: '14px', marginBottom: 0 }}>
           Applicant
         </div>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
@@ -567,14 +561,14 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
           </div>
         </div>
 
-        <div style={{ ...hintTextStyle, marginTop: '14px', marginBottom: 0 }}>
+        <div className="mff-hint" style={{ marginTop: '14px', marginBottom: 0 }}>
           Safety declaration (eBIC / Diamond) - printed under "Nature of sample"
         </div>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           {SAFETY_FIELDS.map(f => (
             <div key={f.key} style={{ flex: f.key === 'protein_function' ? '1 1 300px' : '0 1 200px' }}>
-              <label style={{ ...labelStyle, marginTop: '4px' }}>{f.label}</label>
-              <input style={inputStyle} value={draft[f.key]} onChange={e => setField(f.key, e.target.value)} />
+              <label className="mff-label" style={{ marginTop: '4px' }}>{f.label}</label>
+              <input className="mff-input mff-input-block" value={draft[f.key]} onChange={e => setField(f.key, e.target.value)} />
             </div>
           ))}
         </div>
@@ -590,23 +584,23 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
 
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div>
-            <label style={labelStyle}>Particle size (Å)</label>
-            <input style={{ ...inputStyle, width: shortWidth }} inputMode="decimal" value={draft.particle_size_angstrom} onChange={e => setField('particle_size_angstrom', e.target.value)} />
+            <label className="mff-label">Particle size (Å)</label>
+            <input className="mff-input mff-input-block" style={{ width: shortWidth }} inputMode="decimal" value={draft.particle_size_angstrom} onChange={e => setField('particle_size_angstrom', e.target.value)} />
           </div>
           <div>
-            <label style={labelStyle}>Particle mass (kDa)</label>
-            <input style={{ ...inputStyle, width: shortWidth }} inputMode="decimal" value={draft.particle_mass_kda} onChange={e => setField('particle_mass_kda', e.target.value)} />
+            <label className="mff-label">Particle mass (kDa)</label>
+            <input className="mff-input mff-input-block" style={{ width: shortWidth }} inputMode="decimal" value={draft.particle_mass_kda} onChange={e => setField('particle_mass_kda', e.target.value)} />
           </div>
           <div style={{ flex: '1 1 180px' }}>
-            <label style={labelStyle}>Symmetry</label>
-            <select style={inputStyle} value={draft.symmetry_type} onChange={e => setField('symmetry_type', e.target.value)}>
+            <label className="mff-label">Symmetry</label>
+            <select className="mff-input mff-input-block" value={draft.symmetry_type} onChange={e => setField('symmetry_type', e.target.value)}>
               {SYMMETRY_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
             </select>
           </div>
           {(draft.symmetry_type === 'Cn' || draft.symmetry_type === 'Dn') && (
             <div style={{ flex: '0 1 90px' }}>
-              <label style={labelStyle}>n</label>
-              <input style={inputStyle} type="number" min="2" max="99" step="1" value={draft.symmetry_n} onChange={e => setField('symmetry_n', e.target.value)} />
+              <label className="mff-label">n</label>
+              <input className="mff-input mff-input-block" type="number" min="2" max="99" step="1" value={draft.symmetry_n} onChange={e => setField('symmetry_n', e.target.value)} />
             </div>
           )}
         </div>
@@ -615,34 +609,34 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
 
         {shortField('pixel_size', <coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="pixel_size">Requested pixel size</coreApi.ui.HelpTip>)}
 
-        <label style={labelStyle}>Particles per micrograph and requested micrographs, or tomograms</label>
-        <div style={{ ...hintTextStyle, marginBottom: '4px' }}>
+        <label className="mff-label">Particles per micrograph and requested micrographs, or tomograms</label>
+        <div className="mff-hint" style={{ marginBottom: '4px' }}>
           Single-particle: particles per micrograph and number of micrographs. Tomography: number of tomograms.
         </div>
         <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
           {COLLECTION_FIELDS.map(f => (
             <div key={f.key}>
-              <div style={hintTextStyle}>{f.label}</div>
-              <input style={{ ...inputStyle, width: shortWidth }} maxLength={20} value={draft[f.key]} aria-label={f.label} onChange={e => setField(f.key, e.target.value)} />
+              <div className="mff-hint">{f.label}</div>
+              <input className="mff-input mff-input-block" style={{ width: shortWidth }} maxLength={20} value={draft[f.key]} aria-label={f.label} onChange={e => setField(f.key, e.target.value)} />
             </div>
           ))}
         </div>
         {draft.collection_request && !COLLECTION_FIELDS.some(f => draft[f.key]) && (
-          <div style={{ ...hintTextStyle, marginTop: '6px' }}>
+          <div className="mff-hint" style={{ marginTop: '6px' }}>
             Entered earlier as text (read-only): <strong>{draft.collection_request}</strong> - fill in the fields above to replace it.
           </div>
         )}
 
         {shortField('number_of_samples', 'Number of samples')}
 
-        <label style={labelStyle}><coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="grid">Grid type</coreApi.ui.HelpTip></label>
+        <label className="mff-label"><coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="grid">Grid type</coreApi.ui.HelpTip></label>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           {GRID_MENUS.map(m => {
             const goldOnly = m.key === 'grid_metal' && draft.grid_foil === 'UltrAuFoil';
             return (
               <div key={m.key} style={{ flex: '1 1 120px' }}>
-                <div style={hintTextStyle}>{m.label}</div>
-                <select style={inputStyle} value={draft[m.key]} disabled={goldOnly}
+                <div className="mff-hint">{m.label}</div>
+                <select className="mff-input mff-input-block" value={draft[m.key]} disabled={goldOnly}
                   title={goldOnly ? 'UltrAuFoil grids are gold only' : undefined}
                   aria-label={`Grid type - ${m.label}`}
                   onChange={e => setGridMenu(m.key, e.target.value)}>
@@ -654,7 +648,7 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
           })}
         </div>
         {draft.grid_type && !GRID_MENUS.some(m => draft[m.key]) && (
-          <div style={{ ...hintTextStyle, marginTop: '6px' }}>
+          <div className="mff-hint" style={{ marginTop: '6px' }}>
             Entered earlier as text (read-only): <strong>{draft.grid_type}</strong> - choose from the menus above to replace it.
           </div>
         )}
@@ -666,7 +660,7 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
             <button type="button" style={btnStyle('var(--status-ok)')} onClick={() => exportDocx(record.id, record.title)} disabled={busy}>Export .docx</button>
           )}
           <button type="button" style={btnStyle('var(--ink-muted)')} onClick={closeEditor} disabled={busy}>Close</button>
-          {savedNote && <span style={savedChipStyle}>Saved</span>}
+          {savedNote && <span className="mff-chip mff-chip-ok">Saved</span>}
         </div>
       </div>
     );

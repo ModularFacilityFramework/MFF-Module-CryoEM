@@ -31,18 +31,8 @@ const COLUMNS = {
 const HEADS = [['type', 'Type'], ['title', 'Title'], ['session', 'BAG / session'], ['dates', 'Dates'], ['owner', 'Owner'], ['edited', 'Last edit'], ['status', 'Status']];
 const TIPS = { session: 'bag_session', status: 'status' };
 
-const wrapperStyle = { border: '1px solid var(--line)', borderRadius: '4px', overflow: 'auto' };
 const tableStyle = { width: '100%', borderCollapse: 'collapse' };
-const theadStyle = { backgroundColor: 'var(--surface-alt)' };
-const thStyle = { padding: '8px 10px', textAlign: 'left', borderBottom: '1px solid var(--line)', fontSize: '13px' };
-const tdStyle = { padding: '8px 10px', textAlign: 'left', borderBottom: '1px solid var(--line)', fontSize: '13px', verticalAlign: 'top' };
-const emptyStyle = { padding: '20px', color: 'var(--ink-muted)', fontStyle: 'italic', border: '1px solid var(--line)', borderRadius: '4px' };
-const errorStyle = { padding: '10px 12px', color: 'var(--danger)', backgroundColor: 'color-mix(in srgb, var(--danger) 10%, var(--surface))', borderRadius: '4px', margin: '0 0 10px', fontSize: '13px' };
-const barStyle = { display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '12px', fontSize: '12px' };
-const inputStyle = { padding: '5px 8px', fontSize: '13px', border: '1px solid var(--line)', borderRadius: '4px' };
-const pickerStyle = { border: '1px solid var(--line)', borderRadius: '4px', padding: '10px', marginBottom: '12px', backgroundColor: 'var(--surface-alt)', maxWidth: '620px' };
 const pickStyle = { display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', marginBottom: '6px', border: '1px solid var(--line)', borderRadius: '4px', backgroundColor: 'var(--surface)', color: 'var(--ink)', cursor: 'pointer', fontSize: '13px' };
-const hintStyle = { fontSize: '11px', color: 'var(--ink-muted)' };
 const btnStyle = color => ({ padding: '5px 10px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: color, marginRight: '6px', marginBottom: '2px' });
 
 const dayRange = (dates, f) => [dates.formatDate(f.start), dates.formatDate(f.end)].filter(Boolean).filter((d, i, all) => all.indexOf(d) === i).join(' – ');
@@ -70,45 +60,45 @@ function FormsList({ coreApi, selection, proposals, reports, reportsError, propo
     <div>
       <WarningNote text={proposal.warning} />
       <InfoNote text={proposal.notice} />
-      {proposal.formError && <div style={errorStyle}>{proposal.formError}</div>}
-      {reportsError && <div style={errorStyle} role="alert">{reportsError}</div>}
-      <div style={barStyle}>
+      {proposal.formError && <div className="mff-error">{proposal.formError}</div>}
+      {reportsError && <div className="mff-error" role="alert">{reportsError}</div>}
+      <div className="mff-toolbar">
         <CreateTask coreApi={coreApi} selection={selection}>
           <button type="button" style={btnStyle('var(--status-ok)')} aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>+ New form</button>
         </CreateTask>
-        <select style={inputStyle} value={typeFilter} onChange={e => setTypeFilter(e.target.value)} aria-label="Type of form">
+        <select className="mff-input" value={typeFilter} onChange={e => setTypeFilter(e.target.value)} aria-label="Type of form">
           <option value="all">All types</option>
           {Object.entries(TYPES).map(([key, type]) => <option key={key} value={key}>{type.label}</option>)}
         </select>
-        <input style={{ ...inputStyle, width: '240px' }} type="search" value={search} onChange={e => setSearch(e.target.value)}
+        <input className="mff-input" style={{ width: '240px' }} type="search" value={search} onChange={e => setSearch(e.target.value)}
           placeholder="Search title, session, owner…" aria-label="Search the forms" />
         <coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="new_form" />
       </div>
       {choosing && selection.canCreate !== false && (
-        <div style={pickerStyle} role="group" aria-label="Type of the new form">
+        <div className="mff-box" role="group" aria-label="Type of the new form">
           {Object.entries(TYPES).map(([key, type]) => (
             <button key={key} type="button" style={pickStyle} onClick={() => start(key)}>
               <strong>{type.label}</strong>
-              <div style={hintStyle}>{type.about}</div>
+              <div className="mff-hint">{type.about}</div>
             </button>
           ))}
         </div>
       )}
       {table.rows.length === 0 ? (
-        <div style={emptyStyle}>
+        <div className="mff-empty">
           {all.length ? 'No form matches the filter.' : (selection.isTemplate ? 'No forms from before projects.' : 'No forms in this project yet.')}
         </div>
       ) : (
-        <div style={wrapperStyle}>
+        <div className="mff-table-wrap">
           <table style={tableStyle}>
-            <thead style={theadStyle}>
+            <thead>
               <tr>
                 {HEADS.map(([column, label]) => (
-                  <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={thStyle}>
+                  <coreApi.ui.SortHeader key={column} table={table} column={column} label={label}>
                     {TIPS[column] ? <coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey={TIPS[column]}>{label}</coreApi.ui.HelpTip> : label}
                   </coreApi.ui.SortHeader>
                 ))}
-                <th style={thStyle}></th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -117,19 +107,19 @@ function FormsList({ coreApi, selection, proposals, reports, reportsError, propo
                 const isProposal = f.type === 'proposal';
                 return (
                   <tr key={f.key} style={locked ? { color: 'var(--ink-muted)', backgroundColor: 'var(--surface-alt)' } : undefined}>
-                    <td style={tdStyle}>{TYPES[f.type].label}</td>
-                    <td style={tdStyle}>{f.title}</td>
-                    <td style={tdStyle}>{f.session}</td>
-                    <td style={tdStyle}>{dayRange(coreApi.dates, f)}</td>
-                    <td style={tdStyle}>{f.owner}</td>
-                    <td style={tdStyle}>{coreApi.dates.formatDateTime(f.edited)}</td>
-                    <td style={tdStyle}>{statusLabel(f.status)}</td>
-                    <td style={tdStyle}>
+                    <td>{TYPES[f.type].label}</td>
+                    <td>{f.title}</td>
+                    <td>{f.session}</td>
+                    <td>{dayRange(coreApi.dates, f)}</td>
+                    <td>{f.owner}</td>
+                    <td>{coreApi.dates.formatDateTime(f.edited)}</td>
+                    <td>{statusLabel(f.status)}</td>
+                    <td>
                       <button type="button" style={btnStyle('var(--brand)')} onClick={() => (isProposal ? proposal.startEdit(f.record) : openReport(f.record.id))}>{locked ? 'View' : 'Edit'}</button>
                       <button type="button" style={btnStyle('var(--status-ok)')} disabled={busy || proposal.busy}
                         onClick={() => (isProposal ? proposal.exportDocx(f.record.id, f.record.title) : exportReport(f.record))}>Export .docx</button>
                       <WriteButton record={f.record} style={btnStyle('var(--danger)')} onClick={() => (isProposal ? proposal.remove(f.record) : removeReport(f.record))}>Delete</WriteButton>
-                      {locked && <div style={hintStyle}>{f.record.read_only_reason}</div>}
+                      {locked && <div className="mff-hint">{f.record.read_only_reason}</div>}
                     </td>
                   </tr>
                 );

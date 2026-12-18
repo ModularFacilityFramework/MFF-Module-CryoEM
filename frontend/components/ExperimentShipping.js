@@ -31,8 +31,6 @@ const PLACE_COLUMNS = {
   slot: { value: l => l.slot, type: 'text' }
 };
 const PLACE_HEADS = [['name', 'Sample'], ['decision', 'Decision'], ['parcel', 'Parcel or dewar'], ['puck', 'Puck'], ['slot', 'Slot']];
-const labelStyle = { display: 'block', fontSize: '11px', fontWeight: 'bold', marginBottom: '2px' };
-const inputStyle = { ...styles.input, width: '100%', fontSize: '12px', padding: '4px 6px' };
 const gridStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '8px 12px', margin: '8px 0' };
 const shortStyle = { ...styles.input, width: '90px', fontSize: '12px', padding: '4px 6px' };
 
@@ -97,8 +95,8 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
   const change = patch => setDraft({ ...draft, ...patch });
   const text = (key, label) => (
     <div>
-      <label style={labelStyle} htmlFor={`parcel-${key}`}>{label}</label>
-      <input id={`parcel-${key}`} style={inputStyle} value={draft[key]} onChange={e => change({ [key]: e.target.value })} />
+      <label className="mff-label" htmlFor={`parcel-${key}`}>{label}</label>
+      <input id={`parcel-${key}`} className="mff-input mff-input-block" value={draft[key]} onChange={e => change({ [key]: e.target.value })} />
     </div>
   );
 
@@ -114,16 +112,16 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
               {text('label', 'Label')}
               {DAYS.map(([key, label]) => (
                 <div key={`${draft.id}-${key}`}>
-                  <label style={labelStyle} htmlFor={`parcel-${key}`}>{label}</label>
-                  <Day coreApi={coreApi} id={`parcel-${key}`} value={draft[key]} style={inputStyle}
+                  <label className="mff-label" htmlFor={`parcel-${key}`}>{label}</label>
+                  <Day coreApi={coreApi} id={`parcel-${key}`} value={draft[key]} className="mff-input mff-input-block"
                     onChange={value => change({ [key]: value })} onBad={value => setBad(all => ({ ...all, [key]: value }))} />
                 </div>
               ))}
               {text('carrier', 'Carrier')}
               {text('tracking', 'Tracking number')}
               <div style={{ gridColumn: '1 / -1' }}>
-                <label style={labelStyle} htmlFor="parcel-notes">Notes</label>
-                <textarea id="parcel-notes" style={{ ...inputStyle, minHeight: '50px' }} value={draft.notes} onChange={e => change({ notes: e.target.value })} />
+                <label className="mff-label" htmlFor="parcel-notes">Notes</label>
+                <textarea id="parcel-notes" className="mff-input mff-input-block" style={{ minHeight: '50px' }} value={draft.notes} onChange={e => change({ notes: e.target.value })} />
               </div>
             </div>
             <div className="mff-toolbar">

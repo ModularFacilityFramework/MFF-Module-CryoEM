@@ -106,22 +106,13 @@ function sampleToForm(sample) {
 }
 
 // styles - values per docs/MFF-Core_module-ui-guide.md
-const panelStyle = { backgroundColor: 'var(--surface)', padding: '20px', border: '1px solid var(--line)', borderRadius: '4px', marginBottom: '20px' };
-const wrapperStyle = { border: '1px solid var(--line)', borderRadius: '4px', overflow: 'auto' };
 const tableStyle = { width: '100%', borderCollapse: 'collapse' };
-const theadStyle = { backgroundColor: 'var(--surface-alt)' };
-const thStyle = { padding: '12px', textAlign: 'left', borderBottom: '1px solid var(--line)', fontSize: '13px' };
 const tdStyle = { padding: '12px', textAlign: 'left', borderBottom: '1px solid var(--line)', fontSize: '13px' };
 const loadingStyle = { textAlign: 'center', padding: '20px' };
-const errorStyle = { textAlign: 'center', padding: '20px', color: 'var(--danger)', backgroundColor: 'color-mix(in srgb, var(--danger) 10%, var(--surface))', borderRadius: '4px', margin: '10px 0' };
-const emptyStyle = { padding: '20px', color: 'var(--ink-muted)', fontStyle: 'italic', border: '1px solid var(--line)', borderRadius: '4px' };
 const readOnlyRowStyle = { color: 'var(--ink-muted)', backgroundColor: 'var(--surface-alt)' };
 const reasonCellStyle = { padding: '0 12px 10px', textAlign: 'left', borderBottom: '1px solid var(--line)', fontSize: '11px' };
-const labelStyle = { display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px', marginTop: '14px' };
-const inputStyle = { width: '100%', padding: '6px 8px', fontSize: '13px', border: '1px solid var(--line)', borderRadius: '4px', boxSizing: 'border-box' };
 const rowStyle = { display: 'flex', gap: '12px' };
 const fieldStyle = { flex: 1 };
-const hintTextStyle = { fontSize: '11px', color: 'var(--ink-muted)', marginTop: '2px' };
 
 const isForm = v => v !== null && typeof v === 'object' && Array.isArray(v.components);
 
@@ -136,9 +127,9 @@ function chipStyle(color) {
 function Field({ label, children, hint }) {
   return (
     <div style={fieldStyle}>
-      <label style={labelStyle}>{label}</label>
+      <label className="mff-label">{label}</label>
       {children}
-      {hint && <div style={hintTextStyle}>{hint}</div>}
+      {hint && <div className="mff-hint">{hint}</div>}
     </div>
   );
 }
@@ -153,20 +144,20 @@ function ComponentRow({ coreApi, component, onChange, onRemove }) {
       </div>
       <div style={rowStyle}>
         <Field label="Name">
-          <input style={inputStyle} value={component.name} onChange={e => onChange({ ...component, name: e.target.value })} />
+          <input className="mff-input mff-input-block" value={component.name} onChange={e => onChange({ ...component, name: e.target.value })} />
         </Field>
         <Field label={<coreApi.ui.HelpTip module="cryoem" tab="sample" tipKey="kda">kDa</coreApi.ui.HelpTip>}>
-          <input type="number" style={inputStyle} value={component.kda} onChange={e => onChange({ ...component, kda: e.target.value })} />
+          <input type="number" className="mff-input mff-input-block" value={component.kda} onChange={e => onChange({ ...component, kda: e.target.value })} />
         </Field>
         <Field label={<coreApi.ui.HelpTip module="cryoem" tab="sample" tipKey="copies">Copies</coreApi.ui.HelpTip>} hint="identical copies of this component in the assembly">
-          <input type="number" min="1" style={inputStyle} value={component.copies} onChange={e => onChange({ ...component, copies: e.target.value })} />
+          <input type="number" min="1" className="mff-input mff-input-block" value={component.copies} onChange={e => onChange({ ...component, copies: e.target.value })} />
         </Field>
       </div>
       <Field label="Function">
-        <input style={inputStyle} value={component.function_description} onChange={e => onChange({ ...component, function_description: e.target.value })} />
+        <input className="mff-input mff-input-block" value={component.function_description} onChange={e => onChange({ ...component, function_description: e.target.value })} />
       </Field>
       <Field label="Sequence">
-        <textarea style={{ ...inputStyle, fontFamily: 'monospace', minHeight: '60px' }} value={component.sequence} onChange={e => onChange({ ...component, sequence: e.target.value })} />
+        <textarea className="mff-input mff-input-block" style={{ fontFamily: 'monospace', minHeight: '60px' }} value={component.sequence} onChange={e => onChange({ ...component, sequence: e.target.value })} />
       </Field>
     </div>
   );
@@ -186,8 +177,8 @@ function SampleForm({ coreApi, selection, record, form, setForm, onSave, onCance
   }
 
   return (
-    <div style={panelStyle}>
-      {error && <div style={errorStyle}>{error}</div>}
+    <div className="mff-box">
+      {error && <div className="mff-error">{error}</div>}
       <ReadOnlyNote record={record} />
 
       {!record && <NewRecordProject selection={selection} />}
@@ -195,16 +186,16 @@ function SampleForm({ coreApi, selection, record, form, setForm, onSave, onCance
         value={form.project_id} open={form.moving} onChange={move => setForm(f => ({ ...f, ...move }))} />
 
       <Field label={<coreApi.ui.HelpTip module="cryoem" tab="sample" tipKey="acronym">Acronym</coreApi.ui.HelpTip>}>
-        <input style={inputStyle} value={form.acronym} onChange={e => setForm(f => ({ ...f, acronym: e.target.value }))} />
+        <input className="mff-input mff-input-block" value={form.acronym} onChange={e => setForm(f => ({ ...f, acronym: e.target.value }))} />
       </Field>
 
-      <label style={labelStyle}>Components (DNA / RNA / Protein)</label>
+      <label className="mff-label">Components (DNA / RNA / Protein)</label>
       {COMPONENT_TYPES.map(t => (
         <button key={t.key} type="button" style={btnStyle(t.color)} onClick={() => addComponent(t.key)}>+ {t.label}</button>
       ))}
       <div style={{ marginTop: '10px' }}>
         {form.components.length === 0
-          ? <div style={emptyStyle}>No components added yet.</div>
+          ? <div className="mff-empty">No components added yet.</div>
           : form.components.map((c, i) => (
             <ComponentRow key={i} coreApi={coreApi} component={c} onChange={updated => updateComponent(i, updated)} onRemove={() => removeComponent(i)} />
           ))}
@@ -212,16 +203,16 @@ function SampleForm({ coreApi, selection, record, form, setForm, onSave, onCance
 
       <div style={rowStyle}>
         <Field label="Assembly size (Å)">
-          <input type="number" style={inputStyle} value={form.assembly_size_angstrom} onChange={e => setForm(f => ({ ...f, assembly_size_angstrom: e.target.value }))} />
+          <input type="number" className="mff-input mff-input-block" value={form.assembly_size_angstrom} onChange={e => setForm(f => ({ ...f, assembly_size_angstrom: e.target.value }))} />
         </Field>
         <Field label={<coreApi.ui.HelpTip module="cryoem" tab="sample" tipKey="symmetry">Symmetry</coreApi.ui.HelpTip>}>
-          <select style={inputStyle} value={form.symmetry} onChange={e => setForm(f => ({ ...f, symmetry: e.target.value }))}>
+          <select className="mff-input mff-input-block" value={form.symmetry} onChange={e => setForm(f => ({ ...f, symmetry: e.target.value }))}>
             <option value="">None / not applicable</option>
             {SYMMETRY_OPTIONS.map(s => <option key={s} value={s}>{s === 'C1' ? 'C1 (asymmetric)' : s}</option>)}
             <option value="Other">Other…</option>
           </select>
           {form.symmetry === 'Other' && (
-            <input style={{ ...inputStyle, marginTop: '6px' }} placeholder="Describe symmetry"
+            <input className="mff-input mff-input-block" style={{ marginTop: '6px' }} placeholder="Describe symmetry"
               value={form.symmetryOther} onChange={e => setForm(f => ({ ...f, symmetryOther: e.target.value }))} />
           )}
         </Field>
@@ -231,54 +222,54 @@ function SampleForm({ coreApi, selection, record, form, setForm, onSave, onCance
         <div style={{ fontSize: '13px', padding: '6px 0' }}>
           {preview.term ? `${preview.term} — ${preview.stoichiometryCode} (${preview.compositionSummary})` : preview.compositionSummary}
         </div>
-        <input style={inputStyle} placeholder="Override (optional)" value={form.nomenclature_override}
+        <input className="mff-input mff-input-block" placeholder="Override (optional)" value={form.nomenclature_override}
           onChange={e => setForm(f => ({ ...f, nomenclature_override: e.target.value }))} />
       </Field>
 
       <div style={rowStyle}>
         <Field label="Buffer">
-          <input style={inputStyle} value={form.buffer_description} onChange={e => setForm(f => ({ ...f, buffer_description: e.target.value }))} />
+          <input className="mff-input mff-input-block" value={form.buffer_description} onChange={e => setForm(f => ({ ...f, buffer_description: e.target.value }))} />
         </Field>
         <Field label="pH">
-          <input type="number" step="0.1" style={inputStyle} value={form.ph} onChange={e => setForm(f => ({ ...f, ph: e.target.value }))} />
+          <input type="number" step="0.1" className="mff-input mff-input-block" value={form.ph} onChange={e => setForm(f => ({ ...f, ph: e.target.value }))} />
         </Field>
       </div>
 
       <div style={rowStyle}>
         <Field label="Quantity brought to facility">
-          <input type="number" style={inputStyle} value={form.quantity_amount} onChange={e => setForm(f => ({ ...f, quantity_amount: e.target.value }))} />
+          <input type="number" className="mff-input mff-input-block" value={form.quantity_amount} onChange={e => setForm(f => ({ ...f, quantity_amount: e.target.value }))} />
         </Field>
         <Field label="Quantity unit">
-          <input style={inputStyle} value={form.quantity_unit} onChange={e => setForm(f => ({ ...f, quantity_unit: e.target.value }))} />
+          <input className="mff-input mff-input-block" value={form.quantity_unit} onChange={e => setForm(f => ({ ...f, quantity_unit: e.target.value }))} />
         </Field>
       </div>
 
       <div style={rowStyle}>
         <Field label="Concentration">
-          <input type="number" style={inputStyle} value={form.concentration_amount} onChange={e => setForm(f => ({ ...f, concentration_amount: e.target.value }))} />
+          <input type="number" className="mff-input mff-input-block" value={form.concentration_amount} onChange={e => setForm(f => ({ ...f, concentration_amount: e.target.value }))} />
         </Field>
         <Field label="Concentration unit">
-          <input style={inputStyle} value={form.concentration_unit} onChange={e => setForm(f => ({ ...f, concentration_unit: e.target.value }))} />
+          <input className="mff-input mff-input-block" value={form.concentration_unit} onChange={e => setForm(f => ({ ...f, concentration_unit: e.target.value }))} />
         </Field>
       </div>
 
       <Field label={<coreApi.ui.HelpTip module="cryoem" tab="sample" tipKey="leftover">Leftover sample</coreApi.ui.HelpTip>}>
-        <select style={inputStyle} value={form.leftover_disposition} onChange={e => setForm(f => ({ ...f, leftover_disposition: e.target.value }))}>
+        <select className="mff-input mff-input-block" value={form.leftover_disposition} onChange={e => setForm(f => ({ ...f, leftover_disposition: e.target.value }))}>
           <option value="">Not decided yet</option>
           <option value="removed_by_user">Removed by user</option>
           <option value="stored_minus80">Stored at -80°C by facility</option>
         </select>
-        <input style={{ ...inputStyle, marginTop: '6px' }} placeholder="Notes (optional)"
+        <input className="mff-input mff-input-block" style={{ marginTop: '6px' }} placeholder="Notes (optional)"
           value={form.leftover_notes} onChange={e => setForm(f => ({ ...f, leftover_notes: e.target.value }))} />
       </Field>
 
       <Field label="Scientific question">
-        <textarea style={{ ...inputStyle, minHeight: '60px' }} value={form.scientific_question}
+        <textarea className="mff-input mff-input-block" style={{ minHeight: '60px' }} value={form.scientific_question}
           onChange={e => setForm(f => ({ ...f, scientific_question: e.target.value }))} />
       </Field>
 
       <Field label="Expectation on the Tundra">
-        <textarea style={{ ...inputStyle, minHeight: '60px' }} value={form.tundra_expectation}
+        <textarea className="mff-input mff-input-block" style={{ minHeight: '60px' }} value={form.tundra_expectation}
           onChange={e => setForm(f => ({ ...f, tundra_expectation: e.target.value }))} />
       </Field>
 
@@ -379,7 +370,7 @@ function SampleTab({ coreApi, selection }) {
       .finally(() => setSaving(false));
   }
 
-  if (error) return <div style={errorStyle}>{error}</div>;
+  if (error) return <div className="mff-error">{error}</div>;
   if (samples === null) return <div style={loadingStyle}>Loading...</div>;
 
   return (
@@ -410,16 +401,16 @@ function SampleTab({ coreApi, selection }) {
       )}
 
       {visible.length === 0 ? (
-        <div style={emptyStyle}>{selection.isTemplate ? 'No samples from before projects.' : 'No samples in this project yet.'}</div>
+        <div className="mff-empty">{selection.isTemplate ? 'No samples from before projects.' : 'No samples in this project yet.'}</div>
       ) : (
-        <div style={wrapperStyle}>
+        <div className="mff-table-wrap">
           <table style={tableStyle}>
-            <thead style={theadStyle}>
+            <thead>
               <tr>
                 {SAMPLE_HEADINGS.map(([column, label]) => (
-                  <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={thStyle}>{SAMPLE_TIPS[column] ? <coreApi.ui.HelpTip module="cryoem" tab="sample" tipKey={SAMPLE_TIPS[column]}>{label}</coreApi.ui.HelpTip> : label}</coreApi.ui.SortHeader>
+                  <coreApi.ui.SortHeader key={column} table={table} column={column} label={label}>{SAMPLE_TIPS[column] ? <coreApi.ui.HelpTip module="cryoem" tab="sample" tipKey={SAMPLE_TIPS[column]}>{label}</coreApi.ui.HelpTip> : label}</coreApi.ui.SortHeader>
                 ))}
-                <th style={thStyle}></th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
