@@ -11,7 +11,7 @@
 const NOT_AVAILABLE = 'Projects are not available here (the module that provides them is not installed).';
 
 async function projectsAvailable(coreApi) {
-  return !!coreApi.projects && !!(await coreApi.projects.available());
+  return !!(await coreApi.projects.available());
 }
 
 function projectLabel(project) {

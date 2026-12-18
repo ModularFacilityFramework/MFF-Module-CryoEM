@@ -18,8 +18,7 @@ const numberOr = (value, other) => (value === null || value === undefined ? othe
 const RETRY_MS = 60 * 1000;
 
 function createProjectMaker(coreApi, { pool, now = Date.now, log = console } = {}) {
-  const projects = () => coreApi.projects || {};
-  const canMake = () => typeof projects().createFor === 'function';
+  const projects = () => coreApi.projects;
   const titleOf = p => String(p.title || p.number || `project ${p.id}`).slice(0, NAME_MAX);
 
   // one at a time, so two saves of one name never make two projects
@@ -31,7 +30,6 @@ function createProjectMaker(coreApi, { pool, now = Date.now, log = console } = {
   };
 
   async function readable(actor, id) {
-    if (typeof projects().get !== 'function') return null;
     const found = await projects().get(actor, id).catch(() => null);
     return found && !found.is_template ? found : null;
   }
@@ -47,7 +45,6 @@ function createProjectMaker(coreApi, { pool, now = Date.now, log = console } = {
       const found = await readable(actor, id);
       if (found) return found;
     }
-    if (typeof projects().list !== 'function') return null;
     const list = (await projects().list(actor, { scope: 'all', includeArchived: true }).catch(() => [])) || [];
     const same = list.filter(p => !p.is_template && (lower(p.title) === want || (p.number && lower(p.number) === want)));
     return same.find(p => !p.archived) || same[0] || null;
@@ -59,9 +56,6 @@ function createProjectMaker(coreApi, { pool, now = Date.now, log = console } = {
     return inTurn(async () => {
       const found = await existing(actor, name);
       if (found) return { id: Number(found.id), number: found.number || '', title: titleOf(found), made: false };
-      if (!canMake()) {
-        throw refused('This MFF cannot create MFF projects yet: MFF-core needs an update (coreApi.projects.createFor). Pick an existing MFF project for now.', 501);
-      }
       if (!ownerId) throw refused('Set or accept the MFF owner first, then the MFF project.');
       let made;
       try {
@@ -147,7 +141,7 @@ function createProjectMaker(coreApi, { pool, now = Date.now, log = console } = {
     }
   }
 
-  return { projectFor, convertSaved, problems: () => Object.fromEntries(problems), canMake };
+  return { projectFor, convertSaved, problems: () => Object.fromEntries(problems) };
 }
 
 module.exports = { createProjectMaker };

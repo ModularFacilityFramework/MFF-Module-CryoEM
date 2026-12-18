@@ -808,9 +808,6 @@ function CryosparcClassification({ coreApi }) {
       {problem && <div className="mff-error" role="alert">{problem}</div>}
       {data && data.why && <div className="mff-warning">{data.why}</div>}
       {data && data.mffProjectsProblem && <div className="mff-warning">{data.mffProjectsProblem} A typed name is still found or created when saved.</div>}
-      {data && data.canEdit && data.canMakeProjects === false && (
-        <div className="mff-warning" data-cannot-create>This MFF cannot create MFF projects yet (MFF-core needs an update): pick an existing MFF project for now.</div>
-      )}
 
       {data && (
         <>

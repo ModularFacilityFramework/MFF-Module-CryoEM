@@ -23,9 +23,6 @@ const sentence = text => `${String(text).trim().slice(0, 300).replace(/\.$/, '')
 // for that person, whose limit is the one read
 async function readGpuLimit(coreApi, who) {
   const asUser = !!who && typeof who === 'object';
-  if (typeof (asUser ? coreApi.callModuleAsUser : coreApi.callModule) !== 'function') {
-    return unread('this MFF-core cannot ask the SLURM module.');
-  }
   let answer;
   try {
     answer = asUser

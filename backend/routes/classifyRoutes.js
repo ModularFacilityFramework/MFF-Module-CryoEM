@@ -197,7 +197,7 @@ function buildClassifyRouter(coreApi, {
           const projects = await mffProjectsFor(req.user);
           return {
             datasetChoices: choosable(all.datasets), people: pickable(await listUsers()), mffProjects: projects.list, mffProjectsProblem: projects.problem,
-            nameProblems: maker().problems(), canMakeProjects: maker().canMake()
+            nameProblems: maker().problems()
           };
         })() : {})
       });

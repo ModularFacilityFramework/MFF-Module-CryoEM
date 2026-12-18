@@ -549,13 +549,12 @@ function addExportRoutes(router, {
     }
     const lists = await lookUp(config, { fresh, watch });
     if (lists.problem) return lists;
-    const folders = coreApi.serverFolders;
     const answer = await withGroups(lists, {
       directory: await coreDirectory(coreApi),
       ...await tabProjects(),
       added: await tabFolders(theParts()),
       home: theParts().config.home,
-      list: folders && typeof folders.list === 'function' ? dir => folders.list(dir) : null,
+      list: dir => coreApi.serverFolders.list(dir),
       siteFolders: readConfig(coreApi).groupFolders
     });
     // why nothing can be made for this person, or ''
