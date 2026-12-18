@@ -216,7 +216,7 @@ function RawdataBrowser({ coreApi, kinds, dataset, dirId, onOpen, onBack }) {
                   </select>
                 </label>
                 <coreApi.ui.SearchBox value={filter.q} placeholder="File name contains"
-                  onChange={v => setFilter({ ...filter, q: typeof v === 'string' ? v : (v && v.target ? v.target.value : '') })} />
+                  onChange={q => setFilter({ ...filter, q })} />
                 {(kind || filter.q) && (
                   <button type="button" className="mff-btn mff-btn-small" onClick={() => setFilter(NO_FILTER)}>Clear filters</button>
                 )}

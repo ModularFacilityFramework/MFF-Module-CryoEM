@@ -79,7 +79,7 @@ function FillFromDataset({ coreApi, api, datasets, onFill }) {
     <div style={{ marginTop: '10px' }}>
       <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
         <coreApi.ui.SearchBox value={search} placeholder="Find a dataset…"
-          onChange={v => setSearch(typeof v === 'string' ? v : (v && v.target ? v.target.value : ''))} />
+          onChange={setSearch} />
         <select className="mff-input mff-input-block" style={{ width: 'auto', maxWidth: '380px' }} value={chosen} aria-label="Dataset" onChange={e => setChosen(e.target.value)}>
           <option value="">Dataset in Raw data…</option>
           {matching.map(d => <option key={d.id} value={d.id}>{label(d)}</option>)}

@@ -82,7 +82,7 @@ function RawdataSearch({ coreApi, data, onOpen }) {
     <div>
       <form onSubmit={submit} className="mff-toolbar" style={filterRow}>
         <coreApi.ui.SearchBox value={form.q} placeholder="File name contains"
-          onChange={v => setForm({ ...form, q: typeof v === 'string' ? v : (v && v.target ? v.target.value : '') })} />
+          onChange={q => setForm({ ...form, q })} />
         {choice('kind', 'Kind', data.kinds.map(k => ({ value: String(k.code), label: k.label })))}
         {choice('year', 'Year', years.map(y => ({ value: String(y), label: String(y) })))}
         {choice('dataset', 'Dataset', datasets.map(d => ({ value: String(d.id), label: `${datasetName(d)}${d.year ? ` (${d.year})` : ''}` })))}
