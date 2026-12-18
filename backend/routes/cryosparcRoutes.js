@@ -43,9 +43,7 @@ module.exports = function buildRouter(coreApi, {
   makeService, makeClient = createClient, actionOptions = {}, folderOptions = {}, home = HOME
 } = {}) {
   const router = express.Router();
-  const need = pages => (coreApi.requirePage
-    ? coreApi.requirePage(pages)
-    : (req, res) => res.status(403).json({ error: 'This MFF-core is too old for the cryoSPARC page.' }));
+  const need = pages => coreApi.requirePage(pages);
   const view = [coreApi.authenticateToken, need([VIEW, MANAGE]), directUserOnly];
   const manage = [coreApi.authenticateToken, need(MANAGE), directUserOnly];
 
@@ -62,7 +60,7 @@ module.exports = function buildRouter(coreApi, {
       const service = (makeService || createService)({ config, client, store, addedFolders, rawFolders });
       const actions = createActions({
         config, client, store, service,
-        notify: coreApi.notify ? (userId, message) => coreApi.notify(userId, message) : null,
+        notify: (userId, message) => coreApi.notify(userId, message),
         ...actionOptions
       });
       parts = { service, actions, store, folders, config };
@@ -85,7 +83,6 @@ module.exports = function buildRouter(coreApi, {
 
   const named = list => list.map(g => ({ id: g.id, name: g.group_name, archived: !!g.archived_at }));
   async function groups() {
-    if (!coreApi.listGroups) return [];
     return named(await coreApi.listGroups());
   }
 

@@ -84,7 +84,7 @@ function buildClassifyRouter(coreApi, {
     }, 20 * 1000);
     if (timer.unref) timer.unref();
   }
-  const listUsers = async () => (typeof coreApi.listUsers === 'function' ? coreApi.listUsers() : []);
+  const listUsers = async () => coreApi.listUsers();
 
   const handle = (name, act) => async (req, res) => {
     try {
@@ -155,9 +155,6 @@ function buildClassifyRouter(coreApi, {
   // the MFF projects (core's, from the module that owns projects) one can pick,
   // with { problem } when they cannot be read; the template is not one
   async function mffProjectsFor(user) {
-    if (!coreApi.projects || typeof coreApi.projects.list !== 'function') {
-      return { list: [], problem: 'This MFF-core gives no list of MFF projects.' };
-    }
     try {
       const found = await coreApi.projects.list(user, { scope: 'all', includeArchived: true });
       return {
@@ -182,8 +179,7 @@ function buildClassifyRouter(coreApi, {
     ...(u.status && u.status !== 'active' ? { inactive: true } : {})
   }));
 
-  const need = coreApi.requirePage ? coreApi.requirePage(PAGES)
-    : (req, res) => res.status(403).json({ error: 'This MFF-core is too old for this page.' });
+  const need = coreApi.requirePage(PAGES);
   router.get('/cryosparc/classification', coreApi.authenticateToken, need, directUserOnly,
     handle('cryoSPARC classification', async (req, res) => {
       const all = await everything(req.query.fresh === '1');
@@ -252,8 +248,7 @@ function buildClassifyRouter(coreApi, {
   // An existing MFF project picked: its title becomes the name. '' or why not
   async function projectOf(change, user) {
     if (!change.mffProjectId) return '';
-    const found = coreApi.projects && typeof coreApi.projects.get === 'function'
-      ? await coreApi.projects.get(user, change.mffProjectId).catch(() => null) : null;
+    const found = await coreApi.projects.get(user, change.mffProjectId).catch(() => null);
     if (!found || found.is_template) return `MFF has no project ${change.mffProjectId} that you can see.`;
     change.projectName = String(found.title || found.number || `project ${found.id}`).slice(0, NAME_MAX);
     return '';

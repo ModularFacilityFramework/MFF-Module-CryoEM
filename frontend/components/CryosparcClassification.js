@@ -687,7 +687,7 @@ function CryosparcClassification({ coreApi }) {
         const made = got && got.made ? got : null;
         if (got && next.mffProject) next.mffProject = { ...next.mffProject, projectId: got.id, name: got.title, creating: false };
         const createdText = made ? `MFF project ${projectLabel(made)} created, owned by ${personText(next.owner)}. ` : '';
-        if (made && typeof coreApi.notifyProjectsChanged === 'function') coreApi.notifyProjectsChanged();
+        if (made) coreApi.notifyProjectsChanged();
         if (!was && isDone(next)) {
           const name = got ? projectLabel(got) : next.mffProject.name;
           setMessage(`${createdText}${p.uid} is done: ${personText(next.owner)}, “${name}”.${view === 'todo' ? ' It has left the To do list.' : ''}`);
@@ -712,7 +712,7 @@ function CryosparcClassification({ coreApi }) {
       .then(res => {
         const made = res.data && res.data.project && res.data.project.made ? res.data.project : null;
         setMessage(`${made ? `MFF project ${projectLabel(made)} created. ` : ''}${doneText(res.data, noun, keyOf)}`);
-        if (made && typeof coreApi.notifyProjectsChanged === 'function') coreApi.notifyProjectsChanged();
+        if (made) coreApi.notifyProjectsChanged();
         if (after) after();
       })
       .catch(err => setMessage(`Not saved: ${errorText(err)}`))

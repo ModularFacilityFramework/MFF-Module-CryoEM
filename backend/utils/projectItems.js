@@ -38,12 +38,6 @@ function sendTemplateItems(coreApi, token, items) {
   return coreApi.callModule(token, 'science', 'POST', '/external/template/items', { body: { items } });
 }
 
-// The template project's id, or null when Science cannot say right now.
-async function templateProjectId(coreApi, token) {
-  const result = await coreApi.callModule(token, 'science', 'GET', '/external/template');
-  return result.ok && result.data && result.data.id ? Number(result.data.id) : null;
-}
-
 // Takes the row off the project page it is listed on. Resolves to a failure
 // reason or null (including when it was not listed).
 async function removeItem(coreApi, token, type, row) {
@@ -98,7 +92,6 @@ async function syncItem(coreApi, conn, token, type, row) {
 // (same access rules) and the next request tries again.
 async function moveOldRecords(coreApi, conn, token) {
   try {
-    if (!coreApi.callModule) return;
     const pending = [];
     for (const type of OLD_KINDS) {
       const table = TABLES[type];
@@ -133,4 +126,4 @@ async function moveOldRecords(coreApi, conn, token) {
   }
 }
 
-module.exports = { syncItem, removeItem, moveOldRecords, templateProjectId };
+module.exports = { syncItem, removeItem, moveOldRecords };

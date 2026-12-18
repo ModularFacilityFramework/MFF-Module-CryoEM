@@ -14,8 +14,7 @@ const mariadb = require('mariadb');
 // This function must never throw. register(coreApi) throwing is what
 // causes moduleLoader.js to skip this module ENTIRELY (its own documented
 // "a broken module must never break core" behavior) - meaning a missing
-// coreApi.getModuleConfig() (e.g. an older core deployment that predates
-// it) would take down every tab this module has, not just the
+// coreApi.getModuleConfig() that throws would take down every tab this module has, not just the
 // database-backed ones. Instead, a missing/broken getModuleConfig() here
 // produces a pool stand-in whose getConnection() always rejects with a
 // clear message - the module still loads, and only routes that actually
@@ -26,10 +25,6 @@ function brokenPool(reason) {
 }
 
 module.exports = function createPool(coreApi) {
-  if (typeof coreApi.getModuleConfig !== 'function') {
-    return brokenPool('coreApi.getModuleConfig() is not available on this core deployment');
-  }
-
   let cfg;
   try {
     cfg = coreApi.getModuleConfig();

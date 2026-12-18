@@ -78,9 +78,7 @@ function sampleFieldsFromBody(body) {
 module.exports = function buildRouter(coreApi) {
   const router = express.Router();
 
-  const need = pages => (coreApi.requirePage
-    ? coreApi.requirePage(pages)
-    : (req, res) => res.status(403).json({ error: 'This MFF-core is too old for the Sample page.' }));
+  const need = pages => coreApi.requirePage(pages);
   const read = [coreApi.authenticateToken, need(['sample', 'forms'])];
   const write = [coreApi.authenticateToken, need(['sample'])];
 

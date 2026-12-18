@@ -81,7 +81,7 @@ function webAddress(override, apiUrl, hostname) {
 function readConfig(coreApi) {
   let raw = {};
   try {
-    raw = (coreApi.getModuleConfig && coreApi.getModuleConfig()) || {};
+    raw = coreApi.getModuleConfig() || {};
   } catch (e) {
     raw = {};
   }

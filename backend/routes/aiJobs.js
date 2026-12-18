@@ -236,7 +236,6 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
   // before the plan was made; any other is their click on the plan, which carries
   // clickWords where the start has set ones. { at } or { why }
   async function clickProblem(userId, planId, planAt, words, token, clickWords = '') {
-    if (typeof coreApi.callModuleAsUser !== 'function') return { why: 'This MFF-core cannot check that you asked for this.' };
     let answer;
     try {
       answer = await coreApi.callModuleAsUser(userId, 'ai', 'GET', `/external/clicks/${token}`, { timeoutMs: CLICK_TIMEOUT_MS });

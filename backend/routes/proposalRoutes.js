@@ -121,12 +121,12 @@ function withoutUsername(name) {
 
 // Checks the chosen applicant against core's user list and fills applicant_name.
 // Returns an error message or null.
-// Core's own job positions / groups (older core without the function: none).
+// Core's own job positions / groups.
 async function listJobPositionsOf(coreApi) {
-  return typeof coreApi.listJobPositions === 'function' ? coreApi.listJobPositions() : [];
+  return coreApi.listJobPositions();
 }
 async function listGroupsOf(coreApi) {
-  return typeof coreApi.listGroups === 'function' ? coreApi.listGroups() : [];
+  return coreApi.listGroups();
 }
 
 // A user's job position and group as core records them: { job_position_id,

@@ -23,7 +23,7 @@ const formRights = (coreApi, user) => onlyReading(coreApi, user, 'forms', record
   return { canRead: own, canWrite: own, reason: null };
 }));
 
-const mayUseForms = async (coreApi, user) => !!coreApi.hasPage && !!(await coreApi.hasPage(user, FORMS_PAGE));
+const mayUseForms = async (coreApi, user) => !!(await coreApi.hasPage(user, FORMS_PAGE));
 
 // what the experiment shows of a form: `title` and where it is only to those who
 // may open it
@@ -180,7 +180,7 @@ function addFormRoutes(router, { coreApi, manage, need, handle, oneRow, sampleRi
     const wanted = (req.body || {}).project_id || (sample.in_template ? null : sample.project_id);
     const target = await targetProject(coreApi, req, wanted, null);
     if (target.error) return res.status(target.status).json({ error: target.error });
-    const applicant = coreApi.listUsers ? await applicantRecord(coreApi, sample.owner_id) : null;
+    const applicant = await applicantRecord(coreApi, sample.owner_id);
     const { fields, error } = fieldsFromBody(proposalFromSample(experiment, sample, components, applicant));
     if (error) return res.status(400).json({ error });
     const problem = await resolveApplicant(coreApi, fields);

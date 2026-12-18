@@ -12,9 +12,6 @@ const noteStyle = { fontSize: '12px', color: 'var(--ink)', backgroundColor: 'col
 const infoStyle = { fontSize: '12px', color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--info) 15%, var(--surface))', border: '1px solid var(--info)', borderRadius: '4px', padding: '8px 12px', margin: '0 0 12px' };
 const moveButtonStyle = { padding: '5px 10px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: 'var(--ink-muted)' };
 
-// What the pages get from a core without the project tabs (older than v0.1.227)
-export const NO_PROJECT_TABS = { ready: true, available: false, projectId: null, project: null, isTemplate: false, canCreate: false };
-
 // A record saved before projects existed: it is in the Project template, or has
 // no project yet.
 function isOldRecord(record) {
@@ -75,8 +72,8 @@ export function useEarlierDraft(coreApi, { editingKey, draftKey, emptyDraft, isD
 // Greys the controls inside, with core's reason, unless something can be
 // created in the selected project.
 export function CreateTask({ coreApi, selection, children }) {
-  const ProjectTask = coreApi.ui && coreApi.ui.ProjectTask;
-  return ProjectTask ? <ProjectTask selection={selection}>{children}</ProjectTask> : null;
+  const { ProjectTask } = coreApi.ui;
+  return <ProjectTask selection={selection}>{children}</ProjectTask>;
 }
 
 // Where a new record will be saved.
@@ -92,19 +89,17 @@ export function NewRecordProject({ selection }) {
 // A read-only record gets nothing.
 export function MoveField({ coreApi, record, selection, value, open, onChange, rememberAs }) {
   if (!record || isReadOnly(record)) return null;
-  const ProjectPicker = coreApi.ui && coreApi.ui.ProjectPicker;
+  const { ProjectPicker } = coreApi.ui;
   const target = value && Number(value) !== Number(record.project_id) ? Number(value) : null;
   return (
     <div style={{ marginTop: '10px' }}>
       {!inSelectedProject(record, selection) && <div style={noteStyle}>This record is now in {record.project_label || 'another project'}.</div>}
       {isOldRecord(record) && <div style={hintStyle}>Made before projects.</div>}
-      {ProjectPicker && (
-        <button type="button" style={moveButtonStyle} aria-expanded={!!open}
-          onClick={() => onChange({ project_id: '', moving: !open })}>
-          {open ? 'Do not move' : 'Move to another project…'}
-        </button>
-      )}
-      {open && ProjectPicker && (
+      <button type="button" style={moveButtonStyle} aria-expanded={!!open}
+        onClick={() => onChange({ project_id: '', moving: !open })}>
+        {open ? 'Do not move' : 'Move to another project…'}
+      </button>
+      {open && (
         <div>
           <div style={hintStyle}>Pick the project, then save.</div>
           {/* only the new choice is passed: with requireWrite the picker would drop any other shown project */}

@@ -62,9 +62,7 @@ module.exports = function buildRouter(coreApi, {
   scans = createScanJobs(coreApi, { task: SCAN_TASK, keyPrefix: 'cryoem:epu-folder' })
 } = {}) {
   const router = express.Router();
-  const need = pages => (coreApi.requirePage
-    ? coreApi.requirePage(pages)
-    : (req, res) => res.status(403).json({ error: 'This MFF-core is too old for the EPU tab.' }));
+  const need = pages => coreApi.requirePage(pages);
   const view = [coreApi.authenticateToken, need([VIEW, RUN]), directUserOnly];
   const act = [coreApi.authenticateToken, need([RUN]), directUserOnly, asSelf];
 
@@ -123,7 +121,7 @@ module.exports = function buildRouter(coreApi, {
       .forEach(x => wanted.add(hash(x.destPath)));
     const datasets = wanted.size ? await all.store.datasetsByHash([...wanted]) : new Map();
     const built = buildView({ places, sessions, jobs: rows, core: asked.jobs, events, datasets });
-    return { places, ...built, problem: asked.problem, ready: jobs.available() && jobs.configured(), notReady: jobs.notReady() };
+    return { places, ...built, problem: asked.problem, ready: jobs.configured(), notReady: jobs.notReady() };
   }
 
   router.get('/epu/state', view, handle('state', async (req, res, all) => {

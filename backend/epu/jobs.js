@@ -1,7 +1,7 @@
 // The EPU tab's calls to Nucleo through core (coreApi.nucleo): CREMP's import_epu
 // and copy_epu, which run as the signed-in user's own Unix account. Nothing here
 // throws; a failure comes back as { ok: false, problem }.
-const { problemOf, TOO_OLD } = require('../rawdata/scanJobs');
+const { problemOf } = require('../rawdata/scanJobs');
 
 const APP = 'cremp';
 const IMPORT_TASK = 'import_epu';
@@ -12,8 +12,7 @@ const ACT_MS = 20000;
 const KEPT = ['state', 'progress', 'error', 'startedAt', 'finishedAt', 'nucleo'];
 
 function createEpuJobs(coreApi, { askMs = ASK_MS, actMs = ACT_MS, log = console } = {}) {
-  const available = () => !!coreApi.nucleo && typeof coreApi.nucleo.submit === 'function';
-  const configured = () => available() && (typeof coreApi.nucleo.configured !== 'function' || coreApi.nucleo.configured());
+  const configured = () => typeof coreApi.nucleo.configured !== 'function' || coreApi.nucleo.configured();
 
   async function ask(call, timeout) {
     let timer = null;
@@ -33,13 +32,11 @@ function createEpuJobs(coreApi, { askMs = ASK_MS, actMs = ACT_MS, log = console 
   const keep = job => Object.fromEntries(KEPT.map(k => [k, job[k] === undefined ? null : job[k]]));
 
   return {
-    available,
     configured,
-    notReady: () => (available() ? (configured() ? '' : 'Nucleo is not set up in MFF-core.') : TOO_OLD),
+    notReady: () => (configured() ? '' : 'Nucleo is not set up in MFF-core.'),
 
     // { ok: true, job, alreadyRunning } or { ok: false, problem, mayHaveStarted }
     async submit({ task, params, key, title }, user) {
-      if (!available()) return { ok: false, problem: TOO_OLD, mayHaveStarted: false };
       const result = await ask(() => coreApi.nucleo.submit({ app: APP, task, params, key, title, requestedBy: user }), actMs);
       if (result.ok) return { ok: true, job: result.job, alreadyRunning: !!result.alreadyRunning };
       return { ok: false, problem: problemOf(result), mayHaveStarted: !!(result.jobId || result.late), jobId: result.jobId || null };
@@ -69,7 +66,6 @@ function createEpuJobs(coreApi, { askMs = ASK_MS, actMs = ACT_MS, log = console 
     // `final` says the answer will not change by asking again. A core without
     // the call gives { ok: true, results: null }
     async results(coreJobId) {
-      if (!available() || typeof coreApi.nucleo.result !== 'function') return { ok: true, results: null };
       const answer = await ask(() => coreApi.nucleo.result(coreJobId), askMs);
       if (!answer.ok) return { ok: false, final: !['unreachable', 'error'].includes(answer.reason) || /8 MiB|too large/i.test(answer.error || '') };
       const r = answer.results;
@@ -95,8 +91,7 @@ function createEpuJobs(coreApi, { askMs = ASK_MS, actMs = ACT_MS, log = console 
     // the options of a picker of an import job: [{ label, value }]
     // `project` is the import job's own project in Nucleo, where its files are
     async options(request, importJob, project, user) {
-      if (!configured() || typeof coreApi.nucleo.quick !== 'function') return { ok: false, problem: this.notReady() || 'This MFF-core cannot ask Nucleo quick questions.' };
-      if (coreApi.nucleo.quickProject !== true) return { ok: false, problem: 'This MFF-core cannot name the import\'s project in a quick request; it needs version 0.1.270 or later.' };
+      if (!configured()) return { ok: false, problem: this.notReady() };
       const result = await ask(() => coreApi.nucleo.quick({ app: APP, request, args: { job: importJob }, project, requestedBy: user }), actMs);
       if (!result.ok) return { ok: false, problem: problemOf(result) };
       const list = result.result && Array.isArray(result.result.options) ? result.result.options : [];

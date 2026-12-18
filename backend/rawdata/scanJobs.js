@@ -17,7 +17,6 @@ const ACT_TIMEOUT_MS = 30000;
 // the new row.
 const keyOfFolder = folder => `cryoem:folder:${folder.id}:${folder.addedAt}`;
 
-const TOO_OLD = 'This MFF-core cannot send jobs to Nucleo; it needs version 0.1.242 or later.';
 const WHY = {
   not_configured: 'Nucleo is not set up in MFF-core',
   unreachable: 'Nucleo could not be reached',
@@ -54,7 +53,6 @@ function createScanJobs(coreApi, {
   lookTimeout = LOOK_TIMEOUT_MS, actTimeout = ACT_TIMEOUT_MS, log = console, task = TASK, keyPrefix = null
 } = {}) {
   const keyOf = keyPrefix ? folder => `${keyPrefix}:${folder.id}:${folder.addedAt}` : keyOfFolder;
-  const available = () => !!coreApi.nucleo && typeof coreApi.nucleo.submit === 'function';
 
   // core's answer, or a failure in the same shape if it throws or takes too long
   async function ask(call, timeout) {
@@ -74,7 +72,6 @@ function createScanJobs(coreApi, {
 
   // { asked: true, alreadyRunning, job } or { asked: false, mayHaveStarted, problem }
   async function submit(folder, user) {
-    if (!available()) return { asked: false, mayHaveStarted: false, problem: TOO_OLD };
     const result = await ask(() => coreApi.nucleo.submit({
       app: APP, task, params: { folder_id: folder.id }, key: keyOf(folder), title: folder.path, requestedBy: user
     }), actTimeout);
@@ -87,7 +84,6 @@ function createScanJobs(coreApi, {
   // ready is false only while this core cannot send jobs at all
   async function latest(folders) {
     const jobs = new Map(folders.map(f => [f.id, null]));
-    if (!available()) return { ready: false, problem: TOO_OLD, jobs };
     if (typeof coreApi.nucleo.configured === 'function' && !coreApi.nucleo.configured()) {
       return { ready: true, problem: `${WHY.not_configured}.`, jobs };
     }
@@ -109,7 +105,6 @@ function createScanJobs(coreApi, {
   // stops the folder's job, if one is unfinished:
   // { cancelled: boolean } or { cancelled: false, problem }
   async function cancel(folder, user) {
-    if (!available()) return { cancelled: false };
     if (typeof coreApi.nucleo.configured === 'function' && !coreApi.nucleo.configured()) return { cancelled: false };
     const key = keyOf(folder);
     const found = await ask(() => coreApi.nucleo.latest(key), actTimeout);
@@ -122,7 +117,7 @@ function createScanJobs(coreApi, {
     return result.ok ? { cancelled: !result.alreadyFinished } : { cancelled: false, problem: problemOf(result) };
   }
 
-  return { available, submit, latest, cancel };
+  return { submit, latest, cancel };
 }
 
-module.exports = { createScanJobs, problemOf, TOO_OLD };
+module.exports = { createScanJobs, problemOf };

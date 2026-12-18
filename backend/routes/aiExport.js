@@ -88,7 +88,6 @@ function addAiRoutes(router, {
   // every group of pages must have one the person has: the person's own rights
   const mayUse = groups => async (req, res, next) => {
     try {
-      if (typeof coreApi.hasPage !== 'function') throw new Error('this MFF-core cannot check the pages');
       for (const group of groups) {
         // anything but a look needs write on the export page
         const level = req.method !== 'GET' && group === EXPORT ? [{ level: 'write' }] : [];
@@ -105,7 +104,6 @@ function addAiRoutes(router, {
   };
   const has = async (user, pages) => {
     try {
-      if (typeof coreApi.hasPage !== 'function') return false;
       return (await Promise.all(pages.map(page => coreApi.hasPage(user, page)))).some(answer => answer === true);
     } catch (err) {
       return false;

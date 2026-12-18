@@ -142,13 +142,12 @@ function ParentFolder({ lists, parent, choose, browse }) {
       )}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center', marginTop: '4px' }}>
         <span style={styles.path} data-parent>{parent || 'none chosen'}</span>
-        <button type="button" style={styles.smallButton} disabled={!browse} onClick={browse}>
+        <button type="button" style={styles.smallButton} onClick={browse}>
           Choose another folder
         </button>
         {parent && <button type="button" style={styles.smallButton} onClick={() => choose('')}>Clear</button>}
       </div>
       {meaningText(lists, parent) && <p style={styles.hint} data-parent-group>{meaningText(lists, parent)}</p>}
-      {!browse && <p style={styles.hint}>Needs MFF-core 0.1.244.</p>}
     </div>
   );
 }
@@ -182,7 +181,7 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   const [openExport, setOpenExport] = coreApi.usePageState('cryoem.rawdata.export.history', null,
     v => v === null || Number.isInteger(v));
   const { api } = coreApi;
-  const Picker = coreApi.ui && coreApi.ui.ServerFolderPicker;
+  const { ServerFolderPicker: Picker } = coreApi.ui;
   const closeButton = useRef(null);
   const toggle = name => setFolded(folded.includes(name) ? folded.filter(n => n !== name) : [...folded, name]);
 
@@ -419,7 +418,7 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
     if (accepted) close.current();
   }, [accepted]);
 
-  if (picking === 'gain' && Picker) {
+  if (picking === 'gain') {
     return (
       <Picker endpoint="/cryoem/rawdata/export/server-folders" rememberAs="cryoem.rawdata.export.gain"
         title="Choose the folder the gain reference is in" chooseLabel="Look in this folder"
@@ -431,7 +430,7 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
         onCancel={() => setPicking(false)} />
     );
   }
-  if (picking && Picker) {
+  if (picking) {
     return (
       <Picker endpoint="/cryoem/rawdata/export/server-folders" rememberAs="cryoem.rawdata.export.parent"
         title="Choose the folder the new cryoSPARC project goes in" chooseLabel="Choose this folder"
@@ -441,7 +440,7 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
 
   const folder = (
     <ParentFolder lists={lists} parent={parent} choose={value => patch({ parent: value })}
-      browse={Picker ? () => setPicking(true) : null} />
+      browse={() => setPicking(true)} />
   );
 
   return (
@@ -520,7 +519,7 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
                 <div style={{ ...styles.warn, marginTop: '8px' }} data-no-gain>No gain file is recorded in this dataset.</div>
               )}
               <div style={{ ...row, alignItems: 'center', marginTop: '6px' }}>
-                <button type="button" style={styles.smallButton} disabled={!Picker} onClick={() => setPicking('gain')}>
+                <button type="button" style={styles.smallButton} onClick={() => setPicking('gain')}>
                   Gain from another folder…
                 </button>
                 {gainFolder && (

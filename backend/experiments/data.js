@@ -28,7 +28,6 @@ const parsed = text => {
 };
 
 async function holds(coreApi, user, pages) {
-  if (!coreApi.hasPage) return false;
   for (const page of pages) if (await coreApi.hasPage(user, page)) return true;
   return false;
 }

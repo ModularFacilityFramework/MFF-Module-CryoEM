@@ -45,9 +45,7 @@ function sendError(res, err) {
 
 module.exports = function buildRouter(coreApi) {
   const router = express.Router();
-  const pageAccess = coreApi.requirePage
-    ? coreApi.requirePage(PAGE)
-    : (req, res) => res.status(403).json({ error: 'This MFF-core is too old for the TemControl page.' });
+  const pageAccess = coreApi.requirePage(PAGE);
   const guard = [coreApi.authenticateToken, pageAccess, directUserOnly];
 
   // Taking, renewing and releasing control happen one at a time, so two users

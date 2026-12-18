@@ -42,12 +42,10 @@ function startTraining(coreApi, { log = console, timers = true } = {}) {
     return actorId;
   };
   const actor = async () => {
-    const users = typeof coreApi.listUsers === 'function' ? await coreApi.listUsers() : [];
+    const users = await coreApi.listUsers();
     return chooseActor(await saved(), users, u => coreApi.isAdministrator(u));
   };
-  const call = (userId, method, route, body) => (typeof coreApi.callModuleAsUser === 'function'
-    ? coreApi.callModuleAsUser(userId, 'ai', method, route, { body, timeoutMs: 60000 })
-    : Promise.resolve({ ok: false, status: 0, error: 'this MFF-core cannot call the AI module in the background', refused: true }));
+  const call = (userId, method, route, body) => coreApi.callModuleAsUser(userId, 'ai', method, route, { body, timeoutMs: 60000 });
   const sender = createTrainingSender({
     pool,
     readConfig: () => readConfig(coreApi),

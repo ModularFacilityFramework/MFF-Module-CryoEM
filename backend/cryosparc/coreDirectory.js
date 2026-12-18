@@ -3,7 +3,6 @@
 async function coreDirectory(coreApi) {
   const out = { groups: [], pis: {}, users: [], problem: '' };
   const ask = async (name, into) => {
-    if (typeof coreApi[name] !== 'function') return `This MFF-core has no ${name}.`;
     try {
       out[into] = await coreApi[name]();
       return '';

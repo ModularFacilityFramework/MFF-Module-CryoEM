@@ -24,7 +24,7 @@ export function register(coreApi) {
     sidebarEntry: true,
     position: 11,
     icon: 'Cr',
-    // the page can go into Focus mode (older cores ignore these fields)
+    // the page can go into Focus mode
     focus: true,
     // modules installed into cryoem (cremp, temcontrol; core 0.1.283) show
     // their pages as sub-tabs of this page

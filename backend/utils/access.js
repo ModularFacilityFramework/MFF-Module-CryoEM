@@ -1,18 +1,17 @@
 // Core's page levels (v0.1.328): read shows a page, write changes it.
 // requirePage already asks for write on anything but a GET; these are for the
-// places that decide something else. An older core has no levels: it ignores the
-// option, so a page held is a page to use, as before.
+// places that decide something else.
 const READ_ONLY = 'You can only read this page.';
 
 const writes = async (coreApi, user, page) =>
-  !!coreApi.hasPage && (await coreApi.hasPage(user, page, { level: 'write' })) === true;
+  (await coreApi.hasPage(user, page, { level: 'write' })) === true;
 
 // record rights, for someone who may only read the page: they change none
 function onlyReading(coreApi, user, page, rights) {
   let may = null;
   return async row => {
     const r = await rights(row);
-    if (coreApi.pageLevels !== true || !r.canWrite) return r;
+    if (!r.canWrite) return r;
     if (!may) may = writes(coreApi, user, page);
     return (await may) ? r : { ...r, canWrite: false, reason: READ_ONLY };
   };

@@ -187,8 +187,8 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
   const [busy, setBusy] = useState(false);
   const [savedNote, setSavedNote] = useState(false);
   const [sampleChoice, setSampleChoice] = useState('');
-  // core's shared pickers (coreApi.ui, core v0.1.213+) and the logged-in user
-  const { UserPicker, GroupPicker, JobPositionPicker } = coreApi.ui || {};
+  // core's shared pickers (coreApi.ui) and the logged-in user
+  const { UserPicker, GroupPicker, JobPositionPicker } = coreApi.ui;
   const { userData } = coreApi.useAuth();
   const myId = userData && userData.user ? Number(userData.user.id) : null;
   const [images, setImages] = useState([]); // server-side pictures of the open proposal
@@ -549,27 +549,23 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
         <div style={{ ...hintTextStyle, marginTop: '14px', marginBottom: 0 }}>
           Applicant
         </div>
-        {!UserPicker || !JobPositionPicker || !GroupPicker ? (
-          <div style={errorStyle}>The applicant pickers need a newer MFF-core (v0.1.213 or later).</div>
-        ) : (
-          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-            <div style={{ flex: '2 1 260px' }}>
-              <UserPicker mode="single" includeNoLogin allowFreeText showUsername={false} label="Applicant" placeholder="Choose a person…"
-                value={draft.applicant_user_id || null} text={draft.applicant_name}
-                onChange={id => pickApplicant(id)} onTextChange={t => setField('applicant_name', t)} />
-            </div>
-            <div style={{ flex: '1 1 160px' }}>
-              <JobPositionPicker label="Job status" allowEmpty allowFreeText
-                value={draft.applicant_job_position_id || null} text={draft.applicant_job_position}
-                onChange={id => setField('applicant_job_position_id', id || '')} onTextChange={t => setField('applicant_job_position', t)} />
-            </div>
-            <div style={{ flex: '1 1 200px' }}>
-              <GroupPicker label="Group" allowEmpty allowFreeText
-                value={draft.applicant_group_id || null} text={draft.applicant_group}
-                onChange={id => setField('applicant_group_id', id || '')} onTextChange={t => setField('applicant_group', t)} />
-            </div>
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <div style={{ flex: '2 1 260px' }}>
+            <UserPicker mode="single" includeNoLogin allowFreeText showUsername={false} label="Applicant" placeholder="Choose a person…"
+              value={draft.applicant_user_id || null} text={draft.applicant_name}
+              onChange={id => pickApplicant(id)} onTextChange={t => setField('applicant_name', t)} />
           </div>
-        )}
+          <div style={{ flex: '1 1 160px' }}>
+            <JobPositionPicker label="Job status" allowEmpty allowFreeText
+              value={draft.applicant_job_position_id || null} text={draft.applicant_job_position}
+              onChange={id => setField('applicant_job_position_id', id || '')} onTextChange={t => setField('applicant_job_position', t)} />
+          </div>
+          <div style={{ flex: '1 1 200px' }}>
+            <GroupPicker label="Group" allowEmpty allowFreeText
+              value={draft.applicant_group_id || null} text={draft.applicant_group}
+              onChange={id => setField('applicant_group_id', id || '')} onTextChange={t => setField('applicant_group', t)} />
+          </div>
+        </div>
 
         <div style={{ ...hintTextStyle, marginTop: '14px', marginBottom: 0 }}>
           Safety declaration (eBIC / Diamond) - printed under "Nature of sample"

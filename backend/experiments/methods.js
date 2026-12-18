@@ -54,7 +54,6 @@ function onlyAi(req, res, next) {
 
 function addMethodRoutes(router, { coreApi, data, results, view, manage, handle, oneRow, linesOf }) {
   const holds = async (user, pages) => {
-    if (!coreApi.hasPage) return false;
     for (const page of pages) if (await coreApi.hasPage(user, page)) return true;
     return false;
   };
@@ -100,7 +99,7 @@ function addMethodRoutes(router, { coreApi, data, results, view, manage, handle,
 
   // asks the AI module for the draft this person asked for. -> what to tell them
   async function collect(conn, req, row) {
-    if (!row || !row.ai_job || Number(row.ai_job_by) !== Number(req.user.id) || !coreApi.callModule) return '';
+    if (!row || !row.ai_job || Number(row.ai_job_by) !== Number(req.user.id)) return '';
     const answer = await ai(req, 'GET', `/external/drafts/${encodeURIComponent(row.ai_job)}`);
     const done = () => conn.query('UPDATE cryoem_experiment_methods SET ai_job = NULL WHERE id = ? AND ai_job = ?', [row.id, row.ai_job]);
     if (!answer.ok) {
@@ -150,7 +149,7 @@ function addMethodRoutes(router, { coreApi, data, results, view, manage, handle,
       ai_draft: (s.mayRead && row && row.ai_draft) || '',
       writing: !!(row && row.ai_job),
       writing_is_mine: !!(row && row.ai_job && Number(row.ai_job_by) === Number(req.user.id)),
-      ai_available: !!coreApi.callModule,
+      ai_available: true,
       problem,
       table: { fields: collection.FIELDS, datasets: shown },
       ...extra
@@ -176,7 +175,7 @@ function addMethodRoutes(router, { coreApi, data, results, view, manage, handle,
   // saves `text` if `version` is still the stored one
   async function save(conn, req, s, text, also = '') {
     const row = await ensureRow(conn, s);
-    const names = coreApi.listUsers ? await coreApi.listUsers() : [];
+    const names = await coreApi.listUsers();
     const me = names.find(u => u.id === req.user.id);
     const by = me ? [me.first_name, me.last_name].filter(Boolean).join(' ') : req.user.username || '';
     const result = await conn.query(
@@ -208,7 +207,6 @@ function addMethodRoutes(router, { coreApi, data, results, view, manage, handle,
   }));
 
   router.post('/experiments/:id/methods/draft', manage, writer('ask the AI', async (req, res, conn, s) => {
-    if (!coreApi.callModule) return res.status(503).json({ error: 'The AI module is not available.' });
     const answer = await ai(req, 'POST', '/external/drafts', {
       body: { kind: 'methods', experimentId: s.experiment.id, ...(s.lineId ? { lineId: s.lineId } : {}) }
     });

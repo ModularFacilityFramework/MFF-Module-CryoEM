@@ -37,7 +37,7 @@ function ExperimentForms({ coreApi, data, canManage, onChanged, onReload }) {
   const [warning, setWarning] = useState('');
   const [busy, setBusy] = useState(false);
   const mayMake = canManage && forms.may_make;
-  const ProjectPicker = coreApi.ui && coreApi.ui.ProjectPicker;
+  const { ProjectPicker } = coreApi.ui;
   const table = coreApi.useSortedRows(lines, COLUMNS, { rememberAs: 'cryoem.experiments.forms', defaultSort: null });
 
   useEffect(() => {
@@ -101,7 +101,7 @@ function ExperimentForms({ coreApi, data, canManage, onChanged, onReload }) {
       {canManage && !forms.may_make && (
         <div style={styles.info}>{forms.may_open ? 'Making forms needs write access to Forms.' : 'Making and opening forms needs the Forms right.'}</div>
       )}
-      {mayMake && ProjectPicker && (
+      {mayMake && (
         <div style={styles.toolbar}>
           <span>Project for new forms:</span>
           <ProjectPicker mode="single" requireWrite rememberAs="cryoem.experiments.formProject" value={project}

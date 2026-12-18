@@ -211,9 +211,7 @@ function dailyReport(coreApi, { log = console } = {}) {
   };
 }
 
-// nothing on a core without the daily report
 function registerDailyReport(coreApi) {
-  if (typeof coreApi.registerDailyReport !== 'function') return false;
   coreApi.registerDailyReport(dailyReport(coreApi), { area: 'data' });
   return true;
 }

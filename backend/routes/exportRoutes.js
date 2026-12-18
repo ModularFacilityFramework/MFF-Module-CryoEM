@@ -111,7 +111,7 @@ function addExportRoutes(router, {
   listed, tab = null
 }) {
   // seeing the dataset needs read only; need(EXPORT) asks for write to change
-  const see = coreApi.pageLevels === true ? holding(coreApi, guards.view) : need(guards.view);
+  const see = holding(coreApi, guards.view);
   const guard = [coreApi.authenticateToken, see, need(EXPORT), guards.directUserOnly, guards.asSelf];
   let records = null;
   const read = () => {
@@ -126,8 +126,8 @@ function addExportRoutes(router, {
   const checks = givenChecks || createExportChecks();
   const disc = exporting.run || runWorker;
   const lookUp = exporting.lookUp || createLookup({ clientFor: exporting.clientFor });
-  const notify = coreApi.notify ? (to, message) => coreApi.notify(to, message) : null;
-  const listUsers = coreApi.listUsers ? () => coreApi.listUsers() : null;
+  const notify = (to, message) => coreApi.notify(to, message);
+  const listUsers = () => coreApi.listUsers();
   const runs = exporting.runs || createExportRuns({
     store, formatDate: coreApi.dates.formatDate, notify, listUsers, run: disc, notifyCc: coreApi.notifyCc === true, notifyExtra: () => coreApi.notifyExtraTo === true,
     webBase: () => readConfig(coreApi).webUrl, copyTo: () => readConfig(coreApi).mailCopy,
@@ -618,7 +618,7 @@ function addExportRoutes(router, {
     const lists = await lookUp(config);
     if (lists.problem) return res.status(409).json({ error: lists.problem });
     const form = (req.body || {}).form && typeof req.body.form === 'object' ? req.body.form : {};
-    const accounts = listUsers ? await listUsers() : [];
+    const accounts = await listUsers();
     const pick = list => (Array.isArray(list) ? list : []).map(s => {
       const user = lists.users.find(u => u.id === (s && s.userId));
       return user ? { login: user.login, name: user.name, level: s.level, email: firstAddress(user.emails) } : null;
@@ -700,7 +700,7 @@ function addExportRoutes(router, {
       const gpu = (form.motion || {}).on === true ? await readGpuLimit(coreApi, gpuWho(req)) : null;
       let accounts = [];
       try {
-        accounts = coreApi.listUsers ? await coreApi.listUsers() : [];
+        accounts = await coreApi.listUsers();
       } catch (err) {
         console.error(`[cryoem] export, MFF users: ${err.message}`);
       }

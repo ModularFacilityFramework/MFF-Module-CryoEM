@@ -8,8 +8,6 @@
 // (in_template), or has no project yet. Everyone can read the template, so
 // being in it decides nothing: such a record keeps the access rule it had before
 // (the caller passes that rule in as `oldRule`).
-const { templateProjectId } = require('./projectItems');
-
 const NOT_AVAILABLE = 'Projects are not available here (the module that provides them is not installed).';
 
 async function projectsAvailable(coreApi) {
@@ -79,8 +77,7 @@ async function targetProject(coreApi, req, requested, current) {
   if (!await projectsAvailable(coreApi)) return { status: 503, error: NOT_AVAILABLE };
   const rights = await projectRights(coreApi, req.user, projectId);
   if (!rights.canWrite) return { status: 403, error: rights.reason };
-  // core v0.1.227 says which project is the template; Science is asked too, for an older core
-  if (rights.isTemplate || projectId === await templateProjectId(coreApi, req.headers.authorization)) {
+  if (rights.isTemplate) {
     return { status: 400, error: 'The Project template only holds records made before projects. Pick another project.' };
   }
   return { projectId, inTemplate: false };

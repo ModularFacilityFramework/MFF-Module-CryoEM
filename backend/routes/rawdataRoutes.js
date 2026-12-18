@@ -94,9 +94,7 @@ module.exports = function buildRouter(coreApi, {
   jobs = createScanJobs(coreApi), checks, exporting, tab = null
 } = {}) {
   const router = express.Router();
-  const need = pages => (coreApi.requirePage
-    ? coreApi.requirePage(pages)
-    : (req, res) => res.status(403).json({ error: 'This MFF-core is too old for the Raw data tab.' }));
+  const need = pages => coreApi.requirePage(pages);
   const view = [coreApi.authenticateToken, need([VIEW, MANAGE]), directUserOnly];
   const manage = [coreApi.authenticateToken, need(MANAGE), directUserOnly, asSelf];
 

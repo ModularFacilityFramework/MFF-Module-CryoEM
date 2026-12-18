@@ -83,7 +83,6 @@ function createResults(coreApi, { clientFor = createWriter } = {}) {
 
 function addResultRoutes(router, { coreApi, results, data, view, manage, handle, oneRow, touch, linesOf }) {
   const holds = async (user, pages) => {
-    if (!coreApi.hasPage) return false;
     for (const page of pages) if (await coreApi.hasPage(user, page)) return true;
     return false;
   };
@@ -190,7 +189,7 @@ function addResultRoutes(router, { coreApi, results, data, view, manage, handle,
     if (!PROJECT.test(String(project)) || !JOB.test(String(job))) return res.status(400).json({ error: 'Choose the project and the job.' });
     if (!await mayBrowse(req, dataset, project)) return res.status(403).json({ error: 'Other projects need the cryoSPARC right.' });
     const made = await results.read(project, job);
-    const name = (coreApi.listUsers ? await coreApi.listUsers() : []).find(u => u.id === req.user.id);
+    const name = (await coreApi.listUsers()).find(u => u.id === req.user.id);
     const by = name ? [name.first_name, name.last_name].filter(Boolean).join(' ') : req.user.username || '';
     const values = [dataset.row.experiment_id, dataset.row.id, project, made.workspace, job, made.type, made.title, made.figures, req.user.id, by];
     await conn.query(

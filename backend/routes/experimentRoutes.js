@@ -35,9 +35,7 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor 
   const router = express.Router();
   const data = createData(coreApi, { raw, epuJobs });
   const results = createResults(coreApi, { clientFor });
-  const need = pages => (coreApi.requirePage
-    ? coreApi.requirePage(pages)
-    : (req, res) => res.status(403).json({ error: 'This MFF-core is too old for the Experiments page.' }));
+  const need = pages => coreApi.requirePage(pages);
   const view = [coreApi.authenticateToken, need([SEE, MANAGE]), directUserOnly];
   const manage = [coreApi.authenticateToken, need(MANAGE), directUserOnly, express.json()];
 

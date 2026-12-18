@@ -36,11 +36,10 @@ function stopWorkers() {
   for (const child of live) child.kill('SIGKILL');
 }
 
-// Called once, when the module loads. core 0.1.343 and later tells modules that
-// it is stopping; an earlier one is signalled, or just exits.
+// Called once, when the module loads. Core tells modules that it is stopping.
 function stopWithServer(coreApi, proc = process) {
-  if (typeof coreApi.isShuttingDown === 'function') coreSaysStopping = () => !!coreApi.isShuttingDown();
-  if (typeof coreApi.onShutdown === 'function') coreApi.onShutdown(async () => stopWorkers());
+  coreSaysStopping = () => !!coreApi.isShuttingDown();
+  coreApi.onShutdown(async () => stopWorkers());
   proc.on('exit', stopWorkers);
   for (const signal of ['SIGTERM', 'SIGINT']) {
     proc.prependOnceListener(signal, () => {

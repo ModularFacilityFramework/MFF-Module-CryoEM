@@ -129,8 +129,7 @@ function createAiWaker({
   }
 
   async function tick() {
-    if (busy || (typeof coreApi.isShuttingDown === 'function' && coreApi.isShuttingDown())) return;
-    if (typeof coreApi.callModuleAsUser !== 'function') return;
+    if (busy || coreApi.isShuttingDown()) return;
     busy = true;
     try {
       const store = runStore();
@@ -179,7 +178,7 @@ function createAiWaker({
   function start(every = EVERY_MS) {
     const timer = setInterval(() => { tick(); }, every);
     timer.unref();
-    if (typeof coreApi.onShutdown === 'function') coreApi.onShutdown(async () => clearInterval(timer));
+    coreApi.onShutdown(async () => clearInterval(timer));
     return () => clearInterval(timer);
   }
 

@@ -22,7 +22,7 @@ import TemControlTab from './TemControlTab';
 import CryosparcTab from './CryosparcTab';
 import RawdataTab from './RawdataTab';
 import EpuTab from './EpuTab';
-import { NO_PROJECT_TABS, pageScope } from '../projects';
+import { pageScope } from '../projects';
 
 const SAMPLE_TAB = { key: 'sample', label: 'Sample', component: SampleTab, byProject: true };
 
@@ -74,7 +74,6 @@ const contentPanelStyle = {
 
 const helpStyle = { marginLeft: 'auto', alignSelf: 'center', paddingRight: '6px' };
 const loadingStyle = { textAlign: 'center', padding: '20px' };
-const oldCoreStyle = { fontSize: '12px', color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-warn) 18%, var(--surface))', border: '1px solid var(--status-warn)', borderRadius: '4px', padding: '8px 12px', marginBottom: '12px' };
 
 function Dashboard({ coreApi }) {
   const [savedTab, setActiveTab] = coreApi.usePageState('cryoem.dashboard.activeTab', null, v => v === null || typeof v === 'string'
@@ -90,20 +89,17 @@ function Dashboard({ coreApi }) {
   // page below is not thrown away (a failed load shows nothing of a project).
   const lastSelection = useRef(null);
 
-  // which core is running does not change, so neither does the hook order
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  const moduleAccess = coreApi.useModuleAccess ? coreApi.useModuleAccess('cryoem') : null;
-  const pages = moduleAccess && !moduleAccess.loading && Array.isArray(moduleAccess.pages) ? moduleAccess.pages : [];
+  const moduleAccess = coreApi.useModuleAccess('cryoem');
+  const pages = !moduleAccess.loading && Array.isArray(moduleAccess.pages) ? moduleAccess.pages : [];
   // Where the temcontrol module is installed, it shows TemControl as its own
   // sub-tab of this page, and this module's own tab is left out.
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  const temcontrolModule = coreApi.useModuleAccess ? coreApi.useModuleAccess('temcontrol') : null;
+  const temcontrolModule = coreApi.useModuleAccess('temcontrol');
   const partUnknown = !!temcontrolModule && temcontrolModule.loading;
   const ownTemControl = !(temcontrolModule && (temcontrolModule.loading || temcontrolModule.visible));
-  // Read shows a page, write changes it (core v0.1.328; an older core has no
-  // levels). `has` decides which tabs there are, `writes` what can be pressed.
+  // Read shows a page, write changes it. `has` decides which tabs there are,
+  // `writes` what can be pressed.
   const has = key => pages.includes(key);
-  const writes = key => has(key) && (!moduleAccess.canWrite || moduleAccess.canWrite(key));
+  const writes = key => has(key) && moduleAccess.canWrite(key);
   const canTemControl = ownTemControl && has(TEMCONTROL_TAB.key);
   const canManageCryosparc = writes('cryosparc_manage');
   const canCryosparc = has('cryosparc_manage') || has(CRYOSPARC_TAB.key);
@@ -118,7 +114,7 @@ function Dashboard({ coreApi }) {
   const canExperiments = has('experiments_manage') || has(EXPERIMENTS_TAB.key);
 
   // wait for core's answer instead of falling back to another tab, or to none
-  const awaitingPages = (!!moduleAccess && moduleAccess.loading) ||
+  const awaitingPages = moduleAccess.loading ||
     (activeTab === TEMCONTROL_TAB.key && partUnknown);
   if (awaitingPages) return <div style={loadingStyle}>Loading...</div>;
 
@@ -179,15 +175,7 @@ function Dashboard({ coreApi }) {
     );
   }
 
-  const ProjectTabs = coreApi.ui && coreApi.ui.ProjectTabs;
-  if (!ProjectTabs) {
-    return (
-      <div>
-        <div style={oldCoreStyle}>Project tabs need MFF-core v0.1.227 or later.</div>
-        {page(NO_PROJECT_TABS)}
-      </div>
-    );
-  }
+  const { ProjectTabs } = coreApi.ui;
   return <ProjectTabs rememberAs="cryoem.dashboard" moduleId="cryoem">{page}</ProjectTabs>;
 }
 

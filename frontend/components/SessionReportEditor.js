@@ -115,7 +115,7 @@ function FillFromDataset({ coreApi, api, sample, datasets, onFill }) {
 // so that the draft kept there does not replace the Forms page's own
 function SessionReportEditor({ coreApi, selection, editing, setEditing, stateScope }) {
   const { api } = coreApi;
-  const { UserPicker, GroupPicker } = coreApi.ui || {};
+  const { UserPicker, GroupPicker } = coreApi.ui;
   const scope = stateScope || pageScope(selection);
   const [stored, setStored, resetStored] = coreApi.usePageState(`cryoem.report.${scope}.draft`, EMPTY, isDraft);
   const [previewing, setPreviewing] = coreApi.usePageState(`cryoem.report.${scope}.preview`, false, v => typeof v === 'boolean');
@@ -519,26 +519,24 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
         return (
           <div key={sample.key} style={panelStyle}>
             <div style={headingStyle}>{sampleName(sample, index)}</div>
-            {UserPicker && GroupPicker && (
-              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                <div style={{ flex: '1 1 260px' }}>
-                  <UserPicker mode="single" includeNoLogin allowFreeText showUsername={false} label="Owner" placeholder="Choose a person…" disabled={locked}
-                    value={sample.owner_user_id || null} text={sample.owner_user_id ? '' : sample.owner_name}
-                    onChange={(id, user) => setSample(sample.key, s => ({
-                      owner_user_id: id || null,
-                      // cleared: the chosen person's name goes with them, a typed one stays
-                      owner_name: id ? ([user?.first_name, user?.last_name].filter(Boolean).join(' ') || user?.username || '') : (s.owner_user_id ? '' : s.owner_name)
-                    }))}
-                    onTextChange={text => setSample(sample.key, s => (s.owner_user_id && !text ? {} : { owner_name: text }))} />
-                </div>
-                <div style={{ flex: '1 1 220px' }}>
-                  <GroupPicker label="Group" allowEmpty allowFreeText disabled={locked}
-                    value={sample.group_id || null} text={sample.group_id ? '' : sample.group_name}
-                    onChange={(id, group) => setSample(sample.key, s => ({ group_id: id || null, group_name: id ? (group?.label || '') : (s.group_id ? '' : s.group_name) }))}
-                    onTextChange={text => setSample(sample.key, s => (s.group_id && !text ? {} : { group_name: text }))} />
-                </div>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+              <div style={{ flex: '1 1 260px' }}>
+                <UserPicker mode="single" includeNoLogin allowFreeText showUsername={false} label="Owner" placeholder="Choose a person…" disabled={locked}
+                  value={sample.owner_user_id || null} text={sample.owner_user_id ? '' : sample.owner_name}
+                  onChange={(id, user) => setSample(sample.key, s => ({
+                    owner_user_id: id || null,
+                    // cleared: the chosen person's name goes with them, a typed one stays
+                    owner_name: id ? ([user?.first_name, user?.last_name].filter(Boolean).join(' ') || user?.username || '') : (s.owner_user_id ? '' : s.owner_name)
+                  }))}
+                  onTextChange={text => setSample(sample.key, s => (s.owner_user_id && !text ? {} : { owner_name: text }))} />
               </div>
-            )}
+              <div style={{ flex: '1 1 220px' }}>
+                <GroupPicker label="Group" allowEmpty allowFreeText disabled={locked}
+                  value={sample.group_id || null} text={sample.group_id ? '' : sample.group_name}
+                  onChange={(id, group) => setSample(sample.key, s => ({ group_id: id || null, group_name: id ? (group?.label || '') : (s.group_id ? '' : s.group_name) }))}
+                  onTextChange={text => setSample(sample.key, s => (s.group_id && !text ? {} : { group_name: text }))} />
+              </div>
+            </div>
             <label style={labelStyle} htmlFor={`report-paragraph-${sample.key}`}><coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="paragraph">What happened (about one paragraph)</coreApi.ui.HelpTip></label>
             <textarea id={`report-paragraph-${sample.key}`} style={{ ...inputStyle, minHeight: '96px' }} value={sample.paragraph} maxLength={5000} disabled={locked}
               placeholder="How the collection and first processing went, with a few numbers. No biological interpretation."

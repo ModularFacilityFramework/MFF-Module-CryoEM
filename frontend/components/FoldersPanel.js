@@ -57,7 +57,7 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, reload, sc
   const [picking, setPicking] = coreApi.usePageState(`cryoem.${tab}.folders.picking`, false, [true, false]);
   const [message, setMessage] = useState(null);
   const [working, setWorking] = useState(false);
-  const Picker = coreApi.ui && coreApi.ui.ServerFolderPicker;
+  const { ServerFolderPicker: Picker } = coreApi.ui;
 
   const rows = added.map(f => ({ ...f, state: f.away ? `Not available: ${f.away}` : 'Added here' }));
   const table = coreApi.useSortedRows(rows, COLUMNS, { rememberAs: `cryoem.${tab}.folders`, defaultSort: null });
@@ -177,11 +177,10 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, reload, sc
         )}
         {canManage && (
           <div style={{ marginTop: '8px' }}>
-            <button type="button" style={styles.button} disabled={working || !Picker} onClick={browse}>Add folder</button>
-            {!Picker && <p style={styles.hint}>Choosing a folder needs MFF-core 0.1.244 or later.</p>}
+            <button type="button" style={styles.button} disabled={working} onClick={browse}>Add folder</button>
           </div>
         )}
-        {canManage && Picker && picking && (
+        {canManage && picking && (
           <Picker endpoint="/cryoem/server-folders" rememberAs={`cryoem.${tab}.addFolder`}
             title={PICK_TITLE[tab]}
             chooseLabel="Add this folder" onChoose={choose} onCancel={() => setPicking(false)} />
