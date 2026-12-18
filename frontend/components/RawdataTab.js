@@ -96,12 +96,7 @@ function RawdataTab({ coreApi, canManage, canExport }) {
   return (
     <div>
       <div className="mff-toolbar">
-        <div className="mff-tabs mff-subtabs" role="tablist">
-          {VIEWS.map(v => (
-            <button key={v.key} type="button" role="tab" className="mff-tab" aria-selected={view === v.key}
-              onClick={() => setView(v.key)}>{v.label}</button>
-          ))}
-        </div>
+        <coreApi.ui.Tabs subtabs tabs={VIEWS.map(v => ({ key: v.key, label: v.label }))} value={view} onChange={setView} label="Raw data" />
       </div>
       {problem && <div className="mff-error" role="alert">{problem}</div>}
       {data.scans.problem && (

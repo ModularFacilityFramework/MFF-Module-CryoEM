@@ -177,12 +177,7 @@ function EpuTab({ coreApi, canRun, onOpenDataset }) {
   return (
     <div>
       <div className="mff-toolbar">
-        <div className="mff-tabs mff-subtabs" role="tablist">
-          {VIEWS.map(v => (
-            <button key={v.key} type="button" role="tab" className="mff-tab" aria-selected={view === v.key}
-              onClick={() => setView(v.key)}>{v.label}</button>
-          ))}
-        </div>
+        <coreApi.ui.Tabs subtabs tabs={VIEWS.map(v => ({ key: v.key, label: v.label }))} value={view} onChange={setView} label="EPU import" />
       </div>
       {problem && <div className="mff-error" role="alert">{problem}</div>}
       {data.nucleo.problem && <div className="mff-warning">{datesInText(data.nucleo.problem)}</div>}

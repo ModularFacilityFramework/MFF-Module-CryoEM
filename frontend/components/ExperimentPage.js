@@ -117,11 +117,8 @@ function ExperimentPage({ coreApi, id, facilities, experiments, canManage, onClo
         <span className="mff-hint">{[facility && facility.name, experiment.microscope, dayRange(experiment, coreApi.dates)].filter(Boolean).join(' · ')}</span>
       </div>
       <div className="mff-toolbar">
-        <div className="mff-tabs mff-subtabs" role="tablist">
-          {subs.map(([key, label]) => (
-            <button key={key} type="button" role="tab" className="mff-tab" aria-selected={shownSub === key} onClick={() => { setSub(key); load(); }}>{label}</button>
-          ))}
-        </div>
+        <coreApi.ui.Tabs subtabs tabs={subs.map(([key, label]) => ({ key, label }))} value={shownSub}
+          onChange={key => { setSub(key); load(); }} label="Experiment" />
         <coreApi.ui.HelpIcon module="cryoem" page="experiments" anchor={shownSub} label={subs.find(s => s[0] === shownSub)[1]} />
       </div>
       {error && <div className="mff-error" role="alert">{error}</div>}

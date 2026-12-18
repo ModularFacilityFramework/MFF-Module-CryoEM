@@ -758,14 +758,8 @@ function CryosparcClassification({ coreApi }) {
         <h3 style={{ margin: 0, fontSize: '17px' }}>
           Classification <coreApi.ui.HelpIcon module="cryoem" page="cryosparc" anchor="classification" label="Classification" />
         </h3>
-        <div className="mff-tabs mff-subtabs" role="tablist" aria-label="What to classify">
-          {PARTS.map(p => (
-            <button key={p.key} type="button" role="tab" className="mff-tab" aria-selected={part === p.key}
-              onClick={() => { setPart(p.key); setActive(null); }}>
-              {p.label}{data ? ` (${p.key === 'projects' ? allProjects.length : allAccounts.length})` : ''}
-            </button>
-          ))}
-        </div>
+        <coreApi.ui.Tabs subtabs tabs={PARTS.map(p => ({ key: p.key, label: `${p.label}${data ? ` (${p.key === 'projects' ? allProjects.length : allAccounts.length})` : ''}` }))}
+          value={part} onChange={key => { setPart(key); setActive(null); }} label="What to classify" />
         <span style={{ flex: 1 }} />
         <span role="status" className="mff-hint">{reading ? 'Reading cryoSPARC…' : (data ? `Read ${coreApi.dates.formatDateTime(data.readAt)}.` : '')}</span>
         <button type="button" className="mff-btn" disabled={reading} onClick={() => load(true)}>Read again</button>
