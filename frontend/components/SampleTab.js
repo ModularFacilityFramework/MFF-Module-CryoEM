@@ -10,6 +10,7 @@ import {
   CreateTask, InfoNote, MoveField, NewRecordProject, ReadOnlyNote, WarningNote, WriteButton,
   inSelectedProject, isReadOnly, movedMessage, pageScope, refreshTabs, useEarlierDraft
 } from '../projects';
+import { useListSearch, hasWords } from '../listSearch';
 
 const SYMMETRY_OPTIONS = [
   'C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11', 'C12',
@@ -163,8 +164,8 @@ function SampleForm({ coreApi, selection, record, form, setForm, onSave, onCance
     setForm(f => ({ ...f, components: f.components.filter((_, i) => i !== index) }));
   }
 
-  return (
-    <div className="mff-box">
+  const body = (
+    <div>
       {error && <div className="mff-error">{error}</div>}
       <ReadOnlyNote record={record} />
 
@@ -260,11 +261,18 @@ function SampleForm({ coreApi, selection, record, form, setForm, onSave, onCance
           onChange={e => setForm(f => ({ ...f, tundra_expectation: e.target.value }))} />
       </Field>
 
-      <div style={{ marginTop: '16px' }}>
-        <WriteButton record={record} className="mff-btn mff-btn-primary" onClick={onSave} disabled={saving}>{saving ? 'Saving...' : 'Save'}</WriteButton>
-        <button type="button" className="mff-btn" onClick={onCancel} disabled={saving}>Cancel</button>
-      </div>
     </div>
+  );
+
+  // opens over the page; Cancel, x and Escape close it without saving
+  return (
+    <coreApi.ui.Dialog title={record ? `Change sample: ${record.acronym}` : 'New sample'} width={1100} onClose={() => { if (!saving) onCancel(); }}
+      actions={[
+        <button key="cancel" type="button" className="mff-btn" onClick={onCancel} disabled={saving}>{record || selection.canCreate ? 'Cancel' : 'Discard this draft'}</button>,
+        <WriteButton key="save" record={record} className="mff-btn mff-btn-primary" onClick={onSave} disabled={saving || (!record && !selection.canCreate)}>{saving ? 'Saving...' : 'Save'}</WriteButton>
+      ]}>
+      {record ? body : <CreateTask coreApi={coreApi} selection={selection}>{body}</CreateTask>}
+    </coreApi.ui.Dialog>
   );
 }
 
@@ -289,7 +297,9 @@ function SampleTab({ coreApi, selection }) {
   // the saved sample being edited (null for a new one)
   const record = typeof editing === 'number' && samples ? samples.find(s => s.id === editing) || null : null;
   const visible = (samples || []).filter(s => inSelectedProject(s, selection));
-  const table = coreApi.useSortedRows(visible, SAMPLE_COLUMNS, { rememberAs: 'cryoem.sample.samples', defaultSort: null });
+  const { words, box } = useListSearch(coreApi, `cryoem.sample.${scope}.search`, 'Search acronym, composition…', 'Search the samples');
+  const found = visible.filter(s => hasWords(words, s.acronym, s.composition_summary, s.nomenclature, s.stoichiometry_code, s.symmetry, LEFTOVER_LABELS[s.leftover_disposition]));
+  const table = coreApi.useSortedRows(found, SAMPLE_COLUMNS, { rememberAs: 'cryoem.sample.samples', defaultSort: null });
 
   function loadSamples() {
     api.get('/cryoem/samples')
@@ -364,31 +374,22 @@ function SampleTab({ coreApi, selection }) {
     <div>
       <WarningNote text={warning} />
       <InfoNote text={notice} />
-      {editing === null && (
-        <div style={{ marginBottom: '16px' }}>
-          <CreateTask coreApi={coreApi} selection={selection}>
-            <button type="button" className="mff-btn mff-btn-accent" onClick={startNew}>+ New Sample</button>
-          </CreateTask>
-        </div>
-      )}
+      <div className="mff-toolbar">
+        <CreateTask coreApi={coreApi} selection={selection}>
+          <button type="button" className="mff-btn mff-btn-accent" onClick={startNew}>+ New Sample</button>
+        </CreateTask>
+        {box}
+      </div>
 
       {editing === 'new' && (
-        <div>
-          <CreateTask coreApi={coreApi} selection={selection}>
-            <SampleForm coreApi={coreApi} selection={selection} record={null} form={form} setForm={setForm} onSave={handleSave} onCancel={cancelEdit} saving={saving} error={formError} />
-          </CreateTask>
-          {!selection.canCreate && (
-            // outside the greyed form, so an old draft can still be thrown away
-            <div style={{ marginBottom: '16px' }}><button type="button" className="mff-btn" onClick={cancelEdit}>Discard this draft</button></div>
-          )}
-        </div>
+        <SampleForm coreApi={coreApi} selection={selection} record={null} form={form} setForm={setForm} onSave={handleSave} onCancel={cancelEdit} saving={saving} error={formError} />
       )}
-      {typeof editing === 'number' && (
+      {typeof editing === 'number' && record && (
         <SampleForm coreApi={coreApi} selection={selection} record={record} form={form} setForm={setForm} onSave={handleSave} onCancel={cancelEdit} saving={saving} error={formError} />
       )}
 
-      {visible.length === 0 ? (
-        <div className="mff-empty">{selection.isTemplate ? 'No samples from before projects.' : 'No samples in this project yet.'}</div>
+      {found.length === 0 ? (
+        <div className="mff-empty">{visible.length ? 'No sample matches the search.' : (selection.isTemplate ? 'No samples from before projects.' : 'No samples in this project yet.')}</div>
       ) : (
         <div className="mff-table-wrap">
           <table className="mff-table">

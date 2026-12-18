@@ -110,31 +110,26 @@ function EditRow({ coreApi, dataset, draft, setDraft, api, reload }) {
       </div>
     );
   };
+  const cancel = () => setDraft(null);
   return (
-    <tr>
-      <td colSpan={WIDTH} style={{ backgroundColor: 'var(--surface-alt)' }}>
-        <form onSubmit={submit} aria-label={`Correct ${dataset.name}`}>
-          <div style={{ marginBottom: '6px' }}><span className="mff-mono mff-meta">{dataset.path}</span></div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', maxWidth: '760px', fontSize: '12px' }}>
-            {field('place', 'Place', dataset.guess.place, '140px', { maxLength: 200 })}
-            {field('sample', 'Sample', dataset.guess.sample, '220px', { maxLength: 255 })}
-            {dateBox()}
-            {field('year', 'Year', dataset.guess.year ? `${dataset.guess.year} (year folder)` : 'no year folder', '90px',
-              { maxLength: 4, inputMode: 'numeric' })}
-          </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
-            <button type="submit" className="mff-btn mff-btn-primary" disabled={saving}>Save</button>
-            {dataset.edited && (
-              <button type="button" className="mff-btn mff-btn-small" disabled={saving} onClick={() => save({ reset: true })}>
-                Back to the guess
-              </button>
-            )}
-            <button type="button" className="mff-btn mff-btn-small" onClick={() => setDraft(null)}>Cancel</button>
-          </div>
-          {problem && <div className="mff-error" style={{ marginTop: '8px' }} role="alert">{problem}</div>}
-        </form>
-      </td>
-    </tr>
+    <coreApi.ui.Dialog title={`Correct ${dataset.name}`} width={820} onClose={cancel}
+      actions={[
+        ...(dataset.edited ? [<button key="back" type="button" className="mff-btn" disabled={saving} onClick={() => save({ reset: true })}>Back to the guess</button>] : []),
+        <button key="cancel" type="button" className="mff-btn" onClick={cancel}>Cancel</button>,
+        <button key="save" type="button" className="mff-btn mff-btn-primary" disabled={saving} onClick={submit}>Save</button>
+      ]}>
+      <form onSubmit={submit} aria-label={`Correct ${dataset.name}`}>
+        <div style={{ marginBottom: '6px' }}><span className="mff-mono mff-meta">{dataset.path}</span></div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', fontSize: '12px' }}>
+          {field('place', 'Place', dataset.guess.place, '140px', { maxLength: 200 })}
+          {field('sample', 'Sample', dataset.guess.sample, '220px', { maxLength: 255 })}
+          {dateBox()}
+          {field('year', 'Year', dataset.guess.year ? `${dataset.guess.year} (year folder)` : 'no year folder', '90px',
+            { maxLength: 4, inputMode: 'numeric' })}
+        </div>
+        {problem && <div className="mff-error" style={{ marginTop: '8px' }} role="alert">{problem}</div>}
+      </form>
+    </coreApi.ui.Dialog>
   );
 }
 
@@ -241,8 +236,8 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
   const yearName = key => (key === NO_YEAR ? 'Year not recognised' : key);
   const toggle = key => setFolded(folded.includes(key) ? folded.filter(k => k !== key) : [...folded, key]);
 
-  const edit = d => setDraft(draft && draft.id === d.id ? null
-    : { id: d.id, year: d.year === null ? '' : String(d.year), place: d.place, sample: d.sample, date: coreApi.dates.formatDate(d.date) });
+  const editing = draft ? data.datasets.find(d => d.id === draft.id) : null;
+  const edit = d => setDraft({ id: d.id, year: d.year === null ? '' : String(d.year), place: d.place, sample: d.sample, date: coreApi.dates.formatDate(d.date) });
 
   if (!data.datasets.length) {
     return (
@@ -304,9 +299,6 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
                     <DatasetRow coreApi={coreApi} dataset={d} kinds={data.kinds} canManage={canManage} withExports={withExports}
                       onOpen={() => onOpen(d.id, null)} onEdit={() => edit(d)}
                       onExport={onExport ? () => onExport(d.id) : null} />
-                    {canManage && draft && draft.id === d.id && (
-                      <EditRow coreApi={coreApi} dataset={d} draft={draft} setDraft={setDraft} api={coreApi.api} reload={reload} />
-                    )}
                   </React.Fragment>
                 ))}
               </tbody>
@@ -315,6 +307,9 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
         </table>
       </div>
       {!shown.length && <div className="mff-hint">No dataset matches the filters.</div>}
+      {canManage && editing && (
+        <EditRow coreApi={coreApi} dataset={editing} draft={draft} setDraft={setDraft} api={coreApi.api} reload={reload} />
+      )}
     </div>
   );
 }

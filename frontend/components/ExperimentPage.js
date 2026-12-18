@@ -7,7 +7,7 @@ import ExperimentShipping from './ExperimentShipping';
 import ExperimentData from './ExperimentData';
 import ExperimentResults from './ExperimentResults';
 import ExperimentMethods from './ExperimentMethods';
-import { dayRange, experimentName, isStale, messageOf } from '../experimentFormat';
+import { dayRange, experimentName, isStale, messageOf, wordOf, STATUSES } from '../experimentFormat';
 
 const SUBS = [['summary', 'Summary'], ['samples', 'Samples'], ['forms', 'Forms'], ['shipping', 'Shipping'], ['data', 'Data'], ['results', 'Results'], ['methods', 'Methods']];
 // facility-specific parts show where the facility uses them, or where one is
@@ -27,7 +27,7 @@ function Summary({ coreApi, data, facilities, canManage, onChanged, onReload, on
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   // a viewer sees what is saved
-  const draft = (canManage && stored) || draftOf(experiment);
+  const draft = stored || draftOf(experiment);
   const change = patch => { setSaved(false); setStored({ ...draft, ...patch }); };
   const newer = !!stored && stored.version !== experiment.version;
 
@@ -46,22 +46,42 @@ function Summary({ coreApi, data, facilities, canManage, onChanged, onReload, on
       .catch(err => setError(messageOf(err)));
   }
 
+  const facility = facilities.find(f => f.id === Number(experiment.facility_id));
+  const facts = [
+    ['Facility', facility ? facility.name : ''], ['Visit or proposal number', experiment.visit], ['Title', experiment.title],
+    ['Start', coreApi.dates.formatDateTime(experiment.start_at)], ['End', coreApi.dates.formatDateTime(experiment.end_at)],
+    ['Microscope', experiment.microscope], ['Led by', experiment.led_by], ['Status', wordOf(STATUSES, experiment.status)], ['Notes', experiment.notes]
+  ];
+  const cancel = () => { reset(); setError(''); };
+
   return (
     <div>
       {missing.length > 0 && experiment.status !== 'closed' && (
         <div className="mff-note" data-missing="">Still missing: <ul style={{ margin: '4px 0 0' }}>{missing.map(m => <li key={m}>{m}</li>)}</ul></div>
       )}
-      <ExperimentForm coreApi={coreApi} draft={draft} facilities={facilities} locked={!canManage} onChange={change}
-        onBad={(key, value) => setBad(all => ({ ...all, [key]: value }))} />
-      {error && <div className="mff-error" role="alert">{error}</div>}
       {canManage && (
         <div className="mff-toolbar">
-          <button type="button" className="mff-btn mff-btn-primary" disabled={busy || !stored} onClick={save}>Save</button>
-          {stored && <button type="button" className="mff-btn mff-btn-small" onClick={() => { reset(); setError(''); }}>{newer ? 'Load the saved one' : 'Undo changes'}</button>}
+          <button type="button" className="mff-btn mff-btn-primary" onClick={() => { setError(''); setStored(draftOf(experiment)); }}>Edit</button>
           {saved && !stored && <span className="mff-hint" role="status">Saved</span>}
           <span style={{ flex: 1 }} />
           <button type="button" className="mff-btn mff-btn-small" style={{ color: 'var(--danger)' }} onClick={remove}>Delete experiment</button>
         </div>
+      )}
+      <dl className="mff-facts">
+        {facts.map(([label, value]) => <React.Fragment key={label}><dt>{label}</dt><dd>{value || ''}</dd></React.Fragment>)}
+      </dl>
+      {error && !stored && <div className="mff-error" role="alert">{error}</div>}
+      {canManage && stored && (
+        <coreApi.ui.Dialog title="Change experiment" width={760} onClose={cancel}
+          actions={[
+            ...(newer ? [<button key="load" type="button" className="mff-btn" onClick={() => setStored(draftOf(experiment))}>Load the saved one</button>] : []),
+            <button key="cancel" type="button" className="mff-btn" onClick={cancel}>Cancel</button>,
+            <button key="save" type="button" className="mff-btn mff-btn-primary" disabled={busy} onClick={save}>Save</button>
+          ]}>
+          <ExperimentForm coreApi={coreApi} draft={draft} facilities={facilities} onChange={change}
+            onBad={(key, value) => setBad(all => ({ ...all, [key]: value }))} />
+          {error && <div className="mff-error" role="alert">{error}</div>}
+        </coreApi.ui.Dialog>
       )}
       <div className="mff-hint">Created by {experiment.owner_name || 'someone no longer listed'} on {coreApi.dates.formatDateTime(experiment.created_at)}.</div>
     </div>

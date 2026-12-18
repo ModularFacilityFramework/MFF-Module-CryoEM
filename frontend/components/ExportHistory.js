@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import { errorText } from '../cryosparcFeed';
 import { formatNumber } from '../cryosparcFormat';
 import { Head, Badge, row, datesInText } from './ExportParts';
+import { useListSearch, hasWords } from '../listSearch';
 
 const COLUMNS = {
   asked: { value: e => e.createdAt, type: 'date' },
@@ -222,13 +223,18 @@ function One({ coreApi, item, onChanged }) {
 
 //   open, setOpen   the export chosen to be open; 0 for none, null for no choice
 function ExportHistory({ coreApi, exports: list, onChanged, open, setOpen }) {
-  const table = coreApi.useSortedRows(list, COLUMNS, { rememberAs: 'cryoem.rawdata.export.history', defaultSort: null });
+  const { words, box } = useListSearch(coreApi, 'cryoem.rawdata.export.historySearch', 'Search person, project, state…', 'Search the exports');
+  const found = list.filter(e => hasWords(words, e.createdByName, e.state.label, e.projectUid, e.workspaceUid, coreApi.dates.formatDateTime(e.createdAt)));
+  const table = coreApi.useSortedRows(found, COLUMNS, { rememberAs: 'cryoem.rawdata.export.history', defaultSort: null });
   // the one chosen; with no choice, or one that is gone, an unfinished one, else
   // one whose project MFF did not share
   const shown = open === 0 || list.some(e => e.id === open) ? open
     : (list.find(e => ['creating', 'stopped', 'unknown'].includes(e.status)) ||
       list.find(e => e.sharing && e.sharing.state === 'held') || (list[0] && list[0].status === 'failed' ? list[0] : {})).id;
   return (
+    <div>
+    <div className="mff-toolbar">{box}</div>
+    {!found.length && <div className="mff-hint">No export matches the search.</div>}
     <div className="mff-table-wrap">
       <table className="mff-table" style={{ minWidth: '520px' }}>
         <thead>
@@ -273,6 +279,7 @@ function ExportHistory({ coreApi, exports: list, onChanged, open, setOpen }) {
           ))}
         </tbody>
       </table>
+    </div>
     </div>
   );
 }

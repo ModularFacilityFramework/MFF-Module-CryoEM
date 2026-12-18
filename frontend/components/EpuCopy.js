@@ -62,8 +62,12 @@ function EpuCopy({ coreApi, folder, source, destinations, draft, patch, onClose,
   };
 
   return (
-    <div className="mff-box" style={{ backgroundColor: 'var(--surface-alt)' }} role="group" aria-label={`Copy ${folder.name}`}>
-      <h4 className="mff-box-title">Copy from EPU: {folder.name} <coreApi.ui.HelpIcon module="cryoem" page="epu" anchor="what-to-do" label="Copy from EPU" /></h4>
+    <coreApi.ui.Dialog title={`Copy from EPU: ${folder.name}`} width={760} onClose={onClose}
+      actions={[
+        <button key="close" type="button" className="mff-btn" onClick={onClose}>Cancel</button>,
+        <button key="copy" type="button" className="mff-btn mff-btn-primary" disabled={working || !dest || nothing} onClick={send}>Copy</button>
+      ]}>
+      <div className="mff-hint"><coreApi.ui.HelpIcon module="cryoem" page="epu" anchor="what-to-do" label="Copy from EPU" /></div>
       {problem && <div className="mff-error" role="alert">{problem}</div>}
       {!options && <div className="mff-hint">Looking up what the import found…</div>}
       {options && (
@@ -104,11 +108,7 @@ function EpuCopy({ coreApi, folder, source, destinations, draft, patch, onClose,
           <label><input type="checkbox" checked={form.dryRun} onChange={e => patch({ dryRun: e.target.checked })} /> <coreApi.ui.HelpTip module="cryoem" tab="epu" tipKey="dry_run">Dry run (copies nothing)</coreApi.ui.HelpTip></label>
         </div>
       )}
-      <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-        <button type="button" className="mff-btn mff-btn-primary" disabled={working || !dest || nothing} onClick={send}>Copy</button>
-        <button type="button" className="mff-btn mff-btn-small" onClick={onClose}>Close</button>
-      </div>
-    </div>
+    </coreApi.ui.Dialog>
   );
 }
 

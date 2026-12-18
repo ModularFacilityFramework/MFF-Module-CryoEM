@@ -22,6 +22,7 @@ function ExperimentFacilities({ coreApi, facilities, onSaved, onReload }) {
   const [busy, setBusy] = useState(false);
   const table = coreApi.useSortedRows(facilities, COLUMNS, { rememberAs: 'cryoem.experiments.facilities', defaultSort: null });
   const change = patch => setDraft({ ...draft, ...patch });
+  const cancel = () => { setDraft(null); setError(''); };
   const edit = f => { setError(''); setDraft({ ...EMPTY, ...f, microscopes: f.microscopes.join('\n') }); };
 
   function save() {
@@ -68,9 +69,15 @@ function ExperimentFacilities({ coreApi, facilities, onSaved, onReload }) {
           </tbody>
         </table>
       </div>
-      {!draft && <button type="button" className="mff-btn mff-btn-small" style={{ marginTop: '8px' }} onClick={() => { setError(''); setDraft(EMPTY); }}>+ Add facility</button>}
+      <button type="button" className="mff-btn mff-btn-small" style={{ marginTop: '8px' }} onClick={() => { setError(''); setDraft(EMPTY); }}>+ Add facility</button>
       {draft && (
-        <div style={{ marginTop: '10px', maxWidth: '640px' }}>
+        <coreApi.ui.Dialog title={draft.id ? 'Change facility' : 'Add facility'} width={680} onClose={cancel}
+          actions={[
+            ...(current && current.version !== draft.version
+              ? [<button key="load" type="button" className="mff-btn" onClick={() => edit(current)}>Load the saved one</button>] : []),
+            <button key="cancel" type="button" className="mff-btn" onClick={cancel}>Cancel</button>,
+            <button key="save" type="button" className="mff-btn mff-btn-primary" disabled={busy} onClick={save}>{draft.id ? 'Save facility' : 'Add facility'}</button>
+          ]}>
           <label className="mff-label" htmlFor="facility-name">Name</label>
           <input id="facility-name" className="mff-input mff-input-block" value={draft.name} onChange={e => change({ name: e.target.value })} />
           <label className="mff-label" htmlFor="facility-microscopes">Microscopes, one per line</label>
@@ -83,12 +90,7 @@ function ExperimentFacilities({ coreApi, facilities, onSaved, onReload }) {
           <div style={{ marginBottom: '8px' }}>{USES.map(([key, label]) => tick(key, `Uses the ${label}`))}</div>
           {draft.id && <div style={{ marginBottom: '8px' }}>{tick('retired', 'Retired (not offered for new experiments)')}</div>}
           {error && <div className="mff-error" role="alert">{error}</div>}
-          <button type="button" className="mff-btn mff-btn-primary" disabled={busy} onClick={save}>{draft.id ? 'Save facility' : 'Add facility'}</button>{' '}
-          <button type="button" className="mff-btn mff-btn-small" onClick={() => { setDraft(null); setError(''); }}>Cancel</button>
-          {current && current.version !== draft.version && (
-            <>{' '}<button type="button" className="mff-btn mff-btn-small" onClick={() => edit(current)}>Load the saved one</button></>
-          )}
-        </div>
+        </coreApi.ui.Dialog>
       )}
     </div>
   );

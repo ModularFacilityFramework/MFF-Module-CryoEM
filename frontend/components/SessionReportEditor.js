@@ -374,10 +374,10 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
 
   if (!ready) {
     return (
-      <div className="mff-box">
+      <coreApi.ui.Dialog title="Session report" width={560} onClose={close}
+        actions={[<button key="close" type="button" className="mff-btn" onClick={close}>Close</button>]}>
         {error ? <div className="mff-error">{error}</div> : <div>Loading...</div>}
-        <button type="button" className="mff-btn" onClick={close}>Close</button>
-      </div>
+      </coreApi.ui.Dialog>
     );
   }
 
@@ -557,12 +557,16 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
     </div>
   );
 
-  if (editing !== 'new') return form;
+  // the editor is a dialog over the page it was opened from; x, Escape and Close leave that page as it was
   return (
-    <div>
-      <CreateTask coreApi={coreApi} selection={selection}>{form}</CreateTask>
-      {newLocked && <button type="button" className="mff-btn" onClick={close}>Discard this draft</button>}
-    </div>
+    <coreApi.ui.Dialog title={editing === 'new' ? 'New session report' : 'Session report'} width={1400} onClose={close}>
+      {editing !== 'new' ? form : (
+        <div>
+          <CreateTask coreApi={coreApi} selection={selection}>{form}</CreateTask>
+          {newLocked && <button type="button" className="mff-btn" onClick={close}>Discard this draft</button>}
+        </div>
+      )}
+    </coreApi.ui.Dialog>
   );
 }
 

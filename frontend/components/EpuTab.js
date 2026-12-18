@@ -11,6 +11,7 @@ import React, { useRef, useState } from 'react';
 import FoldersPanel from './FoldersPanel';
 import EpuCopy from './EpuCopy';
 import { useEpu } from '../epuFeed';
+import { useListSearch, hasWords } from '../listSearch';
 import { errorText } from '../cryosparcFeed';
 import { formatBytes, formatNumber } from '../cryosparcFormat';
 import { FOLDER_STATES, stateChip, recordLine, recordDetail, latestOf, copyableImport, runningJob } from '../epuFormat';
@@ -85,9 +86,14 @@ function HistoryReader({ coreApi, reload }) {
 }
 
 function PastEvents({ coreApi, past }) {
-  const table = coreApi.useSortedRows(past, PAST_COLUMNS, { rememberAs: 'cryoem.epu.past', defaultSort: null });
+  const { words, box } = useListSearch(coreApi, 'cryoem.epu.pastSearch', 'Search folder, kind, state…', 'Search the past events');
+  const found = past.filter(r => hasWords(words, r.kind, r.sourcePath, r.state));
+  const table = coreApi.useSortedRows(found, PAST_COLUMNS, { rememberAs: 'cryoem.epu.past', defaultSort: null });
   if (!past.length) return <p className="mff-hint">No past event is left without a folder.</p>;
   return (
+    <>
+    <div className="mff-toolbar">{box}</div>
+    {!found.length && <p className="mff-hint">No past event matches the search.</p>}
     <div className="mff-table-wrap">
       <table className="mff-table">
         <thead>
@@ -112,6 +118,7 @@ function PastEvents({ coreApi, past }) {
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 

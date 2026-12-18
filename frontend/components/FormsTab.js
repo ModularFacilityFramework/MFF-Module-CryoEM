@@ -61,7 +61,7 @@ function FormsList({ coreApi, selection, proposals, reports, reportsError, propo
       {reportsError && <div className="mff-error" role="alert">{reportsError}</div>}
       <div className="mff-toolbar">
         <CreateTask coreApi={coreApi} selection={selection}>
-          <button type="button" className="mff-btn mff-btn-accent" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>+ New form</button>
+          <button type="button" className="mff-btn mff-btn-accent" onClick={() => setChoosing(true)}>+ New form</button>
         </CreateTask>
         <select className="mff-input" value={typeFilter} onChange={e => setTypeFilter(e.target.value)} aria-label="Type of form">
           <option value="all">All types</option>
@@ -72,14 +72,17 @@ function FormsList({ coreApi, selection, proposals, reports, reportsError, propo
         <coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="new_form" />
       </div>
       {choosing && selection.canCreate !== false && (
-        <div className="mff-box" role="group" aria-label="Type of the new form">
-          {Object.entries(TYPES).map(([key, type]) => (
-            <button key={key} type="button" className="mff-btn" style={{ display: 'block', width: '100%', textAlign: 'left', marginBottom: '6px' }} onClick={() => start(key)}>
-              <strong>{type.label}</strong>
-              <div className="mff-hint">{type.about}</div>
-            </button>
-          ))}
-        </div>
+        <coreApi.ui.Dialog title="New form" width={520} onClose={() => setChoosing(false)}
+          actions={[<button key="cancel" type="button" className="mff-btn" onClick={() => setChoosing(false)}>Cancel</button>]}>
+          <div role="group" aria-label="Type of the new form">
+            {Object.entries(TYPES).map(([key, type]) => (
+              <button key={key} type="button" className="mff-btn" style={{ display: 'block', width: '100%', textAlign: 'left', marginBottom: '6px' }} onClick={() => start(key)}>
+                <strong>{type.label}</strong>
+                <div className="mff-hint">{type.about}</div>
+              </button>
+            ))}
+          </div>
+        </coreApi.ui.Dialog>
       )}
       {table.rows.length === 0 ? (
         <div className="mff-empty">
@@ -147,10 +150,6 @@ function FormsTab({ coreApi, selection }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, reportOpen]);
 
-  if (reportOpen !== null) {
-    return <SessionReportEditor coreApi={coreApi} selection={selection} editing={reportOpen} setEditing={setReportOpen} />;
-  }
-
   function removeReport(record) {
     if (!window.confirm(`Delete the session report "${record.shown_title}" with its pictures?`)) return;
     api.delete(`/cryoem/session-reports/${record.id}`)
@@ -167,11 +166,14 @@ function FormsTab({ coreApi, selection }) {
   }
 
   return (
-    <ProposalTab coreApi={coreApi} selection={selection} list={proposal => (
-      <FormsList coreApi={coreApi} selection={selection} proposals={proposal.proposals} reports={reports} reportsError={reportsError}
-        proposal={proposal} openReport={setReportOpen} newReport={() => setReportOpen('new')}
-        removeReport={removeReport} exportReport={exportReport} busy={busy} />
-    )} />
+    <>
+      <ProposalTab coreApi={coreApi} selection={selection} list={proposal => (
+        <FormsList coreApi={coreApi} selection={selection} proposals={proposal.proposals} reports={reports} reportsError={reportsError}
+          proposal={proposal} openReport={setReportOpen} newReport={() => setReportOpen('new')}
+          removeReport={removeReport} exportReport={exportReport} busy={busy} />
+      )} />
+      {reportOpen !== null && <SessionReportEditor coreApi={coreApi} selection={selection} editing={reportOpen} setEditing={setReportOpen} />}
+    </>
   );
 }
 

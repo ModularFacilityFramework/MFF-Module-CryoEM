@@ -2,6 +2,7 @@
 // sample is in which puck and slot. Left empty where nothing travels.
 import React, { useState } from 'react';
 import { Day } from './When';
+import { useListSearch, hasWords } from '../listSearch';
 import { DECISIONS, wordOf, isStale, messageOf } from '../experimentFormat';
 
 const DAYS = [['sent_on', 'Sent'], ['arrived_on', 'Arrived'], ['returned_on', 'Returned']];
@@ -62,7 +63,9 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
     const parcel = shipments.find(s => s.id === Number(place.shipment_id));
     return { ...l, parcel: parcel ? parcel.label : '', place };
   });
-  const placeTable = coreApi.useSortedRows(travelling, PLACE_COLUMNS, { rememberAs: 'cryoem.experiments.places', defaultSort: null });
+  const { words, box } = useListSearch(coreApi, `cryoem.experiments.placeSearch.${experiment.id}`, 'Search sample, parcel, puck…', 'Search the samples in parcels');
+  const foundPlaces = travelling.filter(l => hasWords(words, l.name, wordOf(DECISIONS, l.decision), l.parcel, l.place.puck, l.place.slot));
+  const placeTable = coreApi.useSortedRows(foundPlaces, PLACE_COLUMNS, { rememberAs: 'cryoem.experiments.places', defaultSort: null });
   const changed = travelling.filter(l => !samePlace(l.place, placeOf(l)));
   const taken = travelling.filter(l => l.place.puck && l.place.slot)
     .map(l => `${l.place.shipment_id}|${l.place.puck.trim().toLowerCase()}|${l.place.slot.trim().toLowerCase()}`);
@@ -100,12 +103,18 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
 
   return (
     <div>
-      {error && <div className="mff-error" role="alert">{error}</div>}
+      {error && !draft && <div className="mff-error" role="alert">{error}</div>}
       <div className="mff-box">
         <h4 className="mff-box-title">Parcels and dewars</h4>
-        {canManage && !draft && <div className="mff-toolbar"><button type="button" className="mff-btn mff-btn-primary" onClick={() => open(null)}>+ Add parcel or dewar</button></div>}
+        {canManage && <div className="mff-toolbar"><button type="button" className="mff-btn mff-btn-primary" onClick={() => open(null)}>+ Add parcel or dewar</button></div>}
         {draft && (
-          <div>
+          <coreApi.ui.Dialog title={draft.id === 'new' ? 'Add parcel or dewar' : 'Change parcel or dewar'} width={760} onClose={() => { reset(); setError(''); }}
+            actions={[
+              ...(current ? [<button key="remove" type="button" className="mff-btn mff-btn-danger" onClick={removeParcel}>Remove parcel</button>] : []),
+              ...(newer ? [<button key="load" type="button" className="mff-btn" onClick={() => open(current)}>Load the saved one</button>] : []),
+              <button key="cancel" type="button" className="mff-btn" onClick={() => { reset(); setError(''); }}>Cancel</button>,
+              <button key="save" type="button" className="mff-btn mff-btn-primary" disabled={busy} onClick={saveParcel}>{draft.id === 'new' ? 'Add' : 'Save'}</button>
+            ]}>
             <div style={gridStyle}>
               {text('label', 'Label')}
               {DAYS.map(([key, label]) => (
@@ -122,13 +131,8 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
                 <textarea id="parcel-notes" className="mff-input mff-input-block" style={{ minHeight: '50px' }} value={draft.notes} onChange={e => change({ notes: e.target.value })} />
               </div>
             </div>
-            <div className="mff-toolbar">
-              <button type="button" className="mff-btn mff-btn-primary" disabled={busy} onClick={saveParcel}>{draft.id === 'new' ? 'Add' : 'Save'}</button>
-              <button type="button" className="mff-btn mff-btn-small" onClick={() => { reset(); setError(''); }}>{newer ? 'Load the saved one' : 'Cancel'}</button>
-              <span style={{ flex: 1 }} />
-              {current && <button type="button" className="mff-btn mff-btn-small" style={{ color: 'var(--danger)' }} onClick={removeParcel}>Remove parcel</button>}
-            </div>
-          </div>
+            {error && <div className="mff-error" role="alert">{error}</div>}
+          </coreApi.ui.Dialog>
         )}
         {!shipments.length ? <div className="mff-hint">Nothing is being sent. Leave this empty if nothing travels.</div> : (
           <div className="mff-table-wrap">
@@ -160,6 +164,8 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
         <h4 className="mff-box-title">Which sample is where</h4>
         {!travelling.length ? <div className="mff-hint">Add samples first, on the Samples sub-tab.</div> : (
           <>
+            <div className="mff-toolbar">{box}</div>
+            {!foundPlaces.length && <div className="mff-hint">No sample matches the search.</div>}
             <div className="mff-table-wrap">
               <table className="mff-table" aria-label="Which sample is where">
                 <thead>

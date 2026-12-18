@@ -2,6 +2,7 @@
 // a person chose, with the figures read from cryoSPARC.
 import React, { useCallback, useEffect, useState } from 'react';
 import { messageOf } from '../experimentFormat';
+import { useListSearch, hasWords } from '../listSearch';
 
 const figure = (d, key) => (d.chosen && d.chosen.figures[key] !== undefined && d.chosen.figures[key] !== null ? d.chosen.figures[key] : '');
 const where = d => (d.chosen ? [d.chosen.project, d.chosen.workspace, d.chosen.job].filter(Boolean).join(' ') : '');
@@ -79,7 +80,8 @@ function ExperimentResults({ coreApi, data, canManage }) {
   const [changing, setChanging] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const table = coreApi.useSortedRows((shown && shown.datasets) || [], COLUMNS, { rememberAs: 'cryoem.experiments.results', defaultSort: null });
+  const { words, box } = useListSearch(coreApi, `cryoem.experiments.resultSearch.${data.experiment.id}`, 'Search dataset, sample…', 'Search the datasets');
+  const table = coreApi.useSortedRows(((shown && shown.datasets) || []).filter(d => hasWords(words, d.label, d.sample)), COLUMNS, { rememberAs: 'cryoem.experiments.results', defaultSort: null });
 
   const load = useCallback(() => coreApi.api.get(`${base}/results`)
     .then(res => { setShown(res.data); setError(''); })
@@ -94,9 +96,10 @@ function ExperimentResults({ coreApi, data, canManage }) {
       .finally(() => setBusy(false));
   };
 
+  const openData = shown && shown.datasets.find(d => d.id === openId);
   if (!shown) return error ? <div className="mff-error" role="alert">{error}</div> : <div className="mff-hint">Loading…</div>;
 
-  function panel(d) {
+  function panel(d, onClose) {
     const url = `${base}/datasets/${d.id}`;
     const picked = picks[d.id] || { project: (d.chosen && d.chosen.project) || (d.exports[0] && d.exports[0].project) || '', job: '' };
     const choose = () => act(coreApi.api.put(`${url}/final`, picked, { timeout: 180000 }), () => {
@@ -105,7 +108,8 @@ function ExperimentResults({ coreApi, data, canManage }) {
     });
     const c = d.chosen;
     return (
-      <div>
+      <coreApi.ui.Dialog title={`Final job: ${d.label}`} width={900} onClose={onClose}
+        actions={[<button key="close" type="button" className="mff-btn" onClick={onClose}>Close</button>]}>
         {c && (
           <div>
             <div className="mff-toolbar">
@@ -142,14 +146,16 @@ function ExperimentResults({ coreApi, data, canManage }) {
             onPick={next => setPicks(all => ({ ...all, [d.id]: next }))} />
         )}
         {!canManage && !c && <div className="mff-hint">No final job is chosen yet.</div>}
-      </div>
+        {error && <div className="mff-error" role="alert">{error}</div>}
+      </coreApi.ui.Dialog>
     );
   }
 
   return (
     <div>
-      {error && <div className="mff-error" role="alert">{error}</div>}
-      {!shown.datasets.length ? <div className="mff-hint">Add the datasets first, on the Data sub-tab.</div> : (
+      <div className="mff-toolbar">{box}</div>
+      {error && openId === null && <div className="mff-error" role="alert">{error}</div>}
+      {!shown.datasets.length ? <div className="mff-hint">Add the datasets first, on the Data sub-tab.</div> : !table.rows.length ? <div className="mff-hint">No dataset matches the search.</div> : (
         <div className="mff-table-wrap">
           <table className="mff-table" aria-label="Results">
             <thead>
@@ -164,8 +170,7 @@ function ExperimentResults({ coreApi, data, canManage }) {
             </thead>
             <tbody>
               {table.rows.map(d => (
-                <React.Fragment key={d.id}>
-                  <tr>
+                  <tr key={d.id}>
                     <td>{d.can_see ? d.label : 'A dataset'}</td>
                     <td>{d.sample}</td>
                     <td>{d.can_see ? where(d) : (d.chosen_there ? 'Chosen' : '')}</td>
@@ -174,20 +179,18 @@ function ExperimentResults({ coreApi, data, canManage }) {
                     <td className="mff-num">{figure(d, 'micrographs')}</td>
                     <td>
                       {d.can_see && (
-                        <button type="button" className="mff-btn mff-btn-small" aria-expanded={openId === d.id}
-                          onClick={() => { setOpenId(openId === d.id ? null : d.id); setChanging(false); setError(''); }}>
-                          {openId === d.id ? 'Close' : 'Details'}
+                        <button type="button" className="mff-btn mff-btn-small" onClick={() => { setOpenId(d.id); setChanging(false); setError(''); }}>
+                          {canManage ? 'Edit' : 'Details'}
                         </button>
                       )}
                     </td>
                   </tr>
-                  {openId === d.id && d.can_see && <tr><td style={{ backgroundColor: 'var(--surface-alt)' }} colSpan={HEADS.length + 1}>{panel(d)}</td></tr>}
-                </React.Fragment>
               ))}
             </tbody>
           </table>
         </div>
       )}
+      {openData && openData.can_see && panel(openData, () => { setOpenId(null); setChanging(false); })}
     </div>
   );
 }

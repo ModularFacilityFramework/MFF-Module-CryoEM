@@ -60,6 +60,8 @@ function ExperimentsTab({ coreApi, canManage }) {
     return <ExperimentPage coreApi={coreApi} id={open} facilities={facilities} experiments={all} canManage={canManage} onClose={close} />;
   }
 
+  function cancel() { setDraft(null); setFormError(''); }
+
   function create() {
     if (Object.values(bad).some(Boolean)) { setFormError('A date is not complete.'); return; }
     setBusy(true);
@@ -73,7 +75,7 @@ function ExperimentsTab({ coreApi, canManage }) {
     <div>
       {error && <div className="mff-error" role="alert">{error}</div>}
       <div className="mff-toolbar">
-        {canManage && <button type="button" className="mff-btn mff-btn-primary" onClick={() => { setFormError(''); setDraft(draft ? null : { ...EMPTY_EXPERIMENT }); }} aria-expanded={!!draft}>+ New experiment</button>}
+        {canManage && <button type="button" className="mff-btn mff-btn-primary" onClick={() => { setFormError(''); setDraft({ ...EMPTY_EXPERIMENT }); }}>+ New experiment</button>}
         <input className="mff-input" style={{ width: '240px' }} type="search" value={search} placeholder="Search visit, title, person…"
           aria-label="Search the experiments" onChange={e => setSearch(e.target.value)} />
         <select className="mff-input" value={chosen} aria-label="Facility" onChange={e => setFacility(e.target.value)}>
@@ -90,14 +92,15 @@ function ExperimentsTab({ coreApi, canManage }) {
       </div>
       {canManage && showFacilities && <ExperimentFacilities coreApi={coreApi} facilities={facilities} onSaved={list => setData(d => ({ ...d, facilities: list }))} onReload={load} />}
       {canManage && draft && (
-        <div className="mff-box">
-          <h4 className="mff-box-title">New experiment</h4>
+        <coreApi.ui.Dialog title="New experiment" width={760} onClose={cancel}
+          actions={[
+            <button key="cancel" type="button" className="mff-btn" onClick={cancel}>Cancel</button>,
+            <button key="create" type="button" className="mff-btn mff-btn-primary" disabled={busy} onClick={create}>Create</button>
+          ]}>
           <ExperimentForm coreApi={coreApi} draft={draft} facilities={facilities} onChange={patch => setDraft({ ...draft, ...patch })}
             onBad={(key, value) => setBad(b => ({ ...b, [key]: value }))} />
           {formError && <div className="mff-error" role="alert">{formError}</div>}
-          <button type="button" className="mff-btn mff-btn-primary" disabled={busy} onClick={create}>Create</button>{' '}
-          <button type="button" className="mff-btn mff-btn-small" onClick={() => { setDraft(null); setFormError(''); }}>Cancel</button>
-        </div>
+        </coreApi.ui.Dialog>
       )}
       {!table.rows.length ? <div className="mff-hint">{all.length ? 'No experiment matches the filter.' : 'No experiment yet.'}</div> : (
         <div className="mff-table-wrap">

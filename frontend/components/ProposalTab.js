@@ -508,7 +508,7 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
 
   if (editing !== null) {
     const editor = (
-      <div className="mff-box">
+      <div>
         {formError && <div className="mff-error">{formError}</div>}
         <WarningNote text={warning} />
         <ReadOnlyNote record={record} />
@@ -659,8 +659,7 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
         </div>
       </div>
     );
-    if (editing !== 'new') return editor;
-    return (
+    const body = editing !== 'new' ? editor : (
       <div>
         <CreateTask coreApi={coreApi} selection={selection}>{editor}</CreateTask>
         {newLocked && (
@@ -668,6 +667,13 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
           <button type="button" className="mff-btn" onClick={closeEditor}>Discard this draft</button>
         )}
       </div>
+    );
+    // the editor opens over the list; closing it (x, Escape, Close) leaves the list as it was
+    return (
+      <>
+        {list({ proposals, busy, warning, notice, formError, startNew, startEdit, remove, exportDocx })}
+        <coreApi.ui.Dialog title={editing === 'new' ? 'New sample proposal' : 'Sample proposal'} width={1200} onClose={closeEditor}>{body}</coreApi.ui.Dialog>
+      </>
     );
   }
 

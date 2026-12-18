@@ -5,6 +5,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Day } from './When';
 import { timeOf } from '../dates';
+import { useListSearch, hasWords } from '../listSearch';
 import { KINDS, wordOf, isStale, messageOf } from '../experimentFormat';
 
 const TYPED = [['downloaded_on', 'Downloaded'], ['copied_on', 'Copied to the data store'], ['exported_on', 'Sent to cryoSPARC']];
@@ -68,7 +69,9 @@ function ExperimentData({ coreApi, data, canManage }) {
   const [bad, setBad] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const table = coreApi.useSortedRows((shown && shown.datasets) || [], COLUMNS, { rememberAs: 'cryoem.experiments.data', defaultSort: null });
+  const { words, box } = useListSearch(coreApi, `cryoem.experiments.dataSearch.${experiment.id}`, 'Search dataset, sample…', 'Search the datasets');
+  const all = (shown && shown.datasets) || [];
+  const table = coreApi.useSortedRows(all.filter(d => hasWords(words, d.label, d.sample, wordOf(KINDS, d.kind))), COLUMNS, { rememberAs: 'cryoem.experiments.data', defaultSort: null });
 
   const load = useCallback(() => coreApi.api.get(`${base}/data`)
     .then(res => { setShown(res.data); setError(''); })
@@ -97,6 +100,7 @@ function ExperimentData({ coreApi, data, canManage }) {
 
   if (!shown) return error ? <div className="mff-error" role="alert">{error}</div> : <div className="mff-hint">Loading…</div>;
   const { may, fields } = shown;
+  const openData = shown.datasets.find(d => d.id === openId);
   const sampleSelect = (id, value, onChange) => (
     <div>
       <label className="mff-label" htmlFor={id}>Sample</label>
@@ -118,8 +122,11 @@ function ExperimentData({ coreApi, data, canManage }) {
   function addForm() {
     const change = patch => setAdding({ ...adding, ...patch });
     return (
-      <div className="mff-box">
-        <h4 className="mff-box-title">New dataset</h4>
+      <coreApi.ui.Dialog title="New dataset" width={760} onClose={() => setAdding(null)}
+        actions={[
+          <button key="cancel" type="button" className="mff-btn" onClick={() => setAdding(null)}>Cancel</button>,
+          <button key="add" type="button" className="mff-btn mff-btn-primary" disabled={busy} onClick={add}>{busy ? 'Working…' : 'Add'}</button>
+        ]}>
         <div style={gridStyle}>
           {may.sessions && <Choice coreApi={coreApi} id="new-session" label="Incoming session folder" list={(choices && choices.sessions) || []}
             value={adding.session} first="None" onChange={v => change({ session: v })} />}
@@ -133,11 +140,8 @@ function ExperimentData({ coreApi, data, canManage }) {
           </div>
         </div>
         {!may.sessions && !may.datasets && <div className="mff-hint">Linking folders needs the EPU import or the Raw data right. You can still add a dataset by name and type its dates and values.</div>}
-        <div className="mff-toolbar">
-          <button type="button" className="mff-btn mff-btn-primary" disabled={busy} onClick={add}>{busy ? 'Working…' : 'Add'}</button>
-          <button type="button" className="mff-btn mff-btn-small" onClick={() => setAdding(null)}>Cancel</button>
-        </div>
-      </div>
+        {error && <div className="mff-error" role="alert">{error}</div>}
+      </coreApi.ui.Dialog>
     );
   }
 
@@ -161,20 +165,27 @@ function ExperimentData({ coreApi, data, canManage }) {
     );
   }
 
-  function panel(d) {
+  function panel(d, onClose) {
     const draft = (canManage && drafts[d.id]) || draftOf(d);
     const change = patch => setDrafts(all => ({ ...all, [d.id]: { ...draftOf(d), ...all[d.id], ...patch } }));
     const newer = !!drafts[d.id] && drafts[d.id].version !== d.version;
-    const save = () => {
+    const save = close => {
       if (Object.values(bad).some(Boolean)) { setError('A date is not complete.'); return; }
-      act(coreApi.api.put(`${base}/datasets/${d.id}`, bodyOf(draft)), () => drop(d.id));
+      act(coreApi.api.put(`${base}/datasets/${d.id}`, bodyOf(draft)), () => { drop(d.id); close(); });
     };
     const remove = () => {
       if (!window.confirm(`Remove "${d.label}" from this experiment? What was typed of it is lost. The data themselves are not touched.`)) return;
       act(coreApi.api.delete(`${base}/datasets/${d.id}`), () => { drop(d.id); setOpenId(null); });
     };
+    const undo = () => { drop(d.id); setBad({}); };
     return (
-      <div>
+      <coreApi.ui.Dialog title={`${canManage ? 'Change' : ''} dataset: ${d.label}`.trim()} width={1000} onClose={onClose}
+        actions={[
+          ...(canManage ? [<button key="remove" type="button" className="mff-btn mff-btn-danger" onClick={remove}>Remove dataset</button>] : []),
+          ...(canManage && drafts[d.id] ? [<button key="undo" type="button" className="mff-btn" onClick={undo}>{newer ? 'Load the saved one' : 'Undo changes'}</button>] : []),
+          <button key="close" type="button" className="mff-btn" onClick={onClose}>{canManage ? 'Cancel' : 'Close'}</button>,
+          ...(canManage ? [<button key="save" type="button" className="mff-btn mff-btn-primary" disabled={busy || !drafts[d.id]} onClick={() => save(onClose)}>Save</button>] : [])
+        ]}>
         {records(d)}
         <div style={gridStyle}>
           <div>
@@ -221,15 +232,8 @@ function ExperimentData({ coreApi, data, canManage }) {
             );
           })}
         </div>
-        {canManage && (
-          <div className="mff-toolbar">
-            <button type="button" className="mff-btn mff-btn-primary" disabled={busy || !drafts[d.id]} onClick={save}>Save</button>
-            {drafts[d.id] && <button type="button" className="mff-btn mff-btn-small" onClick={() => { drop(d.id); setBad({}); }}>{newer ? 'Load the saved one' : 'Undo changes'}</button>}
-            <span style={{ flex: 1 }} />
-            <button type="button" className="mff-btn mff-btn-small" style={{ color: 'var(--danger)' }} onClick={remove}>Remove dataset</button>
-          </div>
-        )}
-      </div>
+        {error && <div className="mff-error" role="alert">{error}</div>}
+      </coreApi.ui.Dialog>
     );
   }
 
@@ -240,11 +244,12 @@ function ExperimentData({ coreApi, data, canManage }) {
   return (
     <div>
       <div className="mff-toolbar">
-        {canManage && adding === null && <button type="button" className="mff-btn mff-btn-primary" onClick={() => setAdding(EMPTY)}>+ Add dataset</button>}
+        {canManage && <button type="button" className="mff-btn mff-btn-primary" onClick={() => setAdding(EMPTY)}>+ Add dataset</button>}
+        {box}
       </div>
-      {error && <div className="mff-error" role="alert">{error}</div>}
+      {error && adding === null && openId === null && <div className="mff-error" role="alert">{error}</div>}
       {canManage && adding !== null && addForm()}
-      {!shown.datasets.length ? <div className="mff-hint">No dataset yet.</div> : (
+      {!table.rows.length ? <div className="mff-hint">{shown.datasets.length ? 'No dataset matches the search.' : 'No dataset yet.'}</div> : (
         <div className="mff-table-wrap">
           <table className="mff-table" aria-label="Datasets">
             <thead>
@@ -259,8 +264,7 @@ function ExperimentData({ coreApi, data, canManage }) {
             </thead>
             <tbody>
               {table.rows.map(d => (
-                <React.Fragment key={d.id}>
-                  <tr>
+                  <tr key={d.id}>
                     <td>{d.can_see ? d.label : 'A dataset'}</td>
                     <td>{d.sample}</td>
                     <td>{wordOf(KINDS, d.kind)}</td>
@@ -269,21 +273,19 @@ function ExperimentData({ coreApi, data, canManage }) {
                     <td>{cell(d, 'exported_on', 'exported')}</td>
                     <td>
                       {d.can_see && (
-                        <button type="button" className="mff-btn mff-btn-small" aria-expanded={openId === d.id}
-                          onClick={() => { setOpenId(openId === d.id ? null : d.id); setBad({}); }}>
-                          {openId === d.id ? 'Close' : 'Details'}
+                        <button type="button" className="mff-btn mff-btn-small" onClick={() => { setOpenId(d.id); setBad({}); }}>
+                          {canManage ? 'Edit' : 'Details'}
                         </button>
                       )}
                       {drafts[d.id] && <span className="mff-hint"> not saved</span>}
                     </td>
                   </tr>
-                  {openId === d.id && d.can_see && <tr><td style={{ backgroundColor: 'var(--surface-alt)' }} colSpan={HEADS.length + 1}>{panel(d)}</td></tr>}
-                </React.Fragment>
               ))}
             </tbody>
           </table>
         </div>
       )}
+      {openData && openData.can_see && panel(openData, () => { setOpenId(null); setBad({}); })}
     </div>
   );
 }
