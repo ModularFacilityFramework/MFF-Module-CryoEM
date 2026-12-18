@@ -6,12 +6,9 @@
 // Who may use it is core's page access ("temcontrol"): Dashboard.js only shows
 // the tab to those users, and the backend checks it on every call.
 import React, { useMemo, useRef, useState } from 'react';
-import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
 import { useStatus, useStream, errorText } from '../temcontrolFeed';
 import { ControlPanel, useControl, controlBlock } from './TemControlControl';
-import { datesInText, formatClock, formatDate, formatDateTimeSeconds } from '../dates';
-import { Help, Tip } from '../help';
+import { datesInText, formatClock, formatDateTimeSeconds } from '../dates';
 
 const sectionStyle = { border: '1px solid var(--line)', borderRadius: '4px', padding: '12px 16px', marginBottom: '16px' };
 const headingStyle = { margin: '0 0 10px', fontSize: '14px' };
@@ -50,29 +47,29 @@ const isString = v => typeof v === 'string';
 const isDrafts = v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every(isString);
 const isKeyList = v => Array.isArray(v) && v.every(isString);
 
-function formatTime(value) {
+function formatTime(value, dates) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return datesInText(String(value || ''));
   const withMs = `${formatClock(date)}.${String(date.getMilliseconds()).padStart(3, '0')}`;
   // today's entries need no date
-  return formatDate(date) === formatDate(new Date()) ? withMs : formatDateTimeSeconds(date);
+  return dates.formatDate(date) === dates.formatDate(new Date()) ? withMs : formatDateTimeSeconds(date);
 }
 
-function whenText(value) {
+function whenText(value, dates) {
   if (value === null || value === undefined || value === '') return '';
-  return formatTime(value);
+  return formatTime(value, dates);
 }
 
-function light(state) {
+function light(state, dates) {
   if (!state) return { colour: 'grey', headline: 'Checking the connection…' };
   const { link, status, message } = state;
   if (link === 'ok' && status) {
     const name = status.title || status.name || state.instrument;
     if (status.online) {
-      const since = whenText(status.online_since);
+      const since = whenText(status.online_since, dates);
       return { colour: 'green', headline: `Connected: ${name} is online${since ? ` since ${since}` : ''}.` };
     }
-    const seen = whenText(status.last_seen);
+    const seen = whenText(status.last_seen, dates);
     return { colour: 'amber', headline: `Nucleo answers, but ${name} is offline (${seen ? `last seen ${seen}` : 'not seen'}).` };
   }
   const headlines = {
@@ -89,8 +86,8 @@ function light(state) {
   };
 }
 
-function ConnectionStatus({ state }) {
-  const { colour, headline, detail } = light(state);
+function ConnectionStatus({ coreApi, state }) {
+  const { colour, headline, detail } = light(state, coreApi.dates);
   const status = state && state.status;
   return (
     <div style={sectionStyle}>
@@ -136,8 +133,8 @@ function readArgs(text) {
 }
 
 function CommandForm({ coreApi, state, onSent, canWrite }) {
-  const [command, setCommand] = usePageState(coreApi, 'temcontrol.command', '', isString);
-  const [drafts, setDrafts] = usePageState(coreApi, 'temcontrol.argDrafts', {}, isDrafts);
+  const [command, setCommand] = coreApi.usePageState('cryoem.temcontrol.command', '', isString);
+  const [drafts, setDrafts] = coreApi.usePageState('cryoem.temcontrol.argDrafts', {}, isDrafts);
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState(null);
   const busy = useRef(false);
@@ -205,7 +202,7 @@ function CommandForm({ coreApi, state, onSent, canWrite }) {
 
   return (
     <form style={sectionStyle} onSubmit={send}>
-      <h4 style={headingStyle}>Send a command <Help coreApi={coreApi} page="temcontrol" anchor="what-to-do" label="Send a command" /></h4>
+      <h4 style={headingStyle}>Send a command <coreApi.ui.HelpIcon module="cryoem" page="temcontrol" anchor="what-to-do" label="Send a command" /></h4>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-start' }}>
         <div>
           <label style={labelStyle} htmlFor="cryoem-tem-command">Command</label>
@@ -221,7 +218,7 @@ function CommandForm({ coreApi, state, onSent, canWrite }) {
           )}
         </div>
         <div style={{ flex: '1 1 260px' }}>
-          <label style={labelStyle} htmlFor="cryoem-tem-args"><Tip coreApi={coreApi} tab="temcontrol" tipKey="arguments">Arguments (JSON, empty for none)</Tip></label>
+          <label style={labelStyle} htmlFor="cryoem-tem-args"><coreApi.ui.HelpTip module="cryoem" tab="temcontrol" tipKey="arguments">Arguments (JSON, empty for none)</coreApi.ui.HelpTip></label>
           <textarea id="cryoem-tem-args" style={argsStyle} rows={3} maxLength={8000} spellCheck={false}
             placeholder='{"name": value}' value={argsText} disabled={!selected} onChange={e => setArgs(e.target.value)} />
           {hint && <div style={hintStyle}>{hint}</div>}
@@ -338,9 +335,9 @@ function toRows(entries) {
 }
 
 function StreamList({ coreApi, feed }) {
-  const [typeFilter, setTypeFilter] = usePageState(coreApi, 'temcontrol.typeFilter', 'activity', TYPE_FILTERS.map(f => f.key));
-  const [search, setSearch] = usePageState(coreApi, 'temcontrol.search', '', isString);
-  const [openRows, setOpenRows] = usePageState(coreApi, 'temcontrol.openRows', [], isKeyList);
+  const [typeFilter, setTypeFilter] = coreApi.usePageState('cryoem.temcontrol.typeFilter', 'activity', TYPE_FILTERS.map(f => f.key));
+  const [search, setSearch] = coreApi.usePageState('cryoem.temcontrol.search', '', isString);
+  const [openRows, setOpenRows] = coreApi.usePageState('cryoem.temcontrol.openRows', [], isKeyList);
 
   const allRows = useMemo(() => toRows(feed.entries), [feed.entries]);
   const types = (TYPE_FILTERS.find(f => f.key === typeFilter) || TYPE_FILTERS[0]).types;
@@ -348,7 +345,7 @@ function StreamList({ coreApi, feed }) {
   const rows = allRows.filter(row =>
     (!types || types.includes(row.type)) &&
     (!needle || `${row.type} ${row.command} ${row.detail}`.toLowerCase().includes(needle)));
-  const table = useTableSort(coreApi, rows, COLUMNS, 'cryoem.temcontrol.stream');
+  const table = coreApi.useSortedRows(rows, COLUMNS, { rememberAs: 'cryoem.temcontrol.stream', defaultSort: null });
 
   const keyOf = row => `${feed.epoch}:${row.seq}`;
   function toggle(key) {
@@ -380,8 +377,8 @@ function StreamList({ coreApi, feed }) {
           <thead>
             <tr>
               {HEADERS.map(h => (
-                <SortTh key={h.key} coreApi={coreApi} table={table} column={h.key} label={h.label}
-                  style={h.width ? { ...thStyle, width: h.width } : thStyle}>{h.label}</SortTh>
+                <coreApi.ui.SortHeader key={h.key} table={table} column={h.key} label={h.label}
+                  style={h.width ? { ...thStyle, width: h.width } : thStyle}>{h.label}</coreApi.ui.SortHeader>
               ))}
               <th style={{ ...thStyle, width: '70px' }} aria-label="Whole entry" />
             </tr>
@@ -393,7 +390,7 @@ function StreamList({ coreApi, feed }) {
               return (
                 <React.Fragment key={key}>
                   <tr>
-                    <td style={tdStyle} title={formatDateTimeSeconds(row.time)}>{formatTime(row.time)}</td>
+                    <td style={tdStyle} title={formatDateTimeSeconds(row.time)}>{formatTime(row.time, coreApi.dates)}</td>
                     <td style={tdStyle}>{row.seq}</td>
                     <td style={{ ...tdStyle, color: typeColour(row.entry), fontWeight: 'bold' }}>{row.type}</td>
                     <td style={tdStyle}>{row.command}</td>
@@ -428,7 +425,7 @@ function TemControlTab({ coreApi, canWrite = true }) {
   return (
     // fills the viewer page: full height, scrolls inside, no padding of its own
     <div style={{ height: '100%', overflowY: 'auto', boxSizing: 'border-box' }}>
-      <ConnectionStatus state={state} />
+      <ConnectionStatus coreApi={coreApi} state={state} />
       <ControlPanel canWrite={canWrite} coreApi={coreApi} state={state} controls={controls} />
       <CommandForm coreApi={coreApi} state={state} onSent={refresh} canWrite={canWrite} />
       <StreamList coreApi={coreApi} feed={feed} />

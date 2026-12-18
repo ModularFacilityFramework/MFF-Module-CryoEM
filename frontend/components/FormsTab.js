@@ -10,10 +10,6 @@ import React, { useEffect, useState } from 'react';
 import ProposalTab, { STATUSES } from './ProposalTab';
 import SessionReportEditor from './SessionReportEditor';
 import { downloadBlob } from '../download';
-import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
-import { Tip, headTip } from '../help';
-import { formatDate, formatDateTime } from '../dates';
 import { mergeForms } from '../formsList';
 import { CreateTask, InfoNote, WarningNote, WriteButton, inSelectedProject, isReadOnly, pageScope, refreshTabs } from '../projects';
 
@@ -49,20 +45,20 @@ const pickStyle = { display: 'block', width: '100%', textAlign: 'left', padding:
 const hintStyle = { fontSize: '11px', color: 'var(--ink-muted)' };
 const btnStyle = color => ({ padding: '5px 10px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: color, marginRight: '6px', marginBottom: '2px' });
 
-const dates = f => [formatDate(f.start), formatDate(f.end)].filter(Boolean).filter((d, i, all) => all.indexOf(d) === i).join(' – ');
+const dayRange = (dates, f) => [dates.formatDate(f.start), dates.formatDate(f.end)].filter(Boolean).filter((d, i, all) => all.indexOf(d) === i).join(' – ');
 
 // `proposals` and what can be done with one come from ProposalTab
 function FormsList({ coreApi, selection, proposals, reports, reportsError, proposal, openReport, newReport, removeReport, exportReport, busy }) {
   const scope = pageScope(selection);
-  const [typeFilter, setTypeFilter] = usePageState(coreApi, `forms.${scope}.type`, 'all', ['all', ...Object.keys(TYPES)]);
-  const [search, setSearch] = usePageState(coreApi, `forms.${scope}.search`, '', v => typeof v === 'string');
+  const [typeFilter, setTypeFilter] = coreApi.usePageState(`cryoem.forms.${scope}.type`, 'all', ['all', ...Object.keys(TYPES)]);
+  const [search, setSearch] = coreApi.usePageState(`cryoem.forms.${scope}.search`, '', v => typeof v === 'string');
   const [choosing, setChoosing] = useState(false);
 
   const all = mergeForms(proposals, reports).filter(f => inSelectedProject(f.record, selection));
   const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const shown = all.filter(f => (typeFilter === 'all' || f.type === typeFilter) &&
-    words.every(w => [TYPES[f.type].label, f.title, f.session, f.owner, statusLabel(f.status), dates(f)].join(' ').toLowerCase().includes(w)));
-  const table = useTableSort(coreApi, shown, COLUMNS, 'cryoem.forms.list');
+    words.every(w => [TYPES[f.type].label, f.title, f.session, f.owner, statusLabel(f.status), dayRange(coreApi.dates, f)].join(' ').toLowerCase().includes(w)));
+  const table = coreApi.useSortedRows(shown, COLUMNS, { rememberAs: 'cryoem.forms.list', defaultSort: null });
 
   const start = type => {
     setChoosing(false);
@@ -86,7 +82,7 @@ function FormsList({ coreApi, selection, proposals, reports, reportsError, propo
         </select>
         <input style={{ ...inputStyle, width: '240px' }} type="search" value={search} onChange={e => setSearch(e.target.value)}
           placeholder="Search title, session, owner…" aria-label="Search the forms" />
-        <Tip coreApi={coreApi} tab="forms" tipKey="new_form" />
+        <coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="new_form" />
       </div>
       {choosing && selection.canCreate !== false && (
         <div style={pickerStyle} role="group" aria-label="Type of the new form">
@@ -108,9 +104,9 @@ function FormsList({ coreApi, selection, proposals, reports, reportsError, propo
             <thead style={theadStyle}>
               <tr>
                 {HEADS.map(([column, label]) => (
-                  <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={thStyle}>
-                    {headTip(coreApi, 'forms', TIPS, column, label)}
-                  </SortTh>
+                  <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={thStyle}>
+                    {TIPS[column] ? <coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey={TIPS[column]}>{label}</coreApi.ui.HelpTip> : label}
+                  </coreApi.ui.SortHeader>
                 ))}
                 <th style={thStyle}></th>
               </tr>
@@ -124,9 +120,9 @@ function FormsList({ coreApi, selection, proposals, reports, reportsError, propo
                     <td style={tdStyle}>{TYPES[f.type].label}</td>
                     <td style={tdStyle}>{f.title}</td>
                     <td style={tdStyle}>{f.session}</td>
-                    <td style={tdStyle}>{dates(f)}</td>
+                    <td style={tdStyle}>{dayRange(coreApi.dates, f)}</td>
                     <td style={tdStyle}>{f.owner}</td>
-                    <td style={tdStyle}>{formatDateTime(f.edited)}</td>
+                    <td style={tdStyle}>{coreApi.dates.formatDateTime(f.edited)}</td>
                     <td style={tdStyle}>{statusLabel(f.status)}</td>
                     <td style={tdStyle}>
                       <button type="button" style={btnStyle('var(--brand)')} onClick={() => (isProposal ? proposal.startEdit(f.record) : openReport(f.record.id))}>{locked ? 'View' : 'Edit'}</button>
@@ -149,8 +145,7 @@ function FormsList({ coreApi, selection, proposals, reports, reportsError, propo
 function FormsTab({ coreApi, selection }) {
   const { api } = coreApi;
   const scope = pageScope(selection);
-  const [reportOpen, setReportOpen] = usePageState(
-    coreApi, `report.${scope}.editing`, null, v => v === null || v === 'new' || typeof v === 'number'
+  const [reportOpen, setReportOpen] = coreApi.usePageState(`cryoem.report.${scope}.editing`, null, v => v === null || v === 'new' || typeof v === 'number'
   );
   const [reports, setReports] = useState(null);
   const [reportsError, setReportsError] = useState('');

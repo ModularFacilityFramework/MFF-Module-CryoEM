@@ -13,8 +13,6 @@ import RawdataBrowser from './RawdataBrowser';
 import RawdataSearch from './RawdataSearch';
 import RawdataExport from './RawdataExport';
 import AiRuns from './AiRuns';
-import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
 import { useRawdata } from '../rawdataFeed';
 import { formatNumber, styles } from '../cryosparcFormat';
 import { datesInText } from '../dates';
@@ -48,8 +46,8 @@ const viewStyle = active => ({
 
 // where a rule for a kind of file may be missing
 function Unrecognised({ coreApi, extensions }) {
-  const [open, setOpen] = usePageState(coreApi, 'rawdata.unknown.open', false, [true, false]);
-  const table = useTableSort(coreApi, extensions, EXT_COLUMNS, 'cryoem.rawdata.unknown');
+  const [open, setOpen] = coreApi.usePageState('cryoem.rawdata.unknown.open', false, [true, false]);
+  const table = coreApi.useSortedRows(extensions, EXT_COLUMNS, { rememberAs: 'cryoem.rawdata.unknown', defaultSort: null });
   if (!extensions.length) return null;
   return (
     <div style={{ ...styles.section, marginTop: '16px' }}>
@@ -61,8 +59,8 @@ function Unrecognised({ coreApi, extensions }) {
         <table style={{ ...styles.table, maxWidth: '360px', marginTop: '8px' }}>
           <thead>
             <tr>
-              <SortTh coreApi={coreApi} table={table} column="ext" label="Extension" style={styles.th}>Extension</SortTh>
-              <SortTh coreApi={coreApi} table={table} column="files" label="Files of kind Other" style={styles.th}>Files of kind Other</SortTh>
+              <coreApi.ui.SortHeader table={table} column="ext" label="Extension" style={styles.th}>Extension</coreApi.ui.SortHeader>
+              <coreApi.ui.SortHeader table={table} column="files" label="Files of kind Other" style={styles.th}>Files of kind Other</coreApi.ui.SortHeader>
             </tr>
           </thead>
           <tbody>
@@ -78,11 +76,11 @@ function Unrecognised({ coreApi, extensions }) {
 
 function RawdataTab({ coreApi, canManage, canExport }) {
   const { data, problem, reload } = useRawdata(coreApi.api);
-  const [view, setView] = usePageState(coreApi, 'rawdata.view', 'datasets', VIEWS.map(v => v.key));
-  const [open, setOpen] = usePageState(coreApi, 'rawdata.open', null, isOpen);
-  const [exportId, setExportId] = usePageState(coreApi, 'rawdata.export.open', null,
+  const [view, setView] = coreApi.usePageState('cryoem.rawdata.view', 'datasets', VIEWS.map(v => v.key));
+  const [open, setOpen] = coreApi.usePageState('cryoem.rawdata.open', null, isOpen);
+  const [exportId, setExportId] = coreApi.usePageState('cryoem.rawdata.export.open', null,
     v => v === null || Number.isInteger(v));
-  const [drafts, setDrafts] = usePageState(coreApi, 'rawdata.export.drafts', NONE, isDrafts);
+  const [drafts, setDrafts] = coreApi.usePageState('cryoem.rawdata.export.drafts', NONE, isDrafts);
 
   if (!data) {
     return problem ? <div style={styles.error} role="alert">{problem}</div> : <div style={styles.hint}>Loading…</div>;

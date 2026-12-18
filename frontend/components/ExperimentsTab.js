@@ -9,9 +9,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import ExperimentPage from './ExperimentPage';
 import ExperimentForm, { EMPTY_EXPERIMENT, isDraft } from './ExperimentForm';
 import ExperimentFacilities from './ExperimentFacilities';
-import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
-import { Help } from '../help';
 import { STATUSES, wordOf, dayRange, messageOf } from '../experimentFormat';
 import { styles } from '../cryosparcFormat';
 
@@ -31,12 +28,12 @@ const HEADS = [['facility', 'Facility'], ['visit', 'Visit'], ['title', 'Title'],
 const isText = v => typeof v === 'string';
 
 function ExperimentsTab({ coreApi, canManage }) {
-  const [open, setOpen] = usePageState(coreApi, 'experiments.open', null, v => v === null || Number.isInteger(v));
-  const [search, setSearch] = usePageState(coreApi, 'experiments.search', '', isText);
-  const [facility, setFacility] = usePageState(coreApi, 'experiments.facility', '', isText);
-  const [status, setStatus] = usePageState(coreApi, 'experiments.status', '', ['', ...STATUSES.map(s => s[0])]);
-  const [showFacilities, setShowFacilities] = usePageState(coreApi, 'experiments.facilitiesOpen', false, v => typeof v === 'boolean');
-  const [draft, setDraft] = usePageState(coreApi, 'experiments.newDraft', null, isDraft);
+  const [open, setOpen] = coreApi.usePageState('cryoem.experiments.open', null, v => v === null || Number.isInteger(v));
+  const [search, setSearch] = coreApi.usePageState('cryoem.experiments.search', '', isText);
+  const [facility, setFacility] = coreApi.usePageState('cryoem.experiments.facility', '', isText);
+  const [status, setStatus] = coreApi.usePageState('cryoem.experiments.status', '', ['', ...STATUSES.map(s => s[0])]);
+  const [showFacilities, setShowFacilities] = coreApi.usePageState('cryoem.experiments.facilitiesOpen', false, v => typeof v === 'boolean');
+  const [draft, setDraft] = coreApi.usePageState('cryoem.experiments.newDraft', null, isDraft);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
@@ -56,8 +53,8 @@ function ExperimentsTab({ coreApi, canManage }) {
   // a saved filter on a facility that is gone shows all
   const chosen = facilities.some(f => String(f.id) === facility) ? facility : '';
   const shown = all.filter(e => (!chosen || String(e.facility_id) === chosen) && (!status || e.status === status) &&
-    words.every(w => [e.facility_name, e.visit, e.title, e.microscope, e.led_by, wordOf(STATUSES, e.status), dayRange(e)].join(' ').toLowerCase().includes(w)));
-  const table = useTableSort(coreApi, shown, COLUMNS, 'cryoem.experiments.list');
+    words.every(w => [e.facility_name, e.visit, e.title, e.microscope, e.led_by, wordOf(STATUSES, e.status), dayRange(e, coreApi.dates)].join(' ').toLowerCase().includes(w)));
+  const table = coreApi.useSortedRows(shown, COLUMNS, { rememberAs: 'cryoem.experiments.list', defaultSort: null });
 
   if (!data) return error ? <div style={styles.error} role="alert">{error}</div> : <div style={styles.hint}>Loading…</div>;
   if (open !== null) {
@@ -90,7 +87,7 @@ function ExperimentsTab({ coreApi, canManage }) {
         </select>
         <span style={{ flex: 1 }} />
         {canManage && <button type="button" style={styles.smallButton} aria-expanded={showFacilities} onClick={() => setShowFacilities(!showFacilities)}>Facilities</button>}
-        <Help coreApi={coreApi} page="experiments" anchor="list" label="Experiments" />
+        <coreApi.ui.HelpIcon module="cryoem" page="experiments" anchor="list" label="Experiments" />
       </div>
       {canManage && showFacilities && <ExperimentFacilities coreApi={coreApi} facilities={facilities} onSaved={list => setData(d => ({ ...d, facilities: list }))} onReload={load} />}
       {canManage && draft && (
@@ -108,7 +105,7 @@ function ExperimentsTab({ coreApi, canManage }) {
           <table style={styles.table}>
             <thead>
               <tr>
-                {HEADS.map(([column, label]) => <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={styles.th}>{label}</SortTh>)}
+                {HEADS.map(([column, label]) => <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={styles.th}>{label}</coreApi.ui.SortHeader>)}
                 <th style={styles.th}></th>
               </tr>
             </thead>
@@ -118,7 +115,7 @@ function ExperimentsTab({ coreApi, canManage }) {
                   <td style={styles.td}>{e.facility_name}</td>
                   <td style={styles.td}>{e.visit}</td>
                   <td style={styles.td}>{e.title}</td>
-                  <td style={styles.td}>{dayRange(e)}</td>
+                  <td style={styles.td}>{dayRange(e, coreApi.dates)}</td>
                   <td style={styles.td}>{e.microscope}</td>
                   <td style={styles.td}>{e.led_by}</td>
                   <td style={styles.td}>{wordOf(STATUSES, e.status)}</td>

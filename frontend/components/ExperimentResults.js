@@ -1,10 +1,6 @@
 // The Results sub-tab of an experiment: for each dataset the final cryoSPARC job
 // a person chose, with the figures read from cryoSPARC.
 import React, { useCallback, useEffect, useState } from 'react';
-import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
-import { headTip } from '../help';
-import { formatDateTime } from '../dates';
 import { messageOf } from '../experimentFormat';
 import { styles } from '../cryosparcFormat';
 
@@ -81,12 +77,12 @@ function Chooser({ coreApi, base, picked, onPick, onChoose, busy, onError }) {
 function ExperimentResults({ coreApi, data, canManage }) {
   const base = `/cryoem/experiments/${data.experiment.id}`;
   const [shown, setShown] = useState(null);
-  const [openId, setOpenId] = usePageState(coreApi, `experiments.openResult.${data.experiment.id}`, null, v => v === null || Number.isInteger(v));
-  const [picks, setPicks] = usePageState(coreApi, `experiments.resultPicks.${data.experiment.id}`, {}, isMap);
+  const [openId, setOpenId] = coreApi.usePageState(`cryoem.experiments.openResult.${data.experiment.id}`, null, v => v === null || Number.isInteger(v));
+  const [picks, setPicks] = coreApi.usePageState(`cryoem.experiments.resultPicks.${data.experiment.id}`, {}, isMap);
   const [changing, setChanging] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const table = useTableSort(coreApi, (shown && shown.datasets) || [], COLUMNS, 'cryoem.experiments.results');
+  const table = coreApi.useSortedRows((shown && shown.datasets) || [], COLUMNS, { rememberAs: 'cryoem.experiments.results', defaultSort: null });
 
   const load = useCallback(() => coreApi.api.get(`${base}/results`)
     .then(res => { setShown(res.data); setError(''); })
@@ -128,7 +124,7 @@ function ExperimentResults({ coreApi, data, canManage }) {
               ))}
             </div>
             <div style={styles.hint}>
-              Read from cryoSPARC on {formatDateTime(c.read_at)}{c.chosen_by ? `; job chosen by ${c.chosen_by}` : ''}.
+              Read from cryoSPARC on {coreApi.dates.formatDateTime(c.read_at)}{c.chosen_by ? `; job chosen by ${c.chosen_by}` : ''}.
               {c.figures.resolution_job ? ` The resolution and B-factor are those of ${c.figures.resolution_job}, the refinement before it.` : ''}
             </div>
           </div>
@@ -162,9 +158,9 @@ function ExperimentResults({ coreApi, data, canManage }) {
             <thead>
               <tr>
                 {HEADS.map(([column, label]) => (
-                  <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={styles.th}>
-                    {headTip(coreApi, 'experiments', TIPS, column, label)}
-                  </SortTh>
+                  <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={styles.th}>
+                    {TIPS[column] ? <coreApi.ui.HelpTip module="cryoem" tab="experiments" tipKey={TIPS[column]}>{label}</coreApi.ui.HelpTip> : label}
+                  </coreApi.ui.SortHeader>
                 ))}
                 <th style={styles.th}></th>
               </tr>

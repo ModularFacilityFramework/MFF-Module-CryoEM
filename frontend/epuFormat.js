@@ -1,5 +1,5 @@
 // Words and colours of the EPU tab.
-import { formatBytes, formatNumber, formatWhen } from './cryosparcFormat';
+import { formatBytes, formatNumber } from './cryosparcFormat';
 import { datesInText } from './dates';
 
 export const FOLDER_STATES = [
@@ -30,13 +30,13 @@ const JOB_STATES = {
 };
 
 // one line about a record of a job: what it is and when
-export function recordLine(r) {
+export function recordLine(r, dates) {
   const what = r.kind === 'import' ? 'Import' : 'Copy';
   const state = JOB_STATES[r.state] || r.state;
   const when = r.endedAt || r.startedAt || r.at;
   const old = r.origin === 'old' ? ` (old CREMP ${r.oldJob})` : '';
   const by = r.by ? ` by ${r.by}` : '';
-  return `${what} ${state}${when ? ` ${formatWhen(when)}` : ''}${by}${old}`;
+  return `${what} ${state}${when ? ` ${dates.formatDateTime(when)}` : ''}${by}${old}`;
 }
 
 // what is known of how a record went, or ''

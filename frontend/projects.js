@@ -6,7 +6,6 @@
 // read_only_reason, project_label and in_template (backend/utils/projects.js).
 // The tabs and the greyed forms are only a screen aid.
 import React, { useEffect } from 'react';
-import { usePageState } from './usePageState';
 
 const hintStyle = { fontSize: '11px', color: 'var(--ink-muted)', margin: '4px 0' };
 const noteStyle = { fontSize: '12px', color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-warn) 18%, var(--surface))', border: '1px solid var(--status-warn)', borderRadius: '4px', padding: '8px 12px', margin: '10px 0' };
@@ -51,8 +50,8 @@ const isEditing = v => v === null || v === 'new' || typeof v === 'number';
 // (`editingKey` and `draftKey`). This moves them to the tab they belong to the
 // first time that tab is shown, so the change loses no unsaved work.
 export function useEarlierDraft(coreApi, { editingKey, draftKey, emptyDraft, isDraft, records, selection, editing, setEditing, setDraft }) {
-  const [oldEditing, , resetOldEditing] = usePageState(coreApi, editingKey, null, isEditing);
-  const [oldDraft, , resetOldDraft] = usePageState(coreApi, draftKey, emptyDraft, isDraft);
+  const [oldEditing, , resetOldEditing] = coreApi.usePageState(`cryoem.${editingKey}`, null, isEditing);
+  const [oldDraft, , resetOldDraft] = coreApi.usePageState(`cryoem.${draftKey}`, emptyDraft, isDraft);
   useEffect(() => {
     if (oldEditing === null || editing !== null || !records) return;
     let belongsHere;

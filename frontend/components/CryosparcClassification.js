@@ -17,12 +17,8 @@
 // is changed and no MFF project is made. From backend/routes/classifyRoutes.js.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Combo from './Combo';
-import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
-import { formatWhen, styles } from '../cryosparcFormat';
-import { formatDate, formatDateTime } from '../dates';
-import { Help } from '../help';
+import { styles } from '../cryosparcFormat';
 
 const PARTS = [{ key: 'projects', label: 'cryoSPARC projects' }, { key: 'accounts', label: 'cryoSPARC users' }];
 // A project is done when it has an MFF owner and an MFF project name
@@ -101,7 +97,7 @@ const CREATE_LABEL = text => `Create the MFF project “${text}”`;
 const createHint = owner => (owner ? `no MFF project has this name; it will be owned by ${personText(owner)}` : 'no MFF project has this name');
 
 // what the MFF project cell shows
-function MffProjectShown({ p, byId, problem }) {
+function MffProjectShown({ coreApi, p, byId, problem }) {
   const chosen = p.mffProject;
   if (chosen.projectId) {
     const mp = byId.get(Number(chosen.projectId));
@@ -111,7 +107,7 @@ function MffProjectShown({ p, byId, problem }) {
         <div style={small}>
           {mp ? `MFF project${mp.owner ? `, owner ${mp.owner}` : ''}${mp.archived ? ', archived' : ''}` : `MFF project ${chosen.projectId}, not in MFF's list now`}
         </div>
-        <div style={small}>picked by {chosen.byName}, {formatDateTime(chosen.at)}</div>
+        <div style={small}>picked by {chosen.byName}, {coreApi.dates.formatDateTime(chosen.at)}</div>
       </>
     );
   }
@@ -130,7 +126,7 @@ function MffProjectShown({ p, byId, problem }) {
       {problem
         ? <div style={{ ...small, color: 'var(--danger)' }} data-name-problem>Not an MFF project yet: {problem}</div>
         : <div style={small} data-new-name-shown>Not an MFF project yet: MFF creates it when this list is read again.</div>}
-      <div style={small}>by {chosen.byName}, {formatDateTime(chosen.at)}</div>
+      <div style={small}>by {chosen.byName}, {coreApi.dates.formatDateTime(chosen.at)}</div>
     </>
   );
 }
@@ -212,7 +208,7 @@ function Chips({ choices, value, onChange, counts }) {
 
 // A searchable list of the Raw data tab's datasets; picking one calls onPick
 function DatasetFinder({ coreApi, stateKey, choices, exclude = [], onPick, busy, placeholder: text }) {
-  const [find, setFind] = usePageState(coreApi, stateKey, '', isText);
+  const [find, setFind] = coreApi.usePageState(`cryoem.${stateKey}`, '', isText);
   const words = find.toLowerCase().split(/\s+/).filter(Boolean);
   const found = words.length ? choices.filter(d => !exclude.includes(Number(d.id)) &&
     words.every(w => `${d.id} ${d.name} ${d.path}`.toLowerCase().includes(w))).slice(0, 30) : [];
@@ -394,7 +390,7 @@ function ProjectsGrid({ coreApi, rows, table, people, names, mffProjects, projec
         <tr>
           {canEdit && <th style={head}><SelectAll rows={table.rows} keyOf={p => p.uid} selected={selected} setSelected={setSelected} /></th>}
           {heads.map(([column, label]) => (
-            <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={head}>{label}</SortTh>
+            <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={head}>{label}</coreApi.ui.SortHeader>
           ))}
         </tr>
       </thead>
@@ -421,7 +417,7 @@ function ProjectsGrid({ coreApi, rows, table, people, names, mffProjects, projec
                 <div style={small}>{p.state}{p.folder ? ` · folder #${p.folder.id}` : ' · not on the Projects view'}</div>
                 {p.dir && <div style={mono}>{p.dir}</div>}
               </td>
-              <td style={cell}>{p.createdAt ? formatDate(p.createdAt) : ''}</td>
+              <td style={cell}>{p.createdAt ? coreApi.dates.formatDate(p.createdAt) : ''}</td>
               <td style={cell}>
                 <DataCell coreApi={coreApi} p={p} canEdit={canEdit} choices={choices} editing={editingDatasets === `${p.uid}:datasets`}
                   setEditing={setEditingDatasets} save={change => saveProject(p, change, 'data')} />
@@ -476,7 +472,7 @@ function ProjectsGrid({ coreApi, rows, table, people, names, mffProjects, projec
                     }}
                     onCancel={how => finish(p.uid, 'name', how)} />
                 )}>
-                {p.mffProject ? <MffProjectShown p={p} byId={projectById} problem={(nameProblems || {})[p.uid]} />
+                {p.mffProject ? <MffProjectShown coreApi={coreApi} p={p} byId={projectById} problem={(nameProblems || {})[p.uid]} />
                   : <span style={placeholder}>{!canEdit ? 'none' : (p.owner ? 'Pick or type the MFF project' : 'Choose the owner first')}</span>}
               </EditCell>
               <td style={cell}>
@@ -486,7 +482,7 @@ function ProjectsGrid({ coreApi, rows, table, people, names, mffProjects, projec
                     <input type="checkbox" checked={!!p.validated} aria-label={`${p.uid} validated`}
                       onChange={e => saveProject(p, { validated: e.target.checked }, 'status')} />
                   )}
-                  {p.validated ? `Validated ${formatDate(p.validated.at)}` : (canEdit ? 'Validated' : 'Not validated')}
+                  {p.validated ? `Validated ${coreApi.dates.formatDate(p.validated.at)}` : (canEdit ? 'Validated' : 'Not validated')}
                 </label>
                 {p.validated && <div style={small}>by {p.validated.byName}</div>}
                 <SaveState state={state} col="status" />
@@ -514,7 +510,7 @@ function AccountsGrid({ coreApi, rows, table, people, canEdit, saveAccount, rowS
         <tr>
           {canEdit && <th style={head}><SelectAll rows={table.rows} keyOf={a => a.csId} selected={selected} setSelected={setSelected} /></th>}
           {heads.map(([column, label]) => (
-            <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={head}>{label}</SortTh>
+            <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={head}>{label}</coreApi.ui.SortHeader>
           ))}
         </tr>
       </thead>
@@ -551,7 +547,7 @@ function AccountsGrid({ coreApi, rows, table, people, canEdit, saveAccount, rowS
                 )}
               </EditCell>
               <td style={cell}>
-                {a.mffFix ? `Set by hand by ${a.mffFix.updatedByName}, ${formatDateTime(a.mffFix.updatedAt)}` : (a.mff ? `Automatically, by ${a.mff.how}` : 'Not matched')}
+                {a.mffFix ? `Set by hand by ${a.mffFix.updatedByName}, ${coreApi.dates.formatDateTime(a.mffFix.updatedAt)}` : (a.mff ? `Automatically, by ${a.mff.how}` : 'Not matched')}
                 <div style={small}>Automatic match: {a.autoMff ? `${personText(a.autoMff)}, by ${a.autoMff.how}` : 'none found'}</div>
               </td>
               <td style={cell}>
@@ -615,16 +611,16 @@ function CryosparcClassification({ coreApi }) {
   const [message, setMessage] = useState('');
   const [rowStates, setRowStates] = useState({});
   const [active, setActive] = useState(null);
-  const [part, setPart] = usePageState(coreApi, 'cryosparc.classify.part', 'projects', PARTS.map(p => p.key));
-  const [view, setView] = usePageState(coreApi, 'cryosparc.classify.show', 'todo', VIEWS);
-  const [viewAccounts, setViewAccounts] = usePageState(coreApi, 'cryosparc.classify.showAccounts', 'todo', VIEWS);
-  const [narrow, setNarrow] = usePageState(coreApi, 'cryosparc.classify.narrow', '', ['', ...NARROW.map(n => n.key)]);
-  const [narrowAccounts, setNarrowAccounts] = usePageState(coreApi, 'cryosparc.classify.narrowAccounts', '', ['', ...NARROW_ACCOUNTS.map(n => n.key)]);
-  const [search, setSearch] = usePageState(coreApi, 'cryosparc.classify.search', '', isText);
-  const [picked, setPicked] = usePageState(coreApi, 'cryosparc.classify.selected', [], isList);
-  const [pickedAccounts, setPickedAccounts] = usePageState(coreApi, 'cryosparc.classify.selectedAccounts', [], isList);
-  const [editingDatasets, setEditingDatasets] = usePageState(coreApi, 'cryosparc.classify.editing', '', isText);
-  const [bulkDataset, setBulkDataset] = usePageState(coreApi, 'cryosparc.classify.bulk', '', ['', 'dataset']);
+  const [part, setPart] = coreApi.usePageState('cryoem.cryosparc.classify.part', 'projects', PARTS.map(p => p.key));
+  const [view, setView] = coreApi.usePageState('cryoem.cryosparc.classify.show', 'todo', VIEWS);
+  const [viewAccounts, setViewAccounts] = coreApi.usePageState('cryoem.cryosparc.classify.showAccounts', 'todo', VIEWS);
+  const [narrow, setNarrow] = coreApi.usePageState('cryoem.cryosparc.classify.narrow', '', ['', ...NARROW.map(n => n.key)]);
+  const [narrowAccounts, setNarrowAccounts] = coreApi.usePageState('cryoem.cryosparc.classify.narrowAccounts', '', ['', ...NARROW_ACCOUNTS.map(n => n.key)]);
+  const [search, setSearch] = coreApi.usePageState('cryoem.cryosparc.classify.search', '', isText);
+  const [picked, setPicked] = coreApi.usePageState('cryoem.cryosparc.classify.selected', [], isList);
+  const [pickedAccounts, setPickedAccounts] = coreApi.usePageState('cryoem.cryosparc.classify.selectedAccounts', [], isList);
+  const [editingDatasets, setEditingDatasets] = coreApi.usePageState('cryoem.cryosparc.classify.editing', '', isText);
+  const [bulkDataset, setBulkDataset] = coreApi.usePageState('cryoem.cryosparc.classify.bulk', '', ['', 'dataset']);
   const reads = useRef(0);
   const focusLater = useRef(null);
 
@@ -663,8 +659,8 @@ function CryosparcClassification({ coreApi }) {
   const narrowAccountTest = (NARROW_ACCOUNTS.find(n => n.key === narrowAccounts) || { test: () => true }).test;
   const projects = useMemo(() => inProjectView.filter(narrowTest), [searched, view, narrow]); // eslint-disable-line react-hooks/exhaustive-deps
   const accounts = useMemo(() => inAccountView.filter(narrowAccountTest), [searchedAccounts, viewAccounts, narrowAccounts]); // eslint-disable-line react-hooks/exhaustive-deps
-  const projectTable = useTableSort(coreApi, projects, PROJECT_COLUMNS, 'cryoem.cryosparc.classify.projects');
-  const accountTable = useTableSort(coreApi, accounts, ACCOUNT_COLUMNS, 'cryoem.cryosparc.classify.accounts');
+  const projectTable = coreApi.useSortedRows(projects, PROJECT_COLUMNS, { rememberAs: 'cryoem.cryosparc.classify.projects', defaultSort: null });
+  const accountTable = coreApi.useSortedRows(accounts, ACCOUNT_COLUMNS, { rememberAs: 'cryoem.cryosparc.classify.accounts', defaultSort: null });
   const names = useMemo(() => namesByOwner(allProjects), [allProjects]);
 
   // only ticked rows shown now count: a row that has left the list is not acted on
@@ -790,7 +786,7 @@ function CryosparcClassification({ coreApi }) {
       <style>{CSS}</style>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center', marginBottom: '14px' }}>
         <h3 style={{ margin: 0, fontSize: '17px' }}>
-          Classification <Help coreApi={coreApi} page="cryosparc" anchor="classification" label="Classification" />
+          Classification <coreApi.ui.HelpIcon module="cryoem" page="cryosparc" anchor="classification" label="Classification" />
         </h3>
         <div role="group" aria-label="What to classify" style={{ display: 'flex', gap: 0, marginLeft: '12px' }}>
           {PARTS.map((p, i) => (
@@ -805,7 +801,7 @@ function CryosparcClassification({ coreApi }) {
           ))}
         </div>
         <span style={{ flex: 1 }} />
-        <span role="status" style={small}>{reading ? 'Reading cryoSPARC…' : (data ? `Read ${formatWhen(data.readAt)}.` : '')}</span>
+        <span role="status" style={small}>{reading ? 'Reading cryoSPARC…' : (data ? `Read ${coreApi.dates.formatDateTime(data.readAt)}.` : '')}</span>
         <button type="button" style={button} disabled={reading} onClick={() => load(true)}>Read again</button>
       </div>
 

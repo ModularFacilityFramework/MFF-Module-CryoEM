@@ -3,12 +3,9 @@
 // where something says what it should be; only what the person changes is kept
 // (../exportForm.js).
 import React from 'react';
-import { usePageState } from '../usePageState';
-import { useTableSort } from '../tableSort';
 import { jobsOn } from '../exportForm';
 import { Picking } from './ExportPicking';
 import { Section, Head, row, column, tick, input, styles, datesInText, exportHelp } from './ExportParts';
-import { Tip } from '../help';
 import { Destination, NotifyWhenDone } from './ExportPeople';
 
 const PROJECT_COLUMNS = {
@@ -39,11 +36,11 @@ function Tick({ label, checked, onChange, disabled }) {
 }
 
 function Projects({ coreApi, projects, others = [], chosen, choose }) {
-  const [search, setSearch] = usePageState(coreApi, 'rawdata.export.projectSearch', '', isText);
+  const [search, setSearch] = coreApi.usePageState('cryoem.rawdata.export.projectSearch', '', isText);
   const words = search.trim().toLowerCase();
   const rows = projects.filter(p => !words ||
     [p.uid, p.title, p.dir, p.groupName || ''].some(t => t.toLowerCase().includes(words)));
-  const table = useTableSort(coreApi, rows, PROJECT_COLUMNS, 'cryoem.rawdata.export.projects');
+  const table = coreApi.useSortedRows(rows, PROJECT_COLUMNS, { rememberAs: 'cryoem.rawdata.export.projects', defaultSort: null });
   return (
     <div>
       <input type="search" aria-label="Search projects" placeholder="Search number, title, group, folder" value={search}
@@ -100,7 +97,7 @@ function ExportSettings({
   coreApi, form, set, values, lists, eer, gain, folder, folded, toggle, group, ownProject, gpu, parent, adopt, earlier
 }) {
   const read = key => values.find(v => v.key === key);
-  const tip = (tipKey, words) => <Tip coreApi={coreApi} tab="cryosparc_export" tipKey={tipKey}>{words}</Tip>;
+  const tip = (tipKey, words) => <coreApi.ui.HelpTip module="cryoem" tab="cryosparc_export" tipKey={tipKey}>{words}</coreApi.ui.HelpTip>;
   const field = (key, label, unit, basis) => (
     <Field label={label} unit={unit} basis={basis} value={form.import[key]}
       onChange={v => set(key, v, 'import')} />
@@ -251,7 +248,7 @@ function ExportSettings({
 
       <Section name="sharing" title="Destination and sharing" folded={folded} toggle={toggle}
         help={<>
-          <Tip coreApi={coreApi} tab="cryosparc_export" tipKey="sharing" anchor="export-sharing" />{' '}
+          <coreApi.ui.HelpTip module="cryoem" tab="cryosparc_export" tipKey="sharing" anchor="export-sharing" />{' '}
           {exportHelp(coreApi, 'export-sharing', 'Destination and sharing')}
         </>}>
         <Destination coreApi={coreApi} lists={lists} form={form} set={set} group={group} parent={parent} adopt={adopt} />

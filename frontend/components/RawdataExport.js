@@ -9,11 +9,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import ExportSettings from './ExportSettings';
 import ExportHistory from './ExportHistory';
 import { Section, Head, row, button, exportHelp } from './ExportParts';
-import { Help, Tip } from '../help';
-import { usePageState } from '../usePageState';
-import { useTableSort } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
-import { formatBytes, formatNumber, formatWhen, styles } from '../cryosparcFormat';
+import { formatBytes, formatNumber, styles } from '../cryosparcFormat';
 import { datasetName } from '../rawdataFormat';
 import { datesInText } from '../dates';
 import {
@@ -63,7 +60,7 @@ function againIn(exports) {
 const outsideEntry = (g, folder) => ({ ...g, folder, outside: true });
 
 function Patterns({ coreApi, candidates, chosen, choose }) {
-  const table = useTableSort(coreApi, candidates, PATTERN_COLUMNS, 'cryoem.rawdata.export.patterns');
+  const table = coreApi.useSortedRows(candidates, PATTERN_COLUMNS, { rememberAs: 'cryoem.rawdata.export.patterns', defaultSort: null });
   return (
     <div style={styles.scroll}>
       <table style={{ ...styles.table, minWidth: '720px' }}>
@@ -86,7 +83,7 @@ function Patterns({ coreApi, candidates, chosen, choose }) {
               <td style={styles.number}>{formatNumber(c.folders)}</td>
               <td style={styles.number}>{formatNumber(c.files)}</td>
               <td style={styles.number}>{c.bytes === null ? '' : formatBytes(c.bytes)}</td>
-              <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>{formatWhen(c.newest)}</td>
+              <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>{coreApi.dates.formatDateTime(c.newest)}</td>
             </tr>
           ))}
         </tbody>
@@ -176,13 +173,13 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
   // the server has taken the export: the window closes
   const [accepted, setAccepted] = useState(false);
   // the folder picker open: true for a new project's folder, 'gain' for the gain's
-  const [picking, setPicking] = usePageState(coreApi, 'rawdata.export.picking', false, [true, false, 'gain']);
+  const [picking, setPicking] = coreApi.usePageState('cryoem.rawdata.export.picking', false, [true, false, 'gain']);
   // the gain files of the folder chosen for them: { folder, gains, links, capped, problem }
   const [outside, setOutside] = useState(null);
   const takeBest = useRef(false);
-  const [folded, setFolded] = usePageState(coreApi, 'rawdata.export.folded', [],
+  const [folded, setFolded] = coreApi.usePageState('cryoem.rawdata.export.folded', [],
     v => Array.isArray(v) && v.every(x => typeof x === 'string'));
-  const [openExport, setOpenExport] = usePageState(coreApi, 'rawdata.export.history', null,
+  const [openExport, setOpenExport] = coreApi.usePageState('cryoem.rawdata.export.history', null,
     v => v === null || Number.isInteger(v));
   const { api } = coreApi;
   const Picker = coreApi.ui && coreApi.ui.ServerFolderPicker;
@@ -455,7 +452,7 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
           <div style={{ minWidth: 0 }}>
             <h3 style={{ margin: 0, fontSize: '15px', overflowWrap: 'anywhere' }}>
               Export to cryoSPARC: {datasetName(dataset)}{' '}
-              <Help coreApi={coreApi} page="cryosparc_export" label="Export to cryoSPARC" />
+              <coreApi.ui.HelpIcon module="cryoem" page="cryosparc_export" label="Export to cryoSPARC" />
             </h3>
             <div style={styles.path}>{dataset.path}</div>
           </div>
@@ -503,7 +500,7 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
             </Section>
             <Section name="gain" title="Gain reference" folded={folded} toggle={toggle}
               help={<>
-                <Tip coreApi={coreApi} tab="cryosparc_export" tipKey="gain" anchor="export-gain" />{' '}
+                <coreApi.ui.HelpTip module="cryoem" tab="cryosparc_export" tipKey="gain" anchor="export-gain" />{' '}
                 {exportHelp(coreApi, 'export-gain', 'Gain reference')}
               </>}>
               <select aria-label="Gain reference" value={gain} style={{ ...styles.input, fontSize: '12px', width: '100%' }}

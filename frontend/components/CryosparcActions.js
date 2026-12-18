@@ -4,9 +4,8 @@
 //
 // An open confirmation and anything typed into it are deliberately not kept.
 import React, { useEffect, useRef, useState } from 'react';
-import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
-import { formatBytes, formatNumber, formatWhen, styles } from '../cryosparcFormat';
+import { formatBytes, formatNumber, styles } from '../cryosparcFormat';
 import { datesInText } from '../dates';
 
 // the first request reads cryoSPARC and the folders again
@@ -78,7 +77,7 @@ export function GreyReasons({ row }) {
 }
 
 // actions still under way or of unknown outcome, above both views
-export function UnresolvedActions({ api, actions, canManage, reload }) {
+export function UnresolvedActions({ coreApi, api, actions, canManage, reload }) {
   const [problem, setProblem] = useState('');
   const dismiss = action => {
     setProblem('');
@@ -92,7 +91,7 @@ export function UnresolvedActions({ api, actions, canManage, reload }) {
         <div key={action.id} data-unresolved={action.id} style={action.status === 'unknown' ? styles.warn : styles.info}>
           <strong>{kindLabel(action.kind)} of {action.projectUid}: {statusLabel(action.status).toLowerCase()}.</strong>{' '}
           {datesInText(action.detail)} <span style={styles.path}>{action.path}</span>{' '}
-          Asked by {action.userName || `user ${action.userId}`}, {formatWhen(action.requestedAt)}.
+          Asked by {action.userName || `user ${action.userId}`}, {coreApi.dates.formatDateTime(action.requestedAt)}.
           {canManage && action.status === 'unknown' && (
             <button type="button" style={{ ...styles.smallButton, marginLeft: '8px' }} onClick={() => dismiss(action)}>
               Dismiss
@@ -112,7 +111,7 @@ const before = a => {
 };
 
 const LOG_COLUMNS = [
-  { key: 'when', label: 'When', type: 'date', value: a => a.requestedAt, show: a => formatWhen(a.requestedAt) },
+  { key: 'when', label: 'When', type: 'date', value: a => a.requestedAt, show: (a, dates) => dates.formatDateTime(a.requestedAt) },
   { key: 'action', label: 'Action', type: 'text', value: a => kindLabel(a.kind) },
   { key: 'project', label: 'Number', type: 'text', value: a => a.projectUid },
   { key: 'who', label: 'Who', type: 'text', value: a => a.userName || `user ${a.userId}` },
@@ -124,7 +123,7 @@ const LOG_COLUMNS = [
 export function ActionLog({ coreApi, actions }) {
   const columns = {};
   for (const c of LOG_COLUMNS) columns[c.key] = { value: c.value, type: c.type };
-  const table = useTableSort(coreApi, actions, columns, 'cryoem.cryosparc.log');
+  const table = coreApi.useSortedRows(actions, columns, { rememberAs: 'cryoem.cryosparc.log', defaultSort: null });
   if (!actions.length) return null;
   return (
     <div style={{ marginTop: '10px' }}>
@@ -134,14 +133,14 @@ export function ActionLog({ coreApi, actions }) {
           <thead>
             <tr>
               {LOG_COLUMNS.map(c => (
-                <SortTh key={c.key} coreApi={coreApi} table={table} column={c.key} label={c.label} style={styles.th}>{c.label}</SortTh>
+                <coreApi.ui.SortHeader key={c.key} table={table} column={c.key} label={c.label} style={styles.th}>{c.label}</coreApi.ui.SortHeader>
               ))}
             </tr>
           </thead>
           <tbody>
             {table.rows.map(a => (
               <tr key={a.id}>
-                {LOG_COLUMNS.map(c => <td key={c.key} style={styles.td}>{c.show ? c.show(a) : c.value(a)}</td>)}
+                {LOG_COLUMNS.map(c => <td key={c.key} style={styles.td}>{c.show ? c.show(a, coreApi.dates) : c.value(a)}</td>)}
               </tr>
             ))}
           </tbody>
@@ -227,7 +226,7 @@ export async function sendNow(api, row, kind) {
   }
 }
 
-export function ConfirmAction({ api, row, kind, groups, onClose }) {
+export function ConfirmAction({ coreApi, api, row, kind, groups, onClose }) {
   // checking -> refused | confirm -> sending -> result
   const [step, setStep] = useState({ name: 'checking' });
   const [typed, setTyped] = useState('');
@@ -294,7 +293,7 @@ export function ConfirmAction({ api, row, kind, groups, onClose }) {
     ['Files', counted ? formatNumber(figures.files) : 'not counted'],
     ['Links', counted ? formatNumber(figures.links) : 'not counted'],
     ['Size', counted ? formatBytes(figures.bytes) : 'not counted'],
-    ['Counted', counted ? `${formatWhen(figures.countedAt)}${figures.countState === 'incomplete' ? ' (incomplete)' : ''}` : '']
+    ['Counted', counted ? `${coreApi.dates.formatDateTime(figures.countedAt)}${figures.countState === 'incomplete' ? ' (incomplete)' : ''}` : '']
   ] : [];
 
   return (

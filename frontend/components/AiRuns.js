@@ -4,12 +4,8 @@
 // once there is a run. Which run
 // is open, whether the section is folded and the sorting are page state.
 import React, { useEffect, useState } from 'react';
-import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
 import { styles } from '../cryosparcFormat';
-import { formatDateTime } from '../dates';
-import { Help } from '../help';
 
 const EVERY_MS = 30 * 1000;
 const RUN_STATES = { running: 'AI is carrying on', stopped: 'Stopped', done: 'Finished' };
@@ -71,11 +67,11 @@ const ROUND_COLUMNS = {
 };
 
 const heads = (coreApi, table, list) => list.map(([column, label]) => (
-  <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={styles.th}>{label}</SortTh>
+  <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={styles.th}>{label}</coreApi.ui.SortHeader>
 ));
 
 function Steps({ coreApi, steps }) {
-  const table = useTableSort(coreApi, steps, STEP_COLUMNS, 'cryoem.rawdata.airuns.steps');
+  const table = coreApi.useSortedRows(steps, STEP_COLUMNS, { rememberAs: 'cryoem.rawdata.airuns.steps', defaultSort: null });
   return (
     <table style={{ ...styles.table, minWidth: '620px' }}>
       <thead>
@@ -95,7 +91,7 @@ function Steps({ coreApi, steps }) {
             </td>
             <td style={{ ...styles.td, overflowWrap: 'anywhere' }}>{s.keep.join(', ')}</td>
             <td style={{ ...styles.td, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', minWidth: '220px' }}>{s.why}</td>
-            <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>{formatDateTime(s.at)}</td>
+            <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>{coreApi.dates.formatDateTime(s.at)}</td>
           </tr>
         ))}
       </tbody>
@@ -105,7 +101,7 @@ function Steps({ coreApi, steps }) {
 
 // every round of 2D Classification: what was tried, what came out, and why
 function Rounds({ coreApi, rounds, limits }) {
-  const table = useTableSort(coreApi, rounds, ROUND_COLUMNS, 'cryoem.rawdata.airuns.rounds');
+  const table = coreApi.useSortedRows(rounds, ROUND_COLUMNS, { rememberAs: 'cryoem.rawdata.airuns.rounds', defaultSort: null });
   const wrapped = { ...styles.td, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' };
   return (
     <div style={{ marginTop: '10px' }} data-part="rounds">
@@ -136,7 +132,7 @@ function Rounds({ coreApi, rounds, limits }) {
               <td style={styles.number}>{i.gpuSeconds ? minutes(i.gpuSeconds) : ''}</td>
               <td style={styles.td}>{STEP_STATES[i.status] || i.status}</td>
               <td style={{ ...wrapped, minWidth: '200px' }}>{i.reason}</td>
-              <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>{formatDateTime(i.at)}</td>
+              <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>{coreApi.dates.formatDateTime(i.at)}</td>
             </tr>
           ))}
         </tbody>
@@ -150,8 +146,8 @@ function AiRuns({ coreApi }) {
   const [runs, setRuns] = useState(null);
   const [problem, setProblem] = useState('');
   const [again, setAgain] = useState(0);
-  const [folded, setFolded] = usePageState(coreApi, 'rawdata.airuns.folded', false, [true, false]);
-  const [open, setOpen] = usePageState(coreApi, 'rawdata.airuns.open', null, v => v === null || Number.isInteger(v));
+  const [folded, setFolded] = coreApi.usePageState('cryoem.rawdata.airuns.folded', false, [true, false]);
+  const [open, setOpen] = coreApi.usePageState('cryoem.rawdata.airuns.open', null, v => v === null || Number.isInteger(v));
 
   useEffect(() => {
     let stopped = false;
@@ -172,7 +168,7 @@ function AiRuns({ coreApi }) {
     return () => { stopped = true; clearTimeout(timer); };
   }, [api, again]);
 
-  const table = useTableSort(coreApi, runs || [], COLUMNS, 'cryoem.rawdata.airuns');
+  const table = coreApi.useSortedRows(runs || [], COLUMNS, { rememberAs: 'cryoem.rawdata.airuns', defaultSort: null });
   const stop = id => {
     api.post(`/cryoem/rawdata/ai-runs/${id}/stop`)
       .then(() => setAgain(n => n + 1))
@@ -186,7 +182,7 @@ function AiRuns({ coreApi }) {
         style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>
         {folded ? '▸' : '▾'} AI runs ({runs ? runs.length : 0})
       </button>{' '}
-      <Help coreApi={coreApi} page="rawdata" anchor="ai-runs" label="AI runs" />
+      <coreApi.ui.HelpIcon module="cryoem" page="rawdata" anchor="ai-runs" label="AI runs" />
       {problem && <div style={styles.error} role="alert">{problem}</div>}
       {!folded && !!(runs && runs.length) && (
         <div style={{ overflowX: 'auto', marginTop: '8px' }}>
@@ -205,7 +201,7 @@ function AiRuns({ coreApi }) {
                     <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>
                       <button type="button" aria-expanded={open === run.id} onClick={() => setOpen(open === run.id ? null : run.id)}
                         style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: '12px' }}>
-                        {open === run.id ? '▾' : '▸'} {formatDateTime(run.startedAt)}
+                        {open === run.id ? '▾' : '▸'} {coreApi.dates.formatDateTime(run.startedAt)}
                       </button>
                     </td>
                     <td style={{ ...styles.td, overflowWrap: 'anywhere' }}>{run.dataset}</td>

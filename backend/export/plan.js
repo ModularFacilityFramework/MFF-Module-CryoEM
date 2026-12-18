@@ -377,15 +377,10 @@ const markerOf = (id, step) => `mff-export:${id} step:${step}`;
 const hasMarker = (description, id, step) => String(description || '').split(/\r?\n/)
   .some(line => line.trim() === markerOf(id, step));
 
-const two = n => String(n).padStart(2, '0');
-const dayOf = ms => {
-  const date = new Date(ms);
-  return `${two(date.getDate())}/${two(date.getMonth() + 1)}/${date.getFullYear()}`;
-};
-
-// what is written into a new project, workspace or job
-const descriptionOf = ({ marker, step, datasetPath, at }) =>
-  `Raw data: ${datasetPath}\nExported from MFF on ${dayOf(at)}.\n${markerOf(marker, step)}`;
+// what is written into a new project, workspace or job; `day` is the export's
+// day as core's formatDate gives it
+const descriptionOf = ({ marker, step, datasetPath, day }) =>
+  `Raw data: ${datasetPath}\nExported from MFF on ${day}.\n${markerOf(marker, step)}`;
 
 const jobTitle = (settings, step) => `${step.label}: ${settings.workspaceTitle}`.slice(0, 200);
 
@@ -432,6 +427,6 @@ function shareMoment(jobs, curationAt = SHARE_CURATION_AT) {
 // nothing further is expected to change by itself
 
 module.exports = {
-  readSettings, jobPlan, differences, hasMarker, descriptionOf, jobTitle, stateOf, dayOf, shareDue,
+  readSettings, jobPlan, differences, hasMarker, descriptionOf, jobTitle, stateOf, shareDue,
   shareMoment, SHARE_CURATION_AT, readNotify, sharePeopleOf, unsharedBy, firstAddress, labelOf
 };

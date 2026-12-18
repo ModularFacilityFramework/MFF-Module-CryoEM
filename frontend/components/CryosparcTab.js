@@ -11,11 +11,9 @@ import CryosparcProjects from './CryosparcProjects';
 import CryosparcClassification from './CryosparcClassification';
 import FoldersPanel from './FoldersPanel';
 import { ActionButtons, ConfirmAction, GreyReasons, UnresolvedActions, sendNow, NEEDS_DIALOG } from './CryosparcActions';
-import { usePageState } from '../usePageState';
 import { useCryosparc, errorText } from '../cryosparcFeed';
-import { age, formatWhen, styles } from '../cryosparcFormat';
+import { age, styles } from '../cryosparcFormat';
 import { datesInText } from '../dates';
-import { Help } from '../help';
 
 const VIEWS = [{ key: 'dashboard', label: 'Dashboard' }, { key: 'projects', label: 'Projects' },
   { key: 'classification', label: 'Classification' }];
@@ -33,7 +31,7 @@ function Notices({ coreApi, data, onRemoveDisc }) {
     <>
       {data.recordsError && (
         <div style={styles.warn} data-records-problem="">
-          {datesInText(data.recordsError)} {data.recordsAt ? `Records were last read ${formatWhen(data.recordsAt)}.` : ''}
+          {datesInText(data.recordsError)} {data.recordsAt ? `Records were last read ${coreApi.dates.formatDateTime(data.recordsAt)}.` : ''}
         </div>
       )}
       {added.filter(f => f.away).map(f => (
@@ -49,7 +47,7 @@ function Notices({ coreApi, data, onRemoveDisc }) {
               {' '}
               <button type="button" style={styles.smallButton} onClick={() => onRemoveDisc(point)}>Remove disc</button>
               {' '}
-              <Help coreApi={coreApi} page="cryosparc" anchor="remove-disc" label="Remove disc" />
+              <coreApi.ui.HelpIcon module="cryoem" page="cryosparc" anchor="remove-disc" label="Remove disc" />
             </>
           )}
         </div>
@@ -64,7 +62,7 @@ function Notices({ coreApi, data, onRemoveDisc }) {
 
 function CryosparcTab({ coreApi, canManage }) {
   const { data, problem, reload } = useCryosparc(coreApi.api);
-  const [view, setView] = usePageState(coreApi, 'cryosparc.view', 'dashboard', VIEWS.map(v => v.key));
+  const [view, setView] = coreApi.usePageState('cryoem.cryosparc.view', 'dashboard', VIEWS.map(v => v.key));
   const [message, setMessage] = useState('');
   // { row, kind } of the open confirmation; not kept, on purpose
   const [confirming, setConfirming] = useState(null);
@@ -138,7 +136,7 @@ function CryosparcTab({ coreApi, canManage }) {
       <FoldersPanel coreApi={coreApi} tab="cryosparc" title="Folders searched for projects"
         added={data.addedFolders}
         canManage={canManage} reload={reload} />
-      <UnresolvedActions api={coreApi.api} actions={data.unresolved || []} canManage={canManage} reload={reload} />
+      <UnresolvedActions coreApi={coreApi} api={coreApi.api} actions={data.unresolved || []} canManage={canManage} reload={reload} />
       {view === 'classification' && <CryosparcClassification coreApi={coreApi} />}
       {view === 'dashboard' && <CryosparcDashboard coreApi={coreApi} data={data} onRemoveDisc={canManage ? removeDisc : undefined} />}
       {view === 'projects' && (
@@ -149,7 +147,7 @@ function CryosparcTab({ coreApi, canManage }) {
             renderDetailActions={canManage ? row => <GreyReasons row={row} /> : undefined} />
         )}
       {confirming && (
-        <ConfirmAction api={coreApi.api} row={confirming.row} kind={confirming.kind} groups={data.groups}
+        <ConfirmAction coreApi={coreApi} api={coreApi.api} row={confirming.row} kind={confirming.kind} groups={data.groups}
           onClose={() => { setConfirming(null); reload(); }} />
       )}
     </div>

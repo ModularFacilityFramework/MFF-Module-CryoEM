@@ -3,10 +3,6 @@
 // sample. The AI module writes a draft on request; it arrives here by itself and
 // never replaces text that is there without being told to.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
-import { Tip } from '../help';
-import { formatDateTime } from '../dates';
 import { isStale, messageOf } from '../experimentFormat';
 import { styles } from '../cryosparcFormat';
 
@@ -25,7 +21,7 @@ function CollectionTable({ coreApi, table: { fields, datasets } }) {
   }));
   const columns = { label: { value: r => r.label, type: 'text' } };
   datasets.forEach(d => { columns[`d${d.id}`] = { value: r => r.values[d.id], type: 'auto' }; });
-  const table = useTableSort(coreApi, rows, columns, 'cryoem.experiments.methods');
+  const table = coreApi.useSortedRows(rows, columns, { rememberAs: 'cryoem.experiments.methods', defaultSort: null });
   if (!datasets.length) return <div style={styles.hint}>No dataset to show yet: add the datasets on the Data sub-tab.</div>;
   const nameOf = d => (d.sample ? `${d.label} (${d.sample})` : d.label);
   return (
@@ -33,9 +29,9 @@ function CollectionTable({ coreApi, table: { fields, datasets } }) {
       <table style={styles.table} aria-label="Data collection">
         <thead>
           <tr>
-            <SortTh coreApi={coreApi} table={table} column="label" label="Value" style={styles.th}>Value</SortTh>
+            <coreApi.ui.SortHeader table={table} column="label" label="Value" style={styles.th}>Value</coreApi.ui.SortHeader>
             {datasets.map(d => (
-              <SortTh key={d.id} coreApi={coreApi} table={table} column={`d${d.id}`} label={nameOf(d)} style={styles.th}>{nameOf(d)}</SortTh>
+              <coreApi.ui.SortHeader key={d.id} table={table} column={`d${d.id}`} label={nameOf(d)} style={styles.th}>{nameOf(d)}</coreApi.ui.SortHeader>
             ))}
           </tr>
         </thead>
@@ -55,9 +51,9 @@ function CollectionTable({ coreApi, table: { fields, datasets } }) {
 function ExperimentMethods({ coreApi, data }) {
   const { experiment, lines } = data;
   const base = `/cryoem/experiments/${experiment.id}/methods`;
-  const [line, setLine] = usePageState(coreApi, `experiments.methodsLine.${experiment.id}`, 0, v => Number.isInteger(v));
+  const [line, setLine] = coreApi.usePageState(`cryoem.experiments.methodsLine.${experiment.id}`, 0, v => Number.isInteger(v));
   const lineId = lines.some(l => l.id === line) ? line : 0;
-  const [drafts, setDrafts] = usePageState(coreApi, `experiments.methodsDrafts.${experiment.id}`, {}, isMap);
+  const [drafts, setDrafts] = coreApi.usePageState(`cryoem.experiments.methodsDrafts.${experiment.id}`, {}, isMap);
   const [shown, setShown] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -144,7 +140,7 @@ function ExperimentMethods({ coreApi, data }) {
           {current.may_write && current.ai_available && (
             <div style={styles.toolbar}>
               <button type="button" style={styles.button} disabled={busy || waiting} onClick={askAi}>{waiting ? 'Writing…' : 'Write with AI'}</button>
-              <Tip coreApi={coreApi} tab="experiments" tipKey="write_ai">Check every sentence of an AI draft.</Tip>
+              <coreApi.ui.HelpTip module="cryoem" tab="experiments" tipKey="write_ai">Check every sentence of an AI draft.</coreApi.ui.HelpTip>
             </div>
           )}
           {current.may_write && current.ai_draft && (
@@ -169,7 +165,7 @@ function ExperimentMethods({ coreApi, data }) {
           )}
           <textarea aria-label="Materials and methods" style={textStyle} value={text} readOnly={!current.may_write}
             placeholder={current.may_write ? 'Type the text here, or ask for a draft.' : 'No text yet.'} onChange={e => type(e.target.value)} />
-          {current.edited_at && <div style={styles.hint}>Last saved {formatDateTime(current.edited_at)}{current.edited_by ? ` · ${current.edited_by}` : ''}.</div>}
+          {current.edited_at && <div style={styles.hint}>Last saved {coreApi.dates.formatDateTime(current.edited_at)}{current.edited_by ? ` · ${current.edited_by}` : ''}.</div>}
           {current.may_write && (
             <div style={styles.toolbar}>
               <button type="button" style={styles.button} disabled={busy || !draft || newer} onClick={save}>Save</button>

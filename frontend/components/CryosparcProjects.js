@@ -7,16 +7,10 @@
 // window. Filters, folded tables, open and ticked rows are page state; each
 // table keeps its own sort (core's).
 import React, { useEffect, useRef, useState } from 'react';
-import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
-import { headTip } from '../help';
 import { errorText } from '../cryosparcFeed';
 import { datesInText } from '../dates';
 import { ActionLog } from './CryosparcActions';
-import {
-  NO_GROUP, age, byGroup, formatBytes, formatNumber, formatWhen, outsideGroup, personName, personResult, rowName,
-  sharingOf, stateLabel, stateStyle, styles, totals
-} from '../cryosparcFormat';
+import { NO_GROUP, age, byGroup, formatBytes, formatNumber, outsideGroup, personName, personResult, rowName, sharingOf, stateLabel, stateStyle, styles, totals } from '../cryosparcFormat';
 
 const isFilters = v => !!v && typeof v === 'object' &&
   ['search', 'state', 'mount'].every(k => typeof v[k] === 'string');
@@ -176,7 +170,7 @@ function RowDetail({ coreApi, row, groups, canManage, actions, onRemove, now, lo
       ['Size on disc', row.bytes === null ? '' : atLeast(row, formatBytes(row.bytes))],
       ['Apparent size', atLeast(row, formatBytes(detail.bytesApparent))],
       ['cryoSPARC\'s own size', detail.cryosparcSize === null || detail.cryosparcSize === undefined ? '' :
-        `${formatBytes(detail.cryosparcSize)}${detail.cryosparcSizeAt ? `, worked out ${formatWhen(detail.cryosparcSizeAt)}` : ''}`],
+        `${formatBytes(detail.cryosparcSize)}${detail.cryosparcSizeAt ? `, worked out ${coreApi.dates.formatDateTime(detail.cryosparcSizeAt)}` : ''}`],
       ['Links', row.links === null ? '' :
         `${formatNumber(row.links)}: ${formatNumber(detail.outsideLinks)} lead outside the folder, ${formatNumber(row.brokenLinks)} broken, ${formatNumber(row.uncheckedLinks)} not checked`]
     );
@@ -184,7 +178,7 @@ function RowDetail({ coreApi, row, groups, canManage, actions, onRemove, now, lo
   if (row.earlier.length) {
     facts.push(['Earlier records here', row.earlier.map(e => `${e.uid} (${stateLabel(e.state).toLowerCase()})`).join(', ')]);
   }
-  if (row.state === 'deleted' && row.deletedAt) facts.push(['Seen to be gone', formatWhen(row.deletedAt)]);
+  if (row.state === 'deleted' && row.deletedAt) facts.push(['Seen to be gone', coreApi.dates.formatDateTime(row.deletedAt)]);
 
   return (
     <div style={{ padding: '10px 12px', backgroundColor: 'var(--surface-alt)', fontSize: '12px' }}>
@@ -240,7 +234,7 @@ function RowDetail({ coreApi, row, groups, canManage, actions, onRemove, now, lo
           <button type="button" style={styles.smallButton} onClick={() => onRemove(row)}>Remove from this list</button>
         )}
         {asked && <span>{asked}</span>}
-        {row.countedAt !== null && <span style={styles.hint}>Counted {formatWhen(row.countedAt)} ({age(row.countedAt, now)}).</span>}
+        {row.countedAt !== null && <span style={styles.hint}>Counted {coreApi.dates.formatDateTime(row.countedAt)} ({age(row.countedAt, now)}).</span>}
       </div>
       {actions}
       {detail && <ActionLog coreApi={coreApi} actions={detail.actions || []} />}
@@ -304,12 +298,12 @@ function SaveState({ state }) {
 
 function GroupTable({ coreApi, section, groups, canManage, selected, onTick, open, onOpen, onAssign, onRemove, now, logStamp,
   renderActions, renderDetailActions, rowStates }) {
-  const table = useTableSort(coreApi, section.rows, COLUMNS, `cryoem.cryosparc.group.${section.key}`);
+  const table = coreApi.useSortedRows(section.rows, COLUMNS, { rememberAs: `cryoem.cryosparc.group.${section.key}`, defaultSort: null });
   const last = useRef(null);
   const th = (column, text) => (
-    <SortTh coreApi={coreApi} table={table} column={column} label={text} style={head}>
-      {headTip(coreApi, 'cryosparc', TIPS, column, text)}
-    </SortTh>
+    <coreApi.ui.SortHeader table={table} column={column} label={text} style={head}>
+      {TIPS[column] ? <coreApi.ui.HelpTip module="cryoem" tab="cryosparc" tipKey={TIPS[column]}>{text}</coreApi.ui.HelpTip> : text}
+    </coreApi.ui.SortHeader>
   );
   const columns = 9 + (canManage ? 2 : 0) + (renderActions ? 1 : 0);
   const allTicked = section.rows.every(r => selected.includes(r.id));
@@ -448,10 +442,10 @@ function GroupTable({ coreApi, section, groups, canManage, selected, onTick, ope
 }
 
 function CryosparcProjects({ coreApi, data, reload, canManage, renderActions, renderDetailActions }) {
-  const [filters, setFilters] = usePageState(coreApi, 'cryosparc.filters', NO_FILTERS, isFilters);
-  const [folded, setFolded] = usePageState(coreApi, 'cryosparc.folded', [], isStrings);
-  const [open, setOpen] = usePageState(coreApi, 'cryosparc.open', [], isIds);
-  const [selected, setSelected] = usePageState(coreApi, 'cryosparc.selected', [], isIds);
+  const [filters, setFilters] = coreApi.usePageState('cryoem.cryosparc.filters', NO_FILTERS, isFilters);
+  const [folded, setFolded] = coreApi.usePageState('cryoem.cryosparc.folded', [], isStrings);
+  const [open, setOpen] = coreApi.usePageState('cryoem.cryosparc.open', [], isIds);
+  const [selected, setSelected] = coreApi.usePageState('cryoem.cryosparc.selected', [], isIds);
   const [bulkGroup, setBulkGroup] = useState(null);
   const [problem, setProblem] = useState('');
   const [message, setMessage] = useState('');

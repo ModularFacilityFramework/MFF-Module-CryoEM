@@ -1,5 +1,5 @@
 // Words and styles shared by the Raw data tab's parts.
-import { formatNumber, formatWhen, styles } from './cryosparcFormat';
+import { formatNumber, styles } from './cryosparcFormat';
 import { datesInText } from './dates';
 
 const STATES = {
@@ -29,8 +29,8 @@ export const noExport = d => NO_EXPORT[d.state] || (d.scanOpen ? NO_EXPORT.scann
   (d.files ? '' : 'No file is recorded: it has to be scanned first.');
 
 // what a state's label leaves unsaid about a rescan, or ''
-export function scanNote(d) {
-  const asked = d.rescanAskedAt ? `Rescan was asked for on ${formatWhen(d.rescanAskedAt)}.` : '';
+export function scanNote(d, dates) {
+  const asked = d.rescanAskedAt ? `Rescan was asked for on ${dates.formatDateTime(d.rescanAskedAt)}.` : '';
   if (d.state === 'rescan_waiting') return asked;
   if (d.state === 'not_rescanned') return `${asked} It has not been scanned since.`;
   return d.unfinishedScan ? 'A scan of it did not finish.' : '';
@@ -53,7 +53,7 @@ export function otherKinds(dataset, kinds) {
 export const movies = dataset => (dataset.files === null ? null : ((dataset.kinds.movie || [0])[0]));
 export const nonMovies = dataset => (dataset.files === null ? null : dataset.files - movies(dataset));
 
-export const lastScan = d => (d.scannedAt ? formatWhen(d.scannedAt) : '');
+export const lastScan = (d, dates) => (d.scannedAt ? dates.formatDateTime(d.scannedAt) : '');
 
 // what the scanner says of a data folder (scan_state)
 const FOLDER_SCANS = {

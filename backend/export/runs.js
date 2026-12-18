@@ -61,7 +61,7 @@ function whatToDo(row) {
 class Stop extends Error {}
 
 function createExportRuns({
-  store, clientFor = createWriter, run = runWorker, notify = null, listUsers = null, now = Date.now, log = console,
+  store, formatDate, clientFor = createWriter, run = runWorker, notify = null, listUsers = null, now = Date.now, log = console,
   unknownWaitMs = UNKNOWN_WAIT_MS, discTimeoutMs = DISC_TIMEOUT_MS, curationAt, shareEveryMs = SHARE_EVERY_MS,
   notifyCc = false, notifyExtra = false, webBase = null, copyTo = '',
   // the cryoSPARC tab's list: `tabChanged` when an export has made a project or a
@@ -436,7 +436,7 @@ function createExportRuns({
     const ctx = {
       row, config, settings, progress, planned, discRequest, fresh, me: null,
       client: clientFor(config.connection),
-      describe: at => descriptionOf({ marker: row.marker, step: at, datasetPath: row.datasetPath, at: row.createdAt }),
+      describe: at => descriptionOf({ marker: row.marker, step: at, datasetPath: row.datasetPath, day: formatDate(row.createdAt) }),
       keep: () => store().save(row.id, { progress, updatedAt: now() }),
       at: async key => {
         step = key;

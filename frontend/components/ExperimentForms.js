@@ -6,8 +6,6 @@ import React, { useEffect, useState } from 'react';
 import ProposalTab, { STATUSES } from './ProposalTab';
 import SessionReportEditor from './SessionReportEditor';
 import { downloadBlob } from '../download';
-import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
 import { DECISIONS, wordOf, messageOf } from '../experimentFormat';
 import { styles } from '../cryosparcFormat';
 
@@ -32,7 +30,7 @@ const selectionOf = form => ({
 function ExperimentForms({ coreApi, data, canManage, onChanged, onReload }) {
   const { experiment, facility, lines, forms } = data;
   const base = `/cryoem/experiments/${experiment.id}`;
-  const [open, setOpen] = usePageState(coreApi, `experiments.openForm.${experiment.id}`, null, isOpen);
+  const [open, setOpen] = coreApi.usePageState(`cryoem.experiments.openForm.${experiment.id}`, null, isOpen);
   const [choices, setChoices] = useState(null);
   const [project, setProject] = useState(null);
   const [error, setError] = useState('');
@@ -40,7 +38,7 @@ function ExperimentForms({ coreApi, data, canManage, onChanged, onReload }) {
   const [busy, setBusy] = useState(false);
   const mayMake = canManage && forms.may_make;
   const ProjectPicker = coreApi.ui && coreApi.ui.ProjectPicker;
-  const table = useTableSort(coreApi, lines, COLUMNS, 'cryoem.experiments.forms');
+  const table = coreApi.useSortedRows(lines, COLUMNS, { rememberAs: 'cryoem.experiments.forms', defaultSort: null });
 
   useEffect(() => {
     if (!mayMake || open) return;
@@ -152,7 +150,7 @@ function ExperimentForms({ coreApi, data, canManage, onChanged, onReload }) {
               <table style={styles.table}>
                 <thead>
                   <tr>
-                    {HEADS.map(([column, label]) => <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={styles.th}>{label}</SortTh>)}
+                    {HEADS.map(([column, label]) => <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={styles.th}>{label}</coreApi.ui.SortHeader>)}
                     <th style={styles.th}></th>
                   </tr>
                 </thead>

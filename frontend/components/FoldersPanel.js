@@ -9,13 +9,10 @@
 // Nucleo job; adding a folder and "Rescan" ask for a scan. MFF itself scans
 // nothing.
 import React, { useState } from 'react';
-import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
-import { formatWhen, styles } from '../cryosparcFormat';
+import { styles } from '../cryosparcFormat';
 import { folderScan, jobLine, jobUnderWay, addedMessage } from '../rawdataFormat';
 import { datesInText } from '../dates';
-import { Help, Tip } from '../help';
 
 const NONE = [];
 const PICK_TITLE = {
@@ -37,14 +34,14 @@ const COLUMNS = {
 };
 
 // the scanner's account of one folder, and its Nucleo job
-function ScanCell({ folder }) {
+function ScanCell({ coreApi, folder }) {
   const { label, color } = folderScan(folder.scanState);
   const job = jobLine(folder);
   return (
     <>
       <span style={{ color }}>{label}</span>
       {folder.scanState === 'running' && folder.scanStartedAt
-        ? <span style={styles.hint}> since {formatWhen(folder.scanStartedAt)}</span> : null}
+        ? <span style={styles.hint}> since {coreApi.dates.formatDateTime(folder.scanStartedAt)}</span> : null}
       {folder.scanError ? <div style={{ color, overflowWrap: 'anywhere' }}>{datesInText(folder.scanError)}</div> : null}
       {job ? <div style={{ color: job.color, overflowWrap: 'anywhere' }}>{job.text}</div> : null}
     </>
@@ -56,14 +53,14 @@ function ScanCell({ folder }) {
 //   scans       the Raw data tab: { ready, problem }, whether scan jobs can be
 //               sent and looked up. Shows the scanner's account and "Rescan"
 function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, reload, scans = null }) {
-  const [open, setOpen] = usePageState(coreApi, `${tab}.folders.open`, null, v => v === null || typeof v === 'boolean');
-  const [picking, setPicking] = usePageState(coreApi, `${tab}.folders.picking`, false, [true, false]);
+  const [open, setOpen] = coreApi.usePageState(`cryoem.${tab}.folders.open`, null, v => v === null || typeof v === 'boolean');
+  const [picking, setPicking] = coreApi.usePageState(`cryoem.${tab}.folders.picking`, false, [true, false]);
   const [message, setMessage] = useState(null);
   const [working, setWorking] = useState(false);
   const Picker = coreApi.ui && coreApi.ui.ServerFolderPicker;
 
   const rows = added.map(f => ({ ...f, state: f.away ? `Not available: ${f.away}` : 'Added here' }));
-  const table = useTableSort(coreApi, rows, COLUMNS, `cryoem.${tab}.folders`);
+  const table = coreApi.useSortedRows(rows, COLUMNS, { rememberAs: `cryoem.${tab}.folders`, defaultSort: null });
   // until the user chooses: open while none is added, and always
   // where the list tells how the scans went
   const shown = open === null ? !!scans || rows.length === 0 : open;
@@ -129,21 +126,21 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, reload, sc
         style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>
         {shown ? '▾' : '▸'} {title} ({rows.length})
       </button>{' '}
-      <Help coreApi={coreApi} page={tab} anchor={HELP_ANCHOR[tab]} label={title} />
+      <coreApi.ui.HelpIcon module="cryoem" page={tab} anchor={HELP_ANCHOR[tab]} label={title} />
       <div style={{ marginTop: '8px' }}>
         {shown && rows.length > 0 && (
           <div style={styles.scroll}>
             <table style={styles.table}>
               <thead>
                 <tr>
-                  <SortTh coreApi={coreApi} table={table} column="folder" style={styles.th}>Folder</SortTh>
-                  <SortTh coreApi={coreApi} table={table} column="state" style={styles.th}>State</SortTh>
-                  {scans && <SortTh coreApi={coreApi} table={table} column="scan" style={styles.th}>Scan</SortTh>}
-                  {scans && <SortTh coreApi={coreApi} table={table} column="scanned" label="last scan" style={styles.th}>
-                    {tab === 'rawdata' ? <Tip coreApi={coreApi} tab="rawdata" tipKey="rescan">Last scan</Tip> : 'Last scan'}
-                  </SortTh>}
-                  <SortTh coreApi={coreApi} table={table} column="by" label="added by" style={styles.th}>Added by</SortTh>
-                  <SortTh coreApi={coreApi} table={table} column="added" style={styles.th}>Added</SortTh>
+                  <coreApi.ui.SortHeader table={table} column="folder" style={styles.th}>Folder</coreApi.ui.SortHeader>
+                  <coreApi.ui.SortHeader table={table} column="state" style={styles.th}>State</coreApi.ui.SortHeader>
+                  {scans && <coreApi.ui.SortHeader table={table} column="scan" style={styles.th}>Scan</coreApi.ui.SortHeader>}
+                  {scans && <coreApi.ui.SortHeader table={table} column="scanned" label="last scan" style={styles.th}>
+                    {tab === 'rawdata' ? <coreApi.ui.HelpTip module="cryoem" tab="rawdata" tipKey="rescan">Last scan</coreApi.ui.HelpTip> : 'Last scan'}
+                  </coreApi.ui.SortHeader>}
+                  <coreApi.ui.SortHeader table={table} column="by" label="added by" style={styles.th}>Added by</coreApi.ui.SortHeader>
+                  <coreApi.ui.SortHeader table={table} column="added" style={styles.th}>Added</coreApi.ui.SortHeader>
                   {canManage && <th style={styles.th} />}
                 </tr>
               </thead>
@@ -152,10 +149,10 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, reload, sc
                   <tr key={f.id}>
                     <td style={styles.td}><span style={styles.path}>{f.path}</span></td>
                     <td style={f.away ? { ...styles.td, color: 'var(--ink)' } : styles.td}>{f.state}</td>
-                    {scans && <td style={{ ...styles.td, minWidth: '160px' }}><ScanCell folder={f} /></td>}
-                    {scans && <td style={styles.td}>{f.scanFinishedAt ? formatWhen(f.scanFinishedAt) : (f.scanState === 'never' ? 'Never' : '—')}</td>}
+                    {scans && <td style={{ ...styles.td, minWidth: '160px' }}><ScanCell coreApi={coreApi} folder={f} /></td>}
+                    {scans && <td style={styles.td}>{f.scanFinishedAt ? coreApi.dates.formatDateTime(f.scanFinishedAt) : (f.scanState === 'never' ? 'Never' : '—')}</td>}
                     <td style={styles.td}>{f.addedByName || ''}</td>
-                    <td style={styles.td}>{f.addedAt ? formatWhen(f.addedAt) : ''}</td>
+                    <td style={styles.td}>{f.addedAt ? coreApi.dates.formatDateTime(f.addedAt) : ''}</td>
                     {canManage && (
                       <td style={styles.td}>
                         <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '6px' }}>

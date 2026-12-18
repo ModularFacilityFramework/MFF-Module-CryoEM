@@ -7,9 +7,7 @@ import { errorText } from '../cryosparcFeed';
 import {
   ACCESS_WORDS, accessList, canStillBeShared, cryosparcUserOf, destinationOf, grantsOf
 } from '../exportForm';
-import { useTableSort, SortTh } from '../tableSort';
 import { Head, styles } from './ExportParts';
-import { Tip } from '../help';
 
 // core takes at most 20 addresses; some may be for those given access
 const MAX_ADDRESSES = 10;
@@ -29,9 +27,7 @@ const nothing = () => {};
 //   adopt      takes a list of cryoSPARC's that was just read
 export function Destination({ coreApi, lists, form, set, group, parent, adopt }) {
   const { api } = coreApi;
-  const ShareDialog = coreApi.ui && coreApi.ui.ShareDialog;
-  // core 0.1.349 has the panel inside the page and takes who is offered
-  const inline = !!ShareDialog && typeof coreApi.ui.PeopleAndEmails === 'function';
+  const { ShareDialog } = coreApi.ui;
   const project = destinationOf(lists, form);
   // the panel may ask again before the page has the change: what was just changed
   // here, until another project is chosen
@@ -136,14 +132,10 @@ export function Destination({ coreApi, lists, form, set, group, parent, adopt })
           <div style={styles.hint} data-can-share>
             {more} {more === 1 ? 'person' : 'people'} with a cryoSPARC user can be added.
           </div>
-          {inline
-            ? (
-              <ShareDialog inline showGroups={false} candidateFilter={panel.candidateFilter}
-                title={project ? `Share ${project.uid} "${project.title}"` : 'Share the new project'}
-                levels={levels} loadGrants={panel.loadGrants} onGrant={panel.onGrant} onRevoke={panel.onRevoke}
-                onClose={nothing} />
-            )
-            : <div style={styles.hint}>Needs MFF-core 0.1.349.</div>}
+          <ShareDialog inline showGroups={false} candidateFilter={panel.candidateFilter}
+            title={project ? `Share ${project.uid} "${project.title}"` : 'Share the new project'}
+            levels={levels} loadGrants={panel.loadGrants} onGrant={panel.onGrant} onRevoke={panel.onRevoke}
+            onClose={nothing} />
         </>
       )}
     </div>
@@ -182,7 +174,7 @@ function Recipients({ coreApi, form, set }) {
     const rest = form.notify.off.filter(k => !(r.keys || []).includes(k));
     set('notify', { ...form.notify, off: on ? rest : [...rest, ...(r.keys || [])] });
   };
-  const table = useTableSort(coreApi, rows, RECIPIENT_COLUMNS, 'cryoem.rawdata.export.recipients');
+  const table = coreApi.useSortedRows(rows, RECIPIENT_COLUMNS, { rememberAs: 'cryoem.rawdata.export.recipients', defaultSort: null });
   return (
     <div data-recipients style={{ marginTop: '8px' }}>
       <div style={{ fontWeight: 'bold' }}>Who gets the e-mail when the export ends: one e-mail, everyone ticked in To</div>
@@ -193,9 +185,9 @@ function Recipients({ coreApi, form, set }) {
           <table style={{ ...styles.table, minWidth: '420px' }}>
             <thead>
               <tr>
-                <SortTh coreApi={coreApi} table={table} column="email" label="E-mail" style={styles.th}>
-                  <Tip coreApi={coreApi} tab="cryosparc_export" tipKey="mailtick">E-mail</Tip>
-                </SortTh>
+                <coreApi.ui.SortHeader table={table} column="email" label="E-mail" style={styles.th}>
+                  <coreApi.ui.HelpTip module="cryoem" tab="cryosparc_export" tipKey="mailtick">E-mail</coreApi.ui.HelpTip>
+                </coreApi.ui.SortHeader>
                 <Head coreApi={coreApi} table={table} heads={[['name', 'Name'], ['address', 'Address'], ['as', 'Why']]} />
               </tr>
             </thead>
@@ -227,16 +219,12 @@ function Recipients({ coreApi, form, set }) {
 // ones included, core >= 0.1.351), and any address typed. The list is kept with the export. Below it, everyone
 // who will get that e-mail.
 export function NotifyWhenDone({ coreApi, form, set }) {
-  const PeopleAndEmails = coreApi.ui && coreApi.ui.PeopleAndEmails;
+  const { PeopleAndEmails } = coreApi.ui;
   const { notify } = form;
   return (
     <div data-notify>
-      {PeopleAndEmails
-        ? (
-          <PeopleAndEmails value={{ userIds: notify.users, emails: notify.emails }} maxEmails={MAX_ADDRESSES}
-            onChange={v => set('notify', { ...notify, users: v.userIds || [], emails: v.emails || [] })} />
-        )
-        : <div style={styles.hint}>Needs MFF-core 0.1.349.</div>}
+      <PeopleAndEmails value={{ userIds: notify.users, emails: notify.emails }} maxEmails={MAX_ADDRESSES}
+        onChange={v => set('notify', { ...notify, users: v.userIds || [], emails: v.emails || [] })} />
       <Recipients coreApi={coreApi} form={form} set={set} />
     </div>
   );

@@ -14,9 +14,6 @@ import ROWS from '../../backend/forms/reportRows.json';
 import ImageBox from './ImageBox';
 import SessionReportPreview from './SessionReportPreview';
 import { STATUSES } from './ProposalTab';
-import { usePageState } from '../usePageState';
-import { Help, Tip } from '../help';
-import { formatDate } from '../dates';
 import When from './When';
 import { downloadBlob } from '../download';
 import { pairWarning, warningFor } from '../reportChecks';
@@ -72,13 +69,13 @@ const draftOf = report => ({
 
 // Choose a dataset of the Raw data tab and put what its files say into the
 // sample's empty cells
-function FillFromDataset({ api, sample, datasets, onFill }) {
+function FillFromDataset({ coreApi, api, sample, datasets, onFill }) {
   const [search, setSearch] = useState('');
   const [chosen, setChosen] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const label = d => [d.name, d.sample, formatDate(d.date)].filter(Boolean).join(' · ');
+  const label = d => [d.name, d.sample, coreApi.dates.formatDate(d.date)].filter(Boolean).join(' · ');
   const matching = datasets.filter(d => words.every(w => label(d).toLowerCase().includes(w))).slice(0, 200);
 
   function fill() {
@@ -120,8 +117,8 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
   const { api } = coreApi;
   const { UserPicker, GroupPicker } = coreApi.ui || {};
   const scope = stateScope || pageScope(selection);
-  const [stored, setStored, resetStored] = usePageState(coreApi, `report.${scope}.draft`, EMPTY, isDraft);
-  const [previewing, setPreviewing] = usePageState(coreApi, `report.${scope}.preview`, false, v => typeof v === 'boolean');
+  const [stored, setStored, resetStored] = coreApi.usePageState(`cryoem.report.${scope}.draft`, EMPTY, isDraft);
+  const [previewing, setPreviewing] = coreApi.usePageState(`cryoem.report.${scope}.preview`, false, v => typeof v === 'boolean');
   const [record, setRecord] = useState(null);
   const [images, setImages] = useState([]);
   const [datasets, setDatasets] = useState(null);
@@ -399,7 +396,7 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
 
   const field = (key, label, tip, width, extra = {}) => (
     <div style={{ flex: `1 1 ${width}` }}>
-      <label style={labelStyle} htmlFor={`report-${key}`}>{tip ? <Tip coreApi={coreApi} tab="forms" tipKey={tip}>{label}</Tip> : label}</label>
+      <label style={labelStyle} htmlFor={`report-${key}`}>{tip ? <coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey={tip}>{label}</coreApi.ui.HelpTip> : label}</label>
       <input id={`report-${key}`} style={inputStyle} value={draft[key]} disabled={locked} onChange={e => setField(key, e.target.value)} {...extra} />
     </div>
   );
@@ -417,7 +414,7 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
       )}
 
       <div style={panelStyle}>
-        <div style={headingStyle}>eBIC session report <Help coreApi={coreApi} page="forms" anchor="session-report" label="Session report" /></div>
+        <div style={headingStyle}>eBIC session report <coreApi.ui.HelpIcon module="cryoem" page="forms" anchor="session-report" label="Session report" /></div>
         {editing === 'new' && <NewRecordProject selection={selection} />}
         <MoveField coreApi={coreApi} record={record} selection={selection} rememberAs="cryoem.report.projectMove"
           value={draft.project_id} open={draft.moving} onChange={move => change(d => ({ ...d, ...move }))} />
@@ -447,7 +444,7 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
           </div>
           {field('bag_session', 'BAG session ID (optional, not printed)', 'bag_session', '200px', { maxLength: 40, placeholder: 'e.g. BI00000-1' })}
           <div style={{ flex: '0 1 140px' }}>
-            <label style={labelStyle} htmlFor="report-status"><Tip coreApi={coreApi} tab="forms" tipKey="status">Status</Tip></label>
+            <label style={labelStyle} htmlFor="report-status"><coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="status">Status</coreApi.ui.HelpTip></label>
             <select id="report-status" style={inputStyle} value={draft.status} disabled={locked} onChange={e => setField('status', e.target.value)}>
               {STATUSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
@@ -458,7 +455,7 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
       </div>
 
       <div style={panelStyle}>
-        <div style={headingStyle}>Data collection table <Help coreApi={coreApi} page="forms" anchor="data-table" label="Data collection table" /></div>
+        <div style={headingStyle}>Data collection table <coreApi.ui.HelpIcon module="cryoem" page="forms" anchor="data-table" label="Data collection table" /></div>
         {draft.samples.length === 0 ? <div style={hintStyle}>Add a sample to fill the table.</div> : (
           <div style={{ overflowX: 'auto' }}>
             <table style={gridStyle}>
@@ -542,12 +539,12 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
                 </div>
               </div>
             )}
-            <label style={labelStyle} htmlFor={`report-paragraph-${sample.key}`}><Tip coreApi={coreApi} tab="forms" tipKey="paragraph">What happened (about one paragraph)</Tip></label>
+            <label style={labelStyle} htmlFor={`report-paragraph-${sample.key}`}><coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="paragraph">What happened (about one paragraph)</coreApi.ui.HelpTip></label>
             <textarea id={`report-paragraph-${sample.key}`} style={{ ...inputStyle, minHeight: '96px' }} value={sample.paragraph} maxLength={5000} disabled={locked}
               placeholder="How the collection and first processing went, with a few numbers. No biological interpretation."
               onChange={e => setSample(sample.key, { paragraph: e.target.value })} />
             {datasets && datasets.length > 0 && !locked && (
-              <FillFromDataset api={api} sample={sample} datasets={datasets} onFill={values => fill(sample.key, values)} />
+              <FillFromDataset coreApi={coreApi} api={api} sample={sample} datasets={datasets} onFill={values => fill(sample.key, values)} />
             )}
             <ImageBox api={api} label="Pictures (2D classes, FSC, maps, micrographs)" images={mine} busy={busy || locked}
               srcOf={image => `/cryoem/session-reports/${editing}/images/${image.id}`}

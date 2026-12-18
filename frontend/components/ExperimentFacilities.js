@@ -1,9 +1,6 @@
 // The list of facilities, kept by the people who manage experiments. A facility
 // is retired, not deleted: experiments keep it.
 import React, { useState } from 'react';
-import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
-import { Help, Tip } from '../help';
 import { isStale, messageOf } from '../experimentFormat';
 import { styles } from '../cryosparcFormat';
 
@@ -24,10 +21,10 @@ const inputStyle = { ...styles.input, width: '100%' };
 const tickStyle = { display: 'inline-flex', gap: '6px', alignItems: 'center', marginRight: '16px', fontSize: '12px' };
 
 function ExperimentFacilities({ coreApi, facilities, onSaved, onReload }) {
-  const [draft, setDraft] = usePageState(coreApi, 'experiments.facilityDraft', null, isDraft);
+  const [draft, setDraft] = coreApi.usePageState('cryoem.experiments.facilityDraft', null, isDraft);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const table = useTableSort(coreApi, facilities, COLUMNS, 'cryoem.experiments.facilities');
+  const table = coreApi.useSortedRows(facilities, COLUMNS, { rememberAs: 'cryoem.experiments.facilities', defaultSort: null });
   const change = patch => setDraft({ ...draft, ...patch });
   const edit = f => { setError(''); setDraft({ ...EMPTY, ...f, microscopes: f.microscopes.join('\n') }); };
 
@@ -52,12 +49,12 @@ function ExperimentFacilities({ coreApi, facilities, onSaved, onReload }) {
 
   return (
     <div style={styles.section}>
-      <h4 style={styles.heading}>Facilities <Help coreApi={coreApi} page="experiments" anchor="facilities" label="Facilities" /></h4>
+      <h4 style={styles.heading}>Facilities <coreApi.ui.HelpIcon module="cryoem" page="experiments" anchor="facilities" label="Facilities" /></h4>
       <div style={styles.scroll}>
         <table style={styles.table}>
           <thead>
             <tr>
-              {HEADS.map(([column, label]) => <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={styles.th}>{label}</SortTh>)}
+              {HEADS.map(([column, label]) => <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={styles.th}>{label}</coreApi.ui.SortHeader>)}
               <th style={styles.th}></th>
             </tr>
           </thead>
@@ -83,7 +80,7 @@ function ExperimentFacilities({ coreApi, facilities, onSaved, onReload }) {
           <label style={labelStyle} htmlFor="facility-microscopes">Microscopes, one per line</label>
           <textarea id="facility-microscopes" style={{ ...inputStyle, minHeight: '60px' }} value={draft.microscopes} onChange={e => change({ microscopes: e.target.value })} />
           <label style={labelStyle} htmlFor="facility-ack">
-            <Tip coreApi={coreApi} tab="experiments" tipKey="acknowledgement">Acknowledgement wording</Tip>
+            <coreApi.ui.HelpTip module="cryoem" tab="experiments" tipKey="acknowledgement">Acknowledgement wording</coreApi.ui.HelpTip>
           </label>
           <textarea id="facility-ack" style={{ ...inputStyle, minHeight: '52px' }} value={draft.acknowledgement} onChange={e => change({ acknowledgement: e.target.value })} />
           <div style={{ margin: '8px 0' }}>{tick('is_own', 'Our own facility')}</div>

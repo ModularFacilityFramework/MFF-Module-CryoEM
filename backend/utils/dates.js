@@ -1,8 +1,8 @@
-// Every date a person reads is day month year, dd/MM/yyyy (HH:mm). The screens
-// format their own (frontend/dates.js); this is for text the server sends away
-// itself, such as a notice or e-mail that quotes another program. Year-first
-// dates inside it are turned round; what is part of a path or a longer name is
-// left as it is.
+// Every date a person reads is day month year, dd/MM/yyyy (HH:mm), made with
+// core's coreApi.dates. This is for text the server sends away itself, such as a
+// notice or e-mail that quotes another program, which core's functions do not
+// read: year-first dates inside it are turned round; what is part of a path or a
+// longer name is left as it is.
 const IN_TEXT = /(?<![\w/.-])(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?(?![\w/-])/g;
 const two = n => String(n).padStart(2, '0');
 

@@ -4,10 +4,7 @@
 // not record.
 import React, { useCallback, useEffect, useState } from 'react';
 import { Day } from './When';
-import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
-import { Tip, headTip } from '../help';
-import { formatDate, formatDateTime, timeOf } from '../dates';
+import { timeOf } from '../dates';
 import { KINDS, wordOf, isStale, messageOf } from '../experimentFormat';
 import { styles } from '../cryosparcFormat';
 
@@ -46,8 +43,8 @@ const bodyOf = draft => {
   return { ...rest, ...linkOf('session_id', session), ...linkOf('dataset_id', dataset) };
 };
 
-function Choice({ id, label, list, value, onChange, first, unlink }) {
-  const option = c => <option key={c.id} value={c.id}>{c.name}{c.date ? ` (${formatDate(c.date)})` : ''}</option>;
+function Choice({ coreApi, id, label, list, value, onChange, first, unlink }) {
+  const option = c => <option key={c.id} value={c.id}>{c.name}{c.date ? ` (${coreApi.dates.formatDate(c.date)})` : ''}</option>;
   const suggested = list.filter(c => c.suggested);
   const others = list.filter(c => !c.suggested);
   return (
@@ -68,13 +65,13 @@ function ExperimentData({ coreApi, data, canManage }) {
   const base = `/cryoem/experiments/${experiment.id}`;
   const [shown, setShown] = useState(null);
   const [choices, setChoices] = useState(null);
-  const [openId, setOpenId] = usePageState(coreApi, `experiments.openDataset.${experiment.id}`, null, v => v === null || Number.isInteger(v));
-  const [drafts, setDrafts] = usePageState(coreApi, `experiments.datasetDrafts.${experiment.id}`, {}, isMap);
-  const [adding, setAdding] = usePageState(coreApi, `experiments.newDataset.${experiment.id}`, null, isNew);
+  const [openId, setOpenId] = coreApi.usePageState(`cryoem.experiments.openDataset.${experiment.id}`, null, v => v === null || Number.isInteger(v));
+  const [drafts, setDrafts] = coreApi.usePageState(`cryoem.experiments.datasetDrafts.${experiment.id}`, {}, isMap);
+  const [adding, setAdding] = coreApi.usePageState(`cryoem.experiments.newDataset.${experiment.id}`, null, isNew);
   const [bad, setBad] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const table = useTableSort(coreApi, (shown && shown.datasets) || [], COLUMNS, 'cryoem.experiments.data');
+  const table = coreApi.useSortedRows((shown && shown.datasets) || [], COLUMNS, { rememberAs: 'cryoem.experiments.data', defaultSort: null });
 
   const load = useCallback(() => coreApi.api.get(`${base}/data`)
     .then(res => { setShown(res.data); setError(''); })
@@ -127,9 +124,9 @@ function ExperimentData({ coreApi, data, canManage }) {
       <div style={styles.section}>
         <h4 style={styles.heading}>New dataset</h4>
         <div style={gridStyle}>
-          {may.sessions && <Choice id="new-session" label="Incoming session folder" list={(choices && choices.sessions) || []}
+          {may.sessions && <Choice coreApi={coreApi} id="new-session" label="Incoming session folder" list={(choices && choices.sessions) || []}
             value={adding.session} first="None" onChange={v => change({ session: v })} />}
-          {may.datasets && <Choice id="new-raw" label="Raw data dataset" list={(choices && choices.datasets) || []}
+          {may.datasets && <Choice coreApi={coreApi} id="new-raw" label="Raw data dataset" list={(choices && choices.datasets) || []}
             value={adding.dataset} first="None, or found from the folder" onChange={v => change({ dataset: v })} />}
           {sampleSelect('new-sample', adding.line_id, v => change({ line_id: v }))}
           {kindSelect('new-kind', adding.kind, v => change({ kind: v }))}
@@ -151,18 +148,18 @@ function ExperimentData({ coreApi, data, canManage }) {
   function records(d) {
     const rows = [];
     if (d.session) rows.push(['Incoming folder', <span style={pathStyle}>{d.session.path}</span>]);
-    if (d.dates.downloaded) rows.push(['First seen by MFF', formatDateTime(d.dates.downloaded)]);
-    if (d.dates.newest) rows.push(['Newest file', formatDateTime(d.dates.newest)]);
-    if (d.copy) rows.push(['Copied', `${[d.copy.started, d.copy.ended].filter(Boolean).map(formatDateTime).join(' to ')}${d.copy.by ? ` by ${d.copy.by}` : ''}`]);
+    if (d.dates.downloaded) rows.push(['First seen by MFF', coreApi.dates.formatDateTime(d.dates.downloaded)]);
+    if (d.dates.newest) rows.push(['Newest file', coreApi.dates.formatDateTime(d.dates.newest)]);
+    if (d.copy) rows.push(['Copied', `${[d.copy.started, d.copy.ended].filter(Boolean).map(d => coreApi.dates.formatDateTime(d)).join(' to ')}${d.copy.by ? ` by ${d.copy.by}` : ''}`]);
     if (d.raw) rows.push(['Raw data', <span style={pathStyle}>{d.raw.path}</span>]);
-    d.exports.forEach((e, i) => rows.push([i ? '' : 'cryoSPARC', `${formatDateTime(e.at)}${e.by ? ` by ${e.by}` : ''}${e.project ? ` · ${[e.project, e.workspace].filter(Boolean).join(' ')}` : ''}`]));
+    d.exports.forEach((e, i) => rows.push([i ? '' : 'cryoSPARC', `${coreApi.dates.formatDateTime(e.at)}${e.by ? ` by ${e.by}` : ''}${e.project ? ` · ${[e.project, e.workspace].filter(Boolean).join(' ')}` : ''}`]));
     if (!rows.length) return <div style={styles.hint}>MFF has no record of this data. Type the dates below.</div>;
     return (
       <div>
         <table style={{ fontSize: '12px', borderSpacing: '0 2px' }}>
           <tbody>{rows.map(([label, value], i) => <tr key={i}><td style={{ paddingRight: '10px', verticalAlign: 'top', fontWeight: 'bold' }}>{label}</td><td>{value}</td></tr>)}</tbody>
         </table>
-        {d.gone.length > 0 && <div style={styles.hint}>Part of this is no longer in MFF&apos;s records: it is shown as last read, on {formatDate(d.kept_at)}.</div>}
+        {d.gone.length > 0 && <div style={styles.hint}>Part of this is no longer in MFF&apos;s records: it is shown as last read, on {coreApi.dates.formatDate(d.kept_at)}.</div>}
       </div>
     );
   }
@@ -189,12 +186,12 @@ function ExperimentData({ coreApi, data, canManage }) {
           </div>
           {canManage ? sampleSelect(`ds-${d.id}-sample`, draft.line_id, v => change({ line_id: v })) : null}
           {kindSelect(`ds-${d.id}-kind`, draft.kind, v => change({ kind: v }), !canManage)}
-          {canManage && may.sessions && <Choice id={`ds-${d.id}-session`} label="Incoming session folder" list={(choices && choices.sessions) || []}
+          {canManage && may.sessions && <Choice coreApi={coreApi} id={`ds-${d.id}-session`} label="Incoming session folder" list={(choices && choices.sessions) || []}
             value={draft.session} first={d.linked.session ? 'As it is' : 'None'} unlink={d.linked.session} onChange={v => change({ session: v })} />}
-          {canManage && may.datasets && <Choice id={`ds-${d.id}-raw`} label="Raw data dataset" list={(choices && choices.datasets) || []}
+          {canManage && may.datasets && <Choice coreApi={coreApi} id={`ds-${d.id}-raw`} label="Raw data dataset" list={(choices && choices.datasets) || []}
             value={draft.dataset} first={d.linked.dataset ? 'As it is' : 'Found from the folder'} unlink={d.linked.dataset} onChange={v => change({ dataset: v })} />}
         </div>
-        <div style={styles.hint}><Tip coreApi={coreApi} tab="experiments" tipKey="typed_dates">Dates typed over what MFF recorded</Tip></div>
+        <div style={styles.hint}><coreApi.ui.HelpTip module="cryoem" tab="experiments" tipKey="typed_dates">Dates typed over what MFF recorded</coreApi.ui.HelpTip></div>
         <div style={gridStyle}>
           {TYPED.map(([key, label]) => (
             <div key={key}>
@@ -209,7 +206,7 @@ function ExperimentData({ coreApi, data, canManage }) {
           {canManage && may.datasets && d.raw && (
             <button type="button" style={styles.smallButton} disabled={busy} onClick={() => act(coreApi.api.post(`${base}/datasets/${d.id}/read`))}>Read values from the files</button>
           )}
-          {d.read_at && <span style={styles.hint}>Read from the files on {formatDateTime(d.read_at)}.</span>}
+          {d.read_at && <span style={styles.hint}>Read from the files on {coreApi.dates.formatDateTime(d.read_at)}.</span>}
         </div>
         {d.read_problems.length > 0 && <div style={styles.hint}>Not read: {d.read_problems.join(' ')}</div>}
         <div style={gridStyle}>
@@ -240,8 +237,8 @@ function ExperimentData({ coreApi, data, canManage }) {
   }
 
   const cell = (d, typed, auto) => (d[typed]
-    ? <span>{formatDate(d[typed])} <span style={styles.hint}>typed</span></span>
-    : formatDateTime(d.dates[auto]));
+    ? <span>{coreApi.dates.formatDate(d[typed])} <span style={styles.hint}>typed</span></span>
+    : coreApi.dates.formatDateTime(d.dates[auto]));
 
   return (
     <div>
@@ -256,9 +253,9 @@ function ExperimentData({ coreApi, data, canManage }) {
             <thead>
               <tr>
                 {HEADS.map(([column, label]) => (
-                  <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={styles.th}>
-                    {headTip(coreApi, 'experiments', TIPS, column, label)}
-                  </SortTh>
+                  <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={styles.th}>
+                    {TIPS[column] ? <coreApi.ui.HelpTip module="cryoem" tab="experiments" tipKey={TIPS[column]}>{label}</coreApi.ui.HelpTip> : label}
+                  </coreApi.ui.SortHeader>
                 ))}
                 <th style={styles.th}></th>
               </tr>

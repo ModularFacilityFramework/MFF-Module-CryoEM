@@ -2,9 +2,6 @@
 // sample is in which puck and slot. Left empty where nothing travels.
 import React, { useState } from 'react';
 import { Day } from './When';
-import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
-import { formatDate } from '../dates';
 import { DECISIONS, wordOf, isStale, messageOf } from '../experimentFormat';
 import { styles } from '../cryosparcFormat';
 
@@ -43,8 +40,8 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
   const { experiment, lines, shipments } = data;
   const base = `/cryoem/experiments/${experiment.id}`;
   // the parcel being added or changed, and the places typed and not saved
-  const [stored, setDraft, reset] = usePageState(coreApi, `experiments.parcelDraft.${experiment.id}`, null, isDraft);
-  const [places, setPlaces] = usePageState(coreApi, `experiments.places.${experiment.id}`, {}, isMap);
+  const [stored, setDraft, reset] = coreApi.usePageState(`cryoem.experiments.parcelDraft.${experiment.id}`, null, isDraft);
+  const [places, setPlaces] = coreApi.usePageState(`cryoem.experiments.places.${experiment.id}`, {}, isMap);
   const [bad, setBad] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -55,7 +52,7 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
   const newer = !!current && current.version !== draft.version;
 
   const parcels = shipments.map(s => ({ ...s, samples: lines.filter(l => l.shipment_id === s.id).length }));
-  const parcelTable = useTableSort(coreApi, parcels, PARCEL_COLUMNS, 'cryoem.experiments.parcels');
+  const parcelTable = coreApi.useSortedRows(parcels, PARCEL_COLUMNS, { rememberAs: 'cryoem.experiments.parcels', defaultSort: null });
 
   // a typed place counts while its parcel is still there
   const shownPlace = line => {
@@ -69,7 +66,7 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
     const parcel = shipments.find(s => s.id === Number(place.shipment_id));
     return { ...l, parcel: parcel ? parcel.label : '', place };
   });
-  const placeTable = useTableSort(coreApi, travelling, PLACE_COLUMNS, 'cryoem.experiments.places');
+  const placeTable = coreApi.useSortedRows(travelling, PLACE_COLUMNS, { rememberAs: 'cryoem.experiments.places', defaultSort: null });
   const changed = travelling.filter(l => !samePlace(l.place, placeOf(l)));
   const taken = travelling.filter(l => l.place.puck && l.place.slot)
     .map(l => `${l.place.shipment_id}|${l.place.puck.trim().toLowerCase()}|${l.place.slot.trim().toLowerCase()}`);
@@ -142,7 +139,7 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
             <table style={styles.table} aria-label="Parcels and dewars">
               <thead>
                 <tr>
-                  {PARCEL_HEADS.map(([column, label]) => <SortTh key={column} coreApi={coreApi} table={parcelTable} column={column} label={label} style={styles.th}>{label}</SortTh>)}
+                  {PARCEL_HEADS.map(([column, label]) => <coreApi.ui.SortHeader key={column} table={parcelTable} column={column} label={label} style={styles.th}>{label}</coreApi.ui.SortHeader>)}
                   <th style={styles.th}></th>
                 </tr>
               </thead>
@@ -150,7 +147,7 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
                 {parcelTable.rows.map(s => (
                   <tr key={s.id}>
                     <td style={styles.td} title={s.notes}>{s.label}</td>
-                    {DAYS.map(([key]) => <td key={key} style={styles.td}>{formatDate(s[key])}</td>)}
+                    {DAYS.map(([key]) => <td key={key} style={styles.td}>{coreApi.dates.formatDate(s[key])}</td>)}
                     <td style={styles.td}>{s.carrier}</td>
                     <td style={styles.td}>{s.tracking}</td>
                     <td style={styles.td}>{s.samples}</td>
@@ -170,7 +167,7 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
             <div style={styles.scroll}>
               <table style={styles.table} aria-label="Which sample is where">
                 <thead>
-                  <tr>{PLACE_HEADS.map(([column, label]) => <SortTh key={column} coreApi={coreApi} table={placeTable} column={column} label={label} style={styles.th}>{label}</SortTh>)}</tr>
+                  <tr>{PLACE_HEADS.map(([column, label]) => <coreApi.ui.SortHeader key={column} table={placeTable} column={column} label={label} style={styles.th}>{label}</coreApi.ui.SortHeader>)}</tr>
                 </thead>
                 <tbody>
                   {placeTable.rows.map(l => (

@@ -6,10 +6,6 @@
 // values always come from the server response, never from this local copy.
 // Styling matches docs/MFF-Core_module-ui-guide.md (table/panel/button patterns).
 import React, { useEffect, useState } from 'react';
-import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
-import { Tip, headTip } from '../help';
-import { formatDate } from '../dates';
 import {
   CreateTask, InfoNote, MoveField, NewRecordProject, ReadOnlyNote, WarningNote, WriteButton,
   inSelectedProject, isReadOnly, movedMessage, pageScope, refreshTabs, useEarlierDraft
@@ -159,10 +155,10 @@ function ComponentRow({ coreApi, component, onChange, onRemove }) {
         <Field label="Name">
           <input style={inputStyle} value={component.name} onChange={e => onChange({ ...component, name: e.target.value })} />
         </Field>
-        <Field label={<Tip coreApi={coreApi} tab="sample" tipKey="kda">kDa</Tip>}>
+        <Field label={<coreApi.ui.HelpTip module="cryoem" tab="sample" tipKey="kda">kDa</coreApi.ui.HelpTip>}>
           <input type="number" style={inputStyle} value={component.kda} onChange={e => onChange({ ...component, kda: e.target.value })} />
         </Field>
-        <Field label={<Tip coreApi={coreApi} tab="sample" tipKey="copies">Copies</Tip>} hint="identical copies of this component in the assembly">
+        <Field label={<coreApi.ui.HelpTip module="cryoem" tab="sample" tipKey="copies">Copies</coreApi.ui.HelpTip>} hint="identical copies of this component in the assembly">
           <input type="number" min="1" style={inputStyle} value={component.copies} onChange={e => onChange({ ...component, copies: e.target.value })} />
         </Field>
       </div>
@@ -198,7 +194,7 @@ function SampleForm({ coreApi, selection, record, form, setForm, onSave, onCance
       <MoveField coreApi={coreApi} record={record} selection={selection} rememberAs="cryoem.sample.projectMove"
         value={form.project_id} open={form.moving} onChange={move => setForm(f => ({ ...f, ...move }))} />
 
-      <Field label={<Tip coreApi={coreApi} tab="sample" tipKey="acronym">Acronym</Tip>}>
+      <Field label={<coreApi.ui.HelpTip module="cryoem" tab="sample" tipKey="acronym">Acronym</coreApi.ui.HelpTip>}>
         <input style={inputStyle} value={form.acronym} onChange={e => setForm(f => ({ ...f, acronym: e.target.value }))} />
       </Field>
 
@@ -218,7 +214,7 @@ function SampleForm({ coreApi, selection, record, form, setForm, onSave, onCance
         <Field label="Assembly size (Å)">
           <input type="number" style={inputStyle} value={form.assembly_size_angstrom} onChange={e => setForm(f => ({ ...f, assembly_size_angstrom: e.target.value }))} />
         </Field>
-        <Field label={<Tip coreApi={coreApi} tab="sample" tipKey="symmetry">Symmetry</Tip>}>
+        <Field label={<coreApi.ui.HelpTip module="cryoem" tab="sample" tipKey="symmetry">Symmetry</coreApi.ui.HelpTip>}>
           <select style={inputStyle} value={form.symmetry} onChange={e => setForm(f => ({ ...f, symmetry: e.target.value }))}>
             <option value="">None / not applicable</option>
             {SYMMETRY_OPTIONS.map(s => <option key={s} value={s}>{s === 'C1' ? 'C1 (asymmetric)' : s}</option>)}
@@ -231,7 +227,7 @@ function SampleForm({ coreApi, selection, record, form, setForm, onSave, onCance
         </Field>
       </div>
 
-      <Field label={<Tip coreApi={coreApi} tab="sample" tipKey="nomenclature">Nomenclature</Tip>}>
+      <Field label={<coreApi.ui.HelpTip module="cryoem" tab="sample" tipKey="nomenclature">Nomenclature</coreApi.ui.HelpTip>}>
         <div style={{ fontSize: '13px', padding: '6px 0' }}>
           {preview.term ? `${preview.term} — ${preview.stoichiometryCode} (${preview.compositionSummary})` : preview.compositionSummary}
         </div>
@@ -266,7 +262,7 @@ function SampleForm({ coreApi, selection, record, form, setForm, onSave, onCance
         </Field>
       </div>
 
-      <Field label={<Tip coreApi={coreApi} tab="sample" tipKey="leftover">Leftover sample</Tip>}>
+      <Field label={<coreApi.ui.HelpTip module="cryoem" tab="sample" tipKey="leftover">Leftover sample</coreApi.ui.HelpTip>}>
         <select style={inputStyle} value={form.leftover_disposition} onChange={e => setForm(f => ({ ...f, leftover_disposition: e.target.value }))}>
           <option value="">Not decided yet</option>
           <option value="removed_by_user">Removed by user</option>
@@ -302,10 +298,9 @@ function SampleTab({ coreApi, selection }) {
   // Kept across leaving the tab and reloading, per user and per project tab:
   // which sample is open (null | 'new' | sample id) and the unsaved form draft.
   const scope = pageScope(selection);
-  const [editing, setEditing, resetEditing] = usePageState(
-    coreApi, `sample.${scope}.editing`, null, v => v === null || v === 'new' || typeof v === 'number'
+  const [editing, setEditing, resetEditing] = coreApi.usePageState(`cryoem.sample.${scope}.editing`, null, v => v === null || v === 'new' || typeof v === 'number'
   );
-  const [form, setForm, resetForm] = usePageState(coreApi, `sample.${scope}.form`, EMPTY_FORM, isForm);
+  const [form, setForm, resetForm] = coreApi.usePageState(`cryoem.sample.${scope}.form`, EMPTY_FORM, isForm);
   useEarlierDraft(coreApi, {
     editingKey: 'sample.editing', draftKey: 'sample.form', emptyDraft: EMPTY_FORM, isDraft: isForm,
     records: samples, selection, editing, setEditing, setDraft: setForm
@@ -316,7 +311,7 @@ function SampleTab({ coreApi, selection }) {
   // the saved sample being edited (null for a new one)
   const record = typeof editing === 'number' && samples ? samples.find(s => s.id === editing) || null : null;
   const visible = (samples || []).filter(s => inSelectedProject(s, selection));
-  const table = useTableSort(coreApi, visible, SAMPLE_COLUMNS, 'cryoem.sample.samples');
+  const table = coreApi.useSortedRows(visible, SAMPLE_COLUMNS, { rememberAs: 'cryoem.sample.samples', defaultSort: null });
 
   function loadSamples() {
     api.get('/cryoem/samples')
@@ -422,7 +417,7 @@ function SampleTab({ coreApi, selection }) {
             <thead style={theadStyle}>
               <tr>
                 {SAMPLE_HEADINGS.map(([column, label]) => (
-                  <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={thStyle}>{headTip(coreApi, 'sample', SAMPLE_TIPS, column, label)}</SortTh>
+                  <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={thStyle}>{SAMPLE_TIPS[column] ? <coreApi.ui.HelpTip module="cryoem" tab="sample" tipKey={SAMPLE_TIPS[column]}>{label}</coreApi.ui.HelpTip> : label}</coreApi.ui.SortHeader>
                 ))}
                 <th style={thStyle}></th>
               </tr>
@@ -445,7 +440,7 @@ function SampleTab({ coreApi, selection }) {
                         {s.leftover_disposition === 'removed_by_user' && <span style={chipStyle('var(--ink-muted)')}>{LEFTOVER_LABELS.removed_by_user}</span>}
                         {!s.leftover_disposition && '—'}
                       </td>
-                      <td style={cell}>{formatDate(s.created_at)}</td>
+                      <td style={cell}>{coreApi.dates.formatDate(s.created_at)}</td>
                       <td style={cell}>
                         <WriteButton record={s} style={btnStyle('var(--brand)')} onClick={() => startEdit(s)}>Edit</WriteButton>
                       </td>

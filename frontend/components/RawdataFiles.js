@@ -1,7 +1,6 @@
 // A table of files, and the page buttons of a listing the server pages.
 import React from 'react';
-import { SortTh } from '../tableSort';
-import { formatBytes, formatNumber, formatWhen, styles } from '../cryosparcFormat';
+import { formatBytes, formatNumber, styles } from '../cryosparcFormat';
 import { kindLabel } from '../rawdataFormat';
 
 export const fileColumns = kinds => ({
@@ -16,7 +15,7 @@ export const fileColumns = kinds => ({
 //   extra   more columns, between the name and the kind: [{ key, label, cell }]
 function FileTable({ coreApi, table, kinds, files, extra = [] }) {
   const head = (key, label) => (
-    <SortTh key={key} coreApi={coreApi} table={table} column={key} label={label} style={styles.th}>{label}</SortTh>
+    <coreApi.ui.SortHeader key={key} table={table} column={key} label={label} style={styles.th}>{label}</coreApi.ui.SortHeader>
   );
   return (
     <div style={styles.scroll}>
@@ -35,12 +34,12 @@ function FileTable({ coreApi, table, kinds, files, extra = [] }) {
             <tr key={`${f.dirId || ''}/${f.name}`} style={f.goneSince ? { color: 'var(--ink-muted)' } : undefined}>
               <td style={{ ...styles.td, overflowWrap: 'anywhere' }}>
                 {f.name}
-                {f.goneSince ? <span style={{ color: 'var(--danger)' }}> · gone since {formatWhen(f.goneSince)}</span> : null}
+                {f.goneSince ? <span style={{ color: 'var(--danger)' }}> · gone since {coreApi.dates.formatDateTime(f.goneSince)}</span> : null}
               </td>
               {extra.map(c => <td key={c.key} style={{ ...styles.td, overflowWrap: 'anywhere' }}>{c.cell(f)}</td>)}
               <td style={styles.td}>{kindLabel(kinds, f.kind)}</td>
               <td style={styles.number}>{formatBytes(f.size)}</td>
-              <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>{formatWhen(f.mtime)}</td>
+              <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>{coreApi.dates.formatDateTime(f.mtime)}</td>
             </tr>
           ))}
         </tbody>

@@ -8,7 +8,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText } from '../temcontrolFeed';
 import { formatClock } from '../dates';
-import { Help, Tip } from '../help';
 
 const RENEW_EVERY_MS = 30000;
 // "in use": mouse, keyboard or touch within this time
@@ -173,8 +172,8 @@ export function ControlPanel({ coreApi, state, controls, canWrite = true }) {
   return (
     <div style={boxStyle} data-control={control}>
       <h4 style={headingStyle}>
-        <Tip coreApi={coreApi} tab="temcontrol" tipKey="control" anchor="control">Control</Tip>{' '}
-        <Help coreApi={coreApi} page="temcontrol" anchor="control" label="Control" />
+        <coreApi.ui.HelpTip module="cryoem" tab="temcontrol" tipKey="control" anchor="control">Control</coreApi.ui.HelpTip>{' '}
+        <coreApi.ui.HelpIcon module="cryoem" page="temcontrol" anchor="control" label="Control" />
       </h4>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px', fontSize: '13px' }}>
         <span aria-hidden="true"

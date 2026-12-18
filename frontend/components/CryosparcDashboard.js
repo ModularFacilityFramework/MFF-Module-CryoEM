@@ -2,25 +2,22 @@
 // how complete the figures are. Worked out from the same rows as the tables, so
 // it changes as counts come in.
 import React from 'react';
-import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
 import { age, byGroup, formatBytes, formatNumber, inTotals, rowName, stateLabel, styles, totals } from '../cryosparcFormat';
 import { datesInText } from '../dates';
-import { Help } from '../help';
 
 const isKey = v => v === null || typeof v === 'string';
 
 function SortedTable({ coreApi, name, rows, columns, rowKey }) {
   const sortColumns = {};
   for (const c of columns) sortColumns[c.key] = { value: c.value, type: c.type };
-  const table = useTableSort(coreApi, rows, sortColumns, `cryoem.cryosparc.${name}`);
+  const table = coreApi.useSortedRows(rows, sortColumns, { rememberAs: `cryoem.cryosparc.${name}`, defaultSort: null });
   return (
     <div style={styles.scroll}>
       <table style={styles.table} data-table={name}>
         <thead>
           <tr>
             {columns.map(c => (
-              <SortTh key={c.key} coreApi={coreApi} table={table} column={c.key} label={c.label} style={styles.th}>{c.label}</SortTh>
+              <coreApi.ui.SortHeader key={c.key} table={table} column={c.key} label={c.label} style={styles.th}>{c.label}</coreApi.ui.SortHeader>
             ))}
           </tr>
         </thead>
@@ -44,7 +41,7 @@ const bytes = (key, label, value) => num(key, label, value, r => formatBytes(val
 
 // onRemoveDisc: given to managers only
 function CryosparcDashboard({ coreApi, data, onRemoveDisc }) {
-  const [picked, setPicked] = usePageState(coreApi, 'cryosparc.pie', null, isKey);
+  const [picked, setPicked] = coreApi.usePageState('cryoem.cryosparc.pie', null, isKey);
   const sections = byGroup(data.rows, data.groups).map(s => ({ ...s, sum: totals(s.rows) }));
   const all = totals(data.rows);
   const { scan } = data;
@@ -68,7 +65,7 @@ function CryosparcDashboard({ coreApi, data, onRemoveDisc }) {
   return (
     <div>
       <div style={styles.section}>
-        <h4 style={styles.heading}>Totals <Help coreApi={coreApi} page="cryosparc" anchor="what-you-see" label="Totals" /></h4>
+        <h4 style={styles.heading}>Totals <coreApi.ui.HelpIcon module="cryoem" page="cryosparc" anchor="what-you-see" label="Totals" /></h4>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '24px', fontSize: '13px' }}>
           <span><strong>{formatNumber(data.rows.length)}</strong> projects and folders</span>
           <span><strong>{formatBytes(all.bytes)}</strong> on disc</span>
@@ -97,7 +94,7 @@ function CryosparcDashboard({ coreApi, data, onRemoveDisc }) {
                   <div>
                     <button type="button" style={styles.smallButton} onClick={() => onRemoveDisc(d.point)}>Remove disc</button>
                     {' '}
-                    <Help coreApi={coreApi} page="cryosparc" anchor="remove-disc" label="Remove disc" />
+                    <coreApi.ui.HelpIcon module="cryoem" page="cryosparc" anchor="remove-disc" label="Remove disc" />
                   </div>
                 )}
               </>

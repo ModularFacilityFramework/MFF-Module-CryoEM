@@ -2,8 +2,6 @@
 // finds, sorts and pages them; core's sort headers steer the sorting. What is
 // typed, the search made, its sort and its page are page state.
 import React, { useEffect, useMemo, useState } from 'react';
-import { usePageState } from '../usePageState';
-import { useTableSort } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
 import { formatNumber, styles } from '../cryosparcFormat';
 import { datasetName, filterRow, linkButton } from '../rawdataFormat';
@@ -18,14 +16,14 @@ const natural = (a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity:
 
 function RawdataSearch({ coreApi, data, onOpen }) {
   const { api } = coreApi;
-  const [form, setForm] = usePageState(coreApi, 'rawdata.searchForm', BLANK, isForm);
-  const [made, setMade] = usePageState(coreApi, 'rawdata.search', null, isMade);
-  const [page, setPage] = usePageState(coreApi, 'rawdata.searchPage', { sig: '', offset: 0 }, isPage);
+  const [form, setForm] = coreApi.usePageState('cryoem.rawdata.searchForm', BLANK, isForm);
+  const [made, setMade] = coreApi.usePageState('cryoem.rawdata.search', null, isMade);
+  const [page, setPage] = coreApi.usePageState('cryoem.rawdata.searchPage', { sig: '', offset: 0 }, isPage);
   const [answer, setAnswer] = useState(null);
   const [problem, setProblem] = useState('');
   const [times, setTimes] = useState(0);
   const columns = useMemo(() => fileColumns(data.kinds), [data.kinds]);
-  const table = useTableSort(coreApi, EMPTY, columns, 'cryoem.rawdata.searchResults');
+  const table = coreApi.useSortedRows(EMPTY, columns, { rememberAs: 'cryoem.rawdata.searchResults', defaultSort: null });
 
   // a saved choice that no longer exists is dropped
   const known = (query) => query && ({

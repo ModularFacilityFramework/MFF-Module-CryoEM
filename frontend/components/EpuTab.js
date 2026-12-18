@@ -10,14 +10,11 @@
 import React, { useRef, useState } from 'react';
 import FoldersPanel from './FoldersPanel';
 import EpuCopy from './EpuCopy';
-import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
 import { useEpu } from '../epuFeed';
 import { errorText } from '../cryosparcFeed';
-import { styles, formatWhen, formatBytes, formatNumber } from '../cryosparcFormat';
+import { styles, formatBytes, formatNumber } from '../cryosparcFormat';
 import { FOLDER_STATES, badgeStyle, recordLine, recordDetail, latestOf, copyableImport, runningJob } from '../epuFormat';
 import { datesInText } from '../dates';
-import { Tip } from '../help';
 
 const NONE = [];
 const VIEWS = [{ key: 'folders', label: 'Incoming folders' }, { key: 'past', label: 'Other past events' }];
@@ -48,12 +45,12 @@ const viewStyle = active => ({
   ...(active ? { backgroundColor: 'var(--brand)', border: '1px solid var(--brand)', color: 'var(--on-chrome)' } : {})
 });
 
-function RecordCell({ record }) {
+function RecordCell({ coreApi, record }) {
   if (!record) return <span style={{ color: 'var(--ink-muted)' }}>—</span>;
   const detail = recordDetail(record);
   return (
     <>
-      <div>{recordLine(record)}</div>
+      <div>{recordLine(record, coreApi.dates)}</div>
       {detail && <div style={{ ...styles.hint, overflowWrap: 'anywhere' }}>{detail}</div>}
     </>
   );
@@ -93,17 +90,17 @@ function HistoryReader({ coreApi, reload }) {
 }
 
 function PastEvents({ coreApi, past }) {
-  const table = useTableSort(coreApi, past, PAST_COLUMNS, 'cryoem.epu.past');
+  const table = coreApi.useSortedRows(past, PAST_COLUMNS, { rememberAs: 'cryoem.epu.past', defaultSort: null });
   if (!past.length) return <p style={styles.hint}>No past event is left without a folder.</p>;
   return (
     <div style={styles.scroll}>
       <table style={styles.table}>
         <thead>
           <tr>
-            <SortTh coreApi={coreApi} table={table} column="kind" style={styles.th}>Kind</SortTh>
-            <SortTh coreApi={coreApi} table={table} column="folder" style={styles.th}>Source folder</SortTh>
-            <SortTh coreApi={coreApi} table={table} column="state" style={styles.th}>State</SortTh>
-            <SortTh coreApi={coreApi} table={table} column="when" style={styles.th}>When</SortTh>
+            <coreApi.ui.SortHeader table={table} column="kind" style={styles.th}>Kind</coreApi.ui.SortHeader>
+            <coreApi.ui.SortHeader table={table} column="folder" style={styles.th}>Source folder</coreApi.ui.SortHeader>
+            <coreApi.ui.SortHeader table={table} column="state" style={styles.th}>State</coreApi.ui.SortHeader>
+            <coreApi.ui.SortHeader table={table} column="when" style={styles.th}>When</coreApi.ui.SortHeader>
             <th style={styles.th}>Detail</th>
           </tr>
         </thead>
@@ -112,8 +109,8 @@ function PastEvents({ coreApi, past }) {
             <tr key={`${r.origin}${r.id}`}>
               <td style={styles.td}>{r.kind === 'import' ? 'Import' : 'Copy'}</td>
               <td style={styles.td}><span style={styles.path}>{r.sourcePath}</span>{r.destPath && <div style={styles.path}>→ {r.destPath}</div>}</td>
-              <td style={styles.td}>{recordLine(r)}</td>
-              <td style={styles.td}>{formatWhen(r.endedAt || r.startedAt || r.at)}</td>
+              <td style={styles.td}>{recordLine(r, coreApi.dates)}</td>
+              <td style={styles.td}>{coreApi.dates.formatDateTime(r.endedAt || r.startedAt || r.at)}</td>
               <td style={styles.td}>{recordDetail(r)}</td>
             </tr>
           ))}
@@ -127,13 +124,13 @@ function PastEvents({ coreApi, past }) {
 //   onOpenDataset(id)   opens a dataset in the Raw data tab (Dashboard.js)
 function EpuTab({ coreApi, canRun, onOpenDataset }) {
   const { data, problem, reload } = useEpu(coreApi.api);
-  const [view, setView] = usePageState(coreApi, 'epu.view', 'folders', VIEWS.map(v => v.key));
-  const [search, setSearch] = usePageState(coreApi, 'epu.search', '', v => typeof v === 'string');
-  const [stateFilter, setStateFilter] = usePageState(coreApi, 'epu.filter.state', 'all',
+  const [view, setView] = coreApi.usePageState('cryoem.epu.view', 'folders', VIEWS.map(v => v.key));
+  const [search, setSearch] = coreApi.usePageState('cryoem.epu.search', '', v => typeof v === 'string');
+  const [stateFilter, setStateFilter] = coreApi.usePageState('cryoem.epu.filter.state', 'all',
     v => v === 'all' || FOLDER_STATES.some(s => s.key === v));
-  const [placeFilter, setPlaceFilter] = usePageState(coreApi, 'epu.filter.place', 'all', v => typeof v === 'string');
-  const [copying, setCopying] = usePageState(coreApi, 'epu.copy.open', null, v => v === null || typeof v === 'string');
-  const [drafts, setDrafts] = usePageState(coreApi, 'epu.copy.drafts', NONE, isDrafts);
+  const [placeFilter, setPlaceFilter] = coreApi.usePageState('cryoem.epu.filter.place', 'all', v => typeof v === 'string');
+  const [copying, setCopying] = coreApi.usePageState('cryoem.epu.copy.open', null, v => v === null || typeof v === 'string');
+  const [drafts, setDrafts] = coreApi.usePageState('cryoem.epu.copy.drafts', NONE, isDrafts);
   const [message, setMessage] = useState(null);
   const [working, setWorking] = useState(false);
 
@@ -141,7 +138,7 @@ function EpuTab({ coreApi, canRun, onOpenDataset }) {
   const needle = search.trim().toLowerCase();
   const shown = folders.filter(f => (stateFilter === 'all' || f.state === stateFilter) &&
     (placeFilter === 'all' || f.folder === placeFilter) && (!needle || f.name.toLowerCase().includes(needle)));
-  const table = useTableSort(coreApi, shown, COLUMNS, 'cryoem.epu.folders');
+  const table = coreApi.useSortedRows(shown, COLUMNS, { rememberAs: 'cryoem.epu.folders', defaultSort: null });
 
   if (!data) {
     return problem ? <div style={styles.error} role="alert">{problem}</div> : <div style={styles.hint}>Loading…</div>;
@@ -223,13 +220,13 @@ function EpuTab({ coreApi, canRun, onOpenDataset }) {
               <table style={styles.table}>
                 <thead>
                   <tr>
-                    <SortTh coreApi={coreApi} table={table} column="folder" style={styles.th}>Folder</SortTh>
-                    <SortTh coreApi={coreApi} table={table} column="arrived" label="newest file" style={styles.th}>Newest file</SortTh>
-                    <SortTh coreApi={coreApi} table={table} column="files" style={styles.th}>Files</SortTh>
-                    <SortTh coreApi={coreApi} table={table} column="size" style={styles.th}>Size</SortTh>
-                    <SortTh coreApi={coreApi} table={table} column="state" label="State" style={styles.th}><Tip coreApi={coreApi} tab="epu" tipKey="state">State</Tip></SortTh>
-                    <SortTh coreApi={coreApi} table={table} column="import" style={styles.th}>Import</SortTh>
-                    <SortTh coreApi={coreApi} table={table} column="copy" style={styles.th}>Copy</SortTh>
+                    <coreApi.ui.SortHeader table={table} column="folder" style={styles.th}>Folder</coreApi.ui.SortHeader>
+                    <coreApi.ui.SortHeader table={table} column="arrived" label="newest file" style={styles.th}>Newest file</coreApi.ui.SortHeader>
+                    <coreApi.ui.SortHeader table={table} column="files" style={styles.th}>Files</coreApi.ui.SortHeader>
+                    <coreApi.ui.SortHeader table={table} column="size" style={styles.th}>Size</coreApi.ui.SortHeader>
+                    <coreApi.ui.SortHeader table={table} column="state" label="State" style={styles.th}><coreApi.ui.HelpTip module="cryoem" tab="epu" tipKey="state">State</coreApi.ui.HelpTip></coreApi.ui.SortHeader>
+                    <coreApi.ui.SortHeader table={table} column="import" style={styles.th}>Import</coreApi.ui.SortHeader>
+                    <coreApi.ui.SortHeader table={table} column="copy" style={styles.th}>Copy</coreApi.ui.SortHeader>
                     <th style={styles.th} />
                   </tr>
                 </thead>
@@ -241,12 +238,12 @@ function EpuTab({ coreApi, canRun, onOpenDataset }) {
                       <tr key={f.key}>
                         <td style={styles.td}>{f.name}{!f.isEpu && <span style={styles.hint}> (not recognised as an EPU session)</span>}
                           <div style={styles.path}>{f.path}</div></td>
-                        <td style={styles.td}>{formatWhen(f.newestAt)}</td>
+                        <td style={styles.td}>{coreApi.dates.formatDateTime(f.newestAt)}</td>
                         <td style={styles.number}>{formatNumber(f.files)}</td>
                         <td style={styles.number}>{f.bytes === null ? '' : formatBytes(f.bytes)}</td>
                         <td style={styles.td}><span style={badgeStyle(f.state)}>{f.label}</span></td>
-                        <td style={{ ...styles.td, minWidth: '200px' }}><RecordCell record={latestOf(f, 'import')} /></td>
-                        <td style={{ ...styles.td, minWidth: '200px' }}><RecordCell record={latestOf(f, 'copy')} /></td>
+                        <td style={{ ...styles.td, minWidth: '200px' }}><RecordCell coreApi={coreApi} record={latestOf(f, 'import')} /></td>
+                        <td style={{ ...styles.td, minWidth: '200px' }}><RecordCell coreApi={coreApi} record={latestOf(f, 'copy')} /></td>
                         <td style={styles.td}>
                           <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '6px' }}>
                             {canRun && !job && (

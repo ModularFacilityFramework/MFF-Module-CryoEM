@@ -22,9 +22,7 @@ import TemControlTab from './TemControlTab';
 import CryosparcTab from './CryosparcTab';
 import RawdataTab from './RawdataTab';
 import EpuTab from './EpuTab';
-import { usePageState } from '../usePageState';
 import { NO_PROJECT_TABS, pageScope } from '../projects';
-import { Help } from '../help';
 
 const SAMPLE_TAB = { key: 'sample', label: 'Sample', component: SampleTab, byProject: true };
 
@@ -79,15 +77,14 @@ const loadingStyle = { textAlign: 'center', padding: '20px' };
 const oldCoreStyle = { fontSize: '12px', color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-warn) 18%, var(--surface))', border: '1px solid var(--status-warn)', borderRadius: '4px', padding: '8px 12px', marginBottom: '12px' };
 
 function Dashboard({ coreApi }) {
-  const [savedTab, setActiveTab] = usePageState(
-    coreApi, 'dashboard.activeTab', null, v => v === null || typeof v === 'string'
+  const [savedTab, setActiveTab] = coreApi.usePageState('cryoem.dashboard.activeTab', null, v => v === null || typeof v === 'string'
   );
   // the Forms tab was called Proposal
   const activeTab = savedTab === 'proposal' ? FORMS_TAB.key : savedTab;
 
   // what Raw data had open: "Open in Raw data" on the EPU tab sets it, then shows that tab
-  const [, setRawOpen] = usePageState(coreApi, 'rawdata.open', null, isRawOpen);
-  const [, setRawView] = usePageState(coreApi, 'rawdata.view', 'datasets', ['datasets', 'search']);
+  const [, setRawOpen] = coreApi.usePageState('cryoem.rawdata.open', null, isRawOpen);
+  const [, setRawView] = coreApi.usePageState('cryoem.rawdata.view', 'datasets', ['datasets', 'search']);
 
   // The last loaded project selection: kept while core reloads the tabs, so the
   // page below is not thrown away (a failed load shows nothing of a project).
@@ -158,7 +155,7 @@ function Dashboard({ coreApi }) {
               {tab.label}
             </div>
           ))}
-          <span style={helpStyle}><Help coreApi={coreApi} page={currentTab.key} label={currentTab.label} /></span>
+          <span style={helpStyle}><coreApi.ui.HelpIcon module="cryoem" page={currentTab.key} label={currentTab.label} /></span>
         </div>
         <div style={contentPanelStyle}>
           {currentTab.key === CRYOSPARC_TAB.key && <CryosparcTab coreApi={coreApi} canManage={canManageCryosparc} />}

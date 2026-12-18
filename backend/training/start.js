@@ -18,7 +18,6 @@ const manifest = require('../../module.manifest.json');
 const FIRST_MS = 10 * 60 * 1000;
 const EVERY_MS = 6 * 60 * 60 * 1000;
 const SOON_MS = 60 * 1000;
-const EDITOR_ROLES = ['administrator', 'developer'];
 
 // an account core will act as: active, able to sign in, not a pending registration
 const usable = u => u && u.status !== 'inactive' && u.account_type !== 'no_login' && !Number(u.registration_pending);
@@ -26,9 +25,9 @@ const holds = (u, roles) => (u.roles || []).some(r => roles.includes(String(r).t
 
 // who the examples are sent as: the saved opener if still usable, else the
 // first usable developer; null when there is nobody
-function chooseActor(savedId, users) {
+function chooseActor(savedId, users, isAdministrator) {
   const saved = users.find(u => Number(u.id) === savedId);
-  if (saved && usable(saved) && holds(saved, EDITOR_ROLES)) return savedId;
+  if (saved && usable(saved) && isAdministrator(saved)) return savedId;
   const developers = users.filter(u => usable(u) && holds(u, ['developer'])).map(u => Number(u.id)).filter(Number.isInteger);
   return developers.length ? Math.min(...developers) : null;
 }
@@ -44,7 +43,7 @@ function startTraining(coreApi, { log = console, timers = true } = {}) {
   };
   const actor = async () => {
     const users = typeof coreApi.listUsers === 'function' ? await coreApi.listUsers() : [];
-    return chooseActor(await saved(), users);
+    return chooseActor(await saved(), users, u => coreApi.isAdministrator(u));
   };
   const call = (userId, method, route, body) => (typeof coreApi.callModuleAsUser === 'function'
     ? coreApi.callModuleAsUser(userId, 'ai', method, route, { body, timeoutMs: 60000 })

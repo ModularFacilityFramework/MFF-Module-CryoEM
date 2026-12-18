@@ -2,10 +2,9 @@
 // doing. One that is not in cryoSPARC any more is not listed. Which one is open
 // (kept by the pop-up, which opens one it starts) and the sorting are page state.
 import React, { useState } from 'react';
-import { useTableSort } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
 import { formatNumber } from '../cryosparcFormat';
-import { Head, Badge, row, button, styles, formatWhen, datesInText } from './ExportParts';
+import { Head, Badge, row, button, styles, datesInText } from './ExportParts';
 
 const COLUMNS = {
   asked: { value: e => e.createdAt, type: 'date' },
@@ -46,7 +45,7 @@ function Jobs({ coreApi, jobs }) {
       Object.entries(j.items || {}).filter(([key]) => ITEMS[key]).map(([key, n]) => `${formatNumber(n)} ${ITEMS[key]}`).join(', ')
     ].filter(Boolean).join('. ')
   }));
-  const table = useTableSort(coreApi, rows, JOB_COLUMNS, 'cryoem.rawdata.export.jobs');
+  const table = coreApi.useSortedRows(rows, JOB_COLUMNS, { rememberAs: 'cryoem.rawdata.export.jobs', defaultSort: null });
   return (
     <div style={styles.scroll}>
       <table style={{ ...styles.table, minWidth: '460px' }}>
@@ -79,7 +78,7 @@ function Sharing({ coreApi, item, working, shareNow }) {
     const done = sharing.results.find(r => r.login === p.login);
     return { login: p.login, access: p.level === 'full' ? 'Full access' : 'Read-only', result: done ? done.result : 'not yet' };
   });
-  const table = useTableSort(coreApi, rows, SHARE_COLUMNS, 'cryoem.rawdata.export.shares');
+  const table = coreApi.useSortedRows(rows, SHARE_COLUMNS, { rememberAs: 'cryoem.rawdata.export.shares', defaultSort: null });
   const made = !!item.projectUid;
   const off = working || sharing.waitSeconds > 0;
   return (
@@ -95,7 +94,7 @@ function Sharing({ coreApi, item, working, shareNow }) {
       {sharing.state === 'sharing' && <div style={styles.info} role="status">The project is being shared.</div>}
       {sharing.state === 'shared' && (
         <p style={styles.hint}>
-          {sharing.again ? 'Shared again' : 'Shared'} {formatWhen(sharing.sharedAt)}{' '}
+          {sharing.again ? 'Shared again' : 'Shared'} {coreApi.dates.formatDateTime(sharing.sharedAt)}{' '}
           {sharing.sharedByName ? `by ${sharing.sharedByName}, with "Share now".` : 'by MFF.'}
         </p>
       )}
@@ -136,7 +135,7 @@ function Mails({ coreApi, mails }) {
   const rows = mails.map(m => ({
     ...m, to: m.recipients.map(r => (r.name ? `${r.name} <${r.address}>` : r.address)).join(', ')
   }));
-  const table = useTableSort(coreApi, rows, MAIL_COLUMNS, 'cryoem.rawdata.export.mails');
+  const table = coreApi.useSortedRows(rows, MAIL_COLUMNS, { rememberAs: 'cryoem.rawdata.export.mails', defaultSort: null });
   return (
     <div style={styles.scroll} data-mails>
       <table style={{ ...styles.table, minWidth: '460px' }}>
@@ -149,7 +148,7 @@ function Mails({ coreApi, mails }) {
         <tbody>
           {table.rows.map(m => (
             <tr key={m.mark} data-mail-row={m.mark}>
-              <td style={styles.td}>{formatWhen(m.at)}</td>
+              <td style={styles.td}>{coreApi.dates.formatDateTime(m.at)}</td>
               <td style={styles.td}>{m.label}</td>
               <td style={styles.td}>{MAIL_STATES[m.state] || m.state}</td>
               <td style={{ ...styles.td, minWidth: '220px', overflowWrap: 'anywhere' }}>{m.to}</td>
@@ -186,7 +185,7 @@ function One({ coreApi, item, onChanged }) {
       <p style={{ ...styles.hint, marginTop: 0 }}>
         {item.projectTitle && <>Project &quot;{item.projectTitle}&quot;. </>}
         {item.projectDir && <>Folder <span style={styles.path}>{item.projectDir}</span>. </>}
-        {item.checkedAt ? `Checked in cryoSPARC ${formatWhen(item.checkedAt)}.` : ''}
+        {item.checkedAt ? `Checked in cryoSPARC ${coreApi.dates.formatDateTime(item.checkedAt)}.` : ''}
       </p>
       {item.projectGone && (
         <div style={styles.warn} role="status" data-project-gone={item.projectGone}>
@@ -211,7 +210,7 @@ function One({ coreApi, item, onChanged }) {
           )}
           {(item.resent || []).length > 0 && (
             <span style={styles.hint} data-resent>
-              Sent again: {item.resent.map(r => `${formatWhen(r.at)}${r.state === 'sent' ? '' : ` (${r.state === 'failed' ? 'not sent' : 'on its way'})`}`).join(', ')}
+              Sent again: {item.resent.map(r => `${coreApi.dates.formatDateTime(r.at)}${r.state === 'sent' ? '' : ` (${r.state === 'failed' ? 'not sent' : 'on its way'})`}`).join(', ')}
             </span>
           )}
         </div>
@@ -223,7 +222,7 @@ function One({ coreApi, item, onChanged }) {
 
 //   open, setOpen   the export chosen to be open; 0 for none, null for no choice
 function ExportHistory({ coreApi, exports: list, onChanged, open, setOpen }) {
-  const table = useTableSort(coreApi, list, COLUMNS, 'cryoem.rawdata.export.history');
+  const table = coreApi.useSortedRows(list, COLUMNS, { rememberAs: 'cryoem.rawdata.export.history', defaultSort: null });
   // the one chosen; with no choice, or one that is gone, an unfinished one, else
   // one whose project MFF did not share
   const shown = open === 0 || list.some(e => e.id === open) ? open
@@ -246,7 +245,7 @@ function ExportHistory({ coreApi, exports: list, onChanged, open, setOpen }) {
                   <button type="button" aria-expanded={shown === item.id} style={{
                     border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: '12px'
                   }} onClick={() => setOpen(shown === item.id ? 0 : item.id)}>
-                    {shown === item.id ? '▾' : '▸'} {formatWhen(item.createdAt)}
+                    {shown === item.id ? '▾' : '▸'} {coreApi.dates.formatDateTime(item.createdAt)}
                   </button>
                 </td>
                 <td style={styles.td}>

@@ -4,11 +4,9 @@
 // which core's sort headers then steer (their saved choice is sent along).
 // Filters, sorts, the page and how much is shown are page state.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
-import { formatBytes, formatNumber, formatWhen, styles } from '../cryosparcFormat';
-import { datesInText, formatDate } from '../dates';
+import { formatBytes, formatNumber, styles } from '../cryosparcFormat';
+import { datesInText } from '../dates';
 import {
   datasetName, filterRow, lastScan, linkButton, scanNote, stateColor, stateLabel
 } from '../rawdataFormat';
@@ -21,17 +19,17 @@ const isFilter = v => !!v && typeof v === 'object' && typeof v.kind === 'string'
 const isPlace = v => !!v && typeof v === 'object' && typeof v.sig === 'string' &&
   Number.isInteger(v.offset) && Number.isInteger(v.shown);
 
-const DIR_COLUMNS = {
+const dirColumns = dates => ({
   name: { value: d => d.name, type: 'text' },
   files: { value: d => d.files, type: 'number' },
   size: { value: d => d.bytes, type: 'number' },
   links: { value: d => d.links, type: 'number' },
   changed: { value: d => d.mtime, type: 'date' },
-  state: { value: d => dirState(d), type: 'text' }
-};
+  state: { value: d => dirState(d, dates), type: 'text' }
+});
 
-function dirState(d) {
-  if (d.goneSince) return `Gone since ${formatWhen(d.goneSince)}`;
+function dirState(d, dates) {
+  if (d.goneSince) return `Gone since ${dates.formatDateTime(d.goneSince)}`;
   if (d.state === 'unreadable') return 'Could not be read';
   return d.state === 'new' ? 'Not listed yet' : '';
 }
@@ -46,21 +44,21 @@ function useSettled(value, ms) {
   return settled;
 }
 
-function Facts({ dataset, kinds }) {
+function Facts({ coreApi, dataset, kinds }) {
   const totals = kinds.filter(k => dataset.kinds[k.key]);
   return (
     <div style={{ fontSize: '12px', marginBottom: '12px' }}>
       <div>
-        {[dataset.place, dataset.sample, formatDate(dataset.date), dataset.year].filter(Boolean).join(' · ')}
+        {[dataset.place, dataset.sample, coreApi.dates.formatDate(dataset.date), dataset.year].filter(Boolean).join(' · ')}
         {dataset.check ? <span style={{ color: 'var(--ink)' }}> (check the date: {dataset.check})</span> : null}
       </div>
       <div style={styles.path}>{dataset.path}</div>
       <div style={{ color: stateColor(dataset.state), marginTop: '4px' }}>
         {stateLabel(dataset.state)}
         {dataset.why ? `: ${dataset.why}. What was recorded before is shown.` : ''}
-        {dataset.scannedAt ? `. Last scan ${lastScan(dataset)}${
+        {dataset.scannedAt ? `. Last scan ${lastScan(dataset, coreApi.dates)}${
           dataset.scanSeconds === null ? '' : `, took ${formatNumber(dataset.scanSeconds)} s`}.` : ''}
-        {scanNote(dataset) ? <div data-scan-note>{scanNote(dataset)}</div> : null}
+        {scanNote(dataset, coreApi.dates) ? <div data-scan-note>{scanNote(dataset, coreApi.dates)}</div> : null}
       </div>
       {dataset.files !== null && (
         <div style={{ marginTop: '4px' }}>
@@ -85,14 +83,15 @@ function Facts({ dataset, kinds }) {
 
 function RawdataBrowser({ coreApi, kinds, dataset, dirId, onOpen, onBack }) {
   const { api } = coreApi;
-  const [filter, setFilter] = usePageState(coreApi, 'rawdata.dirFilter', NO_FILTER, isFilter);
-  const [place, setPlace] = usePageState(coreApi, 'rawdata.dirPage', { sig: '', offset: 0, shown: STEP }, isPlace);
+  const [filter, setFilter] = coreApi.usePageState('cryoem.rawdata.dirFilter', NO_FILTER, isFilter);
+  const [place, setPlace] = coreApi.usePageState('cryoem.rawdata.dirPage', { sig: '', offset: 0, shown: STEP }, isPlace);
   const [answer, setAnswer] = useState(null);
   const [problem, setProblem] = useState('');
   const columns = useMemo(() => fileColumns(kinds), [kinds]);
   // the headers of a very large directory: only their saved choice is used
-  const bigTable = useTableSort(coreApi, EMPTY, columns, 'cryoem.rawdata.bigfiles');
-  const subTable = useTableSort(coreApi, (answer && answer.subdirs) || EMPTY, DIR_COLUMNS, 'cryoem.rawdata.subfolders');
+  const bigTable = coreApi.useSortedRows(EMPTY, columns, { rememberAs: 'cryoem.rawdata.bigfiles', defaultSort: null });
+  const dirCols = useMemo(() => dirColumns(coreApi.dates), [coreApi]);
+  const subTable = coreApi.useSortedRows((answer && answer.subdirs) || EMPTY, dirCols, { rememberAs: 'cryoem.rawdata.subfolders', defaultSort: null });
 
   const kind = kinds.some(k => String(k.code) === filter.kind) ? filter.kind : '';
   const name = useSettled(filter.q.trim(), 400);
@@ -142,7 +141,7 @@ function RawdataBrowser({ coreApi, kinds, dataset, dirId, onOpen, onBack }) {
     if (!whole) return EMPTY;
     return current.files.filter(f => (!kind || String(f.kind) === kind) && (!words || f.name.toLowerCase().includes(words)));
   }, [whole, current, kind, words]);
-  const fileTable = useTableSort(coreApi, matching, columns, 'cryoem.rawdata.files');
+  const fileTable = coreApi.useSortedRows(matching, columns, { rememberAs: 'cryoem.rawdata.files', defaultSort: null });
 
   const crumbs = current ? current.crumbs : [];
   const loading = !current && !problem;
@@ -153,7 +152,7 @@ function RawdataBrowser({ coreApi, kinds, dataset, dirId, onOpen, onBack }) {
         <button type="button" style={styles.smallButton} onClick={onBack}>← All datasets</button>
         <strong style={{ overflowWrap: 'anywhere' }}>{datasetName(dataset)}</strong>
       </div>
-      <Facts dataset={dataset} kinds={kinds} />
+      <Facts coreApi={coreApi} dataset={dataset} kinds={kinds} />
       {problem && <div style={styles.error} role="alert">{problem}</div>}
       {loading && <div style={styles.hint}>Loading…</div>}
       {current && !current.dir && <div style={styles.hint}>This dataset has not been scanned, so no file is recorded yet.</div>}
@@ -172,7 +171,7 @@ function RawdataBrowser({ coreApi, kinds, dataset, dirId, onOpen, onBack }) {
                   )}
               </React.Fragment>
             ))}
-            {current.dir.goneSince ? <span style={{ color: 'var(--danger)' }}> (gone since {formatWhen(current.dir.goneSince)})</span> : null}
+            {current.dir.goneSince ? <span style={{ color: 'var(--danger)' }}> (gone since {coreApi.dates.formatDateTime(current.dir.goneSince)})</span> : null}
           </nav>
           {current.subdirs.length > 0 && (
             <div style={{ ...styles.scroll, marginBottom: '14px', maxHeight: '420px', overflowY: 'auto' }}>
@@ -181,9 +180,9 @@ function RawdataBrowser({ coreApi, kinds, dataset, dirId, onOpen, onBack }) {
                   <tr>
                     {[['name', 'Folder'], ['files', 'Files'], ['size', 'Size'], ['links', 'Links'], ['changed', 'Date changed'], ['state', '']]
                       .map(([key, label]) => (
-                        <SortTh key={key} coreApi={coreApi} table={subTable} column={key} label={label || 'State'} style={styles.th}>
+                        <coreApi.ui.SortHeader key={key} table={subTable} column={key} label={label || 'State'} style={styles.th}>
                           {label || 'State'}
-                        </SortTh>
+                        </coreApi.ui.SortHeader>
                       ))}
                   </tr>
                 </thead>
@@ -196,8 +195,8 @@ function RawdataBrowser({ coreApi, kinds, dataset, dirId, onOpen, onBack }) {
                       <td style={styles.number}>{formatNumber(d.files)}</td>
                       <td style={styles.number}>{formatBytes(d.bytes)}</td>
                       <td style={styles.number}>{formatNumber(d.links)}</td>
-                      <td style={styles.td}>{d.mtime ? formatWhen(d.mtime) : ''}</td>
-                      <td style={styles.td}>{dirState(d)}</td>
+                      <td style={styles.td}>{d.mtime ? coreApi.dates.formatDateTime(d.mtime) : ''}</td>
+                      <td style={styles.td}>{dirState(d, coreApi.dates)}</td>
                     </tr>
                   ))}
                 </tbody>

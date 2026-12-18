@@ -11,8 +11,6 @@
 // only). The pictures are NOT page state: they are stored on the server with
 // the proposal the moment they are added, and listed again from there.
 import React, { useEffect, useRef, useState } from 'react';
-import { usePageState } from '../usePageState';
-import { Help, Tip } from '../help';
 import ImageBox from './ImageBox';
 import { downloadBlob } from '../download';
 import {
@@ -201,11 +199,9 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
   // Kept across leaving the tab and reloading, per user and per project tab:
   // which proposal is open (null | 'new' | proposal id) and the form draft.
   const scope = stateScope || pageScope(selection);
-  const [editing, setEditing, resetEditing] = usePageState(
-    coreApi, `proposal.${scope}.editing`, null, v => v === null || v === 'new' || typeof v === 'number'
+  const [editing, setEditing, resetEditing] = coreApi.usePageState(`cryoem.proposal.${scope}.editing`, null, v => v === null || v === 'new' || typeof v === 'number'
   );
-  const [storedDraft, setStoredDraft, resetStoredDraft] = usePageState(
-    coreApi, `proposal.${scope}.draft`, EMPTY_DRAFT, isDraft
+  const [storedDraft, setStoredDraft, resetStoredDraft] = coreApi.usePageState(`cryoem.proposal.${scope}.draft`, EMPTY_DRAFT, isDraft
   );
   // Several updates can arrive in the same tick (core's pickers call onChange and
   // onTextChange back to back). Each one is applied to the newest draft, kept in
@@ -475,8 +471,8 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
     return (
       <div style={{ marginTop: '18px', display: 'flex', alignItems: 'center', gap: '6px' }}>
         <div style={{ fontSize: '13px', fontWeight: 'bold' }}>{title}</div>
-        <Tip coreApi={coreApi} tab="forms" tipKey="pictures" anchor="proposal-pictures" />
-        <Help coreApi={coreApi} page="forms" anchor="proposal-pictures" label={title} />
+        <coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="pictures" anchor="proposal-pictures" />
+        <coreApi.ui.HelpIcon module="cryoem" page="forms" anchor="proposal-pictures" label={title} />
       </div>
     );
   }
@@ -533,17 +529,17 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
           value={draft.project_id} open={draft.moving}
           onChange={move => { setDraft(d => ({ ...d, ...move })); setSavedNote(false); }} />
 
-        <label style={labelStyle}><Tip coreApi={coreApi} tab="forms" tipKey="title">Proposal title (for your own reference)</Tip></label>
+        <label style={labelStyle}><coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="title">Proposal title (for your own reference)</coreApi.ui.HelpTip></label>
         <input style={inputStyle} value={draft.title} onChange={e => setField('title', e.target.value)} />
 
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           <div>
-            <label style={labelStyle}><Tip coreApi={coreApi} tab="forms" tipKey="bag_session">BAG / session</Tip></label>
+            <label style={labelStyle}><coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="bag_session">BAG / session</coreApi.ui.HelpTip></label>
             <input style={{ ...inputStyle, width: '200px' }} maxLength={40} value={draft.bag_session} aria-label="BAG / session"
               onChange={e => setField('bag_session', e.target.value)} />
           </div>
           <div>
-            <label style={labelStyle}><Tip coreApi={coreApi} tab="forms" tipKey="status">Status</Tip></label>
+            <label style={labelStyle}><coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="status">Status</coreApi.ui.HelpTip></label>
             <select style={{ ...inputStyle, width: '160px' }} value={draft.status} aria-label="Status" onChange={e => setField('status', e.target.value)}>
               {STATUSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
@@ -621,7 +617,7 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
 
         {imageBox('map3d')}
 
-        {shortField('pixel_size', <Tip coreApi={coreApi} tab="forms" tipKey="pixel_size">Requested pixel size</Tip>)}
+        {shortField('pixel_size', <coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="pixel_size">Requested pixel size</coreApi.ui.HelpTip>)}
 
         <label style={labelStyle}>Particles per micrograph and requested micrographs, or tomograms</label>
         <div style={{ ...hintTextStyle, marginBottom: '4px' }}>
@@ -643,7 +639,7 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
 
         {shortField('number_of_samples', 'Number of samples')}
 
-        <label style={labelStyle}><Tip coreApi={coreApi} tab="forms" tipKey="grid">Grid type</Tip></label>
+        <label style={labelStyle}><coreApi.ui.HelpTip module="cryoem" tab="forms" tipKey="grid">Grid type</coreApi.ui.HelpTip></label>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           {GRID_MENUS.map(m => {
             const goldOnly = m.key === 'grid_metal' && draft.grid_foil === 'UltrAuFoil';

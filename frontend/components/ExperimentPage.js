@@ -7,10 +7,7 @@ import ExperimentShipping from './ExperimentShipping';
 import ExperimentData from './ExperimentData';
 import ExperimentResults from './ExperimentResults';
 import ExperimentMethods from './ExperimentMethods';
-import { usePageState } from '../usePageState';
-import { Help } from '../help';
 import { dayRange, experimentName, isStale, messageOf } from '../experimentFormat';
-import { formatDateTime } from '../dates';
 import { styles } from '../cryosparcFormat';
 
 const SUBS = [['summary', 'Summary'], ['samples', 'Samples'], ['forms', 'Forms'], ['shipping', 'Shipping'], ['data', 'Data'], ['results', 'Results'], ['methods', 'Methods']];
@@ -29,7 +26,7 @@ const draftOf = experiment => ({
 
 function Summary({ coreApi, data, facilities, canManage, onChanged, onReload, onDeleted }) {
   const { experiment, missing } = data;
-  const [stored, setStored, reset] = usePageState(coreApi, `experiments.draft.${experiment.id}`, null, isDraft);
+  const [stored, setStored, reset] = coreApi.usePageState(`cryoem.experiments.draft.${experiment.id}`, null, isDraft);
   const [bad, setBad] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -71,7 +68,7 @@ function Summary({ coreApi, data, facilities, canManage, onChanged, onReload, on
           <button type="button" style={{ ...styles.smallButton, color: 'var(--danger)' }} onClick={remove}>Delete experiment</button>
         </div>
       )}
-      <div style={styles.hint}>Created by {experiment.owner_name || 'someone no longer listed'} on {formatDateTime(experiment.created_at)}.</div>
+      <div style={styles.hint}>Created by {experiment.owner_name || 'someone no longer listed'} on {coreApi.dates.formatDateTime(experiment.created_at)}.</div>
     </div>
   );
 }
@@ -79,7 +76,7 @@ function Summary({ coreApi, data, facilities, canManage, onChanged, onReload, on
 function ExperimentPage({ coreApi, id, facilities, experiments, canManage, onClose }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [sub, setSub] = usePageState(coreApi, 'experiments.sub', 'summary', SUBS.map(s => s[0]));
+  const [sub, setSub] = coreApi.usePageState('cryoem.experiments.sub', 'summary', SUBS.map(s => s[0]));
 
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -102,13 +99,13 @@ function ExperimentPage({ coreApi, id, facilities, experiments, canManage, onClo
       <div style={styles.toolbar}>
         <button type="button" style={styles.smallButton} onClick={onClose}>← All experiments</button>
         <strong style={{ fontSize: '14px' }}>{experimentName(experiment)}</strong>
-        <span style={styles.hint}>{[facility && facility.name, experiment.microscope, dayRange(experiment)].filter(Boolean).join(' · ')}</span>
+        <span style={styles.hint}>{[facility && facility.name, experiment.microscope, dayRange(experiment, coreApi.dates)].filter(Boolean).join(' · ')}</span>
       </div>
       <div style={styles.toolbar}>
         {subs.map(([key, label]) => (
           <button key={key} type="button" style={subStyle(shownSub === key)} aria-pressed={shownSub === key} onClick={() => { setSub(key); load(); }}>{label}</button>
         ))}
-        <Help coreApi={coreApi} page="experiments" anchor={shownSub} label={subs.find(s => s[0] === shownSub)[1]} />
+        <coreApi.ui.HelpIcon module="cryoem" page="experiments" anchor={shownSub} label={subs.find(s => s[0] === shownSub)[1]} />
       </div>
       {error && <div style={styles.error} role="alert">{error}</div>}
       {shownSub === 'summary' && <Summary coreApi={coreApi} data={data} facilities={facilities} canManage={canManage} onChanged={setData} onReload={load} onDeleted={onClose} />}

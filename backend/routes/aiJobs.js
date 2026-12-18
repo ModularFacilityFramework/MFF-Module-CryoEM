@@ -34,7 +34,7 @@ const { readConfig } = require('../cryosparc/config');
 const { CryosparcError } = require('../cryosparc/client');
 const { ownerProblem, cryosparcUserOf } = require('../export/lookup');
 const { readGpuLimit } = require('../export/gpuLimit');
-const { differences, dayOf } = require('../export/plan');
+const { differences } = require('../export/plan');
 const { scrub } = require('../export/scrub');
 const { compareDates } = require('../utils/sortDates');
 const {
@@ -276,7 +276,7 @@ function addAiJobRoutes(router, { coreApi, guard, handle, express, lookUp, clien
       const made = await client.createJob(uid, wuid, {
         type: request.spec.type,
         title: ready.title,
-        description: `Queued from the MFF AI chat on ${dayOf(Date.now())}.\nmff-ai:${rowId}`,
+        description: `Queued from the MFF AI chat on ${coreApi.dates.formatDate(Date.now())}.\nmff-ai:${rowId}`,
         params
       });
       job = made.uid;

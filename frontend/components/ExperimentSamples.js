@@ -1,10 +1,6 @@
 // The Samples sub-tab of an experiment: one line per sample, of any project,
 // with the decision and the grid preparation.
 import React, { useEffect, useState } from 'react';
-import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
-import { Tip, headTip } from '../help';
-import { formatDate } from '../dates';
 import { DECISIONS, GRID_FIELDS, wordOf, experimentName, isStale, messageOf } from '../experimentFormat';
 import { styles } from '../cryosparcFormat';
 
@@ -35,7 +31,7 @@ const gridStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minm
 function AddSamples({ coreApi, experimentId, onAdded, onClose }) {
   const [choices, setChoices] = useState(null);
   const [error, setError] = useState('');
-  const [search, setSearch] = usePageState(coreApi, 'experiments.sampleSearch', '', v => typeof v === 'string');
+  const [search, setSearch] = coreApi.usePageState('cryoem.experiments.sampleSearch', '', v => typeof v === 'string');
   const [ticked, setTicked] = useState([]);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -45,7 +41,7 @@ function AddSamples({ coreApi, experimentId, onAdded, onClose }) {
   }, [coreApi.api, experimentId]);
   const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const shown = (choices || []).filter(s => words.every(w => `${s.name} ${s.owner_name} ${s.project_label}`.toLowerCase().includes(w)));
-  const table = useTableSort(coreApi, shown, CHOICE_COLUMNS, 'cryoem.experiments.choices');
+  const table = coreApi.useSortedRows(shown, CHOICE_COLUMNS, { rememberAs: 'cryoem.experiments.choices', defaultSort: null });
   const toggle = id => setTicked(list => (list.includes(id) ? list.filter(i => i !== id) : [...list, id]));
 
   function add() {
@@ -72,7 +68,7 @@ function AddSamples({ coreApi, experimentId, onAdded, onClose }) {
             <thead>
               <tr>
                 <th style={styles.th}></th>
-                {CHOICE_HEADS.map(([column, label]) => <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={styles.th}>{label}</SortTh>)}
+                {CHOICE_HEADS.map(([column, label]) => <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={styles.th}>{label}</coreApi.ui.SortHeader>)}
               </tr>
             </thead>
             <tbody>
@@ -82,7 +78,7 @@ function AddSamples({ coreApi, experimentId, onAdded, onClose }) {
                   <td style={styles.td}>{s.name}</td>
                   <td style={styles.td}>{s.owner_name}</td>
                   <td style={styles.td}>{s.project_label}</td>
-                  <td style={styles.td}>{formatDate(s.updated_at)}</td>
+                  <td style={styles.td}>{coreApi.dates.formatDate(s.updated_at)}</td>
                 </tr>
               ))}
               {!table.rows.length && <tr><td style={styles.td} colSpan={5}>No sample to add. Samples are entered on the Sample tab.</td></tr>}
@@ -97,14 +93,14 @@ function AddSamples({ coreApi, experimentId, onAdded, onClose }) {
 function ExperimentSamples({ coreApi, data, experiments, canManage, onChanged, onReload }) {
   const { experiment, lines } = data;
   const base = `/cryoem/experiments/${experiment.id}`;
-  const [adding, setAdding] = usePageState(coreApi, `experiments.adding.${experiment.id}`, false, v => typeof v === 'boolean');
-  const [openLine, setOpenLine] = usePageState(coreApi, `experiments.openLine.${experiment.id}`, null, v => v === null || Number.isInteger(v));
+  const [adding, setAdding] = coreApi.usePageState(`cryoem.experiments.adding.${experiment.id}`, false, v => typeof v === 'boolean');
+  const [openLine, setOpenLine] = coreApi.usePageState(`cryoem.experiments.openLine.${experiment.id}`, null, v => v === null || Number.isInteger(v));
   // what is typed and not saved, by line
-  const [drafts, setDrafts] = usePageState(coreApi, `experiments.lineDrafts.${experiment.id}`, {}, isMap);
+  const [drafts, setDrafts] = coreApi.usePageState(`cryoem.experiments.lineDrafts.${experiment.id}`, {}, isMap);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [copyTo, setCopyTo] = useState('');
-  const table = useTableSort(coreApi, lines, COLUMNS, 'cryoem.experiments.samples');
+  const table = coreApi.useSortedRows(lines, COLUMNS, { rememberAs: 'cryoem.experiments.samples', defaultSort: null });
 
   const drop = id => setDrafts(all => { const rest = { ...all }; delete rest[id]; return rest; });
   const act = (sent, done) => {
@@ -152,7 +148,7 @@ function ExperimentSamples({ coreApi, data, experiments, canManage, onChanged, o
             <input id={`line-${line.id}-reason`} style={inputStyle} value={draft.reason} disabled={!canManage} onChange={e => change({ reason: e.target.value })} />
           </div>
           <div style={{ gridColumn: '1 / -1', ...styles.hint }}>
-            <Tip coreApi={coreApi} tab="experiments" tipKey="grid_preparation">Grid preparation</Tip>
+            <coreApi.ui.HelpTip module="cryoem" tab="experiments" tipKey="grid_preparation">Grid preparation</coreApi.ui.HelpTip>
           </div>
           {GRID_FIELDS.map(([key, label]) => (
             <div key={key}>
@@ -196,9 +192,9 @@ function ExperimentSamples({ coreApi, data, experiments, canManage, onChanged, o
             <thead>
               <tr>
                 {HEADS.map(([column, label]) => (
-                  <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={styles.th}>
-                    {headTip(coreApi, 'experiments', TIPS, column, label)}
-                  </SortTh>
+                  <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={styles.th}>
+                    {TIPS[column] ? <coreApi.ui.HelpTip module="cryoem" tab="experiments" tipKey={TIPS[column]}>{label}</coreApi.ui.HelpTip> : label}
+                  </coreApi.ui.SortHeader>
                 ))}
                 <th style={styles.th}></th>
               </tr>

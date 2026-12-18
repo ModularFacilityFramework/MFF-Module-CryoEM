@@ -43,7 +43,6 @@ const KEEP_MS = 60 * 1000;
 const FILES_TIMEOUT_MS = 2 * 60 * 1000;
 const PROJECT_UID = /^P\d{1,9}$/;
 const WORKSPACE_UID = /^W\d{1,9}$/;
-const ALL_ROLES = ['administrator', 'developer'];
 
 function directUserOnly(req, res, next) {
   if (req.delegatedFrom || !req.user || req.user.backgroundBy) {
@@ -136,7 +135,7 @@ function buildClassifyRouter(coreApi, {
 
   // { all: true } or { csId, why }
   function viewerOf(user, { me, users, signInEmail }) {
-    if ((user.roles || []).some(r => ALL_ROLES.includes(String(r).toLowerCase()))) return { all: true };
+    if (coreApi.isAdministrator(user)) return { all: true };
     const cs = cryosparcUserOf(user, { me, users }, signInEmail);
     if (cs.signedIn) return { all: true };
     return { csId: cs.id, why: cs.id ? '' : 'MFF found no cryoSPARC user for you, so no project is shown.' };
@@ -148,7 +147,7 @@ function buildClassifyRouter(coreApi, {
     return applyFixes(all.result, found, { datasets: all.datasets, accounts });
   }
 
-  const mayEdit = user => !user.viewAs && (user.roles || []).some(r => ALL_ROLES.includes(String(r).toLowerCase()));
+  const mayEdit = user => !user.viewAs && coreApi.isAdministrator(user);
   const editorOnly = (req, res, next) => (mayEdit(req.user) ? next()
     : res.status(403).json({ error: 'Only administrators and developers can correct the classification.' }));
   const byOf = user => ({ id: user.id, name: user.username || String(user.id) });

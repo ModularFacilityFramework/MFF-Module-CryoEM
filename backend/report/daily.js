@@ -26,9 +26,6 @@ const SLOW_S = 15;
 const LOOKED = ['ok', 'incomplete'];
 const LINK = { label: 'CryoEM', path: '/dashboard?tab=cryoem' };
 
-const two = n => String(n).padStart(2, '0');
-const isoDay = date => `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
-const shownDay = date => `${two(date.getDate())}/${two(date.getMonth() + 1)}/${date.getFullYear()}`;
 const count = n => Number(n).toLocaleString('en-GB');
 const some = (n, one, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
 const marks = list => list.map(() => '?').join(',');
@@ -149,7 +146,7 @@ function dailyReport(coreApi, { log = console } = {}) {
     const total = ofDay.reduce((sum, m) => sum + m.n, 0);
     const sessions = new Set(ofDay.map(m => m.dataset)).size;
     // "today so far", asked for by hand: a scan made today is as late as can be
-    const today = shownDay(from) === shownDay(new Date());
+    const today = coreApi.dates.formatDate(from) === coreApi.dates.formatDate(new Date());
     // raw data folders not looked at since the day ended (today: not looked at today)
     const behind = raw.filter(f => !(LOOKED.includes(f.scanState) && f.scanStartedAt >= (today ? start : end))).length;
 
@@ -170,7 +167,7 @@ function dailyReport(coreApi, { log = console } = {}) {
     const errors = problems.reduce((sum, [n]) => sum + n, 0);
     if (!raw.length && !epu.length && !errors) return null;
 
-    const day = shownDay(from);
+    const day = coreApi.dates.formatDate(from);
     const amounts = `${some(sessions, 'session')} and ${some(total, 'movie')}`;
     const unscanned = `${count(behind)} of ${some(raw.length, 'raw data folder')} not scanned ${today ? 'today' : 'since'}`;
     const when = today ? `so far on ${day}` : `on ${day}`;
@@ -188,11 +185,11 @@ function dailyReport(coreApi, { log = console } = {}) {
     const labels = [];
     for (let i = 0; i < GRAPH_DAYS; i += 1) {
       const date = new Date(from.getFullYear(), from.getMonth(), from.getDate() - (GRAPH_DAYS - 1) + i);
-      if (date.getTime() <= last) labels.push(isoDay(date));
+      if (date.getTime() <= last) labels.push(coreApi.dates.toIsoDate(date));
     }
     const perDay = new Map(labels.map(label => [label, 0]));
     for (const m of found) {
-      const label = isoDay(new Date(m.at));
+      const label = coreApi.dates.toIsoDate(new Date(m.at));
       if (perDay.has(label)) perDay.set(label, perDay.get(label) + m.n);
     }
     const values = labels.map(label => perDay.get(label));

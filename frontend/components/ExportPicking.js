@@ -4,7 +4,6 @@
 import React from 'react';
 import { jobsOn, extractionOf } from '../exportForm';
 import { row, column, tick, input, styles } from './ExportParts';
-import { Tip } from '../help';
 
 function Box({ label, value, onChange, basis = '150px', disabled = false, placeholder }) {
   return (
@@ -33,7 +32,7 @@ function Check({ label, checked, onChange, disabled, basis = '220px' }) {
 //              problem }, or null while unread
 export function Picking({ coreApi, form, set, eer, earlier }) {
   const tip = (tipKey, words, anchor) => (
-    <Tip coreApi={coreApi} tab="cryosparc_export" tipKey={tipKey} anchor={anchor}>{words}</Tip>
+    <coreApi.ui.HelpTip module="cryoem" tab="cryosparc_export" tipKey={tipKey} anchor={anchor}>{words}</coreApi.ui.HelpTip>
   );
   const on = jobsOn(form);
   const found = (earlier || {}).found;

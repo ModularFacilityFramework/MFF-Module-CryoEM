@@ -6,17 +6,14 @@
 // corrects them. Filters, folded years, each sort and an unsaved correction are
 // page state.
 import React, { useState } from 'react';
-import { usePageState } from '../usePageState';
-import { useTableSort, SortTh } from '../tableSort';
 import { errorText } from '../cryosparcFeed';
 import { formatBytes, formatNumber, styles } from '../cryosparcFormat';
 import {
   NO_YEAR, datasetName, filterRow, lastScan, linkButton, movies, noExport, nonMovies, otherKinds, scanNote,
   stateColor, stateLabel
 } from '../rawdataFormat';
-import { datesInText, formatDate, shownDate, typedDate } from '../dates';
+import { datesInText } from '../dates';
 import { Badge } from './ExportParts';
-import { headTip } from '../help';
 
 // the last cell of a row, kept in sight when the table is wider than the window
 const PINNED = { position: 'sticky', right: 0, backgroundColor: 'var(--surface)', boxShadow: '-3px 0 4px -3px color-mix(in srgb, var(--chrome) 30%, transparent)' };
@@ -54,14 +51,17 @@ const WIDTH = HEADS.length + 1;
 // column -> its tip in docs/help/cryoem/tips.md, group rawdata
 const TIPS = { place: 'place', date: 'date_check', movies: 'movies', state: 'state' };
 
-function EditRow({ dataset, draft, setDraft, api, DateInput, reload }) {
+function EditRow({ coreApi, dataset, draft, setDraft, api, reload }) {
+  const { DateInput } = coreApi.ui;
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
   // text in core's date box that is not a whole date yet: never saved, and the
   // draft keeps its last whole date meanwhile
   const [unfinished, setUnfinished] = useState('');
-  // the draft's date as year-first; null for text that is no date
-  const typed = typedDate(shownDate(draft.date));
+  // the draft's date as year-first (a draft saved before may hold it day-first);
+  // '' for none, null for text that is no date
+  const typed = /^\d{4}-\d{2}-\d{2}$/.test(draft.date) ? draft.date
+    : (String(draft.date).trim() ? coreApi.dates.parseDisplayDate(draft.date) : '');
   const boxDate = typed === null ? dataset.date : typed;
   const set = key => e => setDraft({ ...draft, [key]: e.target.value });
   const save = body => {
@@ -75,7 +75,7 @@ function EditRow({ dataset, draft, setDraft, api, DateInput, reload }) {
   const submit = e => {
     e.preventDefault();
     // typed day/month/year; the API takes year-first
-    const date = DateInput ? (unfinished ? null : boxDate) : typed;
+    const date = unfinished ? null : boxDate;
     if (date === null) {
       setProblem('Give the date as dd/mm/yyyy, or leave it empty.');
       return;
@@ -89,12 +89,8 @@ function EditRow({ dataset, draft, setDraft, api, DateInput, reload }) {
       <span style={styles.hint}>From the name: {guess || 'nothing'}</span>
     </label>
   );
-  const dateGuess = formatDate(dataset.guess.date);
+  const dateGuess = coreApi.dates.formatDate(dataset.guess.date);
   const dateBox = () => {
-    if (!DateInput) {
-      return field('date', 'Date (dd/mm/yyyy)', dateGuess, '130px',
-        { maxLength: 10, placeholder: 'dd/mm/yyyy', value: shownDate(draft.date) });
-    }
     const id = `cryoem-rawdata-date-${dataset.id}`;
     const change = (value, info) => {
       setProblem('');
@@ -143,14 +139,14 @@ function EditRow({ dataset, draft, setDraft, api, DateInput, reload }) {
 }
 
 // onExport: null without the export permission
-function DatasetRow({ dataset: d, kinds, canManage, withExports, onOpen, onEdit, onExport }) {
+function DatasetRow({ coreApi, dataset: d, kinds, canManage, withExports, onOpen, onEdit, onExport }) {
   const dim = d.state === 'not_found' ? { color: 'var(--ink-muted)' } : {};
   return (
     <tr data-dataset={d.id}>
       <td style={{ ...styles.td, ...dim }}>{d.place}</td>
       <td style={{ ...styles.td, ...dim, overflowWrap: 'anywhere' }}>{d.sample}</td>
       <td style={{ ...styles.td, ...dim, whiteSpace: 'nowrap' }}>
-        {formatDate(d.date)}
+        {coreApi.dates.formatDate(d.date)}
         {d.check && <span title={d.check} style={{ marginLeft: '4px', color: 'var(--ink)', fontWeight: 'bold' }}>check</span>}
       </td>
       <td style={{ ...styles.td, minWidth: '240px' }}>
@@ -163,9 +159,9 @@ function DatasetRow({ dataset: d, kinds, canManage, withExports, onOpen, onEdit,
       <td style={styles.number}>{formatNumber(movies(d))}</td>
       <td style={{ ...styles.td, fontSize: '11px', minWidth: '140px' }}>{otherKinds(d, kinds)}</td>
       <td style={styles.number}>{formatNumber(d.links)}</td>
-      <td style={styles.td}>{lastScan(d)}</td>
+      <td style={styles.td}>{lastScan(d, coreApi.dates)}</td>
       <td style={{ ...styles.td, color: stateColor(d.state) }} data-state={d.state}
-        title={datesInText([d.why, scanNote(d), ...d.problems].filter(Boolean).join('\n'))}>
+        title={datesInText([d.why, scanNote(d, coreApi.dates), ...d.problems].filter(Boolean).join('\n'))}>
         {stateLabel(d.state)}
       </td>
       <td style={{ ...styles.td, ...(withExports ? PINNED : {}) }} data-last>
@@ -181,21 +177,21 @@ function DatasetRow({ dataset: d, kinds, canManage, withExports, onOpen, onEdit,
               </button>
             </span>
           )}
-          {d.exported && <LatestExport latest={d.exported} />}
+          {d.exported && <LatestExport coreApi={coreApi} latest={d.exported} />}
         </div>
       </td>
     </tr>
   );
 }
 
-function LatestExport({ latest }) {
+function LatestExport({ coreApi, latest }) {
   const where = [latest.projectUid, latest.workspaceUid].filter(Boolean).join(' ');
   return (
     <div style={{ fontSize: '11px', maxWidth: '120px' }}>
       <Badge state={latest.state} />
       {latest.notShared && <div style={{ color: 'var(--danger)' }} data-not-shared>Project not shared</div>}
       <div style={styles.hint}>
-        {[where, formatDate(latest.createdAt)].filter(Boolean).join(', ')}
+        {[where, coreApi.dates.formatDate(latest.createdAt)].filter(Boolean).join(', ')}
         {latest.earlier ? ` (and ${latest.earlier} earlier)` : ''}
       </div>
     </div>
@@ -216,14 +212,14 @@ function Select({ label, value, onChange, options }) {
 }
 
 function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload }) {
-  const [filters, setFilters] = usePageState(coreApi, 'rawdata.filters', NO_FILTERS, isFilters);
-  const [folded, setFolded] = usePageState(coreApi, 'rawdata.folded', [], isStrings);
-  const [draft, setDraft] = usePageState(coreApi, 'rawdata.edit', null, isDraft);
+  const [filters, setFilters] = coreApi.usePageState('cryoem.rawdata.filters', NO_FILTERS, isFilters);
+  const [folded, setFolded] = coreApi.usePageState('cryoem.rawdata.folded', [], isStrings);
+  const [draft, setDraft] = coreApi.usePageState('cryoem.rawdata.edit', null, isDraft);
   // each dataset with its latest export, if it has one
   const latest = data.exports || {};
   const datasets = data.datasets.map(d => (latest[d.id] ? { ...d, exported: latest[d.id] } : d));
   const withExports = !!onExport || datasets.some(d => d.exported);
-  const table = useTableSort(coreApi, datasets, COLUMNS, 'cryoem.rawdata.datasets');
+  const table = coreApi.useSortedRows(datasets, COLUMNS, { rememberAs: 'cryoem.rawdata.datasets', defaultSort: null });
 
   const yearKey = d => (d.year === null ? NO_YEAR : String(d.year));
   const years = [...new Set(data.datasets.map(yearKey))]
@@ -238,7 +234,7 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
     (!year || yearKey(d) === year) &&
     (!place || d.place === place) &&
     (!kind || !!d.kinds[kind]) &&
-    (!words || [d.place, d.sample, formatDate(d.date), d.date, d.name, d.path]
+    (!words || [d.place, d.sample, coreApi.dates.formatDate(d.date), d.date, d.name, d.path]
       .some(t => t.toLowerCase().includes(words))));
   const filtered = !!(year || place || kind || words);
   const set = key => value => setFilters({ ...filters, [key]: value });
@@ -246,7 +242,7 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
   const toggle = key => setFolded(folded.includes(key) ? folded.filter(k => k !== key) : [...folded, key]);
 
   const edit = d => setDraft(draft && draft.id === d.id ? null
-    : { id: d.id, year: d.year === null ? '' : String(d.year), place: d.place, sample: d.sample, date: formatDate(d.date) });
+    : { id: d.id, year: d.year === null ? '' : String(d.year), place: d.place, sample: d.sample, date: coreApi.dates.formatDate(d.date) });
 
   if (!data.datasets.length) {
     return (
@@ -275,13 +271,13 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
           <thead>
             <tr>
               {HEADS.map(([column, label]) => (
-                <SortTh key={column} coreApi={coreApi} table={table} column={column} label={label} style={styles.th}>{headTip(coreApi, 'rawdata', TIPS, column, label)}</SortTh>
+                <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={styles.th}>{TIPS[column] ? <coreApi.ui.HelpTip module="cryoem" tab="rawdata" tipKey={TIPS[column]}>{label}</coreApi.ui.HelpTip> : label}</coreApi.ui.SortHeader>
               ))}
               {withExports ? (
-                <SortTh coreApi={coreApi} table={table} column="cryosparc" label="cryoSPARC"
+                <coreApi.ui.SortHeader table={table} column="cryosparc" label="cryoSPARC"
                   style={{ ...styles.th, position: 'sticky', right: 0, zIndex: 1 }}>
                   cryoSPARC
-                </SortTh>
+                </coreApi.ui.SortHeader>
               ) : <th style={styles.th} />}
             </tr>
           </thead>
@@ -305,13 +301,11 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
                 </tr>
                 {!closed && rows.map(d => (
                   <React.Fragment key={d.id}>
-                    <DatasetRow dataset={d} kinds={data.kinds} canManage={canManage} withExports={withExports}
+                    <DatasetRow coreApi={coreApi} dataset={d} kinds={data.kinds} canManage={canManage} withExports={withExports}
                       onOpen={() => onOpen(d.id, null)} onEdit={() => edit(d)}
                       onExport={onExport ? () => onExport(d.id) : null} />
                     {canManage && draft && draft.id === d.id && (
-                      <EditRow dataset={d} draft={draft} setDraft={setDraft} api={coreApi.api}
-                        DateInput={coreApi.ui && coreApi.ui.dateInputReportsText ? coreApi.ui.DateInput : null}
-                        reload={reload} />
+                      <EditRow coreApi={coreApi} dataset={d} draft={draft} setDraft={setDraft} api={coreApi.api} reload={reload} />
                     )}
                   </React.Fragment>
                 ))}

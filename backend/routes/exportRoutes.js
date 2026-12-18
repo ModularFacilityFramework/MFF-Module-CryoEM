@@ -129,7 +129,7 @@ function addExportRoutes(router, {
   const notify = coreApi.notify ? (to, message) => coreApi.notify(to, message) : null;
   const listUsers = coreApi.listUsers ? () => coreApi.listUsers() : null;
   const runs = exporting.runs || createExportRuns({
-    store, notify, listUsers, run: disc, notifyCc: coreApi.notifyCc === true, notifyExtra: () => coreApi.notifyExtraTo === true,
+    store, formatDate: coreApi.dates.formatDate, notify, listUsers, run: disc, notifyCc: coreApi.notifyCc === true, notifyExtra: () => coreApi.notifyExtraTo === true,
     webBase: () => readConfig(coreApi).webUrl, copyTo: () => readConfig(coreApi).mailCopy,
     ...(exporting.clientFor ? { clientFor: exporting.clientFor } : {}),
     ...(tab ? { tabChanged: tab.changed, tabTick: tab.tick } : {}),
@@ -277,7 +277,7 @@ function addExportRoutes(router, {
   // export, administrators and developers. One check for the route and for what
   // the page is told (canResend)
   const mayResend = (user, row) => Number(row.createdBy) === Number(user.id) ||
-    (user.roles || []).some(r => ['administrator', 'developer'].includes(String(r).toLowerCase()));
+    coreApi.isAdministrator(user);
 
   // exports as the pop-up shows them, each with its sharing; for a `user`, with
   // what that person may do
