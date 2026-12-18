@@ -15,6 +15,8 @@
 //   PUT /cryosparc/classification/accounts                       the same for many cryoSPARC users at once
 //   GET /external/cryosparc/classification                       the same, for the AI module, without paths
 //   GET /external/cryosparc/projects/:uid/workspaces/:wuid/summary   for the AI module
+//   GET /external/cryosparc-account                              for the cryosparc module: the cryoSPARC account of the calling MFF user
+//   GET /external/cryosparc-accounts                             the same for everybody (administrators and developers only)
 //
 // Who sees what: a person sees only the projects cryoSPARC shares with them (as
 // owner, with full access or read-only); administrators, developers and whoever
@@ -38,6 +40,8 @@ const { onlyAi } = require('./aiExport');
 const { scrub } = require('../export/scrub');
 
 const PAGES = ['cryosparc', 'cryosparc_manage'];
+// the module that may ask for the account mapping, for the person it acts for
+const ACCOUNT_MODULE = 'cryosparc';
 const AI_PAGES = ['cryosparc', 'cryosparc_manage', 'cryosparc_export'];
 const KEEP_MS = 60 * 1000;
 const FILES_TIMEOUT_MS = 2 * 60 * 1000;
@@ -504,6 +508,60 @@ function buildClassifyRouter(coreApi, {
       return { why: `The folder could not be looked at: ${err.message}.` };
     }
   }
+
+  // ---- which cryoSPARC account an MFF user is, for the cryosparc module. Read only,
+  // the same match as the Classification page (same user name, else same e-mail,
+  // then what was set by hand over it). ----
+  const forAccounts = [coreApi.authenticateToken, (req, res, next) => {
+    const by = req.user && req.user.backgroundBy;
+    if (req.delegatedFrom !== ACCOUNT_MODULE || !req.user || (by && by !== ACCOUNT_MODULE)) {
+      return res.status(403).json({ error: 'This is for the cryoSPARC module only.', code: 'cryosparc_module_only' });
+    }
+    return next();
+  }, asSelf];
+
+  // one row per cryoSPARC account, with the MFF user it is ('' where none)
+  async function accountRows() {
+    const all = await everything(false);
+    if (all.problem) return { problem: all.problem };
+    const byId = new Map(all.users.map(u => [String(u.id), u]));
+    const rows = (await corrected(all)).accounts.map(a => {
+      const cs = byId.get(String(a.csId)) || {};
+      return {
+        cryosparcUserId: a.csId,
+        cryosparcLogin: a.login || cs.login || '',
+        cryosparcEmail: (cs.emails || [])[0] || '',
+        cryosparcName: a.name || cs.name || '',
+        mffUserId: a.mff ? Number(a.mff.id) : null,
+        mffUsername: a.mff ? a.mff.username || '' : '',
+        how: a.mff ? a.mff.how : '',
+        signedIn: !!a.signIn
+      };
+    });
+    return { rows };
+  }
+
+  router.get('/external/cryosparc-account', ...forAccounts, handle('cryoSPARC account of a user', async (req, res) => {
+    const answer = await accountRows();
+    if (answer.problem) return res.status(503).json({ error: answer.problem });
+    const mine = answer.rows.filter(r => r.mffUserId === Number(req.user.id));
+    // an account that is not the one MFF itself signs in with comes first
+    const own = mine.find(r => !r.signedIn) || mine[0];
+    if (!own) return res.json({ found: false, mffUsername: req.user.username || '' });
+    return res.json({
+      found: true, mffUsername: req.user.username || own.mffUsername, cryosparcUserId: own.cryosparcUserId,
+      cryosparcEmail: own.cryosparcEmail, cryosparcName: own.cryosparcName, cryosparcLogin: own.cryosparcLogin, how: own.how
+    });
+  }));
+
+  router.get('/external/cryosparc-accounts', ...forAccounts, handle('cryoSPARC accounts', async (req, res) => {
+    if (!coreApi.isAdministrator(req.user)) {
+      return res.status(403).json({ error: 'Only administrators and developers can list the accounts.' });
+    }
+    const answer = await accountRows();
+    if (answer.problem) return res.status(503).json({ error: answer.problem });
+    return res.json({ accounts: answer.rows.map(r => ({ ...r, signedIn: undefined })) });
+  }));
 
   router.get('/external/cryosparc/projects/:uid/workspaces/:wuid/summary', ...forAi, handle('AI workspace summary', async (req, res) => {
     const { uid, wuid } = req.params;
