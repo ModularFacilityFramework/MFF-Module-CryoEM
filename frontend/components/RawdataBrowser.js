@@ -215,9 +215,8 @@ function RawdataBrowser({ coreApi, kinds, dataset, dirId, onOpen, onBack }) {
                     {kinds.map(k => <option key={k.code} value={String(k.code)}>{k.label}</option>)}
                   </select>
                 </label>
-                <input type="search" aria-label="Filter files by name" placeholder="File name contains" maxLength={200}
-                  value={filter.q} onChange={e => setFilter({ ...filter, q: e.target.value })}
-                  className="mff-input" style={{ fontSize: '12px', flex: '1 1 180px' }} />
+                <coreApi.ui.SearchBox value={filter.q} placeholder="File name contains"
+                  onChange={v => setFilter({ ...filter, q: typeof v === 'string' ? v : (v && v.target ? v.target.value : '') })} />
                 {(kind || filter.q) && (
                   <button type="button" className="mff-btn mff-btn-small" onClick={() => setFilter(NO_FILTER)}>Clear filters</button>
                 )}

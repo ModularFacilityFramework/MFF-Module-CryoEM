@@ -56,7 +56,7 @@ const draftOf = report => ({
 
 // Choose a dataset of the Raw data tab and put what its files say into the
 // sample's empty cells
-function FillFromDataset({ coreApi, api, sample, datasets, onFill }) {
+function FillFromDataset({ coreApi, api, datasets, onFill }) {
   const [search, setSearch] = useState('');
   const [chosen, setChosen] = useState('');
   const [busy, setBusy] = useState(false);
@@ -78,8 +78,8 @@ function FillFromDataset({ coreApi, api, sample, datasets, onFill }) {
   return (
     <div style={{ marginTop: '10px' }}>
       <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-        <input className="mff-input mff-input-block" style={{ width: '200px' }} type="search" placeholder="Find a dataset…" value={search}
-          aria-label={`Find a dataset for ${sample.name || 'this sample'}`} onChange={e => setSearch(e.target.value)} />
+        <coreApi.ui.SearchBox value={search} placeholder="Find a dataset…"
+          onChange={v => setSearch(typeof v === 'string' ? v : (v && v.target ? v.target.value : ''))} />
         <select className="mff-input mff-input-block" style={{ width: 'auto', maxWidth: '380px' }} value={chosen} aria-label="Dataset" onChange={e => setChosen(e.target.value)}>
           <option value="">Dataset in Raw data…</option>
           {matching.map(d => <option key={d.id} value={d.id}>{label(d)}</option>)}
@@ -529,7 +529,7 @@ function SessionReportEditor({ coreApi, selection, editing, setEditing, stateSco
               placeholder="How the collection and first processing went, with a few numbers. No biological interpretation."
               onChange={e => setSample(sample.key, { paragraph: e.target.value })} />
             {datasets && datasets.length > 0 && !locked && (
-              <FillFromDataset coreApi={coreApi} api={api} sample={sample} datasets={datasets} onFill={values => fill(sample.key, values)} />
+              <FillFromDataset coreApi={coreApi} api={api} datasets={datasets} onFill={values => fill(sample.key, values)} />
             )}
             <ImageBox api={api} label="Pictures (2D classes, FSC, maps, micrographs)" images={mine} busy={busy || locked}
               srcOf={image => `/cryoem/session-reports/${editing}/images/${image.id}`}

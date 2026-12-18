@@ -13,11 +13,11 @@ import { ActionLog } from './CryosparcActions';
 import { NO_GROUP, age, byGroup, formatBytes, formatNumber, outsideGroup, personName, personResult, rowName, sharingOf, stateLabel, stateChip, totals } from '../cryosparcFormat';
 
 const isFilters = v => !!v && typeof v === 'object' &&
-  ['search', 'state', 'mount'].every(k => typeof v[k] === 'string');
+  ['state', 'mount'].every(k => typeof v[k] === 'string');
 const isStrings = v => Array.isArray(v) && v.every(x => typeof x === 'string');
 const isIds = v => Array.isArray(v) && v.every(Number.isInteger);
 
-const NO_FILTERS = { search: '', state: '', mount: '' };
+const NO_FILTERS = { state: '', mount: '' };
 
 // column -> its tip in docs/help/cryoem/tips.md, group cryosparc
 const TIPS = { state: 'no_record', size: 'size', sharing: 'shared_with' };
@@ -435,11 +435,12 @@ function CryosparcProjects({ coreApi, data, reload, canManage, renderActions, re
   // a saved choice that is not offered now filters nothing
   const state = states.includes(filters.state) ? filters.state : '';
   const mount = mounts.includes(filters.mount) ? filters.mount : '';
-  const search = filters.search.trim().toLowerCase();
   const mismatched = data.rows.filter(r => { const s = sharingOf(r); return !!s && s.outside.length > 0; });
   // a saved "only these" filters nothing once there are none
   const onlyMismatched = filters.mismatched === true && mismatched.length > 0;
-  const searched = data.rows.filter(r => !search || [r.title, r.path, r.uid, r.uidInFolder, r.owner].some(v => v && v.toLowerCase().includes(search)));
+  const finder = coreApi.useSearchedRows(data.rows, { rememberAs: 'cryoem.cryosparc.projectList',
+    text: r => [r.title, r.path, r.uid, r.uidInFolder, r.owner].filter(Boolean).join(' ') });
+  const searched = finder.rows;
   const keep = (r, skip) => (skip === 'state' || !state || r.state === state) && (skip === 'mount' || !mount || r.mount === mount) &&
     (!onlyMismatched || mismatched.includes(r));
   const shown = searched.filter(r => keep(r));
@@ -496,8 +497,7 @@ function CryosparcProjects({ coreApi, data, reload, canManage, renderActions, re
           onClick={mismatched.length ? () => set('mismatched', !onlyMismatched) : undefined} />
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px 18px', alignItems: 'center', marginBottom: '10px' }}>
-        <input type="search" aria-label="Search projects" placeholder="Search title, folder, number, owner"
-          className="mff-input" style={{ flex: '0 1 320px' }} value={filters.search} onChange={e => set('search', e.target.value)} />
+        <coreApi.ui.SearchBox search={finder} placeholder="Search title, folder, number, owner" />
         <Chips label="State" choices={stateChoices} value={state} onChange={v => set('state', v)} />
         {mounts.length > 1 && <Chips label="Disc" choices={mountChoices} value={mount} onChange={v => set('mount', v)} />}
       </div>

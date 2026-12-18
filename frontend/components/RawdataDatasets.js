@@ -18,7 +18,7 @@ import { Badge } from './ExportParts';
 // the last cell of a row, kept in sight when the table is wider than the window
 const PINNED = { position: 'sticky', right: 0, backgroundColor: 'var(--surface)', boxShadow: '-3px 0 4px -3px color-mix(in srgb, var(--chrome) 30%, transparent)' };
 
-const NO_FILTERS = { year: '', place: '', kind: '', search: '' };
+const NO_FILTERS = { year: '', place: '', kind: '' };
 const isFilters = v => !!v && typeof v === 'object' && Object.keys(NO_FILTERS).every(k => typeof v[k] === 'string');
 const isStrings = v => Array.isArray(v) && v.every(x => typeof x === 'string');
 const isDraft = v => v === null || (typeof v === 'object' && Number.isInteger(v.id) &&
@@ -214,8 +214,6 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
   const latest = data.exports || {};
   const datasets = data.datasets.map(d => (latest[d.id] ? { ...d, exported: latest[d.id] } : d));
   const withExports = !!onExport || datasets.some(d => d.exported);
-  const table = coreApi.useSortedRows(datasets, COLUMNS, { rememberAs: 'cryoem.rawdata.datasets', defaultSort: null });
-
   const yearKey = d => (d.year === null ? NO_YEAR : String(d.year));
   const years = [...new Set(data.datasets.map(yearKey))]
     .sort((a, b) => (a === NO_YEAR) - (b === NO_YEAR) || Number(b) - Number(a));
@@ -224,14 +222,12 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
   const year = years.includes(filters.year) ? filters.year : '';
   const place = places.includes(filters.place) ? filters.place : '';
   const kind = data.kinds.some(k => k.key === filters.kind) ? filters.kind : '';
-  const words = filters.search.trim().toLowerCase();
-  const shown = table.rows.filter(d =>
-    (!year || yearKey(d) === year) &&
-    (!place || d.place === place) &&
-    (!kind || !!d.kinds[kind]) &&
-    (!words || [d.place, d.sample, coreApi.dates.formatDate(d.date), d.date, d.name, d.path]
-      .some(t => t.toLowerCase().includes(words))));
-  const filtered = !!(year || place || kind || words);
+  const chosen = datasets.filter(d => (!year || yearKey(d) === year) && (!place || d.place === place) && (!kind || !!d.kinds[kind]));
+  const search = coreApi.useSearchedRows(chosen, { rememberAs: 'cryoem.rawdata.datasetList',
+    text: d => [d.place, d.sample, coreApi.dates.formatDate(d.date), d.date, d.name, d.path].join(' ') });
+  const table = coreApi.useSortedRows(search.rows, COLUMNS, { rememberAs: 'cryoem.rawdata.datasets', defaultSort: null });
+  const shown = table.rows;
+  const filtered = !!(year || place || kind || search.query.trim());
   const set = key => value => setFilters({ ...filters, [key]: value });
   const yearName = key => (key === NO_YEAR ? 'Year not recognised' : key);
   const toggle = key => setFolded(folded.includes(key) ? folded.filter(k => k !== key) : [...folded, key]);
@@ -255,10 +251,8 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
         <Select label="Place" value={place} onChange={set('place')} options={places.map(p => ({ value: p, label: p }))} />
         <Select label="Has" value={kind} onChange={set('kind')}
           options={data.kinds.map(k => ({ value: k.key, label: k.label }))} />
-        <input type="search" aria-label="Search datasets" placeholder="Search place, sample, date, folder"
-          value={filters.search} onChange={e => set('search')(e.target.value)}
-          className="mff-input" style={{ fontSize: '12px', flex: '1 1 200px' }} />
-        {filtered && <button type="button" className="mff-btn mff-btn-small" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button>}
+        <coreApi.ui.SearchBox search={search} placeholder="Search place, sample, date, folder" />
+        {filtered && <button type="button" className="mff-btn mff-btn-small" onClick={() => { setFilters(NO_FILTERS); search.setQuery(''); }}>Clear filters</button>}
         <span className="mff-hint">{formatNumber(shown.length)} of {formatNumber(data.datasets.length)} datasets</span>
       </div>
       <div className="mff-table-wrap">

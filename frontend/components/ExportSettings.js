@@ -14,7 +14,6 @@ const PROJECT_COLUMNS = {
   group: { value: p => p.groupName || '', type: 'text' },
   folder: { value: p => p.dir, type: 'text' }
 };
-const isText = v => typeof v === 'string';
 
 function Field({ label, unit, value, onChange, basis, inputMode = 'decimal' }) {
   return (
@@ -36,15 +35,12 @@ function Tick({ label, checked, onChange, disabled }) {
 }
 
 function Projects({ coreApi, projects, others = [], chosen, choose }) {
-  const [search, setSearch] = coreApi.usePageState('cryoem.rawdata.export.projectSearch', '', isText);
-  const words = search.trim().toLowerCase();
-  const rows = projects.filter(p => !words ||
-    [p.uid, p.title, p.dir, p.groupName || ''].some(t => t.toLowerCase().includes(words)));
-  const table = coreApi.useSortedRows(rows, PROJECT_COLUMNS, { rememberAs: 'cryoem.rawdata.export.projects', defaultSort: null });
+  const search = coreApi.useSearchedRows(projects, { rememberAs: 'cryoem.rawdata.export.projectList',
+    text: p => [p.uid, p.title, p.dir, p.groupName || ''].join(' ') });
+  const table = coreApi.useSortedRows(search.rows, PROJECT_COLUMNS, { rememberAs: 'cryoem.rawdata.export.projects', defaultSort: null });
   return (
     <div>
-      <input type="search" aria-label="Search projects" placeholder="Search number, title, group, folder" value={search}
-        onChange={e => setSearch(e.target.value)} className="mff-input" style={{ maxWidth: '320px', marginBottom: '6px' }} />
+      <div className="mff-toolbar"><coreApi.ui.SearchBox search={search} placeholder="Search number, title, group, folder" /></div>
       <div className="mff-table-wrap" style={{ maxHeight: '240px', overflowY: 'auto' }}>
         <table className="mff-table" style={{ minWidth: '640px' }}>
           <thead>
@@ -70,7 +66,7 @@ function Projects({ coreApi, projects, others = [], chosen, choose }) {
           </tbody>
         </table>
       </div>
-      {!rows.length && <div className="mff-hint">No project matches.</div>}
+      {!search.rows.length && <div className="mff-hint">No project matches.</div>}
       {others.length > 0 && (
         <p className="mff-hint" data-projects-unavailable>
           Made by earlier exports, but not offered now:{' '}

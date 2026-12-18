@@ -320,15 +320,13 @@ function toRows(entries) {
 
 function StreamList({ coreApi, feed }) {
   const [typeFilter, setTypeFilter] = coreApi.usePageState('cryoem.temcontrol.typeFilter', 'activity', TYPE_FILTERS.map(f => f.key));
-  const [search, setSearch] = coreApi.usePageState('cryoem.temcontrol.search', '', isString);
   const [openRows, setOpenRows] = coreApi.usePageState('cryoem.temcontrol.openRows', [], isKeyList);
 
   const allRows = useMemo(() => toRows(feed.entries), [feed.entries]);
   const types = (TYPE_FILTERS.find(f => f.key === typeFilter) || TYPE_FILTERS[0]).types;
-  const needle = search.trim().toLowerCase();
-  const rows = allRows.filter(row =>
-    (!types || types.includes(row.type)) &&
-    (!needle || `${row.type} ${row.command} ${row.detail}`.toLowerCase().includes(needle)));
+  const typed = allRows.filter(row => !types || types.includes(row.type));
+  const search = coreApi.useSearchedRows(typed, { rememberAs: 'cryoem.temcontrol.list', text: row => `${row.type} ${row.command} ${row.detail}` });
+  const rows = search.rows;
   const table = coreApi.useSortedRows(rows, COLUMNS, { rememberAs: 'cryoem.temcontrol.stream', defaultSort: null });
 
   const keyOf = row => `${feed.epoch}:${row.seq}`;
@@ -349,8 +347,7 @@ function StreamList({ coreApi, feed }) {
         <select id="cryoem-tem-type" className="mff-input" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
           {TYPE_FILTERS.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}
         </select>
-        <input type="search" aria-label="Search the list" placeholder="Search…" className="mff-input" value={search} maxLength={200}
-          onChange={e => setSearch(e.target.value)} />
+        <coreApi.ui.SearchBox search={search} placeholder="Search…" />
         <span style={{ color: 'var(--ink-muted)' }}>{rows.length} of {allRows.length} shown</span>
       </div>
       {feed.error && <div className="mff-warning" role="alert">The list is not updating: {feed.error}</div>}

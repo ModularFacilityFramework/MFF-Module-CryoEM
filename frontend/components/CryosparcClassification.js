@@ -181,21 +181,20 @@ function Chips({ choices, value, onChange, counts }) {
 
 // A searchable list of the Raw data tab's datasets; picking one calls onPick
 function DatasetFinder({ coreApi, stateKey, choices, exclude = [], onPick, busy, placeholder: text }) {
-  const [find, setFind] = coreApi.usePageState(`cryoem.${stateKey}`, '', isText);
-  const words = find.toLowerCase().split(/\s+/).filter(Boolean);
-  const found = words.length ? choices.filter(d => !exclude.includes(Number(d.id)) &&
-    words.every(w => `${d.id} ${d.name} ${d.path}`.toLowerCase().includes(w))).slice(0, 30) : [];
+  const finder = coreApi.useSearchedRows(choices.filter(d => !exclude.includes(Number(d.id))), { rememberAs: `cryoem.${stateKey}`,
+    text: d => `${d.id} ${d.name} ${d.path}` });
+  const typed = finder.query.trim() !== '';
+  const found = typed ? finder.rows.slice(0, 30) : [];
   return (
     <div>
-      <input className="mff-input" style={{ width: '100%' }} type="search" value={find} placeholder={text}
-        aria-label={text} onChange={e => setFind(e.target.value)} />
+      <coreApi.ui.SearchBox search={finder} placeholder={text} />
       {found.map(d => (
         <div key={d.id} style={{ marginTop: '4px' }}>
-          <button type="button" className="mff-btn mff-btn-small" disabled={busy} onClick={() => { onPick(Number(d.id)); setFind(''); }}>Pick</button>
+          <button type="button" className="mff-btn mff-btn-small" disabled={busy} onClick={() => { onPick(Number(d.id)); finder.setQuery(''); }}>Pick</button>
           {' '}{d.name} (#{d.id})<div className="mff-mono mff-hint">{d.path}</div>
         </div>
       ))}
-      {words.length > 0 && !found.length && <div className="mff-hint">No other dataset has these words.</div>}
+      {typed && !found.length && <div className="mff-hint">No other dataset has these words.</div>}
     </div>
   );
 }
@@ -588,7 +587,6 @@ function CryosparcClassification({ coreApi }) {
   const [viewAccounts, setViewAccounts] = coreApi.usePageState('cryoem.cryosparc.classify.showAccounts', 'todo', VIEWS);
   const [narrow, setNarrow] = coreApi.usePageState('cryoem.cryosparc.classify.narrow', '', ['', ...NARROW.map(n => n.key)]);
   const [narrowAccounts, setNarrowAccounts] = coreApi.usePageState('cryoem.cryosparc.classify.narrowAccounts', '', ['', ...NARROW_ACCOUNTS.map(n => n.key)]);
-  const [search, setSearch] = coreApi.usePageState('cryoem.cryosparc.classify.search', '', isText);
   const [picked, setPicked] = coreApi.usePageState('cryoem.cryosparc.classify.selected', [], isList);
   const [pickedAccounts, setPickedAccounts] = coreApi.usePageState('cryoem.cryosparc.classify.selectedAccounts', [], isList);
   const [editingDatasets, setEditingDatasets] = coreApi.usePageState('cryoem.cryosparc.classify.editing', '', isText);
@@ -617,14 +615,14 @@ function CryosparcClassification({ coreApi }) {
     const mp = p.mffProject.projectId ? projectById.get(Number(p.mffProject.projectId)) : null;
     return mp ? projectLabel(mp) : p.mffProject.name;
   };
-  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const allProjects = useMemo(() => (data ? data.projects : []), [data]);
   const allAccounts = useMemo(() => (data ? data.accounts : []), [data]);
-  const searched = useMemo(() => allProjects.filter(p => words.every(w =>
-    `${p.uid} ${p.title} ${p.dir} ${datasetText(p)} ${personText(p.owner)} ${projectText(p)} ${peopleText(p)} ${p.imports.map(i => i.folderName).join(' ')}`
-      .toLowerCase().includes(w))), [allProjects, search]); // eslint-disable-line react-hooks/exhaustive-deps
-  const searchedAccounts = useMemo(() => allAccounts.filter(a => words.every(w =>
-    `${a.login} ${a.name} ${personText(a.mff)}`.toLowerCase().includes(w))), [allAccounts, search]); // eslint-disable-line react-hooks/exhaustive-deps
+  const searchProjects = coreApi.useSearchedRows(allProjects, { rememberAs: 'cryoem.cryosparc.classify.projectList',
+    text: p => `${p.uid} ${p.title} ${p.dir} ${datasetText(p)} ${personText(p.owner)} ${projectText(p)} ${peopleText(p)} ${p.imports.map(i => i.folderName).join(' ')}` });
+  const searchAccounts = coreApi.useSearchedRows(allAccounts, { rememberAs: 'cryoem.cryosparc.classify.accountList',
+    text: a => `${a.login} ${a.name} ${personText(a.mff)}` });
+  const searched = searchProjects.rows;
+  const searchedAccounts = searchAccounts.rows;
   const inProjectView = searched.filter(p => inView(isDone(p), view));
   const inAccountView = searchedAccounts.filter(a => inView(accountDone(a), viewAccounts));
   const narrowTest = (NARROW.find(n => n.key === narrow) || { test: () => true }).test;
@@ -794,8 +792,7 @@ function CryosparcClassification({ coreApi }) {
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center', marginBottom: '10px' }}>
-            <input className="mff-input" style={{ flex: '0 1 320px' }} type="search" value={search} placeholder="Search everything shown"
-              aria-label="Search" onChange={e => setSearch(e.target.value)} />
+            <coreApi.ui.SearchBox search={isProjects ? searchProjects : searchAccounts} placeholder="Search everything shown" />
             {isProjects
               ? <Chips choices={NARROW} value={narrow} onChange={setNarrow} counts={projectCounts} />
               : <Chips choices={NARROW_ACCOUNTS} value={narrowAccounts} onChange={setNarrowAccounts} counts={accountCounts} />}
@@ -819,7 +816,7 @@ function CryosparcClassification({ coreApi }) {
           )}
           {!shownRows.length && (
             <div style={{ padding: '24px', textAlign: 'center', border: '1px dashed var(--line)', borderRadius: '6px' }} data-empty>
-              {curView === 'todo' && !narrow && !words.length ? 'Nothing left to do here.' : 'No row matches what is chosen above.'}
+              {curView === 'todo' && !narrow && !(isProjects ? searchProjects : searchAccounts).query.trim() ? 'Nothing left to do here.' : 'No row matches what is chosen above.'}
             </div>
           )}
 
