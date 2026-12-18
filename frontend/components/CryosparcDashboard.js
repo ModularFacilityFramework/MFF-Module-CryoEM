@@ -2,7 +2,7 @@
 // how complete the figures are. Worked out from the same rows as the tables, so
 // it changes as counts come in.
 import React from 'react';
-import { age, byGroup, formatBytes, formatNumber, inTotals, rowName, stateLabel, totals } from '../cryosparcFormat';
+import { age, attachedCount, byGroup, formatBytes, formatNumber, inTotals, rowName, stateLabel, totals } from '../cryosparcFormat';
 import { datesInText } from '../dates';
 
 const isKey = v => v === null || typeof v === 'string';
@@ -67,7 +67,7 @@ function CryosparcDashboard({ coreApi, data, onRemoveDisc }) {
       <div className="mff-box">
         <h4 className="mff-box-title">Totals <coreApi.ui.HelpIcon module="cryoem" page="cryosparc" anchor="what-you-see" label="Totals" /></h4>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '24px', fontSize: '13px' }}>
-          <span><strong>{formatNumber(data.rows.length)}</strong> projects and folders</span>
+          <span>Active projects (attached): <strong>{formatNumber(attachedCount(data.rows))}</strong></span>
           <span><strong>{formatBytes(all.bytes)}</strong> on disc</span>
           <span><strong>{formatNumber(all.files)}</strong> files</span>
           <span><strong>{formatNumber(all.links)}</strong> links, {formatNumber(all.brokenLinks)} broken</span>

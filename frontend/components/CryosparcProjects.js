@@ -10,7 +10,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { errorText } from '../cryosparcFeed';
 import { datesInText } from '../dates';
 import { ActionLog } from './CryosparcActions';
-import { NO_GROUP, age, byGroup, formatBytes, formatNumber, outsideGroup, personName, personResult, rowName, sharingOf, stateLabel, stateChip, totals } from '../cryosparcFormat';
+import { NO_GROUP, attachedCount, isAttached, age, byGroup, formatBytes, formatNumber, outsideGroup, personName, personResult, rowName, sharingOf, stateLabel, stateChip, totals } from '../cryosparcFormat';
 
 const isFilters = v => !!v && typeof v === 'object' &&
   ['state', 'mount'].every(k => typeof v[k] === 'string');
@@ -448,7 +448,7 @@ function CryosparcProjects({ coreApi, data, reload, canManage, renderActions, re
   const logStamp = `${data.refreshedAt} ${(data.unresolved || []).map(a => `${a.id}:${a.status}`).join()}`;
   const ticked = shown.filter(r => selected.includes(r.id)).map(r => r.id);
   const all = totals(data.rows);
-  const notAssigned = data.rows.filter(r => r.groupId === null || !data.groups.some(g => g.id === r.groupId)).length;
+  const notAssigned = data.rows.filter(isAttached).filter(r => r.groupId === null || !data.groups.some(g => g.id === r.groupId)).length;
 
   const set = (key, value) => setFilters({ ...filters, [key]: value });
   const toggle = (list, setList, value) => setList(list.includes(value) ? list.filter(v => v !== value) : [...list, value]);
@@ -488,7 +488,7 @@ function CryosparcProjects({ coreApi, data, reload, canManage, renderActions, re
   return (
     <div data-projects-view>
       <div className="mff-tiles">
-        <Tile name="projects" value={data.rows.length} label="Projects" active={!onlyMismatched}
+        <Tile name="projects" value={attachedCount(data.rows)} label="Active projects (attached)" active={!onlyMismatched}
           note={`${notAssigned} not in a group`} onClick={onlyMismatched ? () => set('mismatched', false) : undefined} />
         <Tile name="size" value={formatBytes(all.bytes) || '0 B'} label="On disc"
           note={all.counted < data.rows.length ? `in the ${all.counted} counted` : 'all counted'} />
@@ -527,7 +527,7 @@ function CryosparcProjects({ coreApi, data, reload, canManage, renderActions, re
               <span aria-hidden="true">{isFolded ? '▸' : '▾'}</span>
               <span style={{ fontSize: '15px', fontWeight: 700 }}>{section.name}</span>
               <span className="mff-hint">
-                {section.rows.length} project(s) · {formatBytes(sum.bytes) || '0 B'}
+                {attachedCount(section.rows)} active (attached) of {section.rows.length} folder(s) · {formatBytes(sum.bytes) || '0 B'}
                 {sum.counted < section.rows.length ? ` in the ${sum.counted} counted` : ''}
                 {isFolded ? ' · folded, click to show' : ''}
               </span>

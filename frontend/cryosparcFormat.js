@@ -19,6 +19,11 @@ const STATES = {
   unavailable: { label: 'Unknown, not available', tone: 'warn' }
 };
 
+// a project that is attached in cryoSPARC (live, even with a problem): the only
+// ones counted in a summary number of projects. Detached, archived and the rest are not.
+export const isAttached = row => row.state === 'attached' || row.state === 'attached_problem';
+export const attachedCount = rows => rows.filter(isAttached).length;
+
 export const stateLabel = state => (STATES[state] ? STATES[state].label : state);
 
 const CHIPS = { good: 'mff-chip-ok', bad: 'mff-chip-danger', busy: 'mff-chip-info', warn: 'mff-chip-warn', plain: 'mff-chip-muted', gone: 'mff-chip-muted' };
