@@ -10,7 +10,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { errorText } from '../cryosparcFeed';
 import { datesInText } from '../dates';
 import { ActionLog } from './CryosparcActions';
-import { NO_GROUP, age, byGroup, formatBytes, formatNumber, outsideGroup, personName, personResult, rowName, sharingOf, stateLabel, stateStyle, styles, totals } from '../cryosparcFormat';
+import { NO_GROUP, age, byGroup, formatBytes, formatNumber, outsideGroup, personName, personResult, rowName, sharingOf, stateLabel, stateChip, totals } from '../cryosparcFormat';
 
 const isFilters = v => !!v && typeof v === 'object' &&
   ['search', 'state', 'mount'].every(k => typeof v[k] === 'string');
@@ -242,46 +242,25 @@ function RowDetail({ coreApi, row, groups, canManage, actions, onRemove, now, lo
   );
 }
 
-// The page's look: the table is as wide as the page, long text wraps, the head
-// row stays in view while the page scrolls
-const cell = { padding: '8px 10px', verticalAlign: 'top', borderBottom: '1px solid var(--line)', fontSize: '13px', overflowWrap: 'break-word', lineHeight: 1.4 };
-const numberCell = { ...cell, textAlign: 'right', whiteSpace: 'nowrap' };
-const head = {
-  padding: '8px 10px', textAlign: 'left', fontSize: '12px', fontWeight: 600, whiteSpace: 'normal',
-  position: 'sticky', top: 0, zIndex: 2, backgroundColor: 'var(--surface-alt)', borderBottom: '2px solid var(--line)'
-};
-const tableStyle = { width: '100%', tableLayout: 'fixed', borderCollapse: 'separate', borderSpacing: 0, border: '1px solid var(--line)', borderRadius: '6px' };
-const small = { fontSize: '12px', color: 'var(--ink-muted)' };
-const button = { ...styles.smallButton, fontSize: '12px', padding: '3px 10px' };
-const tileStyle = (active, clickable) => ({
-  minWidth: '130px', padding: '10px 18px', textAlign: 'left', borderRadius: '8px', color: 'var(--ink)',
-  cursor: clickable ? 'pointer' : 'default', border: active ? '2px solid var(--brand)' : '1px solid var(--line)',
-  backgroundColor: active ? 'color-mix(in srgb, var(--brand) 10%, var(--surface))' : 'var(--surface)'
-});
-const chipStyle = active => ({
-  padding: '4px 12px', borderRadius: '14px', fontSize: '12px', cursor: 'pointer',
-  border: active ? '1px solid var(--brand)' : '1px solid var(--line)',
-  backgroundColor: active ? 'var(--brand)' : 'var(--surface)', color: active ? 'var(--on-chrome)' : 'var(--ink)'
-});
 
 function Tile({ value, label, note, active, onClick, name }) {
   const inside = (
     <>
       <div style={{ fontSize: '24px', fontWeight: 700, lineHeight: 1.1 }}>{value}</div>
       <div style={{ fontSize: '13px' }}>{label}</div>
-      {note && <div style={small}>{note}</div>}
+      {note && <div className="mff-hint">{note}</div>}
     </>
   );
-  if (!onClick) return <div style={tileStyle(false, false)} data-tile={name}>{inside}</div>;
-  return <button type="button" aria-pressed={active} style={tileStyle(active, true)} onClick={onClick} data-tile={name}>{inside}</button>;
+  if (!onClick) return <div className="mff-tile" data-tile={name}>{inside}</div>;
+  return <button type="button" aria-pressed={active} className="mff-tile" onClick={onClick} data-tile={name}>{inside}</button>;
 }
 
 function Chips({ label, choices, value, onChange }) {
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }} role="group" aria-label={label}>
-      <span style={small}>{label}:</span>
+      <span className="mff-hint">{label}:</span>
       {choices.map(c => (
-        <button key={c.key} type="button" aria-pressed={value === c.key} style={chipStyle(value === c.key)}
+        <button key={c.key} type="button" aria-pressed={value === c.key} className="mff-btn mff-btn-small"
           onClick={() => onChange(c.key)}>{c.label} ({c.count})</button>
       ))}
     </div>
@@ -291,8 +270,8 @@ function Chips({ label, choices, value, onChange }) {
 // "Saving…", "Saved" or what went wrong, under the group that was changed
 function SaveState({ state }) {
   if (!state) return null;
-  if (state.state === 'saving') return <div style={small} role="status">Saving…</div>;
-  if (state.state === 'saved') return <div style={{ ...small, color: 'var(--ink)' }} role="status">✓ Saved</div>;
+  if (state.state === 'saving') return <div className="mff-hint" role="status">Saving…</div>;
+  if (state.state === 'saved') return <div className="mff-hint" role="status">✓ Saved</div>;
   return <div style={{ fontSize: '12px', color: 'var(--danger)' }} role="alert" data-save-error>Not saved: {state.text}</div>;
 }
 
@@ -301,7 +280,7 @@ function GroupTable({ coreApi, section, groups, canManage, selected, onTick, ope
   const table = coreApi.useSortedRows(section.rows, COLUMNS, { rememberAs: `cryoem.cryosparc.group.${section.key}`, defaultSort: null });
   const last = useRef(null);
   const th = (column, text) => (
-    <coreApi.ui.SortHeader table={table} column={column} label={text} style={head}>
+    <coreApi.ui.SortHeader table={table} column={column} label={text}>
       {TIPS[column] ? <coreApi.ui.HelpTip module="cryoem" tab="cryosparc" tipKey={TIPS[column]}>{text}</coreApi.ui.HelpTip> : text}
     </coreApi.ui.SortHeader>
   );
@@ -320,7 +299,7 @@ function GroupTable({ coreApi, section, groups, canManage, selected, onTick, ope
     onTick(ids, on);
   };
   return (
-    <table style={tableStyle}>
+    <table className="mff-table mff-table-sticky" style={{ tableLayout: 'fixed' }}>
       <colgroup>
         {canManage && <col style={{ width: '36px' }} />}
         <col style={{ width: '42px' }} />
@@ -338,12 +317,12 @@ function GroupTable({ coreApi, section, groups, canManage, selected, onTick, ope
       <thead>
         <tr>
           {canManage && (
-            <th style={head}>
+            <th>
               <input type="checkbox" aria-label={`Tick all in ${section.name}`} checked={allTicked} style={{ width: '16px', height: '16px' }}
                 onChange={() => onTick(section.rows.map(r => r.id), !allTicked)} />
             </th>
           )}
-          <th style={head}><span aria-hidden="true" /></th>
+          <th><span aria-hidden="true" /></th>
           {th('project', 'Project')}
           {th('number', 'Number')}
           {th('state', 'State')}
@@ -352,8 +331,8 @@ function GroupTable({ coreApi, section, groups, canManage, selected, onTick, ope
           {th('size', 'Size')}
           {th('counted', 'Counted')}
           {th('sharing', 'Shared with')}
-          {canManage && <th style={head}>Group</th>}
-          {renderActions && <th style={head}>Actions</th>}
+          {canManage && <th>Group</th>}
+          {renderActions && <th>Actions</th>}
         </tr>
       </thead>
       <tbody>
@@ -364,66 +343,66 @@ function GroupTable({ coreApi, section, groups, canManage, selected, onTick, ope
           const outside = !!shared && shared.outside.length > 0;
           return (
             <React.Fragment key={row.id}>
-              <tr data-row={row.id} style={{ backgroundColor: ticked ? 'color-mix(in srgb, var(--brand) 9%, var(--surface))' : undefined }}>
+              <tr data-row={row.id} className={ticked ? 'mff-row-selected' : undefined}>
                 {canManage && (
-                  <td style={cell}>
+                  <td>
                     <input type="checkbox" aria-label={`Tick ${row.path}`} title="Shift-click ticks every row between" checked={ticked}
                       style={{ width: '16px', height: '16px', cursor: 'pointer' }} onChange={() => {}} onClick={e => tick(row, e)} />
                   </td>
                 )}
-                <td style={cell}>
-                  <button type="button" style={button} aria-expanded={isOpen}
+                <td>
+                  <button type="button" className="mff-btn mff-btn-small" aria-expanded={isOpen}
                     aria-label={`${isOpen ? 'Close' : 'Open'} ${row.path}`} onClick={() => onOpen(row.id)}>
                     {isOpen ? '▾' : '▸'}
                   </button>
                 </td>
-                <td style={cell}>
+                <td>
                   <div><strong>{rowName(row)}</strong></div>
                   <div className="mff-mono mff-meta">{row.path}</div>
                   <HandDiffers row={row} groups={groups} canManage={canManage} onAssign={onAssign} />
                   {row.groupSuggestion && canManage && groups.some(g => g.id === row.groupSuggestion.groupId && !g.archived) && (
-                    <div style={small}>
+                    <div className="mff-hint">
                       This looks like the folder that was at {row.groupSuggestion.fromPath}.{' '}
-                      <button type="button" style={button}
+                      <button type="button" className="mff-btn mff-btn-small"
                         onClick={() => onAssign([row.id], row.groupSuggestion.groupId)}>
                         Keep its group: {groups.find(g => g.id === row.groupSuggestion.groupId).name}
                       </button>
                     </div>
                   )}
                 </td>
-                <td style={cell}>
+                <td>
                   {row.uid || (row.uidInFolder && (
                     <span style={{ color: 'var(--ink-muted)' }}>{row.uidInFolder}<br /><small>from the folder</small></span>
                   ))}
                 </td>
-                <td style={cell}>
-                  <span style={{ ...stateStyle(row.state), whiteSpace: 'normal' }}>{stateLabel(row.state)}</span>
-                  {!row.searched && <div style={small}>outside /home</div>}
-                  {row.notes.map(note => <div key={note} style={small}>{datesInText(note)}</div>)}
+                <td>
+                  <span className={stateChip(row.state)} style={{ whiteSpace: 'normal' }}>{stateLabel(row.state)}</span>
+                  {!row.searched && <div className="mff-hint">outside /home</div>}
+                  {row.notes.map(note => <div key={note} className="mff-hint">{datesInText(note)}</div>)}
                 </td>
-                <td style={numberCell}>{atLeast(row, formatNumber(row.files))}</td>
-                <td style={numberCell}>
+                <td className="mff-num">{atLeast(row, formatNumber(row.files))}</td>
+                <td className="mff-num">
                   {atLeast(row, formatNumber(row.links))}
                   {row.brokenLinks > 0 && <div style={{ color: 'var(--danger)' }}>{formatNumber(row.brokenLinks)} broken</div>}
                 </td>
-                <td style={numberCell}>{atLeast(row, formatBytes(row.bytes))}</td>
-                <td style={cell}>{counted(row, now)}</td>
-                <td style={{ ...cell, ...(outside ? { backgroundColor: 'color-mix(in srgb, var(--status-warn) 14%, transparent)' } : {}) }}>
+                <td className="mff-num">{atLeast(row, formatBytes(row.bytes))}</td>
+                <td>{counted(row, now)}</td>
+                <td className={outside ? 'mff-warn-text' : undefined}>
                   <SharingCell row={row} />
                 </td>
                 {canManage && (
-                  <td style={cell}>
+                  <td>
                     {['name', 'pi'].includes((row.groupLink || {}).how) ? (
                       <div>{groupName(groups, row.groupId)}</div>
                     ) : (
                       <GroupSelect groups={groups} value={row.handGroupId} label={`Group of ${row.path}`}
                         onChange={groupId => onAssign([row.id], groupId)} />
                     )}
-                    <div style={small}>{groupSource(row, groups)}</div>
+                    <div className="mff-hint">{groupSource(row, groups)}</div>
                     <SaveState state={rowStates[row.id]} />
                   </td>
                 )}
-                {renderActions && <td style={cell}>{renderActions(row)}</td>}
+                {renderActions && <td>{renderActions(row)}</td>}
               </tr>
               {isOpen && (
                 <tr>
@@ -507,7 +486,7 @@ function CryosparcProjects({ coreApi, data, reload, canManage, renderActions, re
 
   return (
     <div data-projects-view>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
+      <div className="mff-tiles">
         <Tile name="projects" value={data.rows.length} label="Projects" active={!onlyMismatched}
           note={`${notAssigned} not in a group`} onClick={onlyMismatched ? () => set('mismatched', false) : undefined} />
         <Tile name="size" value={formatBytes(all.bytes) || '0 B'} label="On disc"
@@ -522,7 +501,7 @@ function CryosparcProjects({ coreApi, data, reload, canManage, renderActions, re
         <Chips label="State" choices={stateChoices} value={state} onChange={v => set('state', v)} />
         {mounts.length > 1 && <Chips label="Disc" choices={mountChoices} value={mount} onChange={v => set('mount', v)} />}
       </div>
-      <div style={{ ...small, marginBottom: '8px' }}>
+      <div className="mff-hint" style={{ marginBottom: '8px' }}>
         Showing <strong style={{ color: 'var(--ink)' }}>{shown.length}</strong> of {data.rows.length}.
         {canManage && ' A group chosen in a row is saved at once. Shift-click ticks every row between.'}
       </div>
@@ -547,7 +526,7 @@ function CryosparcProjects({ coreApi, data, reload, canManage, renderActions, re
               }}>
               <span aria-hidden="true">{isFolded ? '▸' : '▾'}</span>
               <span style={{ fontSize: '15px', fontWeight: 700 }}>{section.name}</span>
-              <span style={small}>
+              <span className="mff-hint">
                 {section.rows.length} project(s) · {formatBytes(sum.bytes) || '0 B'}
                 {sum.counted < section.rows.length ? ` in the ${sum.counted} counted` : ''}
                 {isFolded ? ' · folded, click to show' : ''}
@@ -569,12 +548,12 @@ function CryosparcProjects({ coreApi, data, reload, canManage, renderActions, re
           border: '2px solid var(--brand)', backgroundColor: 'var(--surface)', boxShadow: '0 -4px 16px color-mix(in srgb, var(--chrome) 20%, transparent)'
         }}>
           <strong style={{ fontSize: '14px' }}>{ticked.length} ticked</strong>
-          <span style={small}>Give them the group</span>
+          <span className="mff-hint">Give them the group</span>
           <div style={{ width: '260px', maxWidth: '100%' }}>
             <GroupSelect groups={data.groups} value={bulkGroup} label="Group for the ticked projects" onChange={setBulkGroup} />
           </div>
-          <button type="button" style={button} onClick={() => assign(ticked, bulkGroup, () => setSelected([]))}>Assign</button>
-          <button type="button" style={button} onClick={() => setSelected([])}>Untick all</button>
+          <button type="button" className="mff-btn" onClick={() => assign(ticked, bulkGroup, () => setSelected([]))}>Assign</button>
+          <button type="button" className="mff-btn" onClick={() => setSelected([])}>Untick all</button>
         </div>
       )}
     </div>

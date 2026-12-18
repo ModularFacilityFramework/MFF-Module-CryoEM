@@ -1,18 +1,13 @@
 // Parts the export pop-up is made of.
 import React from 'react';
-import { styles } from '../cryosparcFormat';
 import { datesInText } from '../dates';
-
-const sectionButton = {
-  border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: '13px', fontWeight: 'bold'
-};
 
 //   help   a "?" or a tip beside the title (core's HelpIcon or HelpTip)
 export function Section({ name, title, folded, toggle, help, children }) {
   const open = !folded.includes(name);
   return (
     <div className="mff-box" style={{ marginBottom: '10px' }} data-section={name}>
-      <button type="button" aria-expanded={open} onClick={() => toggle(name)} style={sectionButton}>
+      <button type="button" aria-expanded={open} className="mff-btn mff-btn-link" style={{ fontWeight: 'bold' }} onClick={() => toggle(name)}>
         {open ? '▾' : '▸'} {title}
       </button>{' '}
       {help}
@@ -35,27 +30,11 @@ export const exportHelp = (coreApi, anchor, label) => (
 export const row = { display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'flex-start' };
 export const column = (basis = '170px') => ({ display: 'flex', flexDirection: 'column', gap: '2px', flex: `1 1 ${basis}` });
 export const tick = { display: 'flex', gap: '6px', alignItems: 'flex-start' };
-export const input = { ...styles.input, fontSize: '12px', width: '100%', boxSizing: 'border-box' };
-// a button, looking off when it is off
-export const button = off => ({ ...styles.button, ...(off ? { opacity: 0.5, cursor: 'default' } : {}) });
 
-const TONES = {
-  good: { color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-ok) 18%, var(--surface))', borderColor: 'var(--status-ok)' },
-  bad: { color: 'var(--danger)', backgroundColor: 'color-mix(in srgb, var(--danger) 14%, var(--surface))', borderColor: 'var(--danger)' },
-  busy: { color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--info) 15%, var(--surface))', borderColor: 'var(--info)' },
-  warn: { color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-warn) 18%, var(--surface))', borderColor: 'color-mix(in srgb, var(--status-warn) 35%, var(--surface))' },
-  plain: { color: 'var(--ink)', backgroundColor: 'var(--line)', borderColor: 'var(--line)' }
-};
+const CHIPS = { good: 'mff-chip-ok', bad: 'mff-chip-danger', busy: 'mff-chip-info', warn: 'mff-chip-warn', plain: 'mff-chip-muted' };
 
 export function Badge({ state }) {
-  return (
-    <span data-export-state={state.key} style={{
-      display: 'inline-block', padding: '1px 8px', borderRadius: '10px', fontSize: '11px', border: '1px solid',
-      ...(TONES[state.tone] || TONES.plain)
-    }}>
-      {state.label}
-    </span>
-  );
+  return <span className={`mff-chip ${CHIPS[state.tone] || CHIPS.plain}`} data-export-state={state.key}>{state.label}</span>;
 }
 
-export { datesInText, styles };
+export { datesInText };

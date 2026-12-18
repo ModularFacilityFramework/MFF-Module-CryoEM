@@ -18,7 +18,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Combo from './Combo';
 import { errorText } from '../cryosparcFeed';
-import { styles } from '../cryosparcFormat';
 
 const PARTS = [{ key: 'projects', label: 'cryoSPARC projects' }, { key: 'accounts', label: 'cryoSPARC users' }];
 // A project is done when it has an MFF owner and an MFF project name
@@ -104,10 +103,10 @@ function MffProjectShown({ coreApi, p, byId, problem }) {
     return (
       <>
         <div data-mff-project={chosen.projectId}><strong>{mp ? projectLabel(mp) : chosen.name}</strong></div>
-        <div style={small}>
+        <div className="mff-hint">
           {mp ? `MFF project${mp.owner ? `, owner ${mp.owner}` : ''}${mp.archived ? ', archived' : ''}` : `MFF project ${chosen.projectId}, not in MFF's list now`}
         </div>
-        <div style={small}>picked by {chosen.byName}, {coreApi.dates.formatDateTime(chosen.at)}</div>
+        <div className="mff-hint">picked by {chosen.byName}, {coreApi.dates.formatDateTime(chosen.at)}</div>
       </>
     );
   }
@@ -115,7 +114,7 @@ function MffProjectShown({ coreApi, p, byId, problem }) {
     return (
       <>
         <div><strong>{chosen.name}</strong></div>
-        <div style={small} data-creating>Finding or creating the MFF project…</div>
+        <div className="mff-hint" data-creating>Finding or creating the MFF project…</div>
       </>
     );
   }
@@ -124,9 +123,9 @@ function MffProjectShown({ coreApi, p, byId, problem }) {
     <>
       <div><strong>{chosen.name}</strong></div>
       {problem
-        ? <div style={{ ...small, color: 'var(--danger)' }} data-name-problem>Not an MFF project yet: {problem}</div>
-        : <div style={small} data-new-name-shown>Not an MFF project yet: MFF creates it when this list is read again.</div>}
-      <div style={small}>by {chosen.byName}, {coreApi.dates.formatDateTime(chosen.at)}</div>
+        ? <div className="mff-hint mff-danger-text" data-name-problem>Not an MFF project yet: {problem}</div>
+        : <div className="mff-hint" data-new-name-shown>Not an MFF project yet: MFF creates it when this list is read again.</div>}
+      <div className="mff-hint">by {chosen.byName}, {coreApi.dates.formatDateTime(chosen.at)}</div>
     </>
   );
 }
@@ -156,39 +155,13 @@ const CSS = `
 [data-classification] td[data-cell="off"] { cursor: default; }
 [data-classification] tbody tr:hover > td { box-shadow: inset 0 1px 0 var(--line), inset 0 -1px 0 var(--line); }
 `;
-const cell = { padding: '8px 10px', verticalAlign: 'top', borderBottom: '1px solid var(--line)', fontSize: '13px', overflowWrap: 'break-word', lineHeight: 1.4 };
-const head = {
-  padding: '8px 10px', textAlign: 'left', fontSize: '12px', fontWeight: 600, whiteSpace: 'normal',
-  position: 'sticky', top: 0, zIndex: 2, backgroundColor: 'var(--surface-alt)', borderBottom: '2px solid var(--line)'
-};
-const small = { fontSize: '12px', color: 'var(--ink-muted)' };
-const mono = { fontFamily: 'monospace', fontSize: '11px', color: 'var(--ink-muted)', overflowWrap: 'anywhere' };
-const tableStyle = { width: '100%', tableLayout: 'fixed', borderCollapse: 'separate', borderSpacing: 0, border: '1px solid var(--line)', borderRadius: '6px' };
-const button = { ...styles.smallButton, fontSize: '12px', padding: '3px 10px' };
-const badge = tone => ({
-  display: 'inline-block', padding: '1px 8px', borderRadius: '10px', fontSize: '12px', fontWeight: 600, whiteSpace: 'nowrap',
-  color: 'var(--ink)', border: `1px solid var(${tone})`, backgroundColor: `color-mix(in srgb, var(${tone}) 18%, var(--surface))`
-});
-const DONE_TONE = '--status-ok';
-const TODO_TONE = '--status-warn';
-const tileStyle = active => ({
-  minWidth: '120px', padding: '10px 18px', textAlign: 'left', cursor: 'pointer', borderRadius: '8px',
-  border: active ? '2px solid var(--brand)' : '1px solid var(--line)',
-  backgroundColor: active ? 'color-mix(in srgb, var(--brand) 10%, var(--surface))' : 'var(--surface)', color: 'var(--ink)'
-});
-const chipStyle = active => ({
-  padding: '4px 12px', borderRadius: '14px', fontSize: '12px', cursor: 'pointer',
-  border: active ? '1px solid var(--brand)' : '1px solid var(--line)',
-  backgroundColor: active ? 'var(--brand)' : 'var(--surface)', color: active ? 'var(--on-chrome)' : 'var(--ink)'
-});
-const placeholder = { color: 'var(--ink-muted)', fontStyle: 'italic' };
 
 function Tile({ label, count, active, onClick, note }) {
   return (
-    <button type="button" aria-pressed={active} style={tileStyle(active)} onClick={onClick} data-tile={label}>
+    <button type="button" aria-pressed={active} className="mff-tile" onClick={onClick} data-tile={label}>
       <div style={{ fontSize: '24px', fontWeight: 700, lineHeight: 1.1 }}>{count}</div>
       <div style={{ fontSize: '13px' }}>{label}</div>
-      {note && <div style={small}>{note}</div>}
+      {note && <div className="mff-hint">{note}</div>}
     </button>
   );
 }
@@ -196,10 +169,10 @@ function Tile({ label, count, active, onClick, note }) {
 function Chips({ choices, value, onChange, counts }) {
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }} role="group" aria-label="Only show">
-      <span style={small}>Only show:</span>
-      <button type="button" aria-pressed={!value} style={chipStyle(!value)} onClick={() => onChange('')}>Everything</button>
+      <span className="mff-hint">Only show:</span>
+      <button type="button" aria-pressed={!value} className="mff-btn mff-btn-small" onClick={() => onChange('')}>Everything</button>
       {choices.map(c => (
-        <button key={c.key} type="button" aria-pressed={value === c.key} style={chipStyle(value === c.key)}
+        <button key={c.key} type="button" aria-pressed={value === c.key} className="mff-btn mff-btn-small"
           onClick={() => onChange(value === c.key ? '' : c.key)}>{c.label} ({counts[c.key]})</button>
       ))}
     </div>
@@ -218,11 +191,11 @@ function DatasetFinder({ coreApi, stateKey, choices, exclude = [], onPick, busy,
         aria-label={text} onChange={e => setFind(e.target.value)} />
       {found.map(d => (
         <div key={d.id} style={{ marginTop: '4px' }}>
-          <button type="button" style={button} disabled={busy} onClick={() => { onPick(Number(d.id)); setFind(''); }}>Pick</button>
-          {' '}{d.name} (#{d.id})<div style={mono}>{d.path}</div>
+          <button type="button" className="mff-btn mff-btn-small" disabled={busy} onClick={() => { onPick(Number(d.id)); setFind(''); }}>Pick</button>
+          {' '}{d.name} (#{d.id})<div className="mff-mono mff-hint">{d.path}</div>
         </div>
       ))}
-      {words.length > 0 && !found.length && <div style={small}>No other dataset has these words.</div>}
+      {words.length > 0 && !found.length && <div className="mff-hint">No other dataset has these words.</div>}
     </div>
   );
 }
@@ -231,52 +204,52 @@ function DatasetFinder({ coreApi, stateKey, choices, exclude = [], onPick, busy,
 function DataCell({ coreApi, p, canEdit, editing, setEditing, choices, save }) {
   const chosen = p.datasets.map(d => Number(d.id));
   const fixed = p.fix && p.fix.datasets;
-  const tone = { classified: DONE_TONE, proposal: '--info', unclassified: TODO_TONE }[p.classification];
+  const tone = { classified: 'mff-chip-ok', proposal: 'mff-chip-info', unclassified: 'mff-chip-warn' }[p.classification];
   return (
     <>
-      <span style={badge(tone)}>{CLASSES[p.classification]}</span>
+      <span className={`mff-chip ${tone}`}>{CLASSES[p.classification]}</span>
       <div style={{ marginTop: '4px' }}>
         {p.datasets.length ? p.datasets.map(d => (
           <div key={d.id}>
-            <strong>{d.name}</strong> (#{d.id}){d.missing ? <span style={small}> no longer on the Raw data tab</span> : null}
+            <strong>{d.name}</strong> (#{d.id}){d.missing ? <span className="mff-hint"> no longer on the Raw data tab</span> : null}
             {editing && (
-              <button type="button" style={{ ...button, marginLeft: '6px' }}
+              <button type="button" className="mff-btn mff-btn-small" style={{ marginLeft: '6px' }}
                 onClick={() => save({ datasetIds: chosen.filter(id => id !== Number(d.id)) })}>Remove</button>
             )}
           </div>
-        )) : <span style={placeholder}>no dataset</span>}
-        <div style={small}>{fixed ? 'set by hand' : 'found automatically'}</div>
+        )) : <span className="mff-muted">no dataset</span>}
+        <div className="mff-hint">{fixed ? 'set by hand' : 'found automatically'}</div>
         {fixed && p.autoDatasets.length > 0 && (
-          <div style={small}>Found automatically: {p.autoDatasets.map(d => `${d.name} (#${d.id})`).join(', ')}</div>
+          <div className="mff-hint">Found automatically: {p.autoDatasets.map(d => `${d.name} (#${d.id})`).join(', ')}</div>
         )}
       </div>
       {p.imports.length > 0 && (
         <div style={{ marginTop: '6px' }}>
-          <div style={small}>Import jobs:</div>
+          <div className="mff-hint">Import jobs:</div>
           {p.imports.map(i => (
             <div key={i.job} data-import={`${p.uid}-${i.job}`} style={{ fontSize: '12px', marginTop: '2px' }}>
               {i.job}: {i.folderName || <em>no folder after a year</em>}
               {' → '}{i.dataset ? `${i.dataset.name} (#${i.dataset.id})` : null}
               {!i.dataset && i.choices.length > 0 ? i.choices.map(c => `${c.name} (#${c.id})`).join(' or ') : null}
-              {' '}<span style={small}>[{MATCHES[i.match]}{i.why ? `: ${i.why}` : ''}]</span>
-              {i.path && <div style={mono}>{i.path}</div>}
+              {' '}<span className="mff-hint">[{MATCHES[i.match]}{i.why ? `: ${i.why}` : ''}]</span>
+              {i.path && <div className="mff-mono mff-hint">{i.path}</div>}
             </div>
           ))}
         </div>
       )}
-      {!p.imports.length && <div style={small}>No import job.</div>}
+      {!p.imports.length && <div className="mff-hint">No import job.</div>}
       {canEdit && (editing ? (
         <div data-datasets-editor={p.uid} style={{ marginTop: '6px' }}>
           <DatasetFinder coreApi={coreApi} stateKey="cryosparc.classify.cellFind" choices={choices} exclude={chosen}
             placeholder="Find a dataset to add" onPick={id => save({ datasetIds: [...chosen, id] })} />
           <div style={{ display: 'flex', gap: '6px', marginTop: '4px', flexWrap: 'wrap' }}>
-            {fixed && <button type="button" style={button} onClick={() => save({ datasetIds: null })}>Use the automatic ones</button>}
-            <button type="button" style={button} onClick={() => setEditing('')}>Close</button>
+            {fixed && <button type="button" className="mff-btn mff-btn-small" onClick={() => save({ datasetIds: null })}>Use the automatic ones</button>}
+            <button type="button" className="mff-btn mff-btn-small" onClick={() => setEditing('')}>Close</button>
           </div>
         </div>
       ) : (
         <div style={{ marginTop: '6px' }}>
-          <button type="button" style={button} onClick={() => setEditing(`${p.uid}:datasets`)}>Change datasets</button>
+          <button type="button" className="mff-btn mff-btn-small" onClick={() => setEditing(`${p.uid}:datasets`)}>Change datasets</button>
         </div>
       ))}
     </>
@@ -289,11 +262,11 @@ function AccessCell({ p }) {
       {p.people.map(x => (
         <div key={x.csId} style={{ marginBottom: '3px' }}>
           {p.proposedOwner && p.proposedOwner.csId === x.csId ? <span title="Proposed owner" aria-label="Proposed owner">★ </span> : null}
-          {who(x)}<span style={small}>, {LEVELS[x.level]}{x.signIn ? ', MFF\'s own account' : ''}</span>
-          <div style={small}>MFF: {x.mff ? personText(x.mff) : 'no MFF account'}</div>
+          {who(x)}<span className="mff-hint">, {LEVELS[x.level]}{x.signIn ? ', MFF\'s own account' : ''}</span>
+          <div className="mff-hint">MFF: {x.mff ? personText(x.mff) : 'no MFF account'}</div>
         </div>
       ))}
-      {!p.proposedOwner && p.ownerWhy && <div style={small}>No owner proposed: {p.ownerWhy}</div>}
+      {!p.proposedOwner && p.ownerWhy && <div className="mff-hint">No owner proposed: {p.ownerWhy}</div>}
     </>
   );
 }
@@ -317,7 +290,7 @@ function EditCell({ grid, uid, col, enabled, editing, onStart, onKey, label, chi
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== ' ') { e.preventDefault(); onStart(uid, col, e.key); }
   };
   return (
-    <td style={{ ...cell, ...(editing ? { overflow: 'visible' } : {}) }} tabIndex={editing ? -1 : 0}
+    <td style={editing ? { overflow: 'visible' } : undefined} tabIndex={editing ? -1 : 0}
       data-cell={enabled ? `${uid}:${col}` : 'off'} data-at={`${uid}:${col}`} data-grid-cell={grid}
       aria-label={label} onKeyDown={onKeyDown} onClick={() => { if (enabled && !editing) onStart(uid, col, null); }}>
       {editing ? editor : children}
@@ -329,12 +302,12 @@ function EditCell({ grid, uid, col, enabled, editing, onStart, onKey, label, chi
 // "Saving…", "Saved" or what went wrong, under the cell that was changed
 function SaveState({ state, col }) {
   if (!state || state.col !== col) return null;
-  if (state.state === 'saving') return <div style={small} role="status">Saving…</div>;
-  if (state.state === 'saved') return <div style={{ ...small, color: 'var(--ink)' }} role="status">✓ Saved</div>;
+  if (state.state === 'saving') return <div className="mff-hint" role="status">Saving…</div>;
+  if (state.state === 'saved') return <div className="mff-hint" role="status">✓ Saved</div>;
   return (
     <div style={{ fontSize: '12px', color: 'var(--danger)' }} role="alert" data-save-error>
       Not saved: {state.text}{' '}
-      {state.retry && <button type="button" style={button} onClick={e => { e.stopPropagation(); state.retry(); }}>Try again</button>}
+      {state.retry && <button type="button" className="mff-btn mff-btn-small" onClick={e => { e.stopPropagation(); state.retry(); }}>Try again</button>}
     </div>
   );
 }
@@ -381,16 +354,16 @@ function ProjectsGrid({ coreApi, rows, table, people, names, mffProjects, projec
   const widths = [null, '100px', '26%', null, null, null, '128px'];
   if (!rows.length) return null;
   return (
-    <table style={tableStyle} data-grid="projects">
+    <table className="mff-table mff-table-sticky" style={{ tableLayout: 'fixed' }} data-grid="projects">
       <colgroup>
         {canEdit && <col style={{ width: '36px' }} />}
         {widths.map((w, i) => <col key={heads[i][0]} style={w ? { width: w } : undefined} />)}
       </colgroup>
       <thead>
         <tr>
-          {canEdit && <th style={head}><SelectAll rows={table.rows} keyOf={p => p.uid} selected={selected} setSelected={setSelected} /></th>}
+          {canEdit && <th><SelectAll rows={table.rows} keyOf={p => p.uid} selected={selected} setSelected={setSelected} /></th>}
           {heads.map(([column, label]) => (
-            <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={head}>{label}</coreApi.ui.SortHeader>
+            <coreApi.ui.SortHeader key={column} table={table} column={column} label={label}>{label}</coreApi.ui.SortHeader>
           ))}
         </tr>
       </thead>
@@ -405,25 +378,24 @@ function ProjectsGrid({ coreApi, rows, table, people, names, mffProjects, projec
             ...(p.mffProject ? [{ key: 'remove', action: true, label: '✕ Remove the MFF project', remove: true }] : []),
             ...projectChoices(mffProjects, p.owner, names.get(owner) || new Map())
           ];
-          const bg = state && state.state === 'error' ? 'color-mix(in srgb, var(--danger) 8%, var(--surface))'
-            : ticked ? 'color-mix(in srgb, var(--brand) 9%, var(--surface))' : undefined;
+          const failed = state && state.state === 'error';
           return (
-            <tr key={p.uid} data-project={p.uid} style={{ backgroundColor: bg }}>
+            <tr key={p.uid} data-project={p.uid} className={failed ? 'mff-row-off' : (ticked ? 'mff-row-selected' : undefined)}>
               {canEdit && (
-                <td style={cell}><Checkbox checked={ticked} label={`Tick ${p.uid}`} onClick={e => tick(p.uid, e)} /></td>
+                <td><Checkbox checked={ticked} label={`Tick ${p.uid}`} onClick={e => tick(p.uid, e)} /></td>
               )}
-              <td style={cell}>
+              <td>
                 <div><strong>{p.uid}</strong> {p.title}</div>
-                <div style={small}>{p.state}{p.folder ? ` · folder #${p.folder.id}` : ' · not on the Projects view'}</div>
-                {p.dir && <div style={mono}>{p.dir}</div>}
+                <div className="mff-hint">{p.state}{p.folder ? ` · folder #${p.folder.id}` : ' · not on the Projects view'}</div>
+                {p.dir && <div className="mff-mono mff-hint">{p.dir}</div>}
               </td>
-              <td style={cell}>{p.createdAt ? coreApi.dates.formatDate(p.createdAt) : ''}</td>
-              <td style={cell}>
+              <td>{p.createdAt ? coreApi.dates.formatDate(p.createdAt) : ''}</td>
+              <td>
                 <DataCell coreApi={coreApi} p={p} canEdit={canEdit} choices={choices} editing={editingDatasets === `${p.uid}:datasets`}
                   setEditing={setEditingDatasets} save={change => saveProject(p, change, 'data')} />
                 <SaveState state={state} col="data" />
               </td>
-              <td style={cell}><AccessCell p={p} /></td>
+              <td><AccessCell p={p} /></td>
               <EditCell grid="projects" uid={p.uid} col="owner" enabled={canEdit} editing={active && active.uid === p.uid && active.col === 'owner'}
                 onStart={start} onKey={onKey} label={`MFF owner of ${p.uid}`} rowState={<SaveState state={state} col="owner" />}
                 editor={(
@@ -439,13 +411,13 @@ function ProjectsGrid({ coreApi, rows, table, people, names, mffProjects, projec
                 {p.owner ? (
                   <>
                     <div style={fixedOwner ? undefined : { fontStyle: 'italic' }}>{personText(p.owner)}</div>
-                    <div style={small}>{fixedOwner ? 'set by hand' : 'proposed from cryoSPARC, not accepted yet'}</div>
+                    <div className="mff-hint">{fixedOwner ? 'set by hand' : 'proposed from cryoSPARC, not accepted yet'}</div>
                     {canEdit && !fixedOwner && (
-                      <button type="button" style={{ ...button, marginTop: '4px' }}
+                      <button type="button" className="mff-btn mff-btn-small" style={{ marginTop: '4px' }}
                         onClick={e => { e.stopPropagation(); saveProject(p, { ownerUserId: p.autoOwner.id }, 'owner'); }}>✓ Accept</button>
                     )}
                   </>
-                ) : <span style={placeholder}>{canEdit ? 'Choose the owner' : 'none'}</span>}
+                ) : <span className="mff-muted">{canEdit ? 'Choose the owner' : 'none'}</span>}
               </EditCell>
               <EditCell grid="projects" uid={p.uid} col="name" enabled={canEdit && !!p.owner}
                 editing={active && active.uid === p.uid && active.col === 'name'}
@@ -473,10 +445,10 @@ function ProjectsGrid({ coreApi, rows, table, people, names, mffProjects, projec
                     onCancel={how => finish(p.uid, 'name', how)} />
                 )}>
                 {p.mffProject ? <MffProjectShown coreApi={coreApi} p={p} byId={projectById} problem={(nameProblems || {})[p.uid]} />
-                  : <span style={placeholder}>{!canEdit ? 'none' : (p.owner ? 'Pick or type the MFF project' : 'Choose the owner first')}</span>}
+                  : <span className="mff-muted">{!canEdit ? 'none' : (p.owner ? 'Pick or type the MFF project' : 'Choose the owner first')}</span>}
               </EditCell>
-              <td style={cell}>
-                <span style={badge(done ? DONE_TONE : TODO_TONE)} data-status={done ? 'done' : 'todo'}>{done ? '✓ Done' : 'To do'}</span>
+              <td>
+                <span className={`mff-chip ${done ? 'mff-chip-ok' : 'mff-chip-warn'}`} data-status={done ? 'done' : 'todo'}>{done ? '✓ Done' : 'To do'}</span>
                 <label style={{ display: 'flex', gap: '4px', alignItems: 'center', marginTop: '6px', fontSize: '12px' }}>
                   {canEdit && (
                     <input type="checkbox" checked={!!p.validated} aria-label={`${p.uid} validated`}
@@ -484,7 +456,7 @@ function ProjectsGrid({ coreApi, rows, table, people, names, mffProjects, projec
                   )}
                   {p.validated ? `Validated ${coreApi.dates.formatDate(p.validated.at)}` : (canEdit ? 'Validated' : 'Not validated')}
                 </label>
-                {p.validated && <div style={small}>by {p.validated.byName}</div>}
+                {p.validated && <div className="mff-hint">by {p.validated.byName}</div>}
                 <SaveState state={state} col="status" />
               </td>
             </tr>
@@ -501,16 +473,16 @@ function AccountsGrid({ coreApi, rows, table, people, canEdit, saveAccount, rowS
   const widths = ['28%', '30%', null, '128px'];
   if (!rows.length) return null;
   return (
-    <table style={tableStyle} data-grid="accounts">
+    <table className="mff-table mff-table-sticky" style={{ tableLayout: 'fixed' }} data-grid="accounts">
       <colgroup>
         {canEdit && <col style={{ width: '36px' }} />}
         {widths.map((w, i) => <col key={heads[i][0]} style={w ? { width: w } : undefined} />)}
       </colgroup>
       <thead>
         <tr>
-          {canEdit && <th style={head}><SelectAll rows={table.rows} keyOf={a => a.csId} selected={selected} setSelected={setSelected} /></th>}
+          {canEdit && <th><SelectAll rows={table.rows} keyOf={a => a.csId} selected={selected} setSelected={setSelected} /></th>}
           {heads.map(([column, label]) => (
-            <coreApi.ui.SortHeader key={column} table={table} column={column} label={label} style={head}>{label}</coreApi.ui.SortHeader>
+            <coreApi.ui.SortHeader key={column} table={table} column={column} label={label}>{label}</coreApi.ui.SortHeader>
           ))}
         </tr>
       </thead>
@@ -524,12 +496,12 @@ function AccountsGrid({ coreApi, rows, table, people, canEdit, saveAccount, rowS
             ...(a.mffFix ? [{ key: 'auto', action: true, automatic: true, label: a.autoMff ? `↺ Back to the automatic match: ${personText(a.autoMff)}` : '↺ Back to automatic (none found)' }] : [])
           ];
           return (
-            <tr key={a.csId} data-account={a.login} style={{ backgroundColor: ticked ? 'color-mix(in srgb, var(--brand) 9%, var(--surface))' : undefined }}>
-              {canEdit && <td style={cell}><Checkbox checked={ticked} label={`Tick ${a.login}`} onClick={e => tick(a.csId, e)} /></td>}
-              <td style={cell}>
+            <tr key={a.csId} data-account={a.login} className={ticked ? 'mff-row-selected' : undefined}>
+              {canEdit && <td><Checkbox checked={ticked} label={`Tick ${a.login}`} onClick={e => tick(a.csId, e)} /></td>}
+              <td>
                 <div><strong>{a.login}</strong></div>
                 {a.name && a.name !== a.login && <div>{a.name}</div>}
-                {a.signIn && <div style={small}>MFF&apos;s own cryoSPARC account</div>}
+                {a.signIn && <div className="mff-hint">MFF&apos;s own cryoSPARC account</div>}
               </td>
               <EditCell grid="accounts" uid={a.csId} col="account" enabled={canEdit} editing={active && active.uid === a.csId && active.col === 'account'}
                 onStart={start} onKey={onKey} label={`MFF account of ${a.login}`} rowState={<SaveState state={state} col="account" />}
@@ -543,15 +515,15 @@ function AccountsGrid({ coreApi, rows, table, people, canEdit, saveAccount, rowS
                     onCancel={how => finish(a.csId, 'account', how)} />
                 )}>
                 {a.mff ? personText(a.mff) : (
-                  <span style={placeholder}>{a.mffFix && a.mffFix.none ? 'No MFF account (set by hand)' : (canEdit ? 'Choose the MFF account' : 'No MFF account')}</span>
+                  <span className="mff-muted">{a.mffFix && a.mffFix.none ? 'No MFF account (set by hand)' : (canEdit ? 'Choose the MFF account' : 'No MFF account')}</span>
                 )}
               </EditCell>
-              <td style={cell}>
+              <td>
                 {a.mffFix ? `Set by hand by ${a.mffFix.updatedByName}, ${coreApi.dates.formatDateTime(a.mffFix.updatedAt)}` : (a.mff ? `Automatically, by ${a.mff.how}` : 'Not matched')}
-                <div style={small}>Automatic match: {a.autoMff ? `${personText(a.autoMff)}, by ${a.autoMff.how}` : 'none found'}</div>
+                <div className="mff-hint">Automatic match: {a.autoMff ? `${personText(a.autoMff)}, by ${a.autoMff.how}` : 'none found'}</div>
               </td>
-              <td style={cell}>
-                <span style={badge(done ? DONE_TONE : TODO_TONE)} data-status={done ? 'done' : 'todo'}>{done ? '✓ Done' : 'To do'}</span>
+              <td>
+                <span className={`mff-chip ${done ? 'mff-chip-ok' : 'mff-chip-warn'}`} data-status={done ? 'done' : 'todo'}>{done ? '✓ Done' : 'To do'}</span>
               </td>
             </tr>
           );
@@ -788,21 +760,17 @@ function CryosparcClassification({ coreApi }) {
         <h3 style={{ margin: 0, fontSize: '17px' }}>
           Classification <coreApi.ui.HelpIcon module="cryoem" page="cryosparc" anchor="classification" label="Classification" />
         </h3>
-        <div role="group" aria-label="What to classify" style={{ display: 'flex', gap: 0, marginLeft: '12px' }}>
-          {PARTS.map((p, i) => (
-            <button key={p.key} type="button" aria-pressed={part === p.key} onClick={() => { setPart(p.key); setActive(null); }}
-              style={{
-                padding: '6px 16px', fontSize: '13px', cursor: 'pointer', border: '1px solid var(--brand)',
-                borderRadius: i === 0 ? '6px 0 0 6px' : '0 6px 6px 0',
-                backgroundColor: part === p.key ? 'var(--brand)' : 'var(--surface)', color: part === p.key ? 'var(--on-chrome)' : 'var(--ink)'
-              }}>
+        <div className="mff-tabs mff-subtabs" role="tablist" aria-label="What to classify">
+          {PARTS.map(p => (
+            <button key={p.key} type="button" role="tab" className="mff-tab" aria-selected={part === p.key}
+              onClick={() => { setPart(p.key); setActive(null); }}>
               {p.label}{data ? ` (${p.key === 'projects' ? allProjects.length : allAccounts.length})` : ''}
             </button>
           ))}
         </div>
         <span style={{ flex: 1 }} />
-        <span role="status" style={small}>{reading ? 'Reading cryoSPARC…' : (data ? `Read ${coreApi.dates.formatDateTime(data.readAt)}.` : '')}</span>
-        <button type="button" style={button} disabled={reading} onClick={() => load(true)}>Read again</button>
+        <span role="status" className="mff-hint">{reading ? 'Reading cryoSPARC…' : (data ? `Read ${coreApi.dates.formatDateTime(data.readAt)}.` : '')}</span>
+        <button type="button" className="mff-btn" disabled={reading} onClick={() => load(true)}>Read again</button>
       </div>
 
       {problem && <div className="mff-error" role="alert">{problem}</div>}
@@ -811,18 +779,17 @@ function CryosparcClassification({ coreApi }) {
 
       {data && (
         <>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }} data-todo={`${total - doneCount} to do · ${doneCount} done`}>
+          <div className="mff-tiles" data-todo={`${total - doneCount} to do · ${doneCount} done`}>
             <Tile label="To do" count={total - doneCount} active={curView === 'todo'} onClick={() => setCurView('todo')}
               note={isProjects ? 'no owner or no MFF project yet' : 'no MFF account set'} />
             <Tile label="Done" count={doneCount} active={curView === 'done'} onClick={() => setCurView('done')}
               note={isProjects ? 'owner and MFF project set' : 'MFF account set'} />
             <Tile label="All" count={total} active={curView === 'all'} onClick={() => setCurView('all')} />
             <div style={{ alignSelf: 'center', flex: '1 1 260px', minWidth: '220px' }}>
-              <div role="progressbar" aria-label="Done" aria-valuemin={0} aria-valuemax={total} aria-valuenow={doneCount}
-                style={{ height: '10px', borderRadius: '5px', backgroundColor: 'var(--surface-alt)', border: '1px solid var(--line)', overflow: 'hidden' }}>
-                <div style={{ width: `${total ? (100 * doneCount) / total : 0}%`, height: '100%', backgroundColor: `var(${DONE_TONE})` }} />
+              <div className="mff-progress" role="progressbar" aria-label="Done" aria-valuemin={0} aria-valuemax={total} aria-valuenow={doneCount}>
+                <div className="mff-progress-ok" style={{ width: `${total ? (100 * doneCount) / total : 0}%` }} />
               </div>
-              <div style={small}>{total ? Math.round((100 * doneCount) / total) : 0}% done</div>
+              <div className="mff-hint">{total ? Math.round((100 * doneCount) / total) : 0}% done</div>
             </div>
           </div>
 
@@ -834,7 +801,7 @@ function CryosparcClassification({ coreApi }) {
               : <Chips choices={NARROW_ACCOUNTS} value={narrowAccounts} onChange={setNarrowAccounts} counts={accountCounts} />}
           </div>
 
-          <div style={{ ...small, marginBottom: '8px' }}>
+          <div className="mff-hint" style={{ marginBottom: '8px' }}>
             Showing <strong style={{ color: 'var(--ink)' }}>{shownRows.length}</strong> of {total}.
             {canEdit && ' Click a cell, or move to it with the arrow keys and type: Enter saves and goes down, Tab saves and goes right, Esc gives up. Shift-click ticks every row between.'}
           </div>
@@ -866,13 +833,13 @@ function CryosparcClassification({ coreApi }) {
                 {isProjects ? (
                   <>
                     <div style={{ flex: '1 1 240px', minWidth: '220px' }} data-bulk-owner>
-                      <div style={small}>Set the MFF owner of all of them</div>
+                      <div className="mff-hint">Set the MFF owner of all of them</div>
                       <Combo id="bulk-owner" label={`MFF owner of the ${tickedCount} ticked`} placeholder="Type a name or user name"
                         autoFocus={false} keepOpen disabled={busy} choices={ownerChoices(people, [])}
                         onPick={c => manyProjects({ ownerUserId: c.id })} />
                     </div>
                     <div style={{ flex: '1 1 240px', minWidth: '220px' }} data-bulk-name>
-                      <div style={small}>Set the MFF project of all of them</div>
+                      <div className="mff-hint">Set the MFF project of all of them</div>
                       <Combo id="bulk-name" label={`MFF project of the ${tickedCount} ticked`} placeholder="Type a project number or name"
                         autoFocus={false} keepOpen allowFree disabled={busy} freeLabel={CREATE_LABEL}
                         freeHint="no MFF project has this name; one project is created, owned by the ticked rows' MFF owner"
@@ -881,20 +848,20 @@ function CryosparcClassification({ coreApi }) {
                         onPick={c => manyProjects(c.projectId ? { mffProjectId: c.projectId } : { projectName: c.free || c.name })} />
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignSelf: 'flex-end' }}>
-                      <button type="button" style={button} disabled={busy} onClick={() => manyProjects({ accept: true })}>Accept proposals</button>
-                      <button type="button" style={button} disabled={busy} onClick={() => manyProjects({ validated: true })}>Mark validated</button>
-                      <button type="button" style={button} aria-pressed={bulkDataset === 'dataset'}
+                      <button type="button" className="mff-btn" disabled={busy} onClick={() => manyProjects({ accept: true })}>Accept proposals</button>
+                      <button type="button" className="mff-btn" disabled={busy} onClick={() => manyProjects({ validated: true })}>Mark validated</button>
+                      <button type="button" className="mff-btn" aria-pressed={bulkDataset === 'dataset'}
                         onClick={() => setBulkDataset(bulkDataset === 'dataset' ? '' : 'dataset')}>Set dataset…</button>
-                      <button type="button" style={button} onClick={() => setPicked([])}>Untick all</button>
+                      <button type="button" className="mff-btn" onClick={() => setPicked([])}>Untick all</button>
                     </div>
                   </>
                 ) : (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignSelf: 'center' }}>
-                    <button type="button" style={button} disabled={busy}
+                    <button type="button" className="mff-btn" disabled={busy}
                       onClick={() => many('/cryoem/cryosparc/classification/accounts', { csIds: selectedAccounts, accept: true }, 'account(s)', s => s.login || s.csId)}>
                       Accept the automatic matches
                     </button>
-                    <button type="button" style={button} onClick={() => setPickedAccounts([])}>Untick all</button>
+                    <button type="button" className="mff-btn" onClick={() => setPickedAccounts([])}>Untick all</button>
                   </div>
                 )}
               </div>
@@ -904,12 +871,12 @@ function CryosparcClassification({ coreApi }) {
                     placeholder={`Dataset of the ${tickedCount} ticked`} onPick={id => manyProjects({ datasetIds: [id] }, () => setBulkDataset(''))} />
                 </div>
               )}
-              {busy && <div style={small} role="status">Saving…</div>}
+              {busy && <div className="mff-hint" role="status">Saving…</div>}
             </div>
           )}
         </>
       )}
-      {!data && !problem && <div style={small}>Reading cryoSPARC…</div>}
+      {!data && !problem && <div className="mff-hint">Reading cryoSPARC…</div>}
     </div>
   );
 }

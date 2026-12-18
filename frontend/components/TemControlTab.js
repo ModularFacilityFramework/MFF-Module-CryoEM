@@ -10,16 +10,6 @@ import { useStatus, useStream, errorText } from '../temcontrolFeed';
 import { ControlPanel, useControl, controlBlock } from './TemControlControl';
 import { datesInText } from '../dates';
 
-const headingStyle = { margin: '0 0 10px', fontSize: '14px' };
-const okStyle = { fontSize: '12px', color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-ok) 18%, var(--surface))', border: '1px solid var(--status-ok)', borderRadius: '4px', padding: '8px 12px', margin: '8px 0 0' };
-const errorStyle = { fontSize: '12px', color: 'var(--danger)', backgroundColor: 'color-mix(in srgb, var(--danger) 14%, var(--surface))', border: '1px solid var(--danger)', borderRadius: '4px', padding: '8px 12px', margin: '8px 0 0' };
-const inputStyle = { padding: '6px 8px', fontSize: '13px', border: '1px solid var(--line)', borderRadius: '4px', boxSizing: 'border-box' };
-const argsStyle = { ...inputStyle, width: '100%', fontFamily: 'monospace', fontSize: '12px', resize: 'vertical' };
-const buttonStyle = { padding: '6px 18px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', backgroundColor: 'var(--brand)' };
-const scrollStyle = { maxHeight: '480px', overflow: 'auto', border: '1px solid var(--line)', borderRadius: '4px' };
-const tableStyle = { width: '100%', minWidth: '900px', borderCollapse: 'collapse', tableLayout: 'fixed' };
-const thStyle = { padding: '8px', textAlign: 'left', borderBottom: '1px solid var(--line)', fontSize: '12px', backgroundColor: 'var(--surface-alt)', position: 'sticky', top: 0 };
-const preStyle = { margin: 0, fontSize: '11px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', backgroundColor: 'var(--surface-alt)', padding: '8px', borderRadius: '4px' };
 
 const LIGHTS = { green: 'var(--status-ok)', amber: 'var(--status-warn)', red: 'var(--status-danger)', grey: 'var(--ink-muted)' };
 
@@ -197,7 +187,7 @@ function CommandForm({ coreApi, state, onSent, canWrite }) {
 
   return (
     <form className="mff-box" onSubmit={send}>
-      <h4 style={headingStyle}>Send a command <coreApi.ui.HelpIcon module="cryoem" page="temcontrol" anchor="what-to-do" label="Send a command" /></h4>
+      <h4 className="mff-box-title">Send a command <coreApi.ui.HelpIcon module="cryoem" page="temcontrol" anchor="what-to-do" label="Send a command" /></h4>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-start' }}>
         <div>
           <label className="mff-label" htmlFor="cryoem-tem-command">Command</label>
@@ -214,20 +204,19 @@ function CommandForm({ coreApi, state, onSent, canWrite }) {
         </div>
         <div style={{ flex: '1 1 260px' }}>
           <label className="mff-label" htmlFor="cryoem-tem-args"><coreApi.ui.HelpTip module="cryoem" tab="temcontrol" tipKey="arguments">Arguments (JSON, empty for none)</coreApi.ui.HelpTip></label>
-          <textarea id="cryoem-tem-args" style={argsStyle} rows={3} maxLength={8000} spellCheck={false}
+          <textarea id="cryoem-tem-args" className="mff-input mff-input-block mff-mono" rows={3} maxLength={8000} spellCheck={false}
             placeholder='{"name": value}' value={argsText} disabled={!selected} onChange={e => setArgs(e.target.value)} />
           {hint && <div className="mff-hint">{hint}</div>}
           {info && <div className="mff-hint">{needsControl ? 'Needs control.' : 'No control needed.'}</div>}
         </div>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px' }}>
-        <button type="submit" disabled={!!blocked || sending}
-          style={blocked || sending ? { ...buttonStyle, backgroundColor: 'var(--ink-muted)', cursor: 'not-allowed' } : buttonStyle}>
+        <button type="submit" className="mff-btn mff-btn-primary" disabled={!!blocked || sending}>
           {sending ? 'Sending…' : 'Send'}
         </button>
         {blocked && <span style={{ fontSize: '12px', color: 'var(--ink)' }}>{blocked}</span>}
       </div>
-      {result && <div style={result.ok ? okStyle : errorStyle} role="alert">{result.text}</div>}
+      {result && <div className={result.ok ? 'mff-ok' : 'mff-error'} role="alert">{result.text}</div>}
     </form>
   );
 }
@@ -354,7 +343,7 @@ function StreamList({ coreApi, feed }) {
 
   return (
     <div className="mff-box" style={{ marginBottom: 0 }}>
-      <h4 style={headingStyle}>Replies and events</h4>
+      <h4 className="mff-box-title">Replies and events</h4>
       <div className="mff-toolbar">
         <label htmlFor="cryoem-tem-type">Show</label>
         <select id="cryoem-tem-type" className="mff-input" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
@@ -367,13 +356,13 @@ function StreamList({ coreApi, feed }) {
       {feed.error && <div className="mff-warning" role="alert">The list is not updating: {feed.error}</div>}
       {feed.restarted && <div className="mff-warning">Nucleo started a new stream: the list was read again.</div>}
       {feed.missed && <div className="mff-warning">Some entries are missing: Nucleo no longer had them.</div>}
-      <div style={scrollStyle}>
-        <table style={tableStyle}>
+      <div className="mff-table-wrap" style={{ maxHeight: '480px' }}>
+        <table className="mff-table mff-table-sticky" style={{ minWidth: '900px', tableLayout: 'fixed' }}>
           <thead>
             <tr>
               {HEADERS.map(h => (
                 <coreApi.ui.SortHeader key={h.key} table={table} column={h.key} label={h.label}
-                  style={h.width ? { ...thStyle, width: h.width } : thStyle}>{h.label}</coreApi.ui.SortHeader>
+                  style={h.width ? { width: h.width } : undefined}>{h.label}</coreApi.ui.SortHeader>
               ))}
               <th style={{ width: '70px' }} aria-label="Whole entry" />
             </tr>
@@ -399,7 +388,7 @@ function StreamList({ coreApi, feed }) {
                   </tr>
                   {open && (
                     <tr>
-                      <td colSpan={HEADERS.length + 1}><pre style={preStyle}>{datesInText(JSON.stringify(row.entry, null, 2))}</pre></td>
+                      <td colSpan={HEADERS.length + 1}><pre className="mff-pre">{datesInText(JSON.stringify(row.entry, null, 2))}</pre></td>
                     </tr>
                   )}
                 </React.Fragment>

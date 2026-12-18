@@ -123,7 +123,7 @@ function FoldersPanel({ coreApi, tab, title, added = NONE, canManage, reload, sc
   return (
     <div className="mff-box" data-folders={tab}>
       <button type="button" aria-expanded={shown} onClick={() => setOpen(!shown)}
-        style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>
+        className="mff-btn mff-btn-link" style={{ fontWeight: 'bold' }}>
         {shown ? '▾' : '▸'} {title} ({rows.length})
       </button>{' '}
       <coreApi.ui.HelpIcon module="cryoem" page={tab} anchor={HELP_ANCHOR[tab]} label={title} />

@@ -8,7 +8,7 @@ import { errorText } from '../cryosparcFeed';
 import { formatBytes, formatNumber } from '../cryosparcFormat';
 import { datesInText } from '../dates';
 import {
-  datasetName, filterRow, lastScan, linkButton, scanNote, stateColor, stateLabel
+  datasetName, filterRow, lastScan, scanNote, stateColor, stateLabel
 } from '../rawdataFormat';
 import FileTable, { Pager, fileColumns } from './RawdataFiles';
 
@@ -165,7 +165,7 @@ function RawdataBrowser({ coreApi, kinds, dataset, dirId, onOpen, onBack }) {
                 {i === crumbs.length - 1
                   ? <strong>{c.name || datasetName(dataset)}</strong>
                   : (
-                    <button type="button" style={linkButton} onClick={() => onOpen(dataset.id, i === 0 ? null : c.id)}>
+                    <button type="button" className="mff-btn mff-btn-link" onClick={() => onOpen(dataset.id, i === 0 ? null : c.id)}>
                       {c.name || datasetName(dataset)}
                     </button>
                   )}
@@ -190,7 +190,7 @@ function RawdataBrowser({ coreApi, kinds, dataset, dirId, onOpen, onBack }) {
                   {subTable.rows.map(d => (
                     <tr key={d.id} style={d.goneSince ? { color: 'var(--ink-muted)' } : undefined}>
                       <td>
-                        <button type="button" style={linkButton} onClick={() => onOpen(dataset.id, d.id)}>{d.name}/</button>
+                        <button type="button" className="mff-btn mff-btn-link" onClick={() => onOpen(dataset.id, d.id)}>{d.name}/</button>
                       </td>
                       <td className="mff-num">{formatNumber(d.files)}</td>
                       <td className="mff-num">{formatBytes(d.bytes)}</td>

@@ -4,7 +4,6 @@
 // coreApi.api and shown from blob URLs.
 import React, { useEffect, useRef, useState } from 'react';
 
-const buttonStyle = { padding: '5px 10px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: 'var(--ink-muted)', marginRight: '6px' };
 
 // Each area is one outlined area that shows its pictures and is the paste
 // and drop target: clicking it only focuses it (nothing opens), then Ctrl+V
@@ -171,7 +170,7 @@ export default function ImageBox({ api, srcOf, label, hint, images, onAdd, onRem
         </div>
       </div>
       <div style={{ marginTop: '6px' }}>
-        <button type="button" style={buttonStyle} onClick={() => fileRef.current && fileRef.current.click()} disabled={busy}>Upload files…</button>
+        <button type="button" className="mff-btn" onClick={() => fileRef.current && fileRef.current.click()} disabled={busy}>Upload files…</button>
         <input
           ref={fileRef}
           type="file"

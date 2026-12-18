@@ -13,9 +13,6 @@ const RENEW_EVERY_MS = 30000;
 const IDLE_AFTER_MS = 10 * 60 * 1000;
 const USE_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'];
 
-const headingStyle = { margin: '0 0 10px', fontSize: '14px' };
-const buttonStyle = { padding: '6px 18px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', backgroundColor: 'var(--brand)' };
-const offButtonStyle = { ...buttonStyle, backgroundColor: 'var(--ink-muted)', cursor: 'not-allowed' };
 
 const COLOURS = { mine: 'var(--status-ok)', local: 'var(--danger)', other: 'var(--status-warn)', free: 'var(--ink-muted)', unknown: 'var(--ink-muted)' };
 
@@ -165,7 +162,7 @@ export function ControlPanel({ coreApi, state, controls, canWrite = true }) {
   const online = !!(state && state.status && state.status.online);
   return (
     <div className="mff-box" data-control={control}>
-      <h4 style={headingStyle}>
+      <h4 className="mff-box-title">
         <coreApi.ui.HelpTip module="cryoem" tab="temcontrol" tipKey="control" anchor="control">Control</coreApi.ui.HelpTip>{' '}
         <coreApi.ui.HelpIcon module="cryoem" page="temcontrol" anchor="control" label="Control" />
       </h4>
@@ -174,13 +171,12 @@ export function ControlPanel({ coreApi, state, controls, canWrite = true }) {
           style={{ width: '14px', height: '14px', borderRadius: '50%', flexShrink: 0, backgroundColor: COLOURS[control] }} />
         <strong role="status">{headline(control, lease, coreApi.dates)}</strong>
         {control === 'mine' ? (
-          <button type="button" style={busy ? offButtonStyle : buttonStyle} disabled={!!busy} onClick={release}>
+          <button type="button" className="mff-btn mff-btn-primary" disabled={!!busy} onClick={release}>
             {busy === 'release' ? 'Releasing…' : 'Release control'}
           </button>
         ) : (
           canWrite && control !== 'unknown' && (
-            <button type="button" disabled={control !== 'free' || !!busy} onClick={take}
-              style={control !== 'free' || busy ? offButtonStyle : buttonStyle}>
+            <button type="button" className="mff-btn mff-btn-primary" disabled={control !== 'free' || !!busy} onClick={take}>
               {busy === 'take' ? 'Taking…' : 'Take control'}
             </button>
           )

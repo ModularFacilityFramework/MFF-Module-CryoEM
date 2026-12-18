@@ -2,7 +2,6 @@
 // is retired, not deleted: experiments keep it.
 import React, { useState } from 'react';
 import { isStale, messageOf } from '../experimentFormat';
-import { styles } from '../cryosparcFormat';
 
 const USES = [['uses_proposal', 'eBIC sample proposal'], ['uses_report', 'eBIC session report'], ['uses_pato', 'PATO / SCAUP shipping']];
 const usesOf = f => USES.filter(([key]) => f[key]).map(([, label]) => label).join(', ');
@@ -46,7 +45,7 @@ function ExperimentFacilities({ coreApi, facilities, onSaved, onReload }) {
 
   return (
     <div className="mff-box">
-      <h4 style={styles.heading}>Facilities <coreApi.ui.HelpIcon module="cryoem" page="experiments" anchor="facilities" label="Facilities" /></h4>
+      <h4 className="mff-box-title">Facilities <coreApi.ui.HelpIcon module="cryoem" page="experiments" anchor="facilities" label="Facilities" /></h4>
       <div className="mff-table-wrap">
         <table className="mff-table">
           <thead>

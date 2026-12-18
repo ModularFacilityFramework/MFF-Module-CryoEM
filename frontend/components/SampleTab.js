@@ -18,9 +18,9 @@ const SYMMETRY_OPTIONS = [
 ];
 
 const COMPONENT_TYPES = [
-  { key: 'dna', label: 'DNA', color: 'var(--info)' },
-  { key: 'rna', label: 'RNA', color: 'var(--accent)' },
-  { key: 'protein', label: 'Protein', color: 'var(--status-ok)' }
+  { key: 'dna', label: 'DNA', chip: 'mff-chip-info' },
+  { key: 'rna', label: 'RNA', chip: 'mff-chip-brand' },
+  { key: 'protein', label: 'Protein', chip: 'mff-chip-ok' }
 ];
 
 const LEFTOVER_LABELS = { stored_minus80: 'Stored -80°C', removed_by_user: 'Removed by user' };
@@ -106,23 +106,10 @@ function sampleToForm(sample) {
 }
 
 // styles - values per docs/MFF-Core_module-ui-guide.md
-const tableStyle = { width: '100%', borderCollapse: 'collapse' };
-const tdStyle = { padding: '12px', textAlign: 'left', borderBottom: '1px solid var(--line)', fontSize: '13px' };
-const loadingStyle = { textAlign: 'center', padding: '20px' };
-const readOnlyRowStyle = { color: 'var(--ink-muted)', backgroundColor: 'var(--surface-alt)' };
-const reasonCellStyle = { padding: '0 12px 10px', textAlign: 'left', borderBottom: '1px solid var(--line)', fontSize: '11px' };
 const rowStyle = { display: 'flex', gap: '12px' };
 const fieldStyle = { flex: 1 };
 
 const isForm = v => v !== null && typeof v === 'object' && Array.isArray(v.components);
-
-function btnStyle(color) {
-  return { padding: '5px 10px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: color, marginRight: '6px' };
-}
-
-function chipStyle(color) {
-  return { display: 'inline-block', padding: '2px 6px', margin: '1px 3px 1px 0', borderRadius: '3px', fontSize: '11px', color: 'var(--on-chrome)', backgroundColor: color };
-}
 
 function Field({ label, children, hint }) {
   return (
@@ -139,8 +126,8 @@ function ComponentRow({ coreApi, component, onChange, onRemove }) {
   return (
     <div style={{ border: '1px solid var(--line)', borderRadius: '4px', padding: '12px', marginBottom: '10px', backgroundColor: 'var(--surface-alt)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-        <span style={chipStyle(typeInfo.color)}>{typeInfo.label}</span>
-        <button type="button" style={{ ...btnStyle('var(--danger)'), marginRight: 0 }} onClick={onRemove}>Remove</button>
+        <span className={`mff-chip ${typeInfo.chip}`}>{typeInfo.label}</span>
+        <button type="button" className="mff-btn mff-btn-danger" onClick={onRemove}>Remove</button>
       </div>
       <div style={rowStyle}>
         <Field label="Name">
@@ -191,7 +178,7 @@ function SampleForm({ coreApi, selection, record, form, setForm, onSave, onCance
 
       <label className="mff-label">Components (DNA / RNA / Protein)</label>
       {COMPONENT_TYPES.map(t => (
-        <button key={t.key} type="button" style={btnStyle(t.color)} onClick={() => addComponent(t.key)}>+ {t.label}</button>
+        <button key={t.key} type="button" className="mff-btn" onClick={() => addComponent(t.key)}>+ {t.label}</button>
       ))}
       <div style={{ marginTop: '10px' }}>
         {form.components.length === 0
@@ -274,8 +261,8 @@ function SampleForm({ coreApi, selection, record, form, setForm, onSave, onCance
       </Field>
 
       <div style={{ marginTop: '16px' }}>
-        <WriteButton record={record} style={btnStyle('var(--brand)')} onClick={onSave} disabled={saving}>{saving ? 'Saving...' : 'Save'}</WriteButton>
-        <button type="button" style={btnStyle('var(--ink-muted)')} onClick={onCancel} disabled={saving}>Cancel</button>
+        <WriteButton record={record} className="mff-btn mff-btn-primary" onClick={onSave} disabled={saving}>{saving ? 'Saving...' : 'Save'}</WriteButton>
+        <button type="button" className="mff-btn" onClick={onCancel} disabled={saving}>Cancel</button>
       </div>
     </div>
   );
@@ -371,7 +358,7 @@ function SampleTab({ coreApi, selection }) {
   }
 
   if (error) return <div className="mff-error">{error}</div>;
-  if (samples === null) return <div style={loadingStyle}>Loading...</div>;
+  if (samples === null) return <div className="mff-loading">Loading...</div>;
 
   return (
     <div>
@@ -380,7 +367,7 @@ function SampleTab({ coreApi, selection }) {
       {editing === null && (
         <div style={{ marginBottom: '16px' }}>
           <CreateTask coreApi={coreApi} selection={selection}>
-            <button type="button" style={btnStyle('var(--status-ok)')} onClick={startNew}>+ New Sample</button>
+            <button type="button" className="mff-btn mff-btn-accent" onClick={startNew}>+ New Sample</button>
           </CreateTask>
         </div>
       )}
@@ -392,7 +379,7 @@ function SampleTab({ coreApi, selection }) {
           </CreateTask>
           {!selection.canCreate && (
             // outside the greyed form, so an old draft can still be thrown away
-            <div style={{ marginBottom: '16px' }}><button type="button" style={btnStyle('var(--ink-muted)')} onClick={cancelEdit}>Discard this draft</button></div>
+            <div style={{ marginBottom: '16px' }}><button type="button" className="mff-btn" onClick={cancelEdit}>Discard this draft</button></div>
           )}
         </div>
       )}
@@ -404,7 +391,7 @@ function SampleTab({ coreApi, selection }) {
         <div className="mff-empty">{selection.isTemplate ? 'No samples from before projects.' : 'No samples in this project yet.'}</div>
       ) : (
         <div className="mff-table-wrap">
-          <table style={tableStyle}>
+          <table className="mff-table">
             <thead>
               <tr>
                 {SAMPLE_HEADINGS.map(([column, label]) => (
@@ -417,28 +404,27 @@ function SampleTab({ coreApi, selection }) {
               {table.rows.map(s => {
                 // A read-only sample gets its reason on a line of its own below,
                 // so the reason never widens a column of this wide table.
-                const cell = isReadOnly(s) ? { ...tdStyle, borderBottom: 'none' } : tdStyle;
                 return (
                   <React.Fragment key={s.id}>
-                    <tr style={isReadOnly(s) ? readOnlyRowStyle : undefined}>
-                      <td style={cell}>{s.acronym}</td>
-                      <td style={cell}>{s.composition_summary}</td>
-                      <td style={cell}>{s.nomenclature}{s.stoichiometry_code ? ` (${s.stoichiometry_code})` : ''}</td>
-                      <td style={cell}>{s.symmetry || '—'}</td>
-                      <td style={cell}>{s.concentration_amount ? `${s.concentration_amount} ${s.concentration_unit}` : '—'}</td>
-                      <td style={cell}>
-                        {s.leftover_disposition === 'stored_minus80' && <span style={chipStyle('var(--info)')}>{LEFTOVER_LABELS.stored_minus80}</span>}
-                        {s.leftover_disposition === 'removed_by_user' && <span style={chipStyle('var(--ink-muted)')}>{LEFTOVER_LABELS.removed_by_user}</span>}
+                    <tr className={isReadOnly(s) ? 'mff-row-off' : undefined}>
+                      <td>{s.acronym}</td>
+                      <td>{s.composition_summary}</td>
+                      <td>{s.nomenclature}{s.stoichiometry_code ? ` (${s.stoichiometry_code})` : ''}</td>
+                      <td>{s.symmetry || '—'}</td>
+                      <td>{s.concentration_amount ? `${s.concentration_amount} ${s.concentration_unit}` : '—'}</td>
+                      <td>
+                        {s.leftover_disposition === 'stored_minus80' && <span className="mff-chip mff-chip-info">{LEFTOVER_LABELS.stored_minus80}</span>}
+                        {s.leftover_disposition === 'removed_by_user' && <span className="mff-chip mff-chip-muted">{LEFTOVER_LABELS.removed_by_user}</span>}
                         {!s.leftover_disposition && '—'}
                       </td>
-                      <td style={cell}>{coreApi.dates.formatDate(s.created_at)}</td>
-                      <td style={cell}>
-                        <WriteButton record={s} style={btnStyle('var(--brand)')} onClick={() => startEdit(s)}>Edit</WriteButton>
+                      <td>{coreApi.dates.formatDate(s.created_at)}</td>
+                      <td>
+                        <WriteButton record={s} className="mff-btn mff-btn-small mff-btn-primary" onClick={() => startEdit(s)}>Edit</WriteButton>
                       </td>
                     </tr>
                     {isReadOnly(s) && (
-                      <tr style={readOnlyRowStyle}>
-                        <td style={reasonCellStyle} colSpan={SAMPLE_HEADINGS.length + 1}>{s.read_only_reason}</td>
+                      <tr className="mff-row-off">
+                        <td className="mff-hint" colSpan={SAMPLE_HEADINGS.length + 1}>{s.read_only_reason}</td>
                       </tr>
                     )}
                   </React.Fragment>

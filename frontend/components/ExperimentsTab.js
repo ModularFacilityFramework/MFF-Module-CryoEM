@@ -10,7 +10,6 @@ import ExperimentPage from './ExperimentPage';
 import ExperimentForm, { EMPTY_EXPERIMENT, isDraft } from './ExperimentForm';
 import ExperimentFacilities from './ExperimentFacilities';
 import { STATUSES, wordOf, dayRange, messageOf } from '../experimentFormat';
-import { styles } from '../cryosparcFormat';
 
 const COLUMNS = {
   facility: { value: e => e.facility_name, type: 'text' },
@@ -92,7 +91,7 @@ function ExperimentsTab({ coreApi, canManage }) {
       {canManage && showFacilities && <ExperimentFacilities coreApi={coreApi} facilities={facilities} onSaved={list => setData(d => ({ ...d, facilities: list }))} onReload={load} />}
       {canManage && draft && (
         <div className="mff-box">
-          <h4 style={styles.heading}>New experiment</h4>
+          <h4 className="mff-box-title">New experiment</h4>
           <ExperimentForm coreApi={coreApi} draft={draft} facilities={facilities} onChange={patch => setDraft({ ...draft, ...patch })}
             onBad={(key, value) => setBad(b => ({ ...b, [key]: value }))} />
           {formError && <div className="mff-error" role="alert">{formError}</div>}

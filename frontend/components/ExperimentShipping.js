@@ -3,7 +3,6 @@
 import React, { useState } from 'react';
 import { Day } from './When';
 import { DECISIONS, wordOf, isStale, messageOf } from '../experimentFormat';
-import { styles } from '../cryosparcFormat';
 
 const DAYS = [['sent_on', 'Sent'], ['arrived_on', 'Arrived'], ['returned_on', 'Returned']];
 const FIELDS = ['label', 'sent_on', 'arrived_on', 'returned_on', 'carrier', 'tracking', 'notes'];
@@ -32,7 +31,6 @@ const PLACE_COLUMNS = {
 };
 const PLACE_HEADS = [['name', 'Sample'], ['decision', 'Decision'], ['parcel', 'Parcel or dewar'], ['puck', 'Puck'], ['slot', 'Slot']];
 const gridStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '8px 12px', margin: '8px 0' };
-const shortStyle = { ...styles.input, width: '90px', fontSize: '12px', padding: '4px 6px' };
 
 function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
   const { experiment, lines, shipments } = data;
@@ -104,7 +102,7 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
     <div>
       {error && <div className="mff-error" role="alert">{error}</div>}
       <div className="mff-box">
-        <h4 style={styles.heading}>Parcels and dewars</h4>
+        <h4 className="mff-box-title">Parcels and dewars</h4>
         {canManage && !draft && <div className="mff-toolbar"><button type="button" className="mff-btn mff-btn-primary" onClick={() => open(null)}>+ Add parcel or dewar</button></div>}
         {draft && (
           <div>
@@ -159,7 +157,7 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
       </div>
 
       <div className="mff-box">
-        <h4 style={styles.heading}>Which sample is where</h4>
+        <h4 className="mff-box-title">Which sample is where</h4>
         {!travelling.length ? <div className="mff-hint">Add samples first, on the Samples sub-tab.</div> : (
           <>
             <div className="mff-table-wrap">
@@ -184,7 +182,7 @@ function ExperimentShipping({ coreApi, data, canManage, onChanged, onReload }) {
                       {[['puck', 'Puck'], ['slot', 'Slot']].map(([key, label]) => (
                         <td key={key}>
                           {canManage
-                            ? <input style={shortStyle} value={l.place[key]} aria-label={`${label} of ${l.name}`} onChange={e => place(l, { [key]: e.target.value })} />
+                            ? <input className="mff-input" style={{ width: '90px' }} value={l.place[key]} aria-label={`${label} of ${l.name}`} onChange={e => place(l, { [key]: e.target.value })} />
                             : l[key]}
                         </td>
                       ))}

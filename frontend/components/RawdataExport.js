@@ -8,7 +8,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import ExportSettings from './ExportSettings';
 import ExportHistory from './ExportHistory';
-import { Section, Head, row, button, exportHelp } from './ExportParts';
+import { Section, Head, row, exportHelp } from './ExportParts';
 import { errorText } from '../cryosparcFeed';
 import { formatBytes, formatNumber } from '../cryosparcFormat';
 import { datasetName } from '../rawdataFormat';
@@ -540,7 +540,7 @@ function RawdataExport({ coreApi, dataset, draft, patch, onClose, onChanged }) {
         {(options || problem) && (
           <div className="mff-box" style={{ marginBottom: 0 }} data-section="start">
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'flex-start' }}>
-              <button type="button" style={button(!usable || !canExport || exporting)}
+              <button type="button" className="mff-btn mff-btn-primary"
                 disabled={!usable || !canExport || exporting} onClick={startExport}>
                 Export to cryoSPARC
               </button>

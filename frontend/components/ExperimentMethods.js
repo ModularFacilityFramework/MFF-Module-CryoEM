@@ -4,11 +4,9 @@
 // never replaces text that is there without being told to.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { isStale, messageOf } from '../experimentFormat';
-import { styles } from '../cryosparcFormat';
 
 const POLL_MS = 5000;
 const isMap = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-const textStyle = { ...styles.input, width: '100%', minHeight: '320px', resize: 'vertical', fontFamily: 'inherit', lineHeight: 1.5 };
 const waitingStyle = { whiteSpace: 'pre-wrap', fontSize: '13px', lineHeight: 1.5, maxHeight: '320px', overflowY: 'auto', overflowWrap: 'anywhere', margin: '8px 0' };
 
 // the table for the paper: one row per value, one column per dataset
@@ -123,9 +121,9 @@ function ExperimentMethods({ coreApi, data }) {
   return (
     <div>
       {picker}
-      <h4 style={styles.heading}>Data collection</h4>
+      <h4 className="mff-box-title">Data collection</h4>
       <CollectionTable coreApi={coreApi} table={current.table} />
-      <h4 style={{ ...styles.heading, marginTop: '16px' }}>Materials and methods</h4>
+      <h4 className="mff-box-title" style={{ marginTop: '16px' }}>Materials and methods</h4>
       {error && <div className="mff-error" role="alert">{error}</div>}
       {!current.may_read ? <div className="mff-hint">This text is about a project you cannot see.</div> : (
         <div>
@@ -163,7 +161,7 @@ function ExperimentMethods({ coreApi, data }) {
               </div>
             </div>
           )}
-          <textarea aria-label="Materials and methods" style={textStyle} value={text} readOnly={!current.may_write}
+          <textarea aria-label="Materials and methods" className="mff-input mff-input-block" style={{ minHeight: '320px', resize: 'vertical', lineHeight: 1.5 }} value={text} readOnly={!current.may_write}
             placeholder={current.may_write ? 'Type the text here, or ask for a draft.' : 'No text yet.'} onChange={e => type(e.target.value)} />
           {current.edited_at && <div className="mff-hint">Last saved {coreApi.dates.formatDateTime(current.edited_at)}{current.edited_by ? ` · ${current.edited_by}` : ''}.</div>}
           {current.may_write && (

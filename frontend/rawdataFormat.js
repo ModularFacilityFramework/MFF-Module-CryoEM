@@ -103,9 +103,4 @@ export function jobLine(folder) {
   return line(`Scan job running${percent}${job.message ? `: ${job.message}` : ''}`);
 }
 
-export const linkButton = {
-  border: 'none', background: 'none', padding: 0, color: 'var(--brand-dark)', cursor: 'pointer', textAlign: 'left',
-  fontSize: '12px', overflowWrap: 'anywhere'
-};
-
 export const filterRow = { marginBottom: '8px' };

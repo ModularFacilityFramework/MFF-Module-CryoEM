@@ -12,16 +12,11 @@ import CryosparcClassification from './CryosparcClassification';
 import FoldersPanel from './FoldersPanel';
 import { ActionButtons, ConfirmAction, GreyReasons, UnresolvedActions, sendNow, NEEDS_DIALOG } from './CryosparcActions';
 import { useCryosparc, errorText } from '../cryosparcFeed';
-import { age, styles } from '../cryosparcFormat';
+import { age } from '../cryosparcFormat';
 import { datesInText } from '../dates';
 
 const VIEWS = [{ key: 'dashboard', label: 'Dashboard' }, { key: 'projects', label: 'Projects' },
   { key: 'classification', label: 'Classification' }];
-
-const viewStyle = active => ({
-  ...styles.smallButton, fontSize: '13px', padding: '5px 16px',
-  ...(active ? { backgroundColor: 'var(--brand)', border: '1px solid var(--brand)', color: 'var(--on-chrome)' } : {})
-});
 
 // onRemoveDisc: given to managers only
 function Notices({ coreApi, data, onRemoveDisc }) {
@@ -113,10 +108,12 @@ function CryosparcTab({ coreApi, canManage }) {
   return (
     <div>
       <div className="mff-toolbar">
-        {VIEWS.map(v => (
-          <button key={v.key} type="button" aria-pressed={view === v.key} style={viewStyle(view === v.key)}
-            onClick={() => setView(v.key)}>{v.label}</button>
-        ))}
+        <div className="mff-tabs mff-subtabs" role="tablist">
+          {VIEWS.map(v => (
+            <button key={v.key} type="button" role="tab" className="mff-tab" aria-selected={view === v.key}
+              onClick={() => setView(v.key)}>{v.label}</button>
+          ))}
+        </div>
         <span style={{ flex: 1 }} />
         <span role="status" className="mff-hint">
           {data.refreshing ? 'Reading cryoSPARC and the folders…' :

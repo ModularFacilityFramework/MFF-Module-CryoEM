@@ -7,7 +7,6 @@ import ProposalTab, { STATUSES } from './ProposalTab';
 import SessionReportEditor from './SessionReportEditor';
 import { downloadBlob } from '../download';
 import { DECISIONS, wordOf, messageOf } from '../experimentFormat';
-import { styles } from '../cryosparcFormat';
 
 const statusOf = value => wordOf(STATUSES, value);
 const COLUMNS = {
@@ -112,7 +111,7 @@ function ExperimentForms({ coreApi, data, canManage, onChanged, onReload }) {
 
       {showReport && (
         <div className="mff-box">
-          <h4 style={styles.heading}>eBIC session report</h4>
+          <h4 className="mff-box-title">eBIC session report</h4>
           {report ? (
             <div className="mff-toolbar">
               <span>
@@ -144,7 +143,7 @@ function ExperimentForms({ coreApi, data, canManage, onChanged, onReload }) {
 
       {showProposals && (
         <div className="mff-box">
-          <h4 style={styles.heading}>eBIC sample proposals</h4>
+          <h4 className="mff-box-title">eBIC sample proposals</h4>
           {!lines.length ? <div className="mff-hint">Add samples first, on the Samples sub-tab.</div> : (
             <div className="mff-table-wrap">
               <table className="mff-table">

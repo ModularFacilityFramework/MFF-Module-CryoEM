@@ -31,9 +31,6 @@ const COLUMNS = {
 const HEADS = [['type', 'Type'], ['title', 'Title'], ['session', 'BAG / session'], ['dates', 'Dates'], ['owner', 'Owner'], ['edited', 'Last edit'], ['status', 'Status']];
 const TIPS = { session: 'bag_session', status: 'status' };
 
-const tableStyle = { width: '100%', borderCollapse: 'collapse' };
-const pickStyle = { display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', marginBottom: '6px', border: '1px solid var(--line)', borderRadius: '4px', backgroundColor: 'var(--surface)', color: 'var(--ink)', cursor: 'pointer', fontSize: '13px' };
-const btnStyle = color => ({ padding: '5px 10px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: color, marginRight: '6px', marginBottom: '2px' });
 
 const dayRange = (dates, f) => [dates.formatDate(f.start), dates.formatDate(f.end)].filter(Boolean).filter((d, i, all) => all.indexOf(d) === i).join(' – ');
 
@@ -64,7 +61,7 @@ function FormsList({ coreApi, selection, proposals, reports, reportsError, propo
       {reportsError && <div className="mff-error" role="alert">{reportsError}</div>}
       <div className="mff-toolbar">
         <CreateTask coreApi={coreApi} selection={selection}>
-          <button type="button" style={btnStyle('var(--status-ok)')} aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>+ New form</button>
+          <button type="button" className="mff-btn mff-btn-accent" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>+ New form</button>
         </CreateTask>
         <select className="mff-input" value={typeFilter} onChange={e => setTypeFilter(e.target.value)} aria-label="Type of form">
           <option value="all">All types</option>
@@ -77,7 +74,7 @@ function FormsList({ coreApi, selection, proposals, reports, reportsError, propo
       {choosing && selection.canCreate !== false && (
         <div className="mff-box" role="group" aria-label="Type of the new form">
           {Object.entries(TYPES).map(([key, type]) => (
-            <button key={key} type="button" style={pickStyle} onClick={() => start(key)}>
+            <button key={key} type="button" className="mff-btn" style={{ display: 'block', width: '100%', textAlign: 'left', marginBottom: '6px' }} onClick={() => start(key)}>
               <strong>{type.label}</strong>
               <div className="mff-hint">{type.about}</div>
             </button>
@@ -90,7 +87,7 @@ function FormsList({ coreApi, selection, proposals, reports, reportsError, propo
         </div>
       ) : (
         <div className="mff-table-wrap">
-          <table style={tableStyle}>
+          <table className="mff-table">
             <thead>
               <tr>
                 {HEADS.map(([column, label]) => (
@@ -115,10 +112,10 @@ function FormsList({ coreApi, selection, proposals, reports, reportsError, propo
                     <td>{coreApi.dates.formatDateTime(f.edited)}</td>
                     <td>{statusLabel(f.status)}</td>
                     <td>
-                      <button type="button" style={btnStyle('var(--brand)')} onClick={() => (isProposal ? proposal.startEdit(f.record) : openReport(f.record.id))}>{locked ? 'View' : 'Edit'}</button>
-                      <button type="button" style={btnStyle('var(--status-ok)')} disabled={busy || proposal.busy}
+                      <button type="button" className="mff-btn mff-btn-small mff-btn-primary" onClick={() => (isProposal ? proposal.startEdit(f.record) : openReport(f.record.id))}>{locked ? 'View' : 'Edit'}</button>
+                      <button type="button" className="mff-btn mff-btn-small mff-btn-accent" disabled={busy || proposal.busy}
                         onClick={() => (isProposal ? proposal.exportDocx(f.record.id, f.record.title) : exportReport(f.record))}>Export .docx</button>
-                      <WriteButton record={f.record} style={btnStyle('var(--danger)')} onClick={() => (isProposal ? proposal.remove(f.record) : removeReport(f.record))}>Delete</WriteButton>
+                      <WriteButton record={f.record} className="mff-btn mff-btn-small mff-btn-danger" onClick={() => (isProposal ? proposal.remove(f.record) : removeReport(f.record))}>Delete</WriteButton>
                       {locked && <div className="mff-hint">{f.record.read_only_reason}</div>}
                     </td>
                   </tr>

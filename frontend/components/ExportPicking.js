@@ -3,13 +3,13 @@
 // and Extract From Micrographs with the box worked out from it.
 import React from 'react';
 import { jobsOn, extractionOf } from '../exportForm';
-import { row, column, tick, input } from './ExportParts';
+import { row, column, tick } from './ExportParts';
 
 function Box({ label, value, onChange, basis = '150px', disabled = false, placeholder }) {
   return (
     <label style={column(basis)}>
       {label}
-      <input type="text" inputMode="decimal" value={value} style={input} maxLength={12} disabled={disabled}
+      <input type="text" inputMode="decimal" value={value} className="mff-input mff-input-block" maxLength={12} disabled={disabled}
         placeholder={placeholder} onChange={e => onChange(e.target.value)} />
     </label>
   );

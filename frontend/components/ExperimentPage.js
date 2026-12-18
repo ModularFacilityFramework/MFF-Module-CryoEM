@@ -8,17 +8,12 @@ import ExperimentData from './ExperimentData';
 import ExperimentResults from './ExperimentResults';
 import ExperimentMethods from './ExperimentMethods';
 import { dayRange, experimentName, isStale, messageOf } from '../experimentFormat';
-import { styles } from '../cryosparcFormat';
 
 const SUBS = [['summary', 'Summary'], ['samples', 'Samples'], ['forms', 'Forms'], ['shipping', 'Shipping'], ['data', 'Data'], ['results', 'Results'], ['methods', 'Methods']];
 // facility-specific parts show where the facility uses them, or where one is
 // linked already
 const hasForms = ({ facility, forms, lines }) => !!((facility && (facility.uses_proposal || facility.uses_report)) ||
   forms.report || lines.some(l => l.proposal));
-const subStyle = active => ({
-  ...styles.smallButton, fontSize: '13px', padding: '5px 16px',
-  ...(active ? { backgroundColor: 'var(--brand)', border: '1px solid var(--brand)', color: 'var(--on-chrome)' } : {})
-});
 const draftOf = experiment => ({
   version: experiment.version,
   ...Object.fromEntries(FIELD_KEYS.map(k => [k, experiment[k] === null || experiment[k] === undefined ? EMPTY_EXPERIMENT[k] : experiment[k]]))
@@ -102,9 +97,11 @@ function ExperimentPage({ coreApi, id, facilities, experiments, canManage, onClo
         <span className="mff-hint">{[facility && facility.name, experiment.microscope, dayRange(experiment, coreApi.dates)].filter(Boolean).join(' · ')}</span>
       </div>
       <div className="mff-toolbar">
-        {subs.map(([key, label]) => (
-          <button key={key} type="button" style={subStyle(shownSub === key)} aria-pressed={shownSub === key} onClick={() => { setSub(key); load(); }}>{label}</button>
-        ))}
+        <div className="mff-tabs mff-subtabs" role="tablist">
+          {subs.map(([key, label]) => (
+            <button key={key} type="button" role="tab" className="mff-tab" aria-selected={shownSub === key} onClick={() => { setSub(key); load(); }}>{label}</button>
+          ))}
+        </div>
         <coreApi.ui.HelpIcon module="cryoem" page="experiments" anchor={shownSub} label={subs.find(s => s[0] === shownSub)[1]} />
       </div>
       {error && <div className="mff-error" role="alert">{error}</div>}

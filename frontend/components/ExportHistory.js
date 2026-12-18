@@ -4,7 +4,7 @@
 import React, { useState } from 'react';
 import { errorText } from '../cryosparcFeed';
 import { formatNumber } from '../cryosparcFormat';
-import { Head, Badge, row, button, datesInText } from './ExportParts';
+import { Head, Badge, row, datesInText } from './ExportParts';
 
 const COLUMNS = {
   asked: { value: e => e.createdAt, type: 'date' },
@@ -120,7 +120,7 @@ function Sharing({ coreApi, item, working, shareNow }) {
       </div>
       {sharing.canShareNow && made && (
         <>
-          <button type="button" style={{ ...button(off), marginTop: '6px' }} disabled={off} onClick={shareNow}>
+          <button type="button" className="mff-btn mff-btn-primary" style={{ marginTop: '6px' }} disabled={off} onClick={shareNow}>
             Share now
           </button>
           {sharing.waitSeconds > 0 && <p className="mff-hint">Wait about {Math.ceil(sharing.waitSeconds / 60)} min.</p>}
@@ -242,9 +242,7 @@ function ExportHistory({ coreApi, exports: list, onChanged, open, setOpen }) {
             <React.Fragment key={item.id}>
               <tr data-export={item.id}>
                 <td style={{ whiteSpace: 'nowrap' }}>
-                  <button type="button" aria-expanded={shown === item.id} style={{
-                    border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: '12px'
-                  }} onClick={() => setOpen(shown === item.id ? 0 : item.id)}>
+                  <button type="button" aria-expanded={shown === item.id} className="mff-btn mff-btn-link" onClick={() => setOpen(shown === item.id ? 0 : item.id)}>
                     {shown === item.id ? '▾' : '▸'} {coreApi.dates.formatDateTime(item.createdAt)}
                   </button>
                 </td>

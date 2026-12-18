@@ -5,7 +5,7 @@
 import React from 'react';
 import { jobsOn } from '../exportForm';
 import { Picking } from './ExportPicking';
-import { Section, Head, row, column, tick, input, datesInText, exportHelp } from './ExportParts';
+import { Section, Head, row, column, tick, datesInText, exportHelp } from './ExportParts';
 import { Destination, NotifyWhenDone } from './ExportPeople';
 
 const PROJECT_COLUMNS = {
@@ -20,7 +20,7 @@ function Field({ label, unit, value, onChange, basis, inputMode = 'decimal' }) {
   return (
     <label style={{ ...column(basis), maxWidth: '300px' }}>
       <span style={{ whiteSpace: 'nowrap' }}>{label}{unit ? ` (${unit})` : ''}</span>
-      <input type="text" inputMode={inputMode} value={value} onChange={e => onChange(e.target.value)} style={input}
+      <input type="text" inputMode={inputMode} value={value} onChange={e => onChange(e.target.value)} className="mff-input mff-input-block"
         maxLength={40} />
     </label>
   );
@@ -44,7 +44,7 @@ function Projects({ coreApi, projects, others = [], chosen, choose }) {
   return (
     <div>
       <input type="search" aria-label="Search projects" placeholder="Search number, title, group, folder" value={search}
-        onChange={e => setSearch(e.target.value)} style={{ ...input, maxWidth: '320px', marginBottom: '6px' }} />
+        onChange={e => setSearch(e.target.value)} className="mff-input" style={{ maxWidth: '320px', marginBottom: '6px' }} />
       <div className="mff-table-wrap" style={{ maxHeight: '240px', overflowY: 'auto' }}>
         <table className="mff-table" style={{ minWidth: '640px' }}>
           <thead>
@@ -107,7 +107,7 @@ function ExportSettings({
   const small = (part, key, label, basis = '120px') => (
     <label style={column(basis)}>
       {label}
-      <input type="text" inputMode="decimal" value={form[part][key] || ''} style={input} maxLength={12}
+      <input type="text" inputMode="decimal" value={form[part][key] || ''} className="mff-input mff-input-block" maxLength={12}
         onChange={e => set(key, e.target.value, part)} />
     </label>
   );
@@ -137,7 +137,7 @@ function ExportSettings({
           <>
             <label style={{ ...column('auto'), maxWidth: '520px' }}>
               Project title
-              <input type="text" value={form.projectTitle} maxLength={200} style={input}
+              <input type="text" value={form.projectTitle} maxLength={200} className="mff-input mff-input-block"
                 onChange={e => set('projectTitle', e.target.value)} />
             </label>
             {folder}
@@ -150,7 +150,7 @@ function ExportSettings({
         )}
         <label style={{ ...column('auto'), maxWidth: '520px', marginTop: '8px' }}>
           Workspace title
-          <input type="text" value={form.workspaceTitle} maxLength={200} style={input}
+          <input type="text" value={form.workspaceTitle} maxLength={200} className="mff-input mff-input-block"
             onChange={e => set('workspaceTitle', e.target.value)} />
         </label>
       </Section>
@@ -167,7 +167,7 @@ function ExportSettings({
           {eer && (
             <label style={{ ...column('140px'), maxWidth: '300px' }}>
               <span style={{ whiteSpace: 'nowrap' }}>EER upsampling</span>
-              <select value={form.import.eer_upsamp_factor} style={input}
+              <select value={form.import.eer_upsamp_factor} className="mff-input mff-input-block"
                 onChange={e => set('eer_upsamp_factor', e.target.value, 'import')}>
                 {!['1', '2', '4'].includes(form.import.eer_upsamp_factor) && <option value="">Choose…</option>}
                 {['1', '2', '4'].map(v => <option key={v} value={v}>{v}</option>)}

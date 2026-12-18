@@ -4,7 +4,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { errorText } from '../cryosparcFeed';
 import { formatNumber } from '../cryosparcFormat';
-import { datasetName, filterRow, linkButton } from '../rawdataFormat';
+import { datasetName, filterRow } from '../rawdataFormat';
 import FileTable, { Pager, fileColumns } from './RawdataFiles';
 
 const EMPTY = [];
@@ -104,13 +104,13 @@ function RawdataSearch({ coreApi, data, onOpen }) {
               {
                 key: 'dataset',
                 label: 'Dataset',
-                cell: f => <button type="button" style={linkButton} onClick={() => onOpen(f.datasetId, null)}>{f.datasetName}</button>
+                cell: f => <button type="button" className="mff-btn mff-btn-link" onClick={() => onOpen(f.datasetId, null)}>{f.datasetName}</button>
               },
               {
                 key: 'folder',
                 label: 'Folder',
                 cell: f => (
-                  <button type="button" style={{ ...linkButton, fontFamily: 'monospace', fontSize: '11px' }}
+                  <button type="button" className="mff-btn mff-btn-link mff-mono"
                     onClick={() => onOpen(f.datasetId, f.rel ? f.dirId : null)}>{f.folder}</button>
                 )
               }

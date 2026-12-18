@@ -13,17 +13,10 @@ export const FOLDER_STATES = [
   { key: 'in_rawdata', label: 'In Raw data', tone: 'good' }
 ];
 
-const TONES = {
-  good: { color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-ok) 18%, var(--surface))', borderColor: 'var(--status-ok)' },
-  bad: { color: 'var(--danger)', backgroundColor: 'color-mix(in srgb, var(--danger) 14%, var(--surface))', borderColor: 'var(--danger)' },
-  busy: { color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--info) 15%, var(--surface))', borderColor: 'var(--info)' },
-  plain: { color: 'var(--ink)', backgroundColor: 'var(--line)', borderColor: 'var(--line)' }
-};
+const CHIPS = { good: 'mff-chip-ok', bad: 'mff-chip-danger', busy: 'mff-chip-info', plain: 'mff-chip-muted' };
 
-export const badgeStyle = key => ({
-  display: 'inline-block', padding: '1px 8px', borderRadius: '10px', fontSize: '11px', border: '1px solid',
-  ...TONES[(FOLDER_STATES.find(s => s.key === key) || {}).tone || 'plain']
-});
+// the class of the chip that shows a folder's state
+export const stateChip = key => `mff-chip ${CHIPS[(FOLDER_STATES.find(s => s.key === key) || {}).tone || 'plain']}`;
 
 const JOB_STATES = {
   queued: 'waiting', running: 'running', succeeded: 'finished', failed: 'failed', cancelled: 'cancelled', unknown: 'state not known'

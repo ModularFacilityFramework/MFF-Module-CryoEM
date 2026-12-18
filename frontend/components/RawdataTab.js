@@ -14,7 +14,7 @@ import RawdataSearch from './RawdataSearch';
 import RawdataExport from './RawdataExport';
 import AiRuns from './AiRuns';
 import { useRawdata } from '../rawdataFeed';
-import { formatNumber, styles } from '../cryosparcFormat';
+import { formatNumber } from '../cryosparcFormat';
 import { datesInText } from '../dates';
 
 const VIEWS = [{ key: 'datasets', label: 'Datasets' }, { key: 'search', label: 'Search files' }];
@@ -39,11 +39,6 @@ const EXT_COLUMNS = {
   files: { value: e => e.files, type: 'number' }
 };
 
-const viewStyle = active => ({
-  ...styles.smallButton, fontSize: '13px', padding: '5px 16px',
-  ...(active ? { backgroundColor: 'var(--brand)', border: '1px solid var(--brand)', color: 'var(--on-chrome)' } : {})
-});
-
 // where a rule for a kind of file may be missing
 function Unrecognised({ coreApi, extensions }) {
   const [open, setOpen] = coreApi.usePageState('cryoem.rawdata.unknown.open', false, [true, false]);
@@ -52,7 +47,7 @@ function Unrecognised({ coreApi, extensions }) {
   return (
     <div className="mff-box" style={{ marginTop: '16px' }}>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-        style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>
+        className="mff-btn mff-btn-link" style={{ fontWeight: 'bold' }}>
         {open ? '▾' : '▸'} Commonest unrecognised extensions
       </button>
       {open && (
@@ -101,10 +96,12 @@ function RawdataTab({ coreApi, canManage, canExport }) {
   return (
     <div>
       <div className="mff-toolbar">
-        {VIEWS.map(v => (
-          <button key={v.key} type="button" aria-pressed={view === v.key} style={viewStyle(view === v.key)}
-            onClick={() => setView(v.key)}>{v.label}</button>
-        ))}
+        <div className="mff-tabs mff-subtabs" role="tablist">
+          {VIEWS.map(v => (
+            <button key={v.key} type="button" role="tab" className="mff-tab" aria-selected={view === v.key}
+              onClick={() => setView(v.key)}>{v.label}</button>
+          ))}
+        </div>
       </div>
       {problem && <div className="mff-error" role="alert">{problem}</div>}
       {data.scans.problem && (

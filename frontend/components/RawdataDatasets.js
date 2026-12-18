@@ -9,7 +9,7 @@ import React, { useState } from 'react';
 import { errorText } from '../cryosparcFeed';
 import { formatBytes, formatNumber } from '../cryosparcFormat';
 import {
-  NO_YEAR, datasetName, filterRow, lastScan, linkButton, movies, noExport, nonMovies, otherKinds, scanNote,
+  NO_YEAR, datasetName, filterRow, lastScan, movies, noExport, nonMovies, otherKinds, scanNote,
   stateColor, stateLabel
 } from '../rawdataFormat';
 import { datesInText } from '../dates';
@@ -150,7 +150,7 @@ function DatasetRow({ coreApi, dataset: d, kinds, canManage, withExports, onOpen
         {d.check && <span title={d.check} style={{ marginLeft: '4px', color: 'var(--ink)', fontWeight: 'bold' }}>check</span>}
       </td>
       <td style={{ minWidth: '240px' }}>
-        <button type="button" style={linkButton} onClick={onOpen}>{datasetName(d)}</button>
+        <button type="button" className="mff-btn mff-btn-link" onClick={onOpen}>{datasetName(d)}</button>
         <div className="mff-mono mff-meta">{d.path}</div>
         {d.edited && <span className="mff-hint">corrected by hand</span>}
       </td>
@@ -291,7 +291,7 @@ function RawdataDatasets({ coreApi, data, canManage, onOpen, onExport, reload })
                 <tr>
                   <th colSpan={WIDTH} style={{ backgroundColor: 'var(--surface-alt)', textAlign: 'left' }}>
                     <button type="button" aria-expanded={!closed} onClick={() => toggle(key)}
-                      style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontWeight: 'bold', fontSize: '13px' }}>
+                      className="mff-btn mff-btn-link" style={{ fontWeight: 'bold' }}>
                       {closed ? '▸' : '▾'} {yearName(key)}
                     </button>
                     <span className="mff-hint" style={{ marginLeft: '10px', fontWeight: 'normal' }}>

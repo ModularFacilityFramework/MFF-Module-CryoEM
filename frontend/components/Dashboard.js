@@ -45,35 +45,7 @@ const EPU_TAB = { key: 'epu', label: 'EPU import', component: EpuTab };
 const isRawOpen = v => v === null || (typeof v === 'object' && Number.isInteger(v.datasetId) &&
   (v.dirId === null || Number.isInteger(v.dirId)));
 
-const tabBarStyle = {
-  display: 'flex',
-  borderBottom: '1px solid var(--line)',
-  marginBottom: 0,
-  backgroundColor: 'var(--surface-alt)'
-};
-
-function tabStyle(isActive) {
-  return {
-    padding: '5px 14px',
-    cursor: 'pointer',
-    backgroundColor: isActive ? 'var(--surface)' : 'transparent',
-    borderBottom: isActive ? '2px solid var(--brand)' : 'none',
-    color: isActive ? 'var(--brand)' : 'var(--ink)',
-    fontWeight: isActive ? 600 : 'normal',
-    border: isActive ? '1px solid var(--line)' : 'none',
-    fontSize: '13px'
-  };
-}
-
-const contentPanelStyle = {
-  backgroundColor: 'var(--surface)',
-  padding: '8px',
-  border: '1px solid var(--line)',
-  borderRadius: '0 0 4px 4px'
-};
-
 const helpStyle = { marginLeft: 'auto', alignSelf: 'center', paddingRight: '6px' };
-const loadingStyle = { textAlign: 'center', padding: '20px' };
 
 function Dashboard({ coreApi }) {
   const [savedTab, setActiveTab] = coreApi.usePageState('cryoem.dashboard.activeTab', null, v => v === null || typeof v === 'string'
@@ -116,7 +88,7 @@ function Dashboard({ coreApi }) {
   // wait for core's answer instead of falling back to another tab, or to none
   const awaitingPages = moduleAccess.loading ||
     (activeTab === TEMCONTROL_TAB.key && partUnknown);
-  if (awaitingPages) return <div style={loadingStyle}>Loading...</div>;
+  if (awaitingPages) return <div className="mff-loading">Loading...</div>;
 
   const visibleTabs = [
     [canSample, SAMPLE_TAB],
@@ -129,7 +101,7 @@ function Dashboard({ coreApi }) {
   ].filter(([may]) => may).map(([, tab]) => tab);
 
   const currentTab = visibleTabs.find(t => t.key === activeTab) || visibleTabs[0];
-  if (!currentTab) return <div style={loadingStyle}>You don't have access to any tab in this module.</div>;
+  if (!currentTab) return <div className="mff-empty">You don't have access to any tab in this module.</div>;
   const ActiveComponent = currentTab.component;
 
   function page(selection) {
@@ -141,19 +113,16 @@ function Dashboard({ coreApi }) {
     }
     return (
       <div>
-        <div style={tabBarStyle}>
+        <div className="mff-tabs" role="tablist">
           {visibleTabs.map(tab => (
-            <div
-              key={tab.key}
-              style={tabStyle(tab.key === currentTab.key)}
-              onClick={() => setActiveTab(tab.key)}
-            >
+            <button key={tab.key} type="button" role="tab" className="mff-tab" aria-selected={tab.key === currentTab.key}
+              onClick={() => setActiveTab(tab.key)}>
               {tab.label}
-            </div>
+            </button>
           ))}
           <span style={helpStyle}><coreApi.ui.HelpIcon module="cryoem" page={currentTab.key} label={currentTab.label} /></span>
         </div>
-        <div style={contentPanelStyle}>
+        <div className="mff-box">
           {currentTab.key === CRYOSPARC_TAB.key && <CryosparcTab coreApi={coreApi} canManage={canManageCryosparc} />}
           {currentTab.key === RAWDATA_TAB.key &&
             <RawdataTab coreApi={coreApi} canManage={canManageRawdata} canExport={canExport} />}

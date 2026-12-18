@@ -10,7 +10,6 @@ import React, { useEffect, useRef, useState } from 'react';
 const page = { backgroundColor: '#ffffff', color: '#222222', fontFamily: 'Arial, sans-serif', fontSize: '10pt', padding: '16px', maxWidth: '640px', border: '1px solid var(--line)', borderRadius: '4px', overflowX: 'auto' };
 const headingStyle = { fontSize: '12pt', fontWeight: 500, margin: '0 0 10px' };
 const cell = { border: '1px solid #000000', padding: '2px 6px', fontSize: '9pt', verticalAlign: 'middle', textAlign: 'left' };
-const buttonStyle = { padding: '5px 10px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: 'var(--brand)', marginRight: '6px' };
 
 const asData = blob => new Promise((resolve, reject) => {
   const reader = new FileReader();
@@ -78,7 +77,7 @@ function SessionReportPreview({ api, reportId, stamp }) {
   return (
     <div>
       <div style={{ marginBottom: '8px' }}>
-        <button type="button" style={buttonStyle} onClick={copy}>Copy</button>
+        <button type="button" className="mff-btn" onClick={copy}>Copy</button>
         <span role="status" style={{ fontSize: '12px' }}>{note}</span>
       </div>
       <div style={page}>

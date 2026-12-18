@@ -12,8 +12,8 @@ import FoldersPanel from './FoldersPanel';
 import EpuCopy from './EpuCopy';
 import { useEpu } from '../epuFeed';
 import { errorText } from '../cryosparcFeed';
-import { styles, formatBytes, formatNumber } from '../cryosparcFormat';
-import { FOLDER_STATES, badgeStyle, recordLine, recordDetail, latestOf, copyableImport, runningJob } from '../epuFormat';
+import { formatBytes, formatNumber } from '../cryosparcFormat';
+import { FOLDER_STATES, stateChip, recordLine, recordDetail, latestOf, copyableImport, runningJob } from '../epuFormat';
 import { datesInText } from '../dates';
 
 const NONE = [];
@@ -39,11 +39,6 @@ const PAST_COLUMNS = {
   state: { value: r => r.state, type: 'text' },
   when: { value: r => r.endedAt || r.startedAt || r.at, type: 'date' }
 };
-
-const viewStyle = active => ({
-  ...styles.smallButton, fontSize: '13px', padding: '5px 16px',
-  ...(active ? { backgroundColor: 'var(--brand)', border: '1px solid var(--brand)', color: 'var(--on-chrome)' } : {})
-});
 
 function RecordCell({ coreApi, record }) {
   if (!record) return <span style={{ color: 'var(--ink-muted)' }}>—</span>;
@@ -177,10 +172,12 @@ function EpuTab({ coreApi, canRun, onOpenDataset }) {
   return (
     <div>
       <div className="mff-toolbar">
-        {VIEWS.map(v => (
-          <button key={v.key} type="button" aria-pressed={view === v.key} style={viewStyle(view === v.key)}
-            onClick={() => setView(v.key)}>{v.label}</button>
-        ))}
+        <div className="mff-tabs mff-subtabs" role="tablist">
+          {VIEWS.map(v => (
+            <button key={v.key} type="button" role="tab" className="mff-tab" aria-selected={view === v.key}
+              onClick={() => setView(v.key)}>{v.label}</button>
+          ))}
+        </div>
       </div>
       {problem && <div className="mff-error" role="alert">{problem}</div>}
       {data.nucleo.problem && <div className="mff-warning">{datesInText(data.nucleo.problem)}</div>}
@@ -241,7 +238,7 @@ function EpuTab({ coreApi, canRun, onOpenDataset }) {
                         <td>{coreApi.dates.formatDateTime(f.newestAt)}</td>
                         <td className="mff-num">{formatNumber(f.files)}</td>
                         <td className="mff-num">{f.bytes === null ? '' : formatBytes(f.bytes)}</td>
-                        <td><span style={badgeStyle(f.state)}>{f.label}</span></td>
+                        <td><span className={stateChip(f.state)}>{f.label}</span></td>
                         <td style={{ minWidth: '200px' }}><RecordCell coreApi={coreApi} record={latestOf(f, 'import')} /></td>
                         <td style={{ minWidth: '200px' }}><RecordCell coreApi={coreApi} record={latestOf(f, 'copy')} /></td>
                         <td>

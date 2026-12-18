@@ -6,7 +6,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Day } from './When';
 import { timeOf } from '../dates';
 import { KINDS, wordOf, isStale, messageOf } from '../experimentFormat';
-import { styles } from '../cryosparcFormat';
 
 const TYPED = [['downloaded_on', 'Downloaded'], ['copied_on', 'Copied to the data store'], ['exported_on', 'Sent to cryoSPARC']];
 const when = (d, key, auto) => d[key] || d.dates[auto] || '';
@@ -120,7 +119,7 @@ function ExperimentData({ coreApi, data, canManage }) {
     const change = patch => setAdding({ ...adding, ...patch });
     return (
       <div className="mff-box">
-        <h4 style={styles.heading}>New dataset</h4>
+        <h4 className="mff-box-title">New dataset</h4>
         <div style={gridStyle}>
           {may.sessions && <Choice coreApi={coreApi} id="new-session" label="Incoming session folder" list={(choices && choices.sessions) || []}
             value={adding.session} first="None" onChange={v => change({ session: v })} />}
@@ -154,9 +153,9 @@ function ExperimentData({ coreApi, data, canManage }) {
     if (!rows.length) return <div className="mff-hint">MFF has no record of this data. Type the dates below.</div>;
     return (
       <div>
-        <table style={{ fontSize: '12px', borderSpacing: '0 2px' }}>
-          <tbody>{rows.map(([label, value], i) => <tr key={i}><td style={{ paddingRight: '10px', verticalAlign: 'top', fontWeight: 'bold' }}>{label}</td><td>{value}</td></tr>)}</tbody>
-        </table>
+        <dl className="mff-facts">
+          {rows.map(([label, value], i) => <React.Fragment key={i}><dt>{label}</dt><dd>{value}</dd></React.Fragment>)}
+        </dl>
         {d.gone.length > 0 && <div className="mff-hint">Part of this is no longer in MFF&apos;s records: it is shown as last read, on {coreApi.dates.formatDate(d.kept_at)}.</div>}
       </div>
     );
@@ -199,7 +198,7 @@ function ExperimentData({ coreApi, data, canManage }) {
             </div>
           ))}
         </div>
-        <h4 style={styles.heading}>Data collection</h4>
+        <h4 className="mff-box-title">Data collection</h4>
         <div className="mff-toolbar">
           {canManage && may.datasets && d.raw && (
             <button type="button" className="mff-btn mff-btn-small" disabled={busy} onClick={() => act(coreApi.api.post(`${base}/datasets/${d.id}/read`))}>Read values from the files</button>

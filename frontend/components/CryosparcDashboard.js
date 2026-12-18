@@ -2,7 +2,7 @@
 // how complete the figures are. Worked out from the same rows as the tables, so
 // it changes as counts come in.
 import React from 'react';
-import { age, byGroup, formatBytes, formatNumber, inTotals, rowName, stateLabel, styles, totals } from '../cryosparcFormat';
+import { age, byGroup, formatBytes, formatNumber, inTotals, rowName, stateLabel, totals } from '../cryosparcFormat';
 import { datesInText } from '../dates';
 
 const isKey = v => v === null || typeof v === 'string';
@@ -65,7 +65,7 @@ function CryosparcDashboard({ coreApi, data, onRemoveDisc }) {
   return (
     <div>
       <div className="mff-box">
-        <h4 style={styles.heading}>Totals <coreApi.ui.HelpIcon module="cryoem" page="cryosparc" anchor="what-you-see" label="Totals" /></h4>
+        <h4 className="mff-box-title">Totals <coreApi.ui.HelpIcon module="cryoem" page="cryosparc" anchor="what-you-see" label="Totals" /></h4>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '24px', fontSize: '13px' }}>
           <span><strong>{formatNumber(data.rows.length)}</strong> projects and folders</span>
           <span><strong>{formatBytes(all.bytes)}</strong> on disc</span>
@@ -82,7 +82,7 @@ function CryosparcDashboard({ coreApi, data, onRemoveDisc }) {
       </div>
 
       <div className="mff-box">
-        <h4 style={styles.heading}>Discs</h4>
+        <h4 className="mff-box-title">Discs</h4>
         {discs.length ? (
           <SortedTable coreApi={coreApi} name="discs" rows={discs} rowKey={d => d.point} columns={[
             text('point', 'Disc', d => d.point, d => (
@@ -110,7 +110,7 @@ function CryosparcDashboard({ coreApi, data, onRemoveDisc }) {
       </div>
 
       <div className="mff-box">
-        <h4 style={styles.heading}>Size by group</h4>
+        <h4 className="mff-box-title">Size by group</h4>
         {DrillDownPie && slices.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px' }}>
             <div style={{ flex: '1 1 320px' }}>
@@ -136,7 +136,7 @@ function CryosparcDashboard({ coreApi, data, onRemoveDisc }) {
       </div>
 
       <div className="mff-box">
-        <h4 style={styles.heading}>Projects by state</h4>
+        <h4 className="mff-box-title">Projects by state</h4>
         <SortedTable coreApi={coreApi} name="dashstates" rows={states} rowKey={s => s.state} columns={[
           text('state', 'State', s => stateLabel(s.state)),
           num('count', 'Projects', s => s.count),

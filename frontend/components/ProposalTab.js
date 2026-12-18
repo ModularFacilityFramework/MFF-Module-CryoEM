@@ -161,12 +161,7 @@ function exportFilename(title) {
 }
 
 // styles - values per docs/MFF-Core_module-ui-guide.md (same as SampleTab.js)
-const loadingStyle = { textAlign: 'center', padding: '20px' };
 const shortWidth = '150px';
-
-function btnStyle(color) {
-  return { padding: '5px 10px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: color, marginRight: '6px' };
-}
 
 const isDraft = v => v !== null && typeof v === 'object' && typeof v.title === 'string';
 
@@ -483,7 +478,7 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
               <option value="">Add details from a sample in the Sample tab…</option>
               {samples.map(sm => <option key={sm.id} value={sm.id}>{sm.acronym}</option>)}
             </select>
-            <button type="button" style={btnStyle('var(--ink-muted)')} onClick={insertSample} disabled={!sampleChoice}>Insert</button>
+            <button type="button" className="mff-btn" onClick={insertSample} disabled={!sampleChoice}>Insert</button>
           </div>
         )}
         <textarea className="mff-input mff-input-block" style={{ minHeight: `${Math.max(1, s.rows) * 22 + 14}px` }} value={draft[s.key]}
@@ -509,7 +504,7 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
   }
 
   if (error) return <div className="mff-error">{error}</div>;
-  if (proposals === null) return <div style={loadingStyle}>Loading...</div>;
+  if (proposals === null) return <div className="mff-loading">Loading...</div>;
 
   if (editing !== null) {
     const editor = (
@@ -654,12 +649,12 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
         )}
 
         <div style={{ marginTop: '16px' }}>
-          <WriteButton record={record} style={btnStyle('var(--brand)')} onClick={save} disabled={busy}>{busy ? 'Working...' : 'Save draft'}</WriteButton>
-          <WriteButton record={record} style={btnStyle('var(--status-ok)')} onClick={saveAndExport} disabled={busy}>Save and export .docx</WriteButton>
+          <WriteButton record={record} className="mff-btn mff-btn-primary" onClick={save} disabled={busy}>{busy ? 'Working...' : 'Save draft'}</WriteButton>
+          <WriteButton record={record} className="mff-btn mff-btn-accent" onClick={saveAndExport} disabled={busy}>Save and export .docx</WriteButton>
           {readOnly && (
-            <button type="button" style={btnStyle('var(--status-ok)')} onClick={() => exportDocx(record.id, record.title)} disabled={busy}>Export .docx</button>
+            <button type="button" className="mff-btn mff-btn-accent" onClick={() => exportDocx(record.id, record.title)} disabled={busy}>Export .docx</button>
           )}
-          <button type="button" style={btnStyle('var(--ink-muted)')} onClick={closeEditor} disabled={busy}>Close</button>
+          <button type="button" className="mff-btn" onClick={closeEditor} disabled={busy}>Close</button>
           {savedNote && <span className="mff-chip mff-chip-ok">Saved</span>}
         </div>
       </div>
@@ -670,7 +665,7 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
         <CreateTask coreApi={coreApi} selection={selection}>{editor}</CreateTask>
         {newLocked && (
           // outside the greyed form, so an old draft can still be thrown away
-          <button type="button" style={btnStyle('var(--ink-muted)')} onClick={closeEditor}>Discard this draft</button>
+          <button type="button" className="mff-btn" onClick={closeEditor}>Discard this draft</button>
         )}
       </div>
     );

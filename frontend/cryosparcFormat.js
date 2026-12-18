@@ -1,4 +1,4 @@
-// Words, numbers and styles shared by the cryoSPARC page's parts.
+// Words and numbers shared by the cryoSPARC page's parts.
 
 const STATES = {
   attached: { label: 'Attached', tone: 'good' },
@@ -21,18 +21,10 @@ const STATES = {
 
 export const stateLabel = state => (STATES[state] ? STATES[state].label : state);
 
-const TONES = {
-  good: { color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--status-ok) 18%, var(--surface))', borderColor: 'var(--status-ok)' },
-  bad: { color: 'var(--danger)', backgroundColor: 'color-mix(in srgb, var(--danger) 14%, var(--surface))', borderColor: 'var(--danger)' },
-  busy: { color: 'var(--ink)', backgroundColor: 'color-mix(in srgb, var(--info) 15%, var(--surface))', borderColor: 'var(--info)' },
-  plain: { color: 'var(--ink)', backgroundColor: 'var(--line)', borderColor: 'var(--line)' },
-  gone: { color: 'var(--ink-muted)', backgroundColor: 'var(--surface-alt)', borderColor: 'var(--line)' }
-};
+const CHIPS = { good: 'mff-chip-ok', bad: 'mff-chip-danger', busy: 'mff-chip-info', warn: 'mff-chip-warn', plain: 'mff-chip-muted', gone: 'mff-chip-muted' };
 
-export const stateStyle = state => ({
-  display: 'inline-block', padding: '1px 8px', borderRadius: '10px', fontSize: '11px', border: '1px solid',
-  ...TONES[(STATES[state] || {}).tone || 'plain']
-});
+// the class of the chip that shows a state
+export const stateChip = state => `mff-chip ${CHIPS[(STATES[state] || {}).tone || 'plain']}`;
 
 const UNITS = ['B', 'kB', 'MB', 'GB', 'TB', 'PB'];
 
@@ -123,11 +115,3 @@ export function totals(rows) {
 }
 
 export const rowName = row => row.title || row.path.split('/').pop();
-
-export const styles = {
-  heading: { margin: '0 0 10px', fontSize: '14px' },
-  input: { padding: '6px 8px', fontSize: '13px', border: '1px solid var(--line)', borderRadius: '4px', boxSizing: 'border-box', maxWidth: '100%' },
-  button: { padding: '6px 14px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', backgroundColor: 'var(--brand)' },
-  smallButton: { padding: '2px 8px', fontSize: '11px', border: '1px solid var(--line)', borderRadius: '4px', cursor: 'pointer', backgroundColor: 'var(--surface)' },
-  td: { padding: '6px 8px', textAlign: 'left', borderBottom: '1px solid var(--line)', fontSize: '12px', verticalAlign: 'top' },
-};

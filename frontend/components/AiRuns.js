@@ -5,7 +5,6 @@
 // is open, whether the section is folded and the sorting are page state.
 import React, { useEffect, useState } from 'react';
 import { errorText } from '../cryosparcFeed';
-import { styles } from '../cryosparcFormat';
 
 const EVERY_MS = 30 * 1000;
 const RUN_STATES = { running: 'AI is carrying on', stopped: 'Stopped', done: 'Finished' };
@@ -102,7 +101,7 @@ function Steps({ coreApi, steps }) {
 // every round of 2D Classification: what was tried, what came out, and why
 function Rounds({ coreApi, rounds, limits }) {
   const table = coreApi.useSortedRows(rounds, ROUND_COLUMNS, { rememberAs: 'cryoem.rawdata.airuns.rounds', defaultSort: null });
-  const wrapped = { ...styles.td, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' };
+  const wrapped = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' };
   return (
     <div style={{ marginTop: '10px' }} data-part="rounds">
       <div style={{ fontWeight: 'bold', margin: '4px 0' }}>2D iterations</div>
@@ -179,7 +178,7 @@ function AiRuns({ coreApi }) {
   return (
     <div className="mff-box" data-section="ai-runs">
       <button type="button" aria-expanded={!folded} onClick={() => setFolded(!folded)}
-        style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>
+        className="mff-btn mff-btn-link" style={{ fontWeight: 'bold' }}>
         {folded ? '▸' : '▾'} AI runs ({runs ? runs.length : 0})
       </button>{' '}
       <coreApi.ui.HelpIcon module="cryoem" page="rawdata" anchor="ai-runs" label="AI runs" />
@@ -200,7 +199,7 @@ function AiRuns({ coreApi }) {
                   <tr data-run={run.id}>
                     <td style={{ whiteSpace: 'nowrap' }}>
                       <button type="button" aria-expanded={open === run.id} onClick={() => setOpen(open === run.id ? null : run.id)}
-                        style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: '12px' }}>
+                        className="mff-btn mff-btn-link">
                         {open === run.id ? '▾' : '▸'} {coreApi.dates.formatDateTime(run.startedAt)}
                       </button>
                     </td>

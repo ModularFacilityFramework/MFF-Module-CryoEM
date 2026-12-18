@@ -7,7 +7,6 @@
 // The tabs and the greyed forms are only a screen aid.
 import React, { useEffect } from 'react';
 
-const moveButtonStyle = { padding: '5px 10px', color: 'var(--on-chrome)', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: 'var(--ink-muted)' };
 
 // A record saved before projects existed: it is in the Project template, or has
 // no project yet.
@@ -92,7 +91,7 @@ export function MoveField({ coreApi, record, selection, value, open, onChange, r
     <div style={{ marginTop: '10px' }}>
       {!inSelectedProject(record, selection) && <div className="mff-warning">This record is now in {record.project_label || 'another project'}.</div>}
       {isOldRecord(record) && <div className="mff-hint">Made before projects.</div>}
-      <button type="button" style={moveButtonStyle} aria-expanded={!!open}
+      <button type="button" className="mff-btn" aria-expanded={!!open}
         onClick={() => onChange({ project_id: '', moving: !open })}>
         {open ? 'Do not move' : 'Move to another project…'}
       </button>
@@ -126,12 +125,12 @@ export function WarningNote({ text }) {
 }
 
 // A button that is greyed out, with the reason, when the record is read-only.
-export function WriteButton({ record, style, onClick, disabled, children }) {
+export function WriteButton({ record, className, onClick, disabled, children }) {
   const locked = isReadOnly(record);
   return (
     <button type="button" onClick={onClick} disabled={locked || disabled}
       title={locked ? record.read_only_reason || 'Read-only' : undefined}
-      style={locked ? { ...style, backgroundColor: 'var(--ink-muted)', cursor: 'not-allowed' } : style}>
+      className={className}>
       {children}
     </button>
   );

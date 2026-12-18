@@ -4,7 +4,6 @@
 // copy is asked for.
 import React, { useEffect, useState } from 'react';
 import { errorText } from '../cryosparcFeed';
-import { styles } from '../cryosparcFormat';
 
 const EMPTY = { place: '', name: '', atlases: [], collections: [], threads: 6, doseFloor: 30, doseKLo: 4, doseKHi: 2.5, dryRun: false };
 const NONE = [];
@@ -64,7 +63,7 @@ function EpuCopy({ coreApi, folder, source, destinations, draft, patch, onClose,
 
   return (
     <div className="mff-box" style={{ backgroundColor: 'var(--surface-alt)' }} role="group" aria-label={`Copy ${folder.name}`}>
-      <h4 style={styles.heading}>Copy from EPU: {folder.name} <coreApi.ui.HelpIcon module="cryoem" page="epu" anchor="what-to-do" label="Copy from EPU" /></h4>
+      <h4 className="mff-box-title">Copy from EPU: {folder.name} <coreApi.ui.HelpIcon module="cryoem" page="epu" anchor="what-to-do" label="Copy from EPU" /></h4>
       {problem && <div className="mff-error" role="alert">{problem}</div>}
       {!options && <div className="mff-hint">Looking up what the import found…</div>}
       {options && (
