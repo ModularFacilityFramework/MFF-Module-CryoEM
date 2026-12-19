@@ -15,7 +15,6 @@
 // backend enforces it. A saved tab that is gone (or not the user's) opens the
 // first one.
 import React, { useRef } from 'react';
-import SampleTab from './SampleTab';
 import FormsTab from './FormsTab';
 import GridBoxesTab from './GridBoxesTab';
 import ExperimentsTab from './ExperimentsTab';
@@ -25,9 +24,7 @@ import RawdataTab from './RawdataTab';
 import EpuTab from './EpuTab';
 import { pageScope } from '../projects';
 
-const SAMPLE_TAB = { key: 'sample', label: 'Sample', component: SampleTab, byProject: true };
-
-// Grid boxes: the online grid box form. It comes after Sample.
+// Grid boxes: the online grid box form. Samples are kept in Science, so there is no Sample tab here.
 const GRIDBOXES_TAB = { key: 'gridboxes', label: 'Grid boxes', component: GridBoxesTab };
 
 // The forms hold people's reports. It comes after Sample.
@@ -84,7 +81,6 @@ function Dashboard({ coreApi }) {
   const canManageRawdata = writes('rawdata_manage');
   const canRawdata = has('rawdata_manage') || has(RAWDATA_TAB.key);
   const canExport = writes('cryosparc_export');
-  const canSample = has(SAMPLE_TAB.key);
   const canGridBoxes = has(GRIDBOXES_TAB.key);
   const canForms = has(FORMS_TAB.key);
   const canManageExperiments = writes('experiments_manage');
@@ -96,7 +92,6 @@ function Dashboard({ coreApi }) {
   if (awaitingPages) return <div className="mff-loading">Loading...</div>;
 
   const visibleTabs = [
-    [canSample, SAMPLE_TAB],
     [canGridBoxes, GRIDBOXES_TAB],
     [canForms, FORMS_TAB],
     [canExperiments, EXPERIMENTS_TAB],

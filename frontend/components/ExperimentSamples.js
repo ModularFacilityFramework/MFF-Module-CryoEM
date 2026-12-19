@@ -78,7 +78,7 @@ function AddSamples({ coreApi, experimentId, onAdded, onClose }) {
                   <td>{coreApi.dates.formatDate(s.updated_at)}</td>
                 </tr>
               ))}
-              {!table.rows.length && <tr><td colSpan={5}>No sample to add. Samples are entered on the Sample tab.</td></tr>}
+              {!table.rows.length && <tr><td colSpan={5}>No sample to add. Samples are made in Science.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -129,7 +129,7 @@ function ExperimentSamples({ coreApi, data, experiments, canManage, onChanged, o
   );
   const save = (line, close) => act(coreApi.api.put(`${base}/lines/${line.id}`, drafts[line.id]), res => { drop(line.id); onChanged(res.data); close(); });
   const remove = line => {
-    if (!window.confirm(`Remove ${line.name} from this experiment? Its grid preparation here is lost. The sample itself stays.`)) return;
+    if (!window.confirm(`Remove ${line.name} from this experiment? Its grid preparation here is lost. The sample itself stays in Science.`)) return;
     act(coreApi.api.delete(`${base}/lines/${line.id}`), res => { drop(line.id); setOpenLine(null); onChanged(res.data); });
   };
   const copy = line => act(coreApi.api.post(`${base}/lines/${line.id}/copy`, { to: Number(copyTo) }),
@@ -157,7 +157,11 @@ function ExperimentSamples({ coreApi, data, experiments, canManage, onChanged, o
               .filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`).join(' · ') || 'The sample record holds no more.'}
           </div>
         ) : (
-          <div className="mff-hint">{line.sample_there ? 'This sample is in a project you cannot see: its details are not shown.' : 'The sample record has been deleted.'}</div>
+          <div className="mff-hint">
+            {line.sample_problem || (!line.moved
+              ? 'This sample is still being moved to Science. Try again in a few minutes.'
+              : 'This sample is in a project you cannot see, or it has been deleted in Science. Samples are kept in Science.')}
+          </div>
         )}
         <div style={gridStyle}>
           <div style={{ gridColumn: '1 / -1' }}>

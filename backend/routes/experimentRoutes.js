@@ -5,7 +5,7 @@
 // sample's own contents only go to people who may see its project.
 const express = require('express');
 const model = require('../experiments/model');
-const { recordRights } = require('../utils/projects');
+const sampleSource = require('../utils/sampleSource');
 const { namesOf } = require('../forms/access');
 const { addFormRoutes, formsOf } = require('../experiments/forms');
 const { addShippingRoutes, shipmentsOf } = require('../experiments/shipping');
@@ -40,9 +40,6 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor 
   const need = pages => coreApi.requirePage(pages);
   const view = [coreApi.authenticateToken, need([SEE, MANAGE]), directUserOnly];
   const manage = [coreApi.authenticateToken, need(MANAGE), directUserOnly, express.json()];
-
-  // a sample from before projects may be seen by any signed-in user (as on the Sample page)
-  const sampleRights = user => recordRights(coreApi, user, () => ({ canRead: true, canWrite: true, reason: null }));
 
   const handle = (name, act) => async (req, res) => {
     let conn;
@@ -138,41 +135,39 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor 
     });
   }));
 
-  // the lines of one experiment as this person may see them
+  // the lines of one experiment as this person may see them. The samples are
+  // Science's: what Science shows this person is what they see of each; a line
+  // whose sample they cannot see (or that is gone) still says its name
   async function linesOf(conn, experimentId, user) {
-    const rows = await conn.query(
-      `SELECT l.*, s.id AS found, s.acronym, s.owner_id AS sample_owner, s.project_id, s.in_template,
-              s.symmetry, s.concentration_amount, s.concentration_unit, s.buffer_description
-         FROM cryoem_experiment_lines l LEFT JOIN cryoem_samples s ON s.id = l.sample_id
-        WHERE l.experiment_id = ? ORDER BY l.id`,
-      [experimentId]
-    );
-    const rights = sampleRights(user);
+    const rows = await conn.query('SELECT l.* FROM cryoem_experiment_lines l WHERE l.experiment_id = ? ORDER BY l.id', [experimentId]);
     const names = await namesOf(coreApi);
+    const seen = rows.some(r => r.science_sample_id) ? await sampleSource.visible(coreApi, user) : { ok: true, byId: new Map() };
     const lines = [];
     for (const row of rows) {
-      const r = row.found ? await rights(row) : { canRead: false };
+      const sample = row.science_sample_id ? seen.byId.get(Number(row.science_sample_id)) || null : null;
       const made = {
         id: row.id,
-        sample_id: row.sample_id,
-        sample_there: !!row.found,
-        name: row.acronym || row.label,
-        owner_id: row.found ? row.sample_owner : null,
-        owner_name: row.found ? names(row.sample_owner) : '',
+        // the sample's id in Science
+        sample_id: row.science_sample_id === null ? null : Number(row.science_sample_id),
+        sample_there: !!sample,
+        moved: row.science_sample_id !== null,
+        name: (sample && sample.acronym) || row.label,
+        owner_id: sample ? sample.owner_id : null,
+        owner_name: sample ? (sample.owner_id ? names(sample.owner_id) : '') || sample.owner_label : '',
         proposal_id: row.proposal_id,
         shipment_id: row.shipment_id,
         puck: row.puck,
         slot: row.slot,
         version: row.version,
-        can_see: !!r.canRead,
-        project_label: r.canRead ? r.label || '' : '',
+        can_see: !!sample,
+        project_label: sample ? sample.project_label : '',
         // a new proposal can go where the sample is
-        own_project: !!(r.canRead && r.canWrite && row.project_id && !row.in_template),
-        details: r.canRead ? {
-          symmetry: row.symmetry || '',
-          concentration: row.concentration_amount === null || row.concentration_amount === undefined
-            ? '' : `${Number(row.concentration_amount)} ${row.concentration_unit}`,
-          buffer: row.buffer_description || ''
+        own_project: !!(sample && sample.project_id && sample.can_change !== false),
+        sample_problem: !seen.ok ? seen.error : '',
+        details: sample ? {
+          symmetry: sample.symmetry || '',
+          concentration: sample.concentration_amount === null ? '' : `${sample.concentration_amount} ${sample.concentration_unit}`.trim(),
+          buffer: sample.buffer_description || ''
         } : null
       };
       for (const key of model.LINE_FIELDS) made[key] = row[key];
@@ -194,7 +189,7 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor 
     const [count] = await conn.query('SELECT COUNT(*) AS n FROM cryoem_experiment_datasets WHERE experiment_id = ?', [row.id]);
     // samples with a processed Tundra screening, in any experiment
     const screened = new Set((await conn.query(
-      `SELECT DISTINCT l.sample_id FROM cryoem_screenings s
+      `SELECT DISTINCT l.science_sample_id AS sample_id FROM cryoem_screenings s
          JOIN cryoem_experiment_lines l ON l.id = s.line_id
          JOIN cryoem_experiment_processing p ON p.dataset_id = s.dataset_id`
     )).map(r => Number(r.sample_id)));
@@ -260,22 +255,14 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor 
   router.get('/experiments/:id/sample-choices', manage, handle('list the samples', async (req, res, conn) => {
     const existing = await oneRow(conn, 'cryoem_experiments', req.params.id);
     if (!existing) return res.status(404).json({ error: 'That experiment is not there any more.' });
-    const rows = await conn.query(
-      `SELECT id, acronym, owner_id, project_id, in_template, updated_at FROM cryoem_samples
-        WHERE id NOT IN (SELECT sample_id FROM cryoem_experiment_lines WHERE experiment_id = ?)
-        ORDER BY updated_at DESC, id DESC`,
-      [existing.id]
-    );
-    const rights = sampleRights(req.user);
+    const answer = await sampleSource.choices(coreApi, req.user);
+    if (!answer.ok) return res.status(502).json({ error: answer.error });
+    const used = new Set((await conn.query('SELECT science_sample_id FROM cryoem_experiment_lines WHERE experiment_id = ? AND science_sample_id IS NOT NULL', [existing.id]))
+      .map(r => Number(r.science_sample_id)));
     const names = await namesOf(coreApi);
-    const choices = [];
-    for (const row of rows) {
-      const r = await rights(row);
-      if (r.canRead) {
-        choices.push({ id: row.id, name: row.acronym, owner_name: names(row.owner_id), project_label: r.label || '', updated_at: row.updated_at });
-      }
-    }
-    return res.json(choices);
+    return res.json(answer.choices.filter(c => !used.has(c.id)).map(c => ({
+      id: c.id, name: c.name, owner_name: (c.owner_id && names(c.owner_id)) || c.owner_label || '', project_label: c.project_label || '', updated_at: c.updated_at
+    })));
   }));
 
   router.post('/experiments/:id/lines', manage, handle('add the samples', async (req, res, conn) => {
@@ -286,17 +273,17 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor 
     if (!ids.length || ids.length > MAX_ADD || ids.some(id => !Number.isInteger(id) || id <= 0)) {
       return res.status(400).json({ error: 'Choose at least one sample.' });
     }
-    const rows = await conn.query(
-      `SELECT id, acronym, project_id, in_template FROM cryoem_samples WHERE id IN (${ids.map(() => '?').join(', ')})`, ids
-    );
-    const rights = sampleRights(req.user);
-    if (rows.length !== ids.length) return res.status(400).json({ error: 'One of these samples is not there any more.' });
-    for (const row of rows) {
-      if (!(await rights(row)).canRead) return res.status(403).json({ error: 'One of these samples is in a project you cannot see.' });
+    // only samples this person may see in Science
+    const answer = await sampleSource.visible(coreApi, req.user);
+    if (!answer.ok) return res.status(502).json({ error: answer.error });
+    for (const id of ids) {
+      if (!answer.byId.has(id)) return res.status(400).json({ error: 'One of these samples is not there any more, or it is in a project you cannot see.' });
     }
     for (const id of ids) {
-      const row = rows.find(r => r.id === id);
-      await insert(conn, 'cryoem_experiment_lines', [], {}, { experiment_id: existing.id, sample_id: id, label: row.acronym })
+      const taken = await conn.query('SELECT id FROM cryoem_experiment_lines WHERE experiment_id = ? AND science_sample_id = ?', [existing.id, id]);
+      if (taken.length) continue;
+      // sample_id (this module's old sample) is 0 - the Science id for a sample made there
+      await insert(conn, 'cryoem_experiment_lines', [], {}, { experiment_id: existing.id, sample_id: -id, science_sample_id: id, label: answer.byId.get(id).acronym })
         .catch(err => { if (err.code !== DUPLICATE) throw err; });
     }
     await touch(conn, existing.id);
@@ -340,7 +327,9 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor 
     const target = await oneRow(conn, 'cryoem_experiments', (req.body || {}).to);
     if (!target || target.id === existing.experiment_id) return res.status(400).json({ error: 'Choose another experiment.' });
     try {
-      await insert(conn, 'cryoem_experiment_lines', [], {}, { experiment_id: target.id, sample_id: existing.sample_id, label: existing.label });
+      await insert(conn, 'cryoem_experiment_lines', [], {}, {
+        experiment_id: target.id, sample_id: existing.sample_id, science_sample_id: existing.science_sample_id, label: existing.label
+      });
     } catch (err) {
       if (err.code === DUPLICATE) return res.status(409).json({ error: 'That experiment has this sample already.' });
       throw err;
@@ -349,7 +338,7 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor 
     return res.status(201).json({ copied: true });
   }));
 
-  addFormRoutes(router, { coreApi, manage, need, handle, oneRow, sampleRights, linesOf, sendExperiment, data });
+  addFormRoutes(router, { coreApi, manage, need, handle, oneRow, linesOf, sendExperiment, data });
   addDataRoutes(router, { coreApi, data, view, manage, handle, oneRow, touch, stale, linesOf });
   addResultRoutes(router, { coreApi, results, data, view, manage, handle, oneRow, touch, linesOf });
   addMethodRoutes(router, { coreApi, data, results, view, manage, handle, oneRow, linesOf });

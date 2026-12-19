@@ -229,7 +229,7 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
 
   useEffect(() => {
     fetchProposals().then(setProposals).catch(err => setError(err.message));
-    // the Sample tab's samples, for "fill from a sample" (not essential - ignore failures)
+    // the samples (kept in Science), for "fill from a sample" (not essential - ignore failures)
     api.get('/cryoem/samples')
       .then(res => setSamples(coreApi.naturalCompare
         ? [...res.data].sort((a, b) => coreApi.naturalCompare(a.acronym, b.acronym, { direction: 'asc', type: 'text' }))
@@ -475,7 +475,7 @@ function ProposalTab({ coreApi, selection, list, stateScope, only, onClose }) {
         {s.fromSample && samples.length > 0 && (
           <div style={{ marginBottom: '6px' }}>
             <select className="mff-input mff-input-block" style={{ width: 'auto', maxWidth: '70%', marginRight: '6px' }} value={sampleChoice} onChange={e => setSampleChoice(e.target.value)}>
-              <option value="">Add details from a sample in the Sample tab…</option>
+              <option value="">Add details from a sample (kept in Science)…</option>
               {samples.map(sm => <option key={sm.id} value={sm.id}>{sm.acronym}</option>)}
             </select>
             <button type="button" className="mff-btn" onClick={insertSample} disabled={!sampleChoice}>Insert</button>

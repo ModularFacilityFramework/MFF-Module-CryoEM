@@ -59,7 +59,7 @@ function addBoxRoutes(router, { manage, view, handle, oneRow, touch, sendExperim
   // the boxes that can be put on a line: not archived (those the line has already stay)
   router.get('/experiments/:id/box-choices', view, handle('list the grid boxes', async (req, res, conn) => {
     if (!await oneRow(conn, 'cryoem_experiments', req.params.id)) return res.status(404).json({ error: 'That experiment is not there any more.' });
-    const rows = await conn.query('SELECT id, number, user_id, sample_id, sample_name, hole_size, spacing, mesh, grid_make, grid_make_other, grid_metal, archived FROM cryoem_grid_boxes ORDER BY id DESC LIMIT 5000');
+    const rows = await conn.query('SELECT id, number, user_id, science_sample_id AS sample_id, sample_name, hole_size, spacing, mesh, grid_make, grid_make_other, grid_metal, archived FROM cryoem_grid_boxes ORDER BY id DESC LIMIT 5000');
     let names = () => '';
     try {
       const users = await coreApi.listUsers();

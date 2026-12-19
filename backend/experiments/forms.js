@@ -16,6 +16,7 @@ const { namesOf, PAGE: FORMS_PAGE } = require('../forms/access');
 const { GRID_OPTIONS } = require('../utils/proposalDocx');
 const { reportValues } = require('./collection');
 const { boxesOfLines } = require('./gridboxes');
+const sampleSource = require('../utils/sampleSource');
 
 const MAX_PICTURES_PER_SECTION = 12;
 const SYMMETRY = /^(C([1-9]|[1-9]\d)|D([2-9]|[1-9]\d)|T|O|I)$/;
@@ -84,8 +85,8 @@ function proposalFromSample(experiment, sample, components, applicant, boxes = [
   const { compositionSummary, term, stoichiometryCode } = computeNomenclature(components);
   const nature = [
     components.length ? `${sample.acronym}: ${compositionSummary}${term ? `, ${sample.nomenclature_override || term} (${stoichiometryCode})` : ''}` : sample.acronym,
-    sample.buffer_description ? `Buffer: ${sample.buffer_description}${sample.ph ? `, pH ${Number(sample.ph)}` : ''}` : '',
-    sample.concentration_amount ? `Concentration: ${Number(sample.concentration_amount)} ${sample.concentration_unit}` : ''
+    sample.buffer_description ? `Buffer: ${sample.buffer_description}${sample.ph ? `, pH ${sample.ph}` : ''}` : '',
+    sample.concentration_amount ? `Concentration: ${sample.concentration_amount} ${sample.concentration_unit}`.trim() : ''
   ].filter(Boolean).join('\n');
   const symmetry = String(sample.symmetry || '').trim().toUpperCase();
   return {
@@ -93,13 +94,13 @@ function proposalFromSample(experiment, sample, components, applicant, boxes = [
     nature_of_sample: nature,
     protein_acronym: sample.acronym,
     protein_function: components.map(c => c.function_description).filter(Boolean).join('; '),
-    particle_size_angstrom: sample.assembly_size_angstrom === null ? '' : Number(sample.assembly_size_angstrom),
+    particle_size_angstrom: Number.isFinite(Number(sample.assembly_size_angstrom)) && sample.assembly_size_angstrom !== null && sample.assembly_size_angstrom !== '' ? Number(sample.assembly_size_angstrom) : '',
     particle_mass_kda: mass,
     symmetry: SYMMETRY.test(symmetry) ? symmetry : '',
     bag_session: experiment.visit,
     ...gridChoices(boxes),
     ...(applicant ? {
-      applicant_user_id: sample.owner_id,
+      applicant_user_id: sample.owner_id || null,
       applicant_job_position_id: applicant.job_position_id,
       applicant_job_position: applicant.job_position,
       applicant_group_id: applicant.group_id,
@@ -136,7 +137,7 @@ function reportFromExperiment(experiment, lines, datasets = []) {
   };
 }
 
-function addFormRoutes(router, { coreApi, manage, need, handle, oneRow, sampleRights, linesOf, sendExperiment, data }) {
+function addFormRoutes(router, { coreApi, manage, need, handle, oneRow, linesOf, sendExperiment, data }) {
   const withForms = [...manage, need([FORMS_PAGE])];
 
   // the atlas and the screening pictures of the sample's screenings (in any experiment) go into the
@@ -147,7 +148,7 @@ function addFormRoutes(router, { coreApi, manage, need, handle, oneRow, sampleRi
       `SELECT i.kind, i.filename, i.mime_type, i.width_px, i.height_px, i.size_bytes, i.data
          FROM cryoem_screening_images i JOIN cryoem_screenings s ON s.id = i.screening_id
          JOIN cryoem_experiment_lines l ON l.id = s.line_id
-        WHERE l.sample_id = ? AND i.kind IN ('atlas', 'square', 'hole') ORDER BY i.id`, [line.sample_id]
+        WHERE l.science_sample_id = ? AND i.kind IN ('atlas', 'square', 'hole') ORDER BY i.id`, [line.science_sample_id]
     );
     const taken = { atlas: 0, micrograph: 0 };
     for (const row of rows) {
@@ -216,15 +217,20 @@ function addFormRoutes(router, { coreApi, manage, need, handle, oneRow, sampleRi
     const line = await lineOf(conn, req);
     if (!line) return res.status(404).json({ error: 'That sample is not in this experiment any more.' });
     const experiment = await oneRow(conn, 'cryoem_experiments', line.experiment_id);
-    const sample = await oneRow(conn, 'cryoem_samples', line.sample_id);
-    if (!sample || !(await sampleRights(req.user)(sample)).canRead) {
-      return res.status(403).json({ error: 'You cannot see this sample, so a form cannot be made from it.' });
+    // the sample is Science's: read as this person, with its components
+    const found = line.science_sample_id ? await sampleSource.one(coreApi, req.user, line.science_sample_id) : { ok: true, sample: null };
+    if (!found.ok) return res.status(502).json({ error: found.error });
+    const sample = found.sample;
+    if (!sample) {
+      return res.status(403).json({ error: line.science_sample_id
+        ? 'You cannot see this sample, so a form cannot be made from it.'
+        : 'This sample has not been moved to Science yet, so a form cannot be made from it. Try again in a few minutes.' });
     }
-    const components = await conn.query('SELECT * FROM cryoem_sample_components WHERE sample_id = ? ORDER BY sort_order', [sample.id]);
+    const components = sample.components;
     const wanted = (req.body || {}).project_id || (sample.in_template ? null : sample.project_id);
     const target = await targetProject(coreApi, req, wanted, null);
     if (target.error) return res.status(target.status).json({ error: target.error });
-    const applicant = await applicantRecord(coreApi, sample.owner_id);
+    const applicant = await applicantRecord(coreApi, sample.owner_id || req.user.id);
     const boxes = (await boxesOfLines(conn, experiment.id)).get(Number(line.id)) || [];
     const { fields, error } = fieldsFromBody(proposalFromSample(experiment, sample, components, applicant, boxes));
     if (error) return res.status(400).json({ error });

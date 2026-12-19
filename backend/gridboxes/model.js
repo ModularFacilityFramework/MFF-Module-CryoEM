@@ -83,7 +83,7 @@ function boxFrom(body) {
     number: line(given.number, 40),
     user_id: given.user_id === null || given.user_id === undefined || given.user_id === '' ? null : Number(given.user_id),
     group_id: given.group_id === null || given.group_id === undefined || given.group_id === '' ? null : Number(given.group_id),
-    sample_id: given.sample_id === null || given.sample_id === undefined || given.sample_id === '' ? null : Number(given.sample_id),
+    science_sample_id: given.sample_id === null || given.sample_id === undefined || given.sample_id === '' ? null : Number(given.sample_id),
     hole_size: choice(given.hole_size, HOLE_SIZES),
     spacing: choice(given.spacing, SPACINGS),
     mesh: choice(given.mesh, MESHES),
@@ -100,7 +100,7 @@ function boxFrom(body) {
     notes: text(given.notes, 4000)
   };
   if (!box.number) return { error: 'Give the grid box its number.' };
-  for (const key of ['user_id', 'group_id', 'sample_id']) {
+  for (const key of ['user_id', 'group_id', 'science_sample_id']) {
     if (box[key] !== null && !(Number.isInteger(box[key]) && box[key] > 0)) return { error: 'Choose the user, group and sample from the lists.' };
   }
   if ([box.hole_size, box.spacing, box.mesh, box.grid_make, box.grid_metal].includes(undefined)) {
@@ -138,7 +138,7 @@ function boxFrom(body) {
 }
 
 const BOX_FIELDS = [
-  'number', 'user_id', 'group_id', 'sample_id', 'sample_name', 'hole_size', 'spacing', 'mesh', 'grid_make', 'grid_make_other', 'grid_metal',
+  'number', 'user_id', 'group_id', 'science_sample_id', 'sample_name', 'hole_size', 'spacing', 'mesh', 'grid_make', 'grid_make_other', 'grid_metal',
   'glow_polarity', 'glow_current_ma', 'glow_time_s', 'glow_hold_s', 'glow_pressure_mbar', 'device', 'device_settings', 'side', 'notes'
 ];
 
@@ -156,7 +156,7 @@ const num = value => (value === null || value === undefined ? null : Number(valu
 function boxRecord(row, grids) {
   return {
     id: Number(row.id), number: row.number, user_id: row.user_id === null ? null : Number(row.user_id),
-    group_id: row.group_id === null ? null : Number(row.group_id), sample_id: row.sample_id === null ? null : Number(row.sample_id),
+    group_id: row.group_id === null ? null : Number(row.group_id), sample_id: row.science_sample_id === null || row.science_sample_id === undefined ? null : Number(row.science_sample_id),
     sample_name: row.sample_name || '', hole_size: row.hole_size, spacing: row.spacing, mesh: row.mesh, grid_make: row.grid_make,
     grid_make_other: row.grid_make_other, grid_metal: row.grid_metal, glow_polarity: row.glow_polarity,
     glow_current_ma: num(row.glow_current_ma), glow_time_s: num(row.glow_time_s), glow_hold_s: num(row.glow_hold_s),

@@ -14,7 +14,7 @@
 
 const TABLES = { sample: 'cryoem_samples', proposal: 'cryoem_proposals', session_report: 'cryoem_session_reports' };
 // the kinds that existed before projects did, and may have records without one
-const OLD_KINDS = ['sample', 'proposal'];
+const OLD_KINDS = ['proposal'];
 const ITEM_LINK = '/dashboard?tab=cryoem';
 const BATCH = 200; // Science accepts at most this many template items per call
 

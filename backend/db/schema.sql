@@ -10,7 +10,12 @@
 -- dev, dev/db/dev-setup.js imports this same file against a throwaway
 -- <id>_dev database instead - a separate, non-interacting system.
 
--- Backs SampleTab.js / sampleRoutes.js: one row per sample submitted to the
+-- The samples now live in Science (one place for sample information). This table
+-- and cryoem_sample_components are NOT used any more: they stay as the safe copy of
+-- what was moved, until the people who run MFF say they can go. cryoem_sample_moves
+-- says where each old sample went.
+--
+-- Backs SampleTab.js / sampleRoutes.js (gone): one row per sample submitted to the
 -- facility. Composition (DNA/RNA/protein present) and the nomenclature
 -- (homodimer/heterodimer/etc + stoichiometry code) are deliberately NOT
 -- columns here - both are computed live from cryoem_sample_components by
@@ -756,7 +761,12 @@ CREATE TABLE IF NOT EXISTS cryoem_experiment_lines (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   experiment_id BIGINT NOT NULL,
   sample_id BIGINT NOT NULL,
-  -- the sample's acronym when it was added, in case the sample goes
+  -- the sample in Science (the one place for samples). sample_id above is this
+  -- module's own old sample, kept only to find where it went (cryoem_sample_moves);
+  -- a line made after the samples moved has sample_id = 0 - the Science id, which
+  -- keeps the (experiment, sample) key unique
+  science_sample_id BIGINT NULL,
+  -- the sample's name when it was added, in case the sample goes
   label VARCHAR(200) NOT NULL DEFAULT '',
   -- '' (not decided), taken, reserve or not_taken
   decision VARCHAR(10) NOT NULL DEFAULT '',
@@ -915,6 +925,7 @@ CREATE TABLE IF NOT EXISTS cryoem_grid_boxes (
   -- the sample (Science's sample once the samples have moved there) and its name
   -- as it was when the box was saved, in case the sample goes
   sample_id BIGINT NULL,
+  science_sample_id BIGINT NULL,
   sample_name VARCHAR(200) NOT NULL DEFAULT '',
   -- grid type
   hole_size VARCHAR(10) NOT NULL DEFAULT '',
@@ -941,7 +952,8 @@ CREATE TABLE IF NOT EXISTS cryoem_grid_boxes (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   KEY idx_number (number),
-  KEY idx_sample (sample_id)
+  KEY idx_sample (sample_id),
+  KEY idx_science_sample (science_sample_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- the four grid positions of a box, each with its own conditions
@@ -1019,4 +1031,13 @@ CREATE TABLE IF NOT EXISTS cryoem_screening_images (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   KEY idx_screening (screening_id),
   FOREIGN KEY (screening_id) REFERENCES cryoem_screenings(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- where each of this module's old samples went in Science (backend/samples/move.js):
+-- old_id is cryoem_samples.id
+CREATE TABLE IF NOT EXISTS cryoem_sample_moves (
+  old_id BIGINT NOT NULL PRIMARY KEY,
+  science_id BIGINT NOT NULL,
+  moved_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_science (science_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

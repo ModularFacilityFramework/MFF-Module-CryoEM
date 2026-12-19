@@ -1,7 +1,7 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.194",
+  "version": "0.1.195",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "accessLevels": true,
@@ -140,11 +140,6 @@
     }
   ],
   "pages": [
-    {
-      "key": "sample",
-      "label": "Sample",
-      "admin": true
-    },
     {
       "key": "gridboxes",
       "label": "Grid boxes",

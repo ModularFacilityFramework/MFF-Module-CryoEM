@@ -7,7 +7,6 @@
 const express = require('express');
 const model = require('../gridboxes/model');
 const { namesOf } = require('../forms/access');
-const { recordRights } = require('../utils/projects');
 const sampleSource = require('../utils/sampleSource');
 
 const PAGE = 'gridboxes';
@@ -127,16 +126,17 @@ module.exports = function buildGridBoxRouter(coreApi) {
   router.get('/gridboxes', view, handle('list the grid boxes', async (req, res, conn) => send(req, res, conn, await allRows(conn))));
 
   // the samples this person may put on a box
-  router.get('/gridboxes/sample-choices', view, handle('list the samples', async (req, res, conn) => {
-    const rights = recordRights(coreApi, req.user, () => ({ canRead: true, canWrite: true, reason: null }));
-    res.json(await sampleSource.choices(conn, rights));
+  router.get('/gridboxes/sample-choices', view, handle('list the samples', async (req, res) => {
+    const answer = await sampleSource.choices(coreApi, req.user);
+    if (!answer.ok) return res.status(502).json({ error: answer.error });
+    return res.json(answer.choices);
   }));
 
-  async function nameOfSample(conn, req, sampleId) {
+  async function nameOfSample(req, sampleId) {
     if (sampleId === null) return { name: '' };
-    const rights = recordRights(coreApi, req.user, () => ({ canRead: true, canWrite: true, reason: null }));
-    const choices = await sampleSource.choices(conn, rights);
-    const found = choices.find(c => c.id === sampleId);
+    const answer = await sampleSource.choices(coreApi, req.user);
+    if (!answer.ok) return { error: answer.error };
+    const found = answer.choices.find(c => c.id === sampleId);
     return found ? { name: found.name } : { error: 'That sample is not there, or it is in a project you cannot see.' };
   }
 
@@ -157,10 +157,10 @@ module.exports = function buildGridBoxRouter(coreApi) {
     const problem = await peopleProblem(box);
     if (problem) return res.status(400).json({ error: problem });
     // a sample saved before keeps its name where the sample cannot be read now
-    const same = existing && existing.sample_id !== null && Number(existing.sample_id) === box.sample_id;
+    const same = existing && existing.science_sample_id !== null && Number(existing.science_sample_id) === box.science_sample_id;
     if (same) box.sample_name = existing.sample_name;
     else {
-      const sample = await nameOfSample(conn, req, box.sample_id);
+      const sample = await nameOfSample(req, box.science_sample_id);
       if (sample.error) return res.status(400).json({ error: sample.error });
       box.sample_name = sample.name;
     }
