@@ -150,7 +150,6 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor 
         // the sample's id in Science
         sample_id: row.science_sample_id === null ? null : Number(row.science_sample_id),
         sample_there: !!sample,
-        moved: row.science_sample_id !== null,
         name: (sample && sample.acronym) || row.label,
         owner_id: sample ? sample.owner_id : null,
         owner_name: sample ? (sample.owner_id ? names(sample.owner_id) : '') || sample.owner_label : '',

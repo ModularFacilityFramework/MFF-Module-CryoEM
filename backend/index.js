@@ -20,7 +20,6 @@ const { stopWithServer } = require('./cryosparc/runWorker');
 const { startTraining } = require('./training/start');
 const { registerDailyReport } = require('./report/daily');
 const { setCoreDates } = require('./utils/dates');
-const { startMoving } = require('./samples/move');
 
 module.exports = function register(coreApi) {
   stopWithServer(coreApi);
@@ -45,8 +44,6 @@ module.exports = function register(coreApi) {
     datasets: rawdataRouter.data.records, counts: rawdataRouter.data.counts, noteEditor: training.noteActor
   }));
   if (coreApi.onUsernameChange) coreApi.onUsernameChange(usernameChange(coreApi));
-  // the old samples go to Science, the one place for samples (in the background, repeated until all are there)
-  startMoving(moduleApi, moduleApi.pool);
   // this module's part of MFF's daily report (core 0.1.379 and later)
   registerDailyReport(moduleApi);
   return {

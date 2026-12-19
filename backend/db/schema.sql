@@ -11,9 +11,7 @@
 -- <id>_dev database instead - a separate, non-interacting system.
 
 -- The samples now live in Science (one place for sample information). This table
--- and cryoem_sample_components are NOT used any more: they stay as the safe copy of
--- what was moved, until the people who run MFF say they can go. cryoem_sample_moves
--- says where each old sample went.
+-- and cryoem_sample_components are NOT used any more by this module.
 --
 -- Backs SampleTab.js / sampleRoutes.js (gone): one row per sample submitted to the
 -- facility. Composition (DNA/RNA/protein present) and the nomenclature
@@ -762,9 +760,8 @@ CREATE TABLE IF NOT EXISTS cryoem_experiment_lines (
   experiment_id BIGINT NOT NULL,
   sample_id BIGINT NOT NULL,
   -- the sample in Science (the one place for samples). sample_id above is this
-  -- module's own old sample, kept only to find where it went (cryoem_sample_moves);
-  -- a line made after the samples moved has sample_id = 0 - the Science id, which
-  -- keeps the (experiment, sample) key unique
+  -- module's own old sample; a line made for a Science sample has
+  -- sample_id = 0 - the Science id, which keeps the (experiment, sample) key unique
   science_sample_id BIGINT NULL,
   -- the sample's name when it was added, in case the sample goes
   label VARCHAR(200) NOT NULL DEFAULT '',
@@ -922,7 +919,7 @@ CREATE TABLE IF NOT EXISTS cryoem_grid_boxes (
   -- core's user and group
   user_id BIGINT NULL,
   group_id BIGINT NULL,
-  -- the sample (Science's sample once the samples have moved there) and its name
+  -- the sample in Science and its name
   -- as it was when the box was saved, in case the sample goes
   sample_id BIGINT NULL,
   science_sample_id BIGINT NULL,
@@ -1031,13 +1028,4 @@ CREATE TABLE IF NOT EXISTS cryoem_screening_images (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   KEY idx_screening (screening_id),
   FOREIGN KEY (screening_id) REFERENCES cryoem_screenings(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
--- where each of this module's old samples went in Science (backend/samples/move.js):
--- old_id is cryoem_samples.id
-CREATE TABLE IF NOT EXISTS cryoem_sample_moves (
-  old_id BIGINT NOT NULL PRIMARY KEY,
-  science_id BIGINT NOT NULL,
-  moved_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  KEY idx_science (science_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

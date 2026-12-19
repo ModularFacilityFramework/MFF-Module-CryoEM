@@ -158,9 +158,7 @@ function ExperimentSamples({ coreApi, data, experiments, canManage, onChanged, o
           </div>
         ) : (
           <div className="mff-hint">
-            {line.sample_problem || (!line.moved
-              ? 'This sample is still being moved to Science. Try again in a few minutes.'
-              : 'This sample is in a project you cannot see, or it has been deleted in Science. Samples are kept in Science.')}
+            {line.sample_problem || 'This sample is in a project you cannot see, or it is not in Science. Samples are kept in Science.'}
           </div>
         )}
         <div style={gridStyle}>

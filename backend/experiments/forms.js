@@ -224,7 +224,7 @@ function addFormRoutes(router, { coreApi, manage, need, handle, oneRow, linesOf,
     if (!sample) {
       return res.status(403).json({ error: line.science_sample_id
         ? 'You cannot see this sample, so a form cannot be made from it.'
-        : 'This sample has not been moved to Science yet, so a form cannot be made from it. Try again in a few minutes.' });
+        : 'This sample is not in Science, so a form cannot be made from it.' });
     }
     const components = sample.components;
     const wanted = (req.body || {}).project_id || (sample.in_template ? null : sample.project_id);
