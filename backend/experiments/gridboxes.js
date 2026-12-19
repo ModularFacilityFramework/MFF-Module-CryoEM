@@ -39,7 +39,7 @@ function addBoxes(lines, rows, by) {
     const facts = boxes.length ? gridModel.factsOfBoxes(boxes) : {};
     made.boxes = boxes.map(b => ({
       id: b.id, number: b.number, grid_type: gridModel.gridTypeText(b), device: gridModel.DEVICE_LABELS[b.device] || '',
-      sample_name: b.sample_name, archived: b.archived, grids: b.grids.filter(g => g.clipped !== null || g.note || g.conditions).length
+      sample_name: b.sample_name, archived: b.archived, grids: b.grids.map(g => ({ position: g.position, clipped: g.clipped, note: g.note }))
     }));
     made.earlier = {};
     for (const key of GRID_KEYS) {

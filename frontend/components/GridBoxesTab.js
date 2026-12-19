@@ -6,6 +6,7 @@
 // Page state, per user: the search and sort, the filter on archived boxes, and
 // the open form with everything typed in it.
 import React, { useCallback, useEffect, useState } from 'react';
+import GridBoxDiagram from './GridBoxDiagram';
 import { isStale, messageOf } from '../experimentFormat';
 import {
   HOLE_SIZES, SPACINGS, MESHES, GRID_MAKES, METALS, POLARITIES, DEVICES, SIDES, BLOT_MODES, SURFACES,
@@ -127,6 +128,7 @@ function GridBoxesTab({ coreApi, canManage }) {
             <thead>
               <tr>
                 {HEADS.map(([column, label]) => <coreApi.ui.SortHeader key={column} table={table} column={column} label={label}>{label}</coreApi.ui.SortHeader>)}
+                <th>Positions</th>
                 <th></th>
               </tr>
             </thead>
@@ -141,6 +143,7 @@ function GridBoxesTab({ coreApi, canManage }) {
                   <td>{b.device_label}</td>
                   <td>{storageText(b)}</td>
                   <td className="mff-num">{b.experiments}</td>
+                  <td><GridBoxDiagram box={b} small /></td>
                   <td>
                     <button type="button" className="mff-btn mff-btn-small" onClick={() => edit(b)}>{canManage && b.can_change ? 'Edit' : 'Details'}</button>
                   </td>
@@ -237,7 +240,8 @@ function GridBoxesTab({ coreApi, canManage }) {
               </div>
 
               <h4 className="mff-box-title">Grids <coreApi.ui.HelpIcon module="cryoem" page="gridboxes" anchor="grids" label="Grids" /></h4>
-              <div className="mff-table-wrap">
+              <div className="mff-toolbar" style={{ alignItems: 'flex-start' }}>
+              <div className="mff-table-wrap" style={{ flex: 1 }}>
                 <table className="mff-table mff-table-compact">
                   <thead>
                     <tr>
@@ -273,6 +277,12 @@ function GridBoxesTab({ coreApi, canManage }) {
                     ))}
                   </tbody>
                 </table>
+              </div>
+              <GridBoxDiagram box={{
+                number: draft.number,
+                sample_name: (samples.find(s => s.id === draft.sample_id) || {}).name || (current ? current.sample_name : ''),
+                grids: draft.grids
+              }} />
               </div>
 
               <div className="mff-field">

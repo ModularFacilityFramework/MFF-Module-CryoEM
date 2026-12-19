@@ -1,6 +1,7 @@
 // The Samples sub-tab of an experiment: one line per sample, of any project,
 // with the decision and the grid preparation.
 import React, { useEffect, useState } from 'react';
+import GridBoxDiagram from './GridBoxDiagram';
 import { DECISIONS, GRID_FIELDS, wordOf, experimentName, isStale, messageOf } from '../experimentFormat';
 
 const COLUMNS = {
@@ -178,6 +179,11 @@ function ExperimentSamples({ coreApi, data, experiments, canManage, onChanged, o
                 )}
               </span>
             ))}
+          </div>
+        )}
+        {line.boxes.length > 0 && (
+          <div className="mff-toolbar" style={{ alignItems: 'flex-start' }}>
+            {line.boxes.map(b => <div key={b.id}><strong>Box {b.number}</strong><GridBoxDiagram box={b} /></div>)}
           </div>
         )}
         {canManage && (
