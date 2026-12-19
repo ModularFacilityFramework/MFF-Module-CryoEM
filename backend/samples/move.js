@@ -57,6 +57,7 @@ async function moveOnce(coreApi, pool) {
     'SELECT s.* FROM cryoem_samples s LEFT JOIN cryoem_sample_moves m ON m.old_id = s.id WHERE m.old_id IS NULL ORDER BY s.id'
   );
   const result = { moved: 0, left: 0, failed: [] };
+  let inARow = 0;
   for (const row of rows) {
     const components = await pool.query('SELECT * FROM cryoem_sample_components WHERE sample_id = ? ORDER BY sort_order, id', [row.id]);
     const answer = await coreApi.callModuleAsUser(Number(row.owner_id), SCIENCE, 'POST', ROUTE, { body: importBody(row, components), timeoutMs: CALL_MS });
@@ -64,10 +65,16 @@ async function moveOnce(coreApi, pool) {
     if (!id) {
       result.left += 1;
       if (result.failed.length < 5) result.failed.push(`${row.acronym}: ${(answer && answer.error) || 'no answer'}`);
-      // Science is not there or not updated: the rest would fail the same way
-      if (!answer || answer.status === 0 || answer.status === 404) break;
+      // Science is not there, or not updated: the rest would fail the same way. One sample
+      // refused for its own reason (a project that is gone, say) does not stop the others
+      inARow += 1;
+      if (!answer || answer.status === 0 || inARow >= 3) {
+        result.left += rows.length - rows.indexOf(row) - 1;
+        break;
+      }
       continue;
     }
+    inARow = 0;
     await pool.query('INSERT INTO cryoem_sample_moves (old_id, science_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE science_id = VALUES(science_id)', [row.id, id]);
     result.moved += 1;
   }
