@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ExperimentForm, { EMPTY_EXPERIMENT, FIELD_KEYS, isDraft } from './ExperimentForm';
 import ExperimentSamples from './ExperimentSamples';
+import ExperimentScreening from './ExperimentScreening';
 import ExperimentForms from './ExperimentForms';
 import ExperimentShipping from './ExperimentShipping';
 import ExperimentData from './ExperimentData';
@@ -9,7 +10,7 @@ import ExperimentResults from './ExperimentResults';
 import ExperimentMethods from './ExperimentMethods';
 import { dayRange, experimentName, isStale, messageOf, wordOf, STATUSES } from '../experimentFormat';
 
-const SUBS = [['summary', 'Summary'], ['samples', 'Samples'], ['forms', 'Forms'], ['shipping', 'Shipping'], ['data', 'Data'], ['results', 'Results'], ['methods', 'Methods']];
+const SUBS = [['summary', 'Summary'], ['samples', 'Samples'], ['screening', 'Screening'], ['forms', 'Forms'], ['shipping', 'Shipping'], ['data', 'Data'], ['results', 'Results'], ['methods', 'Methods']];
 // facility-specific parts show where the facility uses them, or where one is
 // linked already
 const hasForms = ({ facility, forms, lines }) => !!((facility && (facility.uses_proposal || facility.uses_report)) ||
@@ -124,6 +125,7 @@ function ExperimentPage({ coreApi, id, facilities, experiments, canManage, onClo
       {error && <div className="mff-error" role="alert">{error}</div>}
       {shownSub === 'summary' && <Summary coreApi={coreApi} data={data} facilities={facilities} canManage={canManage} onChanged={setData} onReload={load} onDeleted={onClose} />}
       {shownSub === 'samples' && <ExperimentSamples coreApi={coreApi} data={data} experiments={experiments} canManage={canManage} onChanged={setData} onReload={load} />}
+      {shownSub === 'screening' && <ExperimentScreening coreApi={coreApi} data={data} canManage={canManage} />}
       {shownSub === 'forms' && <ExperimentForms coreApi={coreApi} data={data} canManage={canManage} onChanged={setData} onReload={load} />}
       {shownSub === 'shipping' && <ExperimentShipping coreApi={coreApi} data={data} canManage={canManage} onChanged={setData} onReload={load} />}
       {shownSub === 'data' && <ExperimentData coreApi={coreApi} data={data} canManage={canManage} />}

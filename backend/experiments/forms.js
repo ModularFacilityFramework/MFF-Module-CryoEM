@@ -13,8 +13,11 @@ const REPORT_ROWS = require('../forms/reportRows.json');
 const { FIELDS: REPORT_FIELDS } = require('../routes/formRoutes');
 const { fieldsFromBody, resolveApplicant, applicantRecord, ALL_KEYS } = require('../routes/proposalRoutes');
 const { namesOf, PAGE: FORMS_PAGE } = require('../forms/access');
+const { GRID_OPTIONS } = require('../utils/proposalDocx');
 const { reportValues } = require('./collection');
+const { boxesOfLines } = require('./gridboxes');
 
+const MAX_PICTURES_PER_SECTION = 12;
 const SYMMETRY = /^(C([1-9]|[1-9]\d)|D([2-9]|[1-9]\d)|T|O|I)$/;
 
 // a form from before projects is its owner's own, as on the Forms page
@@ -57,8 +60,25 @@ async function formsOf(coreApi, conn, user, experiment, lines) {
   return { may_open: mayOpen, may_make: mayMake, report: await shown(rights, mayOpen, row, title) };
 }
 
+// the grid menus of the proposal, from the grid boxes the sample used: what the
+// boxes agree on is filled in, what they differ in is left for the person
+function gridChoices(boxes) {
+  const same = values => { const one = [...new Set(values)]; return one.length === 1 ? one[0] : ''; };
+  const list = boxes || [];
+  const foil = same(list.map(b => ({ quantifoil: 'Quantifoil', ultrafoil: 'UltrAuFoil' }[b.grid_make] || '')));
+  const metal = same(list.map(b => b.grid_metal));
+  const mesh = same(list.map(b => b.mesh));
+  const holes = same(list.map(b => (b.hole_size && b.spacing ? `R${b.hole_size}/${b.spacing}` : '')));
+  return {
+    ...(GRID_OPTIONS.grid_foil.includes(foil) ? { grid_foil: foil } : {}),
+    ...(GRID_OPTIONS.grid_metal.includes(metal) ? { grid_metal: metal } : {}),
+    ...(GRID_OPTIONS.grid_mesh.includes(mesh) ? { grid_mesh: mesh } : {}),
+    ...(GRID_OPTIONS.grid_holes.includes(holes) ? { grid_holes: holes } : {})
+  };
+}
+
 // a new sample proposal, with what the sample record already holds
-function proposalFromSample(experiment, sample, components, applicant) {
+function proposalFromSample(experiment, sample, components, applicant, boxes = []) {
   const masses = components.map(c => (c.kda === null ? NaN : Number(c.kda) * (c.copies || 1)));
   const mass = masses.length && masses.every(Number.isFinite) ? Number(masses.reduce((a, b) => a + b, 0).toFixed(2)) : '';
   const { compositionSummary, term, stoichiometryCode } = computeNomenclature(components);
@@ -77,6 +97,7 @@ function proposalFromSample(experiment, sample, components, applicant) {
     particle_mass_kda: mass,
     symmetry: SYMMETRY.test(symmetry) ? symmetry : '',
     bag_session: experiment.visit,
+    ...gridChoices(boxes),
     ...(applicant ? {
       applicant_user_id: sample.owner_id,
       applicant_job_position_id: applicant.job_position_id,
@@ -117,6 +138,29 @@ function reportFromExperiment(experiment, lines, datasets = []) {
 
 function addFormRoutes(router, { coreApi, manage, need, handle, oneRow, sampleRights, linesOf, sendExperiment, data }) {
   const withForms = [...manage, need([FORMS_PAGE])];
+
+  // the atlas and the screening pictures of the sample's screenings (in any experiment) go into the
+  // proposal's pictures (atlas; square and hole images as screening micrographs),
+  // as many as the proposal takes
+  async function copyScreeningPictures(conn, line, proposalId) {
+    const rows = await conn.query(
+      `SELECT i.kind, i.filename, i.mime_type, i.width_px, i.height_px, i.size_bytes, i.data
+         FROM cryoem_screening_images i JOIN cryoem_screenings s ON s.id = i.screening_id
+         JOIN cryoem_experiment_lines l ON l.id = s.line_id
+        WHERE l.sample_id = ? AND i.kind IN ('atlas', 'square', 'hole') ORDER BY i.id`, [line.sample_id]
+    );
+    const taken = { atlas: 0, micrograph: 0 };
+    for (const row of rows) {
+      const section = row.kind === 'atlas' ? 'atlas' : 'micrograph';
+      if (taken[section] >= MAX_PICTURES_PER_SECTION) continue;
+      taken[section] += 1;
+      await conn.query(
+        `INSERT INTO cryoem_proposal_images (proposal_id, section, filename, mime_type, width_px, height_px, size_bytes, data)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [proposalId, section, row.filename, row.mime_type, row.width_px, row.height_px, row.size_bytes, row.data]
+      );
+    }
+  }
   const gone = res => res.status(404).json({ error: 'That experiment is not there any more.' });
 
   async function lineOf(conn, req) {
@@ -181,7 +225,8 @@ function addFormRoutes(router, { coreApi, manage, need, handle, oneRow, sampleRi
     const target = await targetProject(coreApi, req, wanted, null);
     if (target.error) return res.status(target.status).json({ error: target.error });
     const applicant = await applicantRecord(coreApi, sample.owner_id);
-    const { fields, error } = fieldsFromBody(proposalFromSample(experiment, sample, components, applicant));
+    const boxes = (await boxesOfLines(conn, experiment.id)).get(Number(line.id)) || [];
+    const { fields, error } = fieldsFromBody(proposalFromSample(experiment, sample, components, applicant, boxes));
     if (error) return res.status(400).json({ error });
     const problem = await resolveApplicant(coreApi, fields);
     if (problem) return res.status(400).json({ error: problem });
@@ -191,6 +236,7 @@ function addFormRoutes(router, { coreApi, manage, need, handle, oneRow, sampleRi
       [fields.title, ...ALL_KEYS.map(k => fields[k]), target.projectId, req.user.id]
     );
     await conn.query('UPDATE cryoem_experiment_lines SET proposal_id = ? WHERE id = ?', [Number(result.insertId), line.id]);
+    await copyScreeningPictures(conn, line, Number(result.insertId));
     const saved = await oneRow(conn, 'cryoem_proposals', Number(result.insertId));
     const warning = await syncItem(coreApi, conn, req.headers.authorization, 'proposal', saved);
     return sendExperiment(req, res, conn, experiment.id, 201, { project_item_warning: warning });
@@ -230,4 +276,4 @@ function addFormRoutes(router, { coreApi, manage, need, handle, oneRow, sampleRi
   }));
 }
 
-module.exports = { addFormRoutes, formsOf };
+module.exports = { addFormRoutes, formsOf, gridChoices };

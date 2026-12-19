@@ -1,7 +1,7 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.193",
+  "version": "0.1.194",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "accessLevels": true,
@@ -30,7 +30,11 @@
     "slurm"
   ],
   "optionalCalls": [
-    "ai"
+    "ai",
+    {
+      "module": "lab",
+      "page": "gridboxes"
+    }
   ],
   "nucleoTasks": [
     {
@@ -139,6 +143,11 @@
     {
       "key": "sample",
       "label": "Sample",
+      "admin": true
+    },
+    {
+      "key": "gridboxes",
+      "label": "Grid boxes",
       "admin": true
     },
     {

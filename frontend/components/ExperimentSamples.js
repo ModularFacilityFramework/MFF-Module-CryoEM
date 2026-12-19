@@ -19,7 +19,7 @@ const CHOICE_COLUMNS = {
   changed: { value: s => s.updated_at, type: 'date' }
 };
 const CHOICE_HEADS = [['name', 'Sample'], ['owner', 'Owner'], ['project', 'Project'], ['changed', 'Last change']];
-const EDITED = ['decision', 'reason', ...GRID_FIELDS.map(f => f[0])];
+const EDITED = ['decision', 'reason'];
 const isMap = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const draftOf = line => ({ version: line.version, ...Object.fromEntries(EDITED.map(k => [k, line[k]])) });
 const gridStyle = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '8px 12px', margin: '8px 0' };
@@ -97,11 +97,19 @@ function ExperimentSamples({ coreApi, data, experiments, canManage, onChanged, o
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [copyTo, setCopyTo] = useState('');
+  // the grid boxes that can be put on a sample, asked for while its panel is open
+  const [boxChoices, setBoxChoices] = useState([]);
+  const [boxPick, setBoxPick] = useState('');
   const search = coreApi.useSearchedRows(lines, { rememberAs: `cryoem.experiments.lineList.${experiment.id}`,
     text: l => [l.name, l.owner_name, l.project_label, wordOf(DECISIONS, l.decision), l.grid_type].join(' ') });
   const table = coreApi.useSortedRows(search.rows, COLUMNS, { rememberAs: 'cryoem.experiments.samples', defaultSort: null });
   // a saved open line that is gone shows nothing
   const editing = lines.find(l => l.id === openLine);
+  const editingId = editing ? editing.id : null;
+  useEffect(() => {
+    if (editingId === null) return;
+    coreApi.api.get(`/cryoem/experiments/${experiment.id}/box-choices`).then(res => setBoxChoices(res.data)).catch(() => setBoxChoices([]));
+  }, [coreApi.api, experiment.id, editingId]);
 
   const drop = id => setDrafts(all => { const rest = { ...all }; delete rest[id]; return rest; });
   const act = (sent, done) => {
@@ -127,6 +135,9 @@ function ExperimentSamples({ coreApi, data, experiments, canManage, onChanged, o
   const copy = line => act(coreApi.api.post(`${base}/lines/${line.id}/copy`, { to: Number(copyTo) }),
     () => { setCopyTo(''); setNote(`${line.name} is now on that experiment too.`); });
 
+  // the boxes a sample used are saved at once
+  const putBoxes = (line, ids) => act(coreApi.api.put(`${base}/lines/${line.id}/boxes`, { box_ids: ids }), res => { setBoxPick(''); onChanged(res.data); });
+
   const others = experiments.filter(e => e.id !== experiment.id && e.status !== 'closed');
 
   function panel(line, onClose) {
@@ -134,7 +145,7 @@ function ExperimentSamples({ coreApi, data, experiments, canManage, onChanged, o
     const change = patch => setDrafts(all => ({ ...all, [line.id]: { ...draftOf(line), ...all[line.id], ...patch } }));
     const newer = !!drafts[line.id] && drafts[line.id].version !== line.version;
     return (
-      <coreApi.ui.Dialog title={`Grid preparation: ${line.name}`} width={760} onClose={onClose}
+      <coreApi.ui.Dialog title={`Sample and grids: ${line.name}`} width={760} onClose={onClose}
         actions={[
           ...(canManage && drafts[line.id] ? [<button key="undo" type="button" className="mff-btn" onClick={() => drop(line.id)}>{newer ? 'Load the saved one' : 'Undo changes'}</button>] : []),
           <button key="close" type="button" className="mff-btn" onClick={onClose}>{canManage ? 'Cancel' : 'Close'}</button>,
@@ -153,16 +164,50 @@ function ExperimentSamples({ coreApi, data, experiments, canManage, onChanged, o
             <label className="mff-label" htmlFor={`line-${line.id}-reason`}>Reason for the decision</label>
             <input id={`line-${line.id}-reason`} className="mff-input mff-input-block" value={draft.reason} disabled={!canManage} onChange={e => change({ reason: e.target.value })} />
           </div>
-          <div className="mff-hint" style={{ gridColumn: '1 / -1' }}>
-            <coreApi.ui.HelpTip module="cryoem" tab="experiments" tipKey="grid_preparation">Grid preparation</coreApi.ui.HelpTip>
-          </div>
-          {GRID_FIELDS.map(([key, label]) => (
-            <div key={key}>
-              <label className="mff-label" htmlFor={`line-${line.id}-${key}`}>{label}</label>
-              <input id={`line-${line.id}-${key}`} className="mff-input mff-input-block" value={draft[key]} disabled={!canManage} onChange={e => change({ [key]: e.target.value })} />
-            </div>
-          ))}
         </div>
+        <h4 className="mff-box-title">Grid boxes</h4>
+        {line.boxes.length > 0 && (
+          <div className="mff-toolbar">
+            {line.boxes.map(b => (
+              <span key={b.id} className="mff-chip mff-chip-outline" title={[b.grid_type, b.device].filter(Boolean).join(', ')}>
+                Box {b.number}{b.grid_type ? `: ${b.grid_type}` : ''}
+                {canManage && (
+                  <button type="button" className="mff-btn-link" aria-label={`Take box ${b.number} off`} onClick={() => putBoxes(line, line.boxes.filter(x => x.id !== b.id).map(x => x.id))}> ×</button>
+                )}
+              </span>
+            ))}
+          </div>
+        )}
+        {canManage && (
+          <div className="mff-toolbar">
+            <select className="mff-input" value={boxPick} aria-label={`Grid box to add to ${line.name}`} onChange={e => setBoxPick(e.target.value)}>
+              <option value="">Add a grid box…</option>
+              {[...boxChoices].filter(b => !line.boxes.some(x => x.id === b.id) && !b.archived)
+                .sort((a, b) => Number(b.sample_id === line.sample_id) - Number(a.sample_id === line.sample_id))
+                .map(b => <option key={b.id} value={b.id}>{[`Box ${b.number}`, b.sample_name, b.user_name, b.grid_type].filter(Boolean).join(', ')}</option>)}
+            </select>
+            <button type="button" className="mff-btn mff-btn-small" disabled={!boxPick}
+              onClick={() => putBoxes(line, [...line.boxes.map(b => b.id), Number(boxPick)])}>Add</button>
+          </div>
+        )}
+        {!line.boxes.length && <div className="mff-hint">No grid box yet. Boxes are made on the Grid boxes tab.</div>}
+        {line.boxes.length > 0 && (
+          <dl className="mff-facts">
+            {GRID_FIELDS.filter(([key]) => line[key]).map(([key, label]) => (
+              <React.Fragment key={key}><dt>{label}</dt><dd>{line[key]}</dd></React.Fragment>
+            ))}
+          </dl>
+        )}
+        {!line.boxes.length && Object.keys(line.earlier || {}).length > 0 && (
+          <>
+            <div className="mff-hint">Typed before grid boxes existed:</div>
+            <dl className="mff-facts">
+              {GRID_FIELDS.filter(([key]) => line.earlier[key]).map(([key, label]) => (
+                <React.Fragment key={key}><dt>{label}</dt><dd>{line.earlier[key]}</dd></React.Fragment>
+              ))}
+            </dl>
+          </>
+        )}
         {canManage && (
           <div className="mff-toolbar">
             <span style={{ flex: 1 }} />

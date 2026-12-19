@@ -12,6 +12,8 @@ const { addShippingRoutes, shipmentsOf } = require('../experiments/shipping');
 const { createData, addDataRoutes } = require('../experiments/data');
 const { createResults, addResultRoutes } = require('../experiments/results');
 const { addMethodRoutes } = require('../experiments/methods');
+const { addBoxRoutes, boxesOfLines, addBoxes } = require('../experiments/gridboxes');
+const { addScreeningRoutes } = require('../experiments/screening');
 
 const SEE = 'experiments';
 const MANAGE = 'experiments_manage';
@@ -176,6 +178,7 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor 
       for (const key of model.LINE_FIELDS) made[key] = row[key];
       lines.push(made);
     }
+    addBoxes(lines, rows, await boxesOfLines(conn, experimentId));
     return lines;
   }
 
@@ -189,13 +192,19 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor 
     const shipments = await shipmentsOf(conn, row.id);
     const names = await namesOf(coreApi);
     const [count] = await conn.query('SELECT COUNT(*) AS n FROM cryoem_experiment_datasets WHERE experiment_id = ?', [row.id]);
+    // samples with a processed Tundra screening, in any experiment
+    const screened = new Set((await conn.query(
+      `SELECT DISTINCT l.sample_id FROM cryoem_screenings s
+         JOIN cryoem_experiment_lines l ON l.id = s.line_id
+         JOIN cryoem_experiment_processing p ON p.dataset_id = s.dataset_id`
+    )).map(r => Number(r.sample_id)));
     return res.status(status).json({
       experiment: { ...experiment, owner_name: names(row.owner_id) },
       facility,
       lines,
       forms,
       shipments,
-      missing: model.missingOf(experiment, lines, facility, forms.report, shipments, Number(count.n)),
+      missing: model.missingOf(experiment, lines, facility, forms.report, shipments, Number(count.n), screened),
       ...extra
     });
   }
@@ -317,6 +326,7 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor 
     if (!existing) return noLine(res);
     // its datasets stay, no longer of a sample
     await conn.query('UPDATE cryoem_experiment_datasets SET line_id = NULL WHERE line_id = ?', [existing.id]);
+    await conn.query('UPDATE cryoem_screenings SET line_id = NULL WHERE line_id = ?', [existing.id]);
     await conn.query('DELETE FROM cryoem_experiment_methods WHERE experiment_id = ? AND line_id = ?', [existing.experiment_id, existing.id]);
     await conn.query('DELETE FROM cryoem_experiment_lines WHERE id = ?', [existing.id]);
     await touch(conn, existing.experiment_id);
@@ -344,6 +354,8 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor 
   addResultRoutes(router, { coreApi, results, data, view, manage, handle, oneRow, touch, linesOf });
   addMethodRoutes(router, { coreApi, data, results, view, manage, handle, oneRow, linesOf });
   addShippingRoutes(router, { manage, handle, oneRow, insert, update, touch, stale, sendExperiment });
+  addBoxRoutes(router, { coreApi, manage, view, handle, oneRow, touch, sendExperiment });
+  addScreeningRoutes(router, { manage, view, handle, oneRow, touch, stale, linesOf });
 
   return router;
 };

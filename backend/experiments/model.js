@@ -7,7 +7,8 @@ const STATUSES = ['planning', 'shipped', 'collected', 'processing', 'closed'];
 const DECISIONS = ['', 'taken', 'reserve', 'not_taken'];
 const GRID_FIELDS = ['grid_type', 'glow_discharge', 'device', 'blot_time', 'blot_force', 'humidity', 'temperature'];
 const EXPERIMENT_FIELDS = ['facility_id', 'visit', 'title', 'start_at', 'end_at', 'microscope', 'led_by', 'status', 'notes'];
-const LINE_FIELDS = ['decision', 'reason', ...GRID_FIELDS];
+// the grid values of a line come from its grid boxes; the old typed ones are not changed any more
+const LINE_FIELDS = ['decision', 'reason'];
 const SHIPMENT_DAYS = ['sent_on', 'arrived_on', 'returned_on'];
 const SHIPMENT_FIELDS = ['label', ...SHIPMENT_DAYS, 'carrier', 'tracking', 'notes'];
 const FACILITY_FIELDS = ['name', 'is_own', 'microscopes', 'acknowledgement', 'uses_proposal', 'uses_report', 'uses_pato', 'retired'];
@@ -53,7 +54,6 @@ function lineFrom(body) {
   const given = body || {};
   const made = { decision: String(given.decision || ''), reason: line(given.reason, 500) };
   if (!DECISIONS.includes(made.decision)) return { error: 'Choose taken forward, reserve or not taken.' };
-  for (const key of GRID_FIELDS) made[key] = line(given[key], key === 'grid_type' || key === 'glow_discharge' || key === 'device' ? 100 : 40);
   return { line: made };
 }
 
@@ -114,7 +114,8 @@ function facilityFrom(body) {
 const samples = n => `${n} sample${n === 1 ? '' : 's'}`;
 
 // what the Summary says is still missing, as sentences
-function missingOf(experiment, lines, facility, report, shipments = [], datasets = 0) {
+// `screened`: the ids of the samples that have a processed Tundra screening, in any experiment
+function missingOf(experiment, lines, facility, report, shipments = [], datasets = 0, screened = null) {
   const missing = [];
   if (!experiment.start_at || !experiment.end_at) missing.push('The start and end of the visit.');
   if (!experiment.microscope) missing.push('The microscope.');
@@ -122,10 +123,13 @@ function missingOf(experiment, lines, facility, report, shipments = [], datasets
   if (!lines.length) missing.push('Samples.');
   const undecided = lines.filter(l => !l.decision).length;
   if (undecided) missing.push(`A decision for ${samples(undecided)}.`);
-  const unprepared = lines.filter(l => l.decision === 'taken' && GRID_FIELDS.some(k => !l[k])).length;
-  if (unprepared) missing.push(`Grid preparation for ${samples(unprepared)} taken forward.`);
+  const unprepared = lines.filter(l => l.decision === 'taken' && !(l.boxes && l.boxes.length) && GRID_FIELDS.some(k => !l[k])).length;
+  if (unprepared) missing.push(`A grid box for ${samples(unprepared)} taken forward.`);
   const formless = facility && facility.uses_proposal ? lines.filter(l => l.decision !== 'not_taken' && !l.proposal).length : 0;
   if (formless) missing.push(`A sample proposal for ${samples(formless)}.`);
+  const unscreened = screened && facility && facility.uses_proposal
+    ? lines.filter(l => l.decision === 'taken' && !l.proposal && !screened.has(Number(l.sample_id))).length : 0;
+  if (unscreened) missing.push(`Processed screening results for ${samples(unscreened)} taken forward, needed for the sample proposal.`);
   if (facility && facility.uses_report && !report && ['collected', 'processing'].includes(experiment.status)) missing.push('The session report.');
   // nothing is asked about shipping where nothing travels
   const unplaced = shipments.length ? lines.filter(l => l.decision === 'taken' && !l.shipment_id).length : 0;

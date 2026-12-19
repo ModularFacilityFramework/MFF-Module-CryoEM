@@ -17,6 +17,7 @@
 import React, { useRef } from 'react';
 import SampleTab from './SampleTab';
 import FormsTab from './FormsTab';
+import GridBoxesTab from './GridBoxesTab';
 import ExperimentsTab from './ExperimentsTab';
 import TemControlTab from './TemControlTab';
 import CryosparcTab from './CryosparcTab';
@@ -25,6 +26,9 @@ import EpuTab from './EpuTab';
 import { pageScope } from '../projects';
 
 const SAMPLE_TAB = { key: 'sample', label: 'Sample', component: SampleTab, byProject: true };
+
+// Grid boxes: the online grid box form. It comes after Sample.
+const GRIDBOXES_TAB = { key: 'gridboxes', label: 'Grid boxes', component: GridBoxesTab };
 
 // The forms hold people's reports. It comes after Sample.
 const FORMS_TAB = { key: 'forms', label: 'Forms', component: FormsTab, byProject: true };
@@ -81,6 +85,7 @@ function Dashboard({ coreApi }) {
   const canRawdata = has('rawdata_manage') || has(RAWDATA_TAB.key);
   const canExport = writes('cryosparc_export');
   const canSample = has(SAMPLE_TAB.key);
+  const canGridBoxes = has(GRIDBOXES_TAB.key);
   const canForms = has(FORMS_TAB.key);
   const canManageExperiments = writes('experiments_manage');
   const canExperiments = has('experiments_manage') || has(EXPERIMENTS_TAB.key);
@@ -92,6 +97,7 @@ function Dashboard({ coreApi }) {
 
   const visibleTabs = [
     [canSample, SAMPLE_TAB],
+    [canGridBoxes, GRIDBOXES_TAB],
     [canForms, FORMS_TAB],
     [canExperiments, EXPERIMENTS_TAB],
     [canTemControl, TEMCONTROL_TAB],
@@ -129,6 +135,7 @@ function Dashboard({ coreApi }) {
               setActiveTab(RAWDATA_TAB.key);
             } : null} />
           )}
+          {currentTab.key === GRIDBOXES_TAB.key && <GridBoxesTab coreApi={coreApi} canManage={writes(GRIDBOXES_TAB.key)} />}
           {currentTab.key === EXPERIMENTS_TAB.key && <ExperimentsTab coreApi={coreApi} canManage={canManageExperiments} />}
           {currentTab.key === TEMCONTROL_TAB.key && <TemControlTab coreApi={coreApi} canWrite={writes(TEMCONTROL_TAB.key)} />}
           {currentTab.byProject && shown && (

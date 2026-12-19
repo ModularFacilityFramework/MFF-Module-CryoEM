@@ -900,3 +900,123 @@ CREATE TABLE IF NOT EXISTS cryoem_training_state (
   name VARCHAR(40) NOT NULL PRIMARY KEY,
   value VARCHAR(200) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ---- Grid boxes: the online version of the paper grid box form. One row per box
+-- of grids: whose it is, what sample, what grid, how it was glow discharged and
+-- which plunge freezer it was made with. Which puck and position it is stored
+-- in is kept by Lab, which holds the box's id; it is not copied here. ----
+CREATE TABLE IF NOT EXISTS cryoem_grid_boxes (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  -- the number as written on the box, text so that "12a" is fine
+  number VARCHAR(40) NOT NULL,
+  -- core's user and group
+  user_id BIGINT NULL,
+  group_id BIGINT NULL,
+  -- the sample (Science's sample once the samples have moved there) and its name
+  -- as it was when the box was saved, in case the sample goes
+  sample_id BIGINT NULL,
+  sample_name VARCHAR(200) NOT NULL DEFAULT '',
+  -- grid type
+  hole_size VARCHAR(10) NOT NULL DEFAULT '',
+  spacing VARCHAR(10) NOT NULL DEFAULT '',
+  mesh VARCHAR(10) NOT NULL DEFAULT '',
+  grid_make VARCHAR(20) NOT NULL DEFAULT '',
+  grid_make_other VARCHAR(100) NOT NULL DEFAULT '',
+  grid_metal VARCHAR(4) NOT NULL DEFAULT '',
+  -- glow discharge
+  glow_polarity VARCHAR(10) NOT NULL DEFAULT 'negative',
+  glow_current_ma DECIMAL(8,2) NULL,
+  glow_time_s DECIMAL(8,2) NULL,
+  glow_hold_s DECIMAL(8,2) NULL,
+  glow_pressure_mbar DECIMAL(8,4) NULL,
+  -- vitrobot or gp2, and that device's own settings as JSON (backend/gridboxes/model.js)
+  device VARCHAR(12) NOT NULL DEFAULT '',
+  device_settings TEXT NULL,
+  -- carbon or metal: the side the sample is applied to
+  side VARCHAR(10) NOT NULL DEFAULT '',
+  notes TEXT NULL,
+  archived TINYINT NOT NULL DEFAULT 0,
+  version INT NOT NULL DEFAULT 1,
+  owner_id BIGINT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_number (number),
+  KEY idx_sample (sample_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- the four grid positions of a box, each with its own conditions
+CREATE TABLE IF NOT EXISTS cryoem_grid_box_grids (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  box_id BIGINT NOT NULL,
+  position TINYINT NOT NULL,
+  -- plunge conditions of this grid (Vitrobot: wait, blot time, blot force)
+  wait_s DECIMAL(8,2) NULL,
+  blot_s DECIMAL(8,2) NULL,
+  blot_force DECIMAL(8,2) NULL,
+  -- anything else about how this grid was made
+  conditions TEXT NULL,
+  -- 1 clipped, 0 unclipped, NULL not said
+  clipped TINYINT NULL,
+  note VARCHAR(500) NOT NULL DEFAULT '',
+  UNIQUE KEY uq_position (box_id, position),
+  FOREIGN KEY (box_id) REFERENCES cryoem_grid_boxes(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- the grid boxes of one sample's line in an experiment
+CREATE TABLE IF NOT EXISTS cryoem_experiment_line_boxes (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  line_id BIGINT NOT NULL,
+  box_id BIGINT NOT NULL,
+  UNIQUE KEY uq_line_box (line_id, box_id),
+  KEY idx_box (box_id),
+  FOREIGN KEY (line_id) REFERENCES cryoem_experiment_lines(id) ON DELETE CASCADE,
+  FOREIGN KEY (box_id) REFERENCES cryoem_grid_boxes(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ---- Tundra screening of an experiment: which grids were looked at, and what
+-- was kept to document it. Added by hand for now; TemControl will send the same
+-- through Nucleo later (source says which). ----
+CREATE TABLE IF NOT EXISTS cryoem_screenings (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  experiment_id BIGINT NOT NULL,
+  -- the sample's line, where the screening is of one sample
+  line_id BIGINT NULL,
+  box_id BIGINT NULL,
+  -- the box's number as it was, in case the box goes
+  box_label VARCHAR(40) NOT NULL DEFAULT '',
+  grid_position TINYINT NULL,
+  -- the screening dataset of this experiment that was processed (cryoem_experiment_datasets)
+  dataset_id BIGINT NULL,
+  -- 'YYYY-MM-DD'
+  screened_on VARCHAR(10) NOT NULL DEFAULT '',
+  -- the magnification used to acquire particles, as written
+  magnification VARCHAR(60) NOT NULL DEFAULT '',
+  -- how the grid looked: ice, particles, verdict
+  outcome VARCHAR(20) NOT NULL DEFAULT '',
+  notes TEXT NULL,
+  -- hand, or nucleo once TemControl sends them
+  source VARCHAR(10) NOT NULL DEFAULT 'hand',
+  version INT NOT NULL DEFAULT 1,
+  owner_id BIGINT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_experiment (experiment_id),
+  FOREIGN KEY (experiment_id) REFERENCES cryoem_experiments(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- atlas screenshots, square and hole images of a screening
+CREATE TABLE IF NOT EXISTS cryoem_screening_images (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  screening_id BIGINT NOT NULL,
+  kind VARCHAR(10) NOT NULL,
+  caption VARCHAR(200) NOT NULL DEFAULT '',
+  filename VARCHAR(255) NOT NULL,
+  mime_type VARCHAR(50) NOT NULL,
+  width_px INT NOT NULL,
+  height_px INT NOT NULL,
+  size_bytes INT NOT NULL,
+  data LONGBLOB NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_screening (screening_id),
+  FOREIGN KEY (screening_id) REFERENCES cryoem_screenings(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
