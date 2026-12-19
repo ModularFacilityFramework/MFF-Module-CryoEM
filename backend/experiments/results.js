@@ -1,9 +1,12 @@
-// The Results part of an experiment: for each dataset, the cryoSPARC project,
-// workspace and final job a person chose, with the figures read from cryoSPARC.
-// Only members of the sample's project see them. Nothing in cryoSPARC is changed.
+// The Results part of an experiment: for each sample, the cryoSPARC project,
+// workspace and final job (and a local refinement, where there is one) a person
+// chose, with the figures read from cryoSPARC. Every update is a new record and
+// the earlier ones stay as the history; a person validates a record or deletes
+// it. Only members of the sample's project see them. Nothing in cryoSPARC is
+// changed. (The older choices, one per dataset, are shown as earlier choices.)
 //
-// Choosing: from the projects the dataset was exported to; with the cryoSPARC
-// right, from any project (data sent to cryoSPARC outside MFF).
+// Choosing: from the projects the sample's datasets were exported to; with the
+// cryoSPARC right, from any project (data sent to cryoSPARC outside MFF).
 const { chainOf, figuresOf } = require('./chain');
 const { createWriter } = require('../export/client');
 const { TESTED_VERSIONS } = require('../export/checks');
@@ -43,9 +46,22 @@ function createResults(coreApi, { clientFor = createWriter } = {}) {
     return made;
   }
 
-  const rowsOf = async (conn, experimentId) => conn.query(
-    'SELECT * FROM cryoem_experiment_processing WHERE experiment_id = ?', [experimentId]
-  );
+  // the job of each dataset, as the Methods part and the AI read it: the older
+  // choice of the dataset, else the newest record of its sample (a validated one first)
+  async function rowsOf(conn, experimentId) {
+    const old = await conn.query('SELECT * FROM cryoem_experiment_processing WHERE experiment_id = ?', [experimentId]);
+    const records = await conn.query('SELECT * FROM cryoem_experiment_results WHERE experiment_id = ? ORDER BY id DESC', [experimentId]);
+    if (!records.length) return old;
+    const datasets = await conn.query('SELECT id, line_id FROM cryoem_experiment_datasets WHERE experiment_id = ? AND line_id IS NOT NULL', [experimentId]);
+    const made = [...old];
+    for (const d of datasets) {
+      if (old.some(o => Number(o.dataset_id) === Number(d.id))) continue;
+      const mine = records.filter(r => Number(r.line_id) === Number(d.line_id));
+      const row = mine.find(r => r.validated_at) || mine[0];
+      if (row) made.push({ ...row, dataset_id: d.id });
+    }
+    return made;
+  }
 
   const chosenOf = row => {
     if (!row) return null;
@@ -78,7 +94,21 @@ function createResults(coreApi, { clientFor = createWriter } = {}) {
     };
   }
 
-  return { client, rowsOf, chosenOf, read };
+  // one stored record as the page shows it
+  function recordOf(row, dates) {
+    const first = chosenOf(row);
+    const local = row.local_job_uid
+      ? { job: row.local_job_uid, title: row.local_job_title, ...(() => { const k = parsed(row.local_figures); return { figures: k.figures || {}, read_at: k.at || '' }; })() }
+      : null;
+    return {
+      id: row.id, legacy: false, project: first.project, workspace: first.workspace, job: first.job, type: first.type, title: first.title,
+      figures: first.figures, read_at: first.read_at, link: first.link, local, note: row.note || '',
+      chosen_by: row.chosen_by_name, chosen_at: dates(row.chosen_at),
+      validated: row.validated_at ? { by: row.validated_by_name, at: dates(row.validated_at) } : null
+    };
+  }
+
+  return { client, rowsOf, chosenOf, recordOf, read };
 }
 
 function addResultRoutes(router, { coreApi, results, data, view, manage, handle, oneRow, touch, linesOf }) {
@@ -95,53 +125,77 @@ function addResultRoutes(router, { coreApi, results, data, view, manage, handle,
       res.status(err instanceof Unavailable ? err.status : 503).json({ error: err.message });
     }
   });
+  const stamp = value => (value instanceof Date ? value.toISOString() : value ? new Date(value).toISOString() : '');
+  const personOf = async user => {
+    const found = (await coreApi.listUsers()).find(u => u.id === user.id);
+    return found ? [found.first_name, found.last_name].filter(Boolean).join(' ') : user.username || '';
+  };
 
-  // the datasets of the experiment with whether this person may see their results
-  async function datasetsFor(conn, experimentId, user) {
+  // the samples of the experiment, each with whether this person may see its results
+  // and the cryoSPARC projects its datasets were exported to
+  async function samplesFor(conn, experimentId, user) {
     const lines = await linesOf(conn, experimentId, user);
     const manages = await holds(user, ['experiments_manage']);
     const shown = await data.datasetsOf(conn, experimentId, lines, user, manages);
-    // a dataset of no sample has no project: managers and cryoSPARC users
     const outside = manages || await holds(user, CRYOSPARC_PAGES);
-    return shown.map(d => {
-      const line = lines.find(l => l.id === d.line_id);
-      return { ...d, results_open: line ? line.can_see : outside };
-    });
+    const samples = lines.map(l => ({
+      line_id: l.id, sample: l.name, can_see: !!l.can_see,
+      exported: [...new Set(shown.filter(d => d.line_id === l.id).flatMap(d => (d.exports || []).map(e => e.project)).filter(Boolean))]
+    }));
+    return { samples, outside, shown };
   }
 
-  async function send(req, res, conn, experimentId) {
-    const rows = await results.rowsOf(conn, experimentId);
-    const datasets = await datasetsFor(conn, experimentId, req.user);
-    return res.json({
+  async function send(req, res, conn, experimentId, status = 200) {
+    const { samples, outside, shown } = await samplesFor(conn, experimentId, req.user);
+    const records = await conn.query('SELECT * FROM cryoem_experiment_results WHERE experiment_id = ? ORDER BY id DESC', [experimentId]);
+    const old = await conn.query('SELECT * FROM cryoem_experiment_processing WHERE experiment_id = ?', [experimentId]);
+    const earlier = row => {
+      const dataset = shown.find(d => d.id === Number(row.dataset_id));
+      const c = results.chosenOf(row);
+      return { id: `old${row.id}`, dataset_id: Number(row.dataset_id), legacy: true, label: dataset ? dataset.label : '', ...c, local: null, note: '', validated: null };
+    };
+    return res.status(status).json({
       any_project: await holds(req.user, CRYOSPARC_PAGES),
-      datasets: datasets.map(d => {
-        const row = rows.find(r => r.dataset_id === d.id);
-        const base = { id: d.id, sample: d.sample, kind: d.kind, can_see: d.results_open, chosen_there: !!row };
-        return d.results_open
-          ? { ...base, label: d.label, exports: (d.exports || []).filter(e => e.project), chosen: results.chosenOf(row) }
-          : base;
-      })
+      samples: samples.map(s => {
+        if (!s.can_see) return { line_id: s.line_id, sample: s.sample, can_see: false, records: [] };
+        const mine = records.filter(r => Number(r.line_id) === s.line_id).map(r => results.recordOf(r, stamp));
+        const older = old.filter(o => { const d = shown.find(x => x.id === Number(o.dataset_id)); return d && d.line_id === s.line_id; }).map(earlier);
+        return { line_id: s.line_id, sample: s.sample, can_see: true, records: [...mine, ...older], exported: s.exported };
+      }),
+      // older choices of datasets that belong to no sample
+      loose: outside ? old.filter(o => { const d = shown.find(x => x.id === Number(o.dataset_id)); return d && !d.line_id; }).map(earlier) : []
     });
   }
 
-  // the dataset of the request, if this person may see its results
-  async function openDataset(conn, req, res) {
-    const row = await oneRow(conn, 'cryoem_experiment_datasets', req.params.datasetId);
-    if (!row || String(row.experiment_id) !== String(req.params.id)) {
-      res.status(404).json({ error: 'That dataset is not on this experiment any more.' });
+  // the sample of the request, if this person may see its results
+  async function openSample(conn, req, res) {
+    const { samples } = await samplesFor(conn, Number(req.params.id), req.user);
+    const sample = samples.find(s => String(s.line_id) === String(req.params.lineId));
+    if (!sample) {
+      res.status(404).json({ error: 'That sample is not in this experiment any more.' });
       return null;
     }
-    const found = (await datasetsFor(conn, row.experiment_id, req.user)).find(d => d.id === row.id);
-    if (!found || !found.results_open) {
+    if (!sample.can_see) {
       res.status(403).json({ error: 'The results are for members of the sample\'s project.' });
       return null;
     }
-    return { row, shown: found };
+    return sample;
   }
-
-  // may this person choose in that cryoSPARC project
-  const mayBrowse = async (req, dataset, project) => (dataset.shown.exports || []).some(e => e.project === project) ||
-    holds(req.user, CRYOSPARC_PAGES);
+  async function openRecord(conn, req, res) {
+    const row = await oneRow(conn, 'cryoem_experiment_results', req.params.rid);
+    if (!row || String(row.experiment_id) !== String(req.params.id)) {
+      res.status(404).json({ error: 'That record is not there any more.' });
+      return null;
+    }
+    const { samples } = await samplesFor(conn, Number(req.params.id), req.user);
+    const sample = samples.find(s => s.line_id === Number(row.line_id));
+    if (!sample || !sample.can_see) {
+      res.status(403).json({ error: 'The results are for members of the sample\'s project.' });
+      return null;
+    }
+    return row;
+  }
+  const mayBrowse = async (req, sample, project) => sample.exported.includes(project) || holds(req.user, CRYOSPARC_PAGES);
 
   router.get('/experiments/:id/results', view, handle('show the results', async (req, res, conn) => {
     if (!await oneRow(conn, 'cryoem_experiments', req.params.id)) return res.status(404).json({ error: 'That experiment is not there any more.' });
@@ -149,10 +203,9 @@ function addResultRoutes(router, { coreApi, results, data, view, manage, handle,
   }));
 
   // the projects to choose from
-  router.get('/experiments/:id/datasets/:datasetId/cryosparc', manage, asking('list the projects', async (req, res, conn) => {
-    const dataset = await openDataset(conn, req, res);
-    if (!dataset) return null;
-    const exported = [...new Set((dataset.shown.exports || []).map(e => e.project).filter(Boolean))];
+  router.get('/experiments/:id/samples/:lineId/cryosparc', manage, asking('list the projects', async (req, res, conn) => {
+    const sample = await openSample(conn, req, res);
+    if (!sample) return null;
     const any = await holds(req.user, CRYOSPARC_PAGES);
     let all = [];
     if (any) {
@@ -162,19 +215,19 @@ function addResultRoutes(router, { coreApi, results, data, view, manage, handle,
     const titles = new Map(all.map(p => [p.uid, p.title]));
     return res.json({
       projects: [
-        ...exported.map(uid => ({ uid, title: titles.get(uid) || '', exported: true })),
-        ...all.filter(p => !exported.includes(p.uid)).map(p => ({ ...p, exported: false }))
+        ...sample.exported.map(uid => ({ uid, title: titles.get(uid) || '', exported: true })),
+        ...all.filter(p => !sample.exported.includes(p.uid)).map(p => ({ ...p, exported: false }))
       ]
     });
   }));
 
-  // the finished jobs of one project
-  router.get('/experiments/:id/datasets/:datasetId/cryosparc/:project', manage, asking('list the jobs', async (req, res, conn) => {
-    const dataset = await openDataset(conn, req, res);
-    if (!dataset) return null;
+  // the finished jobs of one project, with their workspaces
+  router.get('/experiments/:id/samples/:lineId/cryosparc/:project', manage, asking('list the jobs', async (req, res, conn) => {
+    const sample = await openSample(conn, req, res);
+    if (!sample) return null;
     const { project } = req.params;
     if (!PROJECT.test(project)) return res.status(400).json({ error: 'That is not a cryoSPARC project.' });
-    if (!await mayBrowse(req, dataset, project)) return res.status(403).json({ error: 'Other projects need the cryoSPARC right.' });
+    if (!await mayBrowse(req, sample, project)) return res.status(403).json({ error: 'Other projects need the cryoSPARC right.' });
     const jobs = await (await results.client()).jobsOfProject(project);
     return res.json({
       jobs: jobs.filter(j => !j.deleted && j.status === 'completed')
@@ -182,48 +235,75 @@ function addResultRoutes(router, { coreApi, results, data, view, manage, handle,
     });
   }));
 
-  router.put('/experiments/:id/datasets/:datasetId/final', manage, asking('read the job', async (req, res, conn) => {
-    const dataset = await openDataset(conn, req, res);
-    if (!dataset) return null;
-    const { project, job } = req.body || {};
-    if (!PROJECT.test(String(project)) || !JOB.test(String(job))) return res.status(400).json({ error: 'Choose the project and the job.' });
-    if (!await mayBrowse(req, dataset, project)) return res.status(403).json({ error: 'Other projects need the cryoSPARC right.' });
+  // a new record: { project, job, local_job?, note? }. The earlier ones stay
+  router.post('/experiments/:id/samples/:lineId/results', manage, asking('read the job', async (req, res, conn) => {
+    const sample = await openSample(conn, req, res);
+    if (!sample) return null;
+    const { project, job, local_job: localJob } = req.body || {};
+    if (!PROJECT.test(String(project)) || !JOB.test(String(job))) return res.status(400).json({ error: 'Choose the project and the final job.' });
+    if (localJob && !JOB.test(String(localJob))) return res.status(400).json({ error: 'Choose the local refinement job from the list.' });
+    if (!await mayBrowse(req, sample, project)) return res.status(403).json({ error: 'Other projects need the cryoSPARC right.' });
     const made = await results.read(project, job);
-    const name = (await coreApi.listUsers()).find(u => u.id === req.user.id);
-    const by = name ? [name.first_name, name.last_name].filter(Boolean).join(' ') : req.user.username || '';
-    const values = [dataset.row.experiment_id, dataset.row.id, project, made.workspace, job, made.type, made.title, made.figures, req.user.id, by];
+    const local = localJob ? await results.read(project, localJob) : null;
+    const note = String((req.body || {}).note || '').replace(/\s+/g, ' ').trim().slice(0, 500);
     await conn.query(
-      `INSERT INTO cryoem_experiment_processing (experiment_id, dataset_id, project_uid, workspace_uid, job_uid, job_type, job_title, figures, chosen_by, chosen_by_name)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE project_uid = VALUES(project_uid), workspace_uid = VALUES(workspace_uid), job_uid = VALUES(job_uid),
-         job_type = VALUES(job_type), job_title = VALUES(job_title), figures = VALUES(figures),
-         chosen_by = VALUES(chosen_by), chosen_by_name = VALUES(chosen_by_name)`,
-      values
+      `INSERT INTO cryoem_experiment_results
+         (experiment_id, line_id, project_uid, workspace_uid, job_uid, job_type, job_title, figures, local_job_uid, local_job_title, local_figures, note, chosen_by, chosen_by_name)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [Number(req.params.id), sample.line_id, project, made.workspace, job, made.type, made.title, made.figures,
+        local ? localJob : '', local ? local.title : '', local ? local.figures : null, note, req.user.id, await personOf(req.user)]
     );
-    await touch(conn, dataset.row.experiment_id);
-    return send(req, res, conn, dataset.row.experiment_id);
+    await touch(conn, Number(req.params.id));
+    return send(req, res, conn, Number(req.params.id), 201);
   }));
 
-  router.post('/experiments/:id/datasets/:datasetId/final/read', manage, asking('read the job', async (req, res, conn) => {
-    const dataset = await openDataset(conn, req, res);
-    if (!dataset) return null;
-    const [row] = await conn.query('SELECT * FROM cryoem_experiment_processing WHERE dataset_id = ?', [dataset.row.id]);
-    if (!row) return res.status(404).json({ error: 'No final job is chosen yet.' });
-    // what was kept stays if the job cannot be read
+  // reads the same jobs again into the same record
+  router.post('/experiments/:id/results/:rid/read', manage, asking('read the job', async (req, res, conn) => {
+    const row = await openRecord(conn, req, res);
+    if (!row) return null;
     const made = await results.read(row.project_uid, row.job_uid);
+    const local = row.local_job_uid ? await results.read(row.project_uid, row.local_job_uid) : null;
     await conn.query(
-      'UPDATE cryoem_experiment_processing SET workspace_uid = ?, job_type = ?, job_title = ?, figures = ? WHERE id = ?',
-      [made.workspace, made.type, made.title, made.figures, row.id]
+      `UPDATE cryoem_experiment_results SET workspace_uid = ?, job_type = ?, job_title = ?, figures = ?, local_job_title = ?, local_figures = ?,
+         validated_by = NULL, validated_by_name = '', validated_at = NULL WHERE id = ?`,
+      [made.workspace, made.type, made.title, made.figures, local ? local.title : row.local_job_title, local ? local.figures : row.local_figures, row.id]
     );
+    await touch(conn, row.experiment_id);
     return send(req, res, conn, row.experiment_id);
   }));
 
+  // a person says the record is right (validated: false takes it back)
+  router.put('/experiments/:id/results/:rid/validated', manage, handle('validate the record', async (req, res, conn) => {
+    const row = await openRecord(conn, req, res);
+    if (!row) return null;
+    if (req.body && req.body.validated === false) {
+      await conn.query("UPDATE cryoem_experiment_results SET validated_by = NULL, validated_by_name = '', validated_at = NULL WHERE id = ?", [row.id]);
+    } else {
+      await conn.query('UPDATE cryoem_experiment_results SET validated_by = ?, validated_by_name = ?, validated_at = CURRENT_TIMESTAMP WHERE id = ?',
+        [req.user.id, await personOf(req.user), row.id]);
+    }
+    await touch(conn, row.experiment_id);
+    return send(req, res, conn, row.experiment_id);
+  }));
+
+  router.delete('/experiments/:id/results/:rid', manage, handle('delete the record', async (req, res, conn) => {
+    const row = await openRecord(conn, req, res);
+    if (!row) return null;
+    await conn.query('DELETE FROM cryoem_experiment_results WHERE id = ?', [row.id]);
+    await touch(conn, row.experiment_id);
+    return send(req, res, conn, row.experiment_id);
+  }));
+
+  // an older choice (one per dataset, made before the records)
   router.delete('/experiments/:id/datasets/:datasetId/final', manage, handle('remove the choice', async (req, res, conn) => {
-    const dataset = await openDataset(conn, req, res);
-    if (!dataset) return null;
-    await conn.query('DELETE FROM cryoem_experiment_processing WHERE dataset_id = ?', [dataset.row.id]);
-    await touch(conn, dataset.row.experiment_id);
-    return send(req, res, conn, dataset.row.experiment_id);
+    const dataset = await oneRow(conn, 'cryoem_experiment_datasets', req.params.datasetId);
+    if (!dataset || String(dataset.experiment_id) !== String(req.params.id)) return res.status(404).json({ error: 'That dataset is not on this experiment any more.' });
+    const { samples, outside } = await samplesFor(conn, dataset.experiment_id, req.user);
+    const sample = samples.find(s => s.line_id === Number(dataset.line_id));
+    if (sample ? !sample.can_see : !outside) return res.status(403).json({ error: 'The results are for members of the sample\'s project.' });
+    await conn.query('DELETE FROM cryoem_experiment_processing WHERE dataset_id = ?', [dataset.id]);
+    await touch(conn, dataset.experiment_id);
+    return send(req, res, conn, dataset.experiment_id);
   }));
 }
 

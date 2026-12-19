@@ -302,6 +302,15 @@ function addMethodRoutes(router, { coreApi, data, results, view, manage, handle,
       if (line ? line.can_see : manager) { allowed = true; break; }
     }
     if (!allowed) {
+      const records = await conn.query(
+        'SELECT experiment_id, line_id FROM cryoem_experiment_results WHERE project_uid = ? AND (job_uid = ? OR local_job_uid = ?)', [project, job, job]
+      );
+      for (const row of records) {
+        const line = (await linesOf(conn, row.experiment_id, req.user)).find(l => l.id === Number(row.line_id));
+        if (line && line.can_see) { allowed = true; break; }
+      }
+    }
+    if (!allowed) {
       return res.status(403).json({ error: 'Only the final job of a dataset you may see can be read.', code: 'not_final' });
     }
     try {

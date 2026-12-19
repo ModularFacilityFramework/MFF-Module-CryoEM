@@ -14,6 +14,7 @@ const { createResults, addResultRoutes } = require('../experiments/results');
 const { addMethodRoutes } = require('../experiments/methods');
 const { addBoxRoutes, boxesOfLines, addBoxes } = require('../experiments/gridboxes');
 const { addScreeningRoutes } = require('../experiments/screening');
+const { addGridRoutes } = require('../experiments/grids');
 
 const SEE = 'experiments';
 const MANAGE = 'experiments_manage';
@@ -192,6 +193,11 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor 
          JOIN cryoem_experiment_lines l ON l.id = s.line_id
          JOIN cryoem_experiment_processing p ON p.dataset_id = s.dataset_id`
     )).map(r => Number(r.sample_id)));
+    // ... or whose results were recorded (the Results part)
+    for (const r of await conn.query(
+      `SELECT DISTINCT l.science_sample_id AS sample_id FROM cryoem_experiment_results x
+         JOIN cryoem_experiment_lines l ON l.id = x.line_id WHERE l.science_sample_id IS NOT NULL`
+    )) screened.add(Number(r.sample_id));
     return res.status(status).json({
       experiment: { ...experiment, owner_name: names(row.owner_id) },
       facility,
@@ -314,6 +320,7 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor 
     await conn.query('UPDATE cryoem_experiment_datasets SET line_id = NULL WHERE line_id = ?', [existing.id]);
     await conn.query('UPDATE cryoem_screenings SET line_id = NULL WHERE line_id = ?', [existing.id]);
     await conn.query('DELETE FROM cryoem_experiment_methods WHERE experiment_id = ? AND line_id = ?', [existing.experiment_id, existing.id]);
+    await conn.query('DELETE FROM cryoem_experiment_results WHERE line_id = ?', [existing.id]);
     await conn.query('DELETE FROM cryoem_experiment_lines WHERE id = ?', [existing.id]);
     await touch(conn, existing.experiment_id);
     return sendExperiment(req, res, conn, existing.experiment_id);
@@ -344,6 +351,7 @@ module.exports = function buildRouter(coreApi, { raw = null, epuJobs, clientFor 
   addShippingRoutes(router, { manage, handle, oneRow, insert, update, touch, stale, sendExperiment });
   addBoxRoutes(router, { coreApi, manage, view, handle, oneRow, touch, sendExperiment });
   addScreeningRoutes(router, { manage, view, handle, oneRow, touch, stale, linesOf });
+  addGridRoutes(router, { coreApi, data, manage, view, handle, oneRow, touch, stale, linesOf });
 
   return router;
 };

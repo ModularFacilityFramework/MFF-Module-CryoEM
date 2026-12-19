@@ -1029,3 +1029,54 @@ CREATE TABLE IF NOT EXISTS cryoem_screening_images (
   KEY idx_screening (screening_id),
   FOREIGN KEY (screening_id) REFERENCES cryoem_screenings(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- One grid of an experiment: a grid box's position as used in this experiment.
+-- cassette_position: the place in the microscope's cassette (a Krios holds 12),
+-- 1 to 12. collected: 1 = data was collected on it, 0 = atlas only, NULL = not
+-- said. data_id: the experiment's dataset (cryoem_experiment_datasets, which
+-- links the raw folder) that holds its data. The grid's atlas is the atlas
+-- picture(s) of its screening record (cryoem_screenings, same experiment, box and
+-- position), where an import from the downloaded data puts them.
+CREATE TABLE IF NOT EXISTS cryoem_experiment_grids (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  experiment_id BIGINT NOT NULL,
+  box_id BIGINT NOT NULL,
+  grid_position TINYINT NOT NULL,
+  cassette_position TINYINT NULL,
+  collected TINYINT NULL,
+  data_id BIGINT NULL,
+  version INT NOT NULL DEFAULT 1,
+  UNIQUE KEY uq_grid (experiment_id, box_id, grid_position),
+  FOREIGN KEY (experiment_id) REFERENCES cryoem_experiments(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- The cryoSPARC results of one sample of an experiment. Every update is a new
+-- record: the earlier ones stay as the history. A person validates a record
+-- (validated_at set) or deletes it. job_uid is the final job; local_job_uid an
+-- optional local refinement. figures / local_figures: JSON { at, figures } as
+-- read from cryoSPARC (kept in case the project goes). Nothing in cryoSPARC is
+-- changed. (cryoem_experiment_processing, one per dataset, is the older form:
+-- its rows are still shown, as earlier choices.)
+CREATE TABLE IF NOT EXISTS cryoem_experiment_results (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  experiment_id BIGINT NOT NULL,
+  line_id BIGINT NOT NULL,
+  project_uid VARCHAR(20) NOT NULL DEFAULT '',
+  workspace_uid VARCHAR(20) NOT NULL DEFAULT '',
+  job_uid VARCHAR(20) NOT NULL DEFAULT '',
+  job_type VARCHAR(100) NOT NULL DEFAULT '',
+  job_title VARCHAR(500) NOT NULL DEFAULT '',
+  figures MEDIUMTEXT NULL,
+  local_job_uid VARCHAR(20) NOT NULL DEFAULT '',
+  local_job_title VARCHAR(500) NOT NULL DEFAULT '',
+  local_figures MEDIUMTEXT NULL,
+  note VARCHAR(500) NOT NULL DEFAULT '',
+  chosen_by INT NULL,
+  chosen_by_name VARCHAR(200) NOT NULL DEFAULT '',
+  chosen_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  validated_by INT NULL,
+  validated_by_name VARCHAR(200) NOT NULL DEFAULT '',
+  validated_at TIMESTAMP NULL,
+  KEY idx_experiment (experiment_id, line_id),
+  FOREIGN KEY (experiment_id) REFERENCES cryoem_experiments(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

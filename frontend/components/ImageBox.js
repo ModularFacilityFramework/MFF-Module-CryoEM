@@ -184,3 +184,5 @@ export default function ImageBox({ api, srcOf, label, hint, images, onAdd, onRem
     </div>
   );
 }
+
+export { ImageThumb };
