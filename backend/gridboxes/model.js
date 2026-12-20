@@ -97,10 +97,11 @@ function boxFrom(body) {
     glow_pressure_mbar: number(given.glow_pressure_mbar, 0, 1000),
     device: choice(given.device, DEVICES),
     side: choice(given.side, SIDES),
+    colour_id: given.colour_id === null || given.colour_id === undefined || given.colour_id === '' ? null : Number(given.colour_id),
     notes: text(given.notes, 4000)
   };
   if (!box.number) return { error: 'Give the grid box its number.' };
-  for (const key of ['user_id', 'group_id', 'science_sample_id']) {
+  for (const key of ['user_id', 'group_id', 'science_sample_id', 'colour_id']) {
     if (box[key] !== null && !(Number.isInteger(box[key]) && box[key] > 0)) return { error: 'Choose the user, group and sample from the lists.' };
   }
   if ([box.hole_size, box.spacing, box.mesh, box.grid_make, box.grid_metal].includes(undefined)) {
@@ -139,7 +140,7 @@ function boxFrom(body) {
 
 const BOX_FIELDS = [
   'number', 'user_id', 'group_id', 'science_sample_id', 'sample_name', 'hole_size', 'spacing', 'mesh', 'grid_make', 'grid_make_other', 'grid_metal',
-  'glow_polarity', 'glow_current_ma', 'glow_time_s', 'glow_hold_s', 'glow_pressure_mbar', 'device', 'device_settings', 'side', 'notes'
+  'glow_polarity', 'glow_current_ma', 'glow_time_s', 'glow_hold_s', 'glow_pressure_mbar', 'device', 'device_settings', 'side', 'colour_id', 'notes'
 ];
 
 const parsed = textValue => {
@@ -162,7 +163,7 @@ function boxRecord(row, grids) {
     glow_current_ma: num(row.glow_current_ma), glow_time_s: num(row.glow_time_s), glow_hold_s: num(row.glow_hold_s),
     glow_pressure_mbar: num(row.glow_pressure_mbar), device: row.device,
     device_settings: row.device ? { ...DEVICE_DEFAULTS[row.device], ...parsed(row.device_settings) } : {},
-    side: row.side, notes: row.notes || '', archived: !!row.archived, version: row.version, owner_id: Number(row.owner_id),
+    side: row.side, colour_id: row.colour_id === null || row.colour_id === undefined ? null : Number(row.colour_id), notes: row.notes || '', archived: !!row.archived, version: row.version, owner_id: Number(row.owner_id),
     grids: POSITIONS.map(position => {
       const g = grids.find(x => Number(x.position) === position);
       return {
@@ -180,6 +181,23 @@ function gridTypeText(box) {
   const mesh = box.mesh ? `${box.mesh} mesh` : '';
   return [make, holes, box.grid_metal, mesh].filter(Boolean).join(' ');
 }
+
+// a colour of the Setup list as the page sends it, from a row or from the body of a request
+// ({ colour } or { error }): a name and "#RRGGBB"
+function colourFrom(body) {
+  const given = body || {};
+  const name = line(given.name, 40);
+  const colour = String(given.colour === null || given.colour === undefined ? '' : given.colour).trim().toUpperCase();
+  if (!name) return { error: 'Give the colour a name.' };
+  if (!/^#[0-9A-F]{6}$/.test(colour)) return { error: 'Choose the colour with the colour box (it looks like #ECC0C7).' };
+  return { colour: { name, colour } };
+}
+
+// the colours the list starts with (the user completes them in Setup)
+const FIRST_COLOURS = [
+  { name: 'Pink', colour: '#ECC0C7' }, { name: 'Blue', colour: '#A9D0EE' },
+  { name: 'Green', colour: '#9BDB84' }, { name: 'Yellow', colour: '#F7D447' }
+];
 
 const DEVICE_LABELS = { vitrobot: 'Vitrobot', gp2: 'Leica GP2' };
 
@@ -222,5 +240,5 @@ function factsOfBoxes(boxes) {
 
 module.exports = {
   HOLE_SIZES, SPACINGS, MESHES, GRID_MAKES, METALS, POLARITIES, DEVICES, SIDES, BLOT_MODES, SURFACES, POSITIONS,
-  GLOW_DEFAULTS, DEVICE_DEFAULTS, GRID_DEFAULTS, BOX_FIELDS, DEVICE_LABELS, factsOfBox, factsOfBoxes, boxFrom, boxRecord, gridTypeText, deviceSettingsFrom
+  GLOW_DEFAULTS, DEVICE_DEFAULTS, GRID_DEFAULTS, BOX_FIELDS, FIRST_COLOURS, colourFrom, DEVICE_LABELS, factsOfBox, factsOfBoxes, boxFrom, boxRecord, gridTypeText, deviceSettingsFrom
 };

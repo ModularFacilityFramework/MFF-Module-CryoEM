@@ -22,9 +22,12 @@ async function boxesOfLines(conn, experimentId) {
   const grids = ids.length
     ? await conn.query(`SELECT * FROM cryoem_grid_box_grids WHERE box_id IN (${ids.map(() => '?').join(', ')})`, ids)
     : [];
+  const colours = await conn.query('SELECT id, colour FROM cryoem_grid_box_colours');
   const by = new Map();
   for (const row of links) {
     const box = gridModel.boxRecord(row, grids.filter(g => Number(g.box_id) === Number(row.id)));
+    const own = colours.find(c => Number(c.id) === box.colour_id);
+    box.colour = own ? own.colour : null;
     if (!by.has(Number(row.line_id))) by.set(Number(row.line_id), []);
     by.get(Number(row.line_id)).push(box);
   }
@@ -39,7 +42,7 @@ function addBoxes(lines, rows, by) {
     const facts = boxes.length ? gridModel.factsOfBoxes(boxes) : {};
     made.boxes = boxes.map(b => ({
       id: b.id, number: b.number, grid_type: gridModel.gridTypeText(b), device: gridModel.DEVICE_LABELS[b.device] || '',
-      sample_name: b.sample_name, archived: b.archived, grids: b.grids.map(g => ({ position: g.position, clipped: g.clipped, note: g.note }))
+      sample_name: b.sample_name, colour: b.colour, archived: b.archived, grids: b.grids.map(g => ({ position: g.position, clipped: g.clipped, note: g.note }))
     }));
     made.earlier = {};
     for (const key of GRID_KEYS) {

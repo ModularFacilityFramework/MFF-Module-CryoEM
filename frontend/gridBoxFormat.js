@@ -31,7 +31,7 @@ const blank = value => (value === null || value === undefined ? '' : value);
 export function newBox(defaults, me) {
   const d = defaults || FALLBACK_DEFAULTS;
   return {
-    id: null, version: 1, number: '', user_id: me.id || null, group_id: me.group_id || null, sample_id: null,
+    id: null, version: 1, number: '', user_id: me.id || null, group_id: me.group_id || null, sample_id: null, colour_id: null,
     hole_size: '', spacing: '', mesh: '', grid_make: '', grid_make_other: '', grid_metal: '',
     ...d.glow, device: 'vitrobot', device_settings: { ...d.device.vitrobot }, side: '', notes: '', archived: false,
     grids: POSITIONS.map(position => ({ position, ...d.grid, conditions: '', clipped: null, note: '' }))

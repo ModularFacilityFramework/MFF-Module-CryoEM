@@ -1,7 +1,7 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.200",
+  "version": "0.1.201",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "accessLevels": true,
@@ -198,6 +198,11 @@
     {
       "key": "epu_run",
       "label": "EPU import: run",
+      "admin": true
+    },
+    {
+      "key": "setup",
+      "label": "Setup",
       "admin": true
     }
   ]

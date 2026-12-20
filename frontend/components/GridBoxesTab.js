@@ -6,7 +6,7 @@
 // Page state, per user: the search and sort, the filter on archived boxes, and
 // the open form with everything typed in it.
 import React, { useCallback, useEffect, useState } from 'react';
-import GridBoxDiagram from './GridBoxDiagram';
+import BoxPicture from './BoxPicture';
 import { isStale, messageOf } from '../experimentFormat';
 import {
   HOLE_SIZES, SPACINGS, MESHES, GRID_MAKES, METALS, POLARITIES, DEVICES, SIDES, BLOT_MODES, SURFACES,
@@ -23,6 +23,7 @@ const COLUMNS = {
   storage: { value: b => storageText(b), type: 'text' },
   experiments: { value: b => b.experiments, type: 'number' }
 };
+const GREY = '#9AA0A6';
 const HEADS = [['number', 'Box'], ['user', 'User'], ['group', 'Group'], ['sample', 'Sample'], ['grid', 'Grid'],
   ['device', 'Device'], ['storage', 'Stored in'], ['experiments', 'Experiments']];
 
@@ -55,6 +56,8 @@ function GridBoxesTab({ coreApi, canManage }) {
   if (!data) return error ? <div className="mff-error" role="alert">{error}</div> : <div className="mff-hint">Loading…</div>;
 
   const defaults = data.defaults;
+  // a colour of the Setup list (the real box's colour: data, not a style); none is grey
+  const boxColour = id => ((data.colours || []).find(c => c.id === id) || {}).colour || null;
   const change = patch => setDraft({ ...draft, ...patch });
   const changeDevice = patch => setDraft({ ...draft, device_settings: { ...draft.device_settings, ...patch } });
   const changeGrid = (position, patch) => setDraft({ ...draft, grids: draft.grids.map(g => (g.position === position ? { ...g, ...patch } : g)) });
@@ -135,7 +138,12 @@ function GridBoxesTab({ coreApi, canManage }) {
             <tbody>
               {table.rows.map(b => (
                 <tr key={b.id} className={b.archived ? 'mff-row-off' : undefined}>
-                  <td>{b.number}{b.archived && <span className="mff-chip mff-chip-muted"> archived</span>}</td>
+                  <td>
+                    <span aria-hidden="true" title={b.colour_name || 'No colour'} style={{
+                      display: 'inline-block', width: '12px', height: '12px', borderRadius: '3px', marginRight: '6px',
+                      border: '1px solid var(--line)', background: b.colour || GREY
+                    }} />
+                    {b.number}{b.archived && <span className="mff-chip mff-chip-muted"> archived</span>}</td>
                   <td>{b.user_name}</td>
                   <td>{b.group_name}</td>
                   <td>{b.sample_name}</td>
@@ -143,7 +151,7 @@ function GridBoxesTab({ coreApi, canManage }) {
                   <td>{b.device_label}</td>
                   <td>{storageText(b)}</td>
                   <td className="mff-num">{b.experiments}</td>
-                  <td><GridBoxDiagram box={b} small /></td>
+                  <td><BoxPicture coreApi={coreApi} box={b} small /></td>
                   <td>
                     <button type="button" className="mff-btn mff-btn-small" onClick={() => edit(b)}>{canManage && b.can_change ? 'Edit' : 'Details'}</button>
                   </td>
@@ -168,6 +176,19 @@ function GridBoxesTab({ coreApi, canManage }) {
               <h4 className="mff-box-title">Whose and what</h4>
               <div className="mff-form-grid">
                 {field('Grid box number', text('number'), 'number')}
+                {field('Colour of the box', (
+                  <div className="mff-toolbar" style={{ flexWrap: 'nowrap' }}>
+                    <span aria-hidden="true" style={{
+                      display: 'inline-block', width: '22px', height: '22px', borderRadius: '4px', flex: '0 0 auto',
+                      border: '1px solid var(--line)', background: boxColour(draft.colour_id) || GREY
+                    }} />
+                    <select className="mff-input mff-input-block" value={draft.colour_id || ''}
+                      onChange={e => change({ colour_id: e.target.value ? Number(e.target.value) : null })}>
+                      <option value="">Grey (no colour)</option>
+                      {(data.colours || []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                  </div>
+                ), 'colour')}
                 {field('User', <UserPicker mode="single" value={draft.user_id} onChange={id => change({ user_id: id })} placeholder="Choose the user" />)}
                 {field('Group', <GroupPicker value={draft.group_id} onChange={id => change({ group_id: id })} />)}
                 {field('Sample', (
@@ -278,8 +299,9 @@ function GridBoxesTab({ coreApi, canManage }) {
                   </tbody>
                 </table>
               </div>
-              <GridBoxDiagram box={{
+              <BoxPicture coreApi={coreApi} box={{
                 number: draft.number,
+                colour: boxColour(draft.colour_id),
                 sample_name: (samples.find(s => s.id === draft.sample_id) || {}).name || (current ? current.sample_name : ''),
                 grids: draft.grids
               }} />

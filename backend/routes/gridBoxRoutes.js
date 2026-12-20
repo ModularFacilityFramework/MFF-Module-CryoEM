@@ -10,6 +10,9 @@ const { namesOf } = require('../forms/access');
 const sampleSource = require('../utils/sampleSource');
 
 const PAGE = 'gridboxes';
+const SETUP = 'setup';
+const SEEDED = 'gridbox_colours_seeded';
+const DUPLICATE = 'ER_DUP_ENTRY';
 const ID = /^\d{1,15}$/;
 const LAB = 'lab';
 const LAB_POSITIONS = '/external/cryoem-puck-positions';
@@ -24,6 +27,8 @@ module.exports = function buildGridBoxRouter(coreApi) {
   const router = express.Router();
   const view = [coreApi.authenticateToken, coreApi.requirePage([PAGE])];
   const write = [...view, express.json()];
+  const setup = [coreApi.authenticateToken, coreApi.requirePage([SETUP])];
+  const setupWrite = [...setup, express.json()];
   // Lab's calls: only Lab, for the person it acts for
   const forLab = [coreApi.authenticateToken, (req, res, next) => {
     if (req.delegatedFrom !== LAB || !req.user) {
@@ -89,6 +94,23 @@ module.exports = function buildGridBoxRouter(coreApi) {
     return by;
   };
 
+  // the colour list; the first time it starts with the first colours (never again, so a list
+  // emptied on purpose stays empty). The mark is kept in the small saved values table.
+  async function coloursOf(conn) {
+    const marked = await conn.query('SELECT 1 AS one FROM cryoem_cs_state WHERE name = ?', [SEEDED]);
+    if (!marked.length) {
+      for (const first of model.FIRST_COLOURS) {
+        await conn.query('INSERT INTO cryoem_grid_box_colours (name, colour) VALUES (?, ?)', [first.name, first.colour])
+          .catch(err => { if (err.code !== DUPLICATE) throw err; });
+      }
+      await conn.query('INSERT IGNORE INTO cryoem_cs_state (name, value) VALUES (?, ?)', [SEEDED, '1']);
+    }
+    const rows = await conn.query(
+      `SELECT c.*, (SELECT COUNT(*) FROM cryoem_grid_boxes b WHERE b.colour_id = c.id) AS boxes FROM cryoem_grid_box_colours c ORDER BY c.name`
+    );
+    return rows.map(r => ({ id: Number(r.id), name: r.name, colour: r.colour, version: Number(r.version), boxes: Number(r.boxes) }));
+  }
+
   // the boxes of the page, with the names, where each is stored and what each may be
   async function send(req, res, conn, rows, status = 200) {
     const grids = await gridsOf(conn, rows.map(r => Number(r.id)));
@@ -100,10 +122,14 @@ module.exports = function buildGridBoxRouter(coreApi) {
          FROM cryoem_experiment_line_boxes lb JOIN cryoem_experiment_lines l ON l.id = lb.line_id GROUP BY lb.box_id`
     );
     const usedBy = new Map(used.map(r => [Number(r.box_id), Number(r.experiments)]));
+    const colours = await coloursOf(conn);
     const boxes = rows.map(row => {
       const box = model.boxRecord(row, grids.get(Number(row.id)) || []);
+      const own = colours.find(c => c.id === box.colour_id);
       return {
         ...box,
+        colour: own ? own.colour : null,
+        colour_name: own ? own.name : '',
         user_name: box.user_id ? names(box.user_id) : '',
         group_name: box.group_id ? groups.get(box.group_id) || '' : '',
         owner_name: names(box.owner_id),
@@ -116,6 +142,7 @@ module.exports = function buildGridBoxRouter(coreApi) {
     });
     return res.status(status).json({
       boxes,
+      colours,
       defaults: { glow: model.GLOW_DEFAULTS, device: model.DEVICE_DEFAULTS, grid: model.GRID_DEFAULTS },
       lab_answers: storage.size > 0
     });
@@ -156,6 +183,9 @@ module.exports = function buildGridBoxRouter(coreApi) {
     const { box, grids } = made;
     const problem = await peopleProblem(box);
     if (problem) return res.status(400).json({ error: problem });
+    if (box.colour_id !== null && !(await conn.query('SELECT id FROM cryoem_grid_box_colours WHERE id = ?', [box.colour_id])).length) {
+      return res.status(400).json({ error: 'That colour is not in the list any more. Choose another.' });
+    }
     // a sample saved before keeps its name where the sample cannot be read now
     const same = existing && existing.science_sample_id !== null && Number(existing.science_sample_id) === box.science_sample_id;
     if (same) box.sample_name = existing.sample_name;
@@ -213,14 +243,71 @@ module.exports = function buildGridBoxRouter(coreApi) {
     return res.json({ deleted: true });
   }));
 
+  // ---- the colour list (Setup tab) ----
+
+  router.get('/gridbox-colours', setup, handle('list the colours', async (req, res, conn) => res.json(await coloursOf(conn))));
+
+  async function saveColour(req, res, conn, existing) {
+    const made = model.colourFrom(req.body);
+    if (made.error) return res.status(400).json({ error: made.error });
+    try {
+      if (!existing) await conn.query('INSERT INTO cryoem_grid_box_colours (name, colour) VALUES (?, ?)', [made.colour.name, made.colour.colour]);
+      else {
+        const done = await conn.query(
+          'UPDATE cryoem_grid_box_colours SET name = ?, colour = ?, version = version + 1 WHERE id = ? AND version = ?',
+          [made.colour.name, made.colour.colour, existing.id, Number.isInteger(Number(req.body.version)) ? Number(req.body.version) : -1]
+        );
+        if (!done.affectedRows) return res.status(409).json({ error: 'Someone else saved this colour after you opened it. Your text is still here: load the saved one.', code: 'changed' });
+      }
+    } catch (err) {
+      if (err.code === DUPLICATE) return res.status(409).json({ error: 'There is already a colour with that name.' });
+      throw err;
+    }
+    return res.status(existing ? 200 : 201).json(await coloursOf(conn));
+  }
+
+  const oneColour = async (conn, id) => (ID.test(String(id))
+    ? (await conn.query('SELECT * FROM cryoem_grid_box_colours WHERE id = ?', [id]))[0] || null : null);
+
+  router.post('/gridbox-colours', setupWrite, handle('add the colour', (req, res, conn) => saveColour(req, res, conn, null)));
+  router.put('/gridbox-colours/:id', setupWrite, handle('save the colour', async (req, res, conn) => {
+    const existing = await oneColour(conn, req.params.id);
+    if (!existing) return res.status(404).json({ error: 'That colour is not there any more.' });
+    return saveColour(req, res, conn, existing);
+  }));
+  // its boxes keep everything else and show grey from then on
+  router.delete('/gridbox-colours/:id', setupWrite, handle('remove the colour', async (req, res, conn) => {
+    const existing = await oneColour(conn, req.params.id);
+    if (!existing) return res.status(404).json({ error: 'That colour is not there any more.' });
+    await conn.query('UPDATE cryoem_grid_boxes SET colour_id = NULL WHERE colour_id = ?', [existing.id]);
+    await conn.query('DELETE FROM cryoem_grid_box_colours WHERE id = ?', [existing.id]);
+    return res.json(await coloursOf(conn));
+  }));
+
   // ---- for Lab: the box as people read it ----
 
+  // `colour` is "#RRGGBB", null when the box has none (Lab draws it grey); `clipped` and
+  // `unclipped` are the positions (1 to 4 from the notch) holding a clipped or an unclipped grid,
+  // each { position, label }, empty when none, as core's GridBoxDiagram takes them
   async function forLabRows(conn, rows, names, groups) {
-    return rows.map(row => ({
-      id: Number(row.id), number: row.number || null, protein: row.sample_name || null,
-      userName: row.user_id ? names(row.user_id) || null : null,
-      lab: row.group_id ? groups.get(Number(row.group_id)) || null : null
-    }));
+    const colours = await conn.query('SELECT id, name, colour FROM cryoem_grid_box_colours');
+    const grids = await gridsOf(conn, rows.map(r => Number(r.id)));
+    // the positions that hold a grid, as core's drawing takes them: [{ position, label }]
+    const placed = (row, clipped) => (grids.get(Number(row.id)) || [])
+      .filter(g => g.clipped !== null && !!g.clipped === clipped)
+      .sort((a, b) => a.position - b.position)
+      .map(g => ({ position: Number(g.position), label: [row.sample_name, g.note].filter(Boolean).join(': ') }));
+    const colourOf = id => colours.find(c => Number(c.id) === Number(id)) || null;
+    return rows.map(row => {
+      const own = row.colour_id === null || row.colour_id === undefined ? null : colourOf(row.colour_id);
+      return {
+        id: Number(row.id), number: row.number || null, protein: row.sample_name || null,
+        userName: row.user_id ? names(row.user_id) || null : null,
+        lab: row.group_id ? groups.get(Number(row.group_id)) || null : null,
+        colour: own ? own.colour : null, colour_name: own ? own.name : null,
+        clipped: placed(row, true), unclipped: placed(row, false)
+      };
+    });
   }
 
   router.get('/external/grid-boxes', forLab, handle('list the grid boxes', async (req, res, conn) => {

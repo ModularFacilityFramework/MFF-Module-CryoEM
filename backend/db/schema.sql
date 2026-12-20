@@ -943,6 +943,8 @@ CREATE TABLE IF NOT EXISTS cryoem_grid_boxes (
   -- carbon or metal: the side the sample is applied to
   side VARCHAR(10) NOT NULL DEFAULT '',
   notes TEXT NULL,
+  -- the real box's colour: a row of cryoem_grid_box_colours; NULL = no colour said (shown grey)
+  colour_id BIGINT NULL,
   archived TINYINT NOT NULL DEFAULT 0,
   version INT NOT NULL DEFAULT 1,
   owner_id BIGINT NOT NULL,
@@ -951,6 +953,16 @@ CREATE TABLE IF NOT EXISTS cryoem_grid_boxes (
   KEY idx_number (number),
   KEY idx_sample (sample_id),
   KEY idx_science_sample (science_sample_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- The colours a grid box can have (the real boxes come in colours), kept in the
+-- CryoEM Setup tab. colour is "#RRGGBB". Removing one leaves its boxes without a colour.
+CREATE TABLE IF NOT EXISTS cryoem_grid_box_colours (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(40) NOT NULL,
+  colour CHAR(7) NOT NULL,
+  version INT NOT NULL DEFAULT 1,
+  UNIQUE KEY uq_name (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- the four grid positions of a box, each with its own conditions
