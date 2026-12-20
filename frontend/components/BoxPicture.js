@@ -4,7 +4,7 @@
 // the notch. This module only says what is in the box; nothing is drawn here.
 //
 // `box`: { number, colour ("#RRGGBB" or null = grey), sample_name, grids: [{ position, clipped, note }] }.
-// A position with "not said" is shown empty. Needs MFF-core 0.1.428.
+// A position with "not said" is shown empty. Needs MFF-core 0.1.429.
 import React from 'react';
 
 // what core's drawing is given (one place to change if core's names differ)
@@ -17,7 +17,7 @@ export function diagramProps(box) {
 
 function BoxPicture({ coreApi, box, small }) {
   const Diagram = coreApi.ui.GridBoxDiagram;
-  if (!Diagram) return <div className="mff-hint">The picture of the box needs MFF-core 0.1.428.</div>;
+  if (!Diagram) return <div className="mff-hint">The picture of the box needs MFF-core 0.1.429.</div>;
   return <Diagram {...diagramProps(box)} size={small ? 'small' : 'normal'} />;
 }
 
