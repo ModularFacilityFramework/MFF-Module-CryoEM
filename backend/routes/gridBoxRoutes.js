@@ -257,9 +257,14 @@ module.exports = function buildGridBoxRouter(coreApi) {
     const by = (await namesOf(coreApi))(req.user.id) || req.user.username || `user ${req.user.id}`;
     await conn.beginTransaction();
     try {
-      await conn.query(
+      const made = await conn.query(
         'INSERT INTO cryoem_grid_box_clearings (box_id, box_number, snapshot, cleared_by, cleared_by_name) VALUES (?, ?, ?, ?, ?)',
         [existing.id, existing.number, JSON.stringify({ ...was, grid_type: model.gridTypeText(was), device_label: model.DEVICE_LABELS[was.device] || '' }), req.user.id, by]
+      );
+      // the experiments that have used this box so far keep reading it as it was now (this record)
+      await conn.query(
+        'UPDATE cryoem_experiment_line_boxes SET frozen_clearing_id = ? WHERE box_id = ? AND frozen_clearing_id IS NULL',
+        [Number(made.insertId), existing.id]
       );
       // the box is as a new one is, except for its number or name, kind, colour, people and notes
       await conn.query(

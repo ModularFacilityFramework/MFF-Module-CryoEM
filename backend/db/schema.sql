@@ -1005,6 +1005,9 @@ CREATE TABLE IF NOT EXISTS cryoem_experiment_line_boxes (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   line_id BIGINT NOT NULL,
   box_id BIGINT NOT NULL,
+  -- set when the box is cleared: the sample of this line read the box as it was then (that clearing's
+  -- record, cryoem_grid_box_clearings), never the emptied box. NULL: the box as it is now.
+  frozen_clearing_id BIGINT NULL,
   UNIQUE KEY uq_line_box (line_id, box_id),
   KEY idx_box (box_id),
   FOREIGN KEY (line_id) REFERENCES cryoem_experiment_lines(id) ON DELETE CASCADE,

@@ -12,7 +12,7 @@ const GRID_KEYS = ['grid_type', 'glow_discharge', 'device', 'blot_time', 'blot_f
 // -> line id => [box record], for the lines of one experiment
 async function boxesOfLines(conn, experimentId) {
   const links = await conn.query(
-    `SELECT lb.line_id, b.* FROM cryoem_experiment_line_boxes lb
+    `SELECT lb.line_id, lb.frozen_clearing_id, b.* FROM cryoem_experiment_line_boxes lb
        JOIN cryoem_experiment_lines l ON l.id = lb.line_id
        JOIN cryoem_grid_boxes b ON b.id = lb.box_id
       WHERE l.experiment_id = ? ORDER BY b.number, b.id`,
@@ -23,9 +23,20 @@ async function boxesOfLines(conn, experimentId) {
     ? await conn.query(`SELECT * FROM cryoem_grid_box_grids WHERE box_id IN (${ids.map(() => '?').join(', ')})`, ids)
     : [];
   const colours = await conn.query('SELECT id, colour FROM cryoem_grid_box_colours');
+  // a box cleared after the line used it is read as it was at that clearing (its record), not as the emptied box
+  const frozenIds = [...new Set(links.map(r => r.frozen_clearing_id).filter(v => v !== null && v !== undefined).map(Number))];
+  const frozen = new Map();
+  if (frozenIds.length) {
+    const rows = await conn.query(`SELECT id, snapshot FROM cryoem_grid_box_clearings WHERE id IN (${frozenIds.map(() => '?').join(', ')})`, frozenIds);
+    for (const r of rows) {
+      try { frozen.set(Number(r.id), JSON.parse(r.snapshot)); } catch (err) { console.warn(`[cryoem] clearing ${r.id} not read: ${err.message}`); }
+    }
+  }
   const by = new Map();
   for (const row of links) {
-    const box = gridModel.boxRecord(row, grids.filter(g => Number(g.box_id) === Number(row.id)));
+    const kept = row.frozen_clearing_id === null || row.frozen_clearing_id === undefined ? null : frozen.get(Number(row.frozen_clearing_id));
+    const live = gridModel.boxRecord(row, grids.filter(g => Number(g.box_id) === Number(row.id)));
+    const box = kept ? { ...kept, id: live.id, archived: live.archived, colour_id: live.colour_id, box_type: live.box_type } : live;
     const own = colours.find(c => Number(c.id) === box.colour_id);
     box.colour = own ? own.colour : null;
     if (!by.has(Number(row.line_id))) by.set(Number(row.line_id), []);
@@ -88,8 +99,14 @@ function addBoxRoutes(router, { manage, view, handle, oneRow, touch, sendExperim
       const found = await conn.query(`SELECT id FROM cryoem_grid_boxes WHERE id IN (${ids.map(() => '?').join(', ')})`, ids);
       if (found.length !== ids.length) return res.status(400).json({ error: 'One of these grid boxes is not there any more.' });
     }
+    // a box the line already had keeps what it read at a clearing; a box put on now is read as it is now
+    const before = new Map((await conn.query('SELECT box_id, frozen_clearing_id FROM cryoem_experiment_line_boxes WHERE line_id = ?', [line.id]))
+      .map(r => [Number(r.box_id), r.frozen_clearing_id]));
     await conn.query('DELETE FROM cryoem_experiment_line_boxes WHERE line_id = ?', [line.id]);
-    for (const id of ids) await conn.query('INSERT INTO cryoem_experiment_line_boxes (line_id, box_id) VALUES (?, ?)', [line.id, id]);
+    for (const id of ids) {
+      await conn.query('INSERT INTO cryoem_experiment_line_boxes (line_id, box_id, frozen_clearing_id) VALUES (?, ?, ?)',
+        [line.id, id, before.has(id) && before.get(id) !== undefined ? before.get(id) : null]);
+    }
     await conn.query('UPDATE cryoem_experiment_lines SET version = version + 1 WHERE id = ?', [line.id]);
     await touch(conn, line.experiment_id);
     return sendExperiment(req, res, conn, line.experiment_id);
