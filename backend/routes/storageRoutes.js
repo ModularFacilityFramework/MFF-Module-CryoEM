@@ -219,14 +219,9 @@ module.exports = function buildStorageRouter(coreApi) {
   router.post('/storage/pucks/:id/clear', write, handle('clear the puck', async (req, res, conn) => {
     if (!ID.test(String(req.params.id))) return res.status(400).json({ error: 'That puck is not there.' });
     const id = Number(req.params.id);
-    // the puck is read from the same Lab listing the page itself shows (the one read of Lab that is known to answer)
-    const read = await lab(req, 'GET', '/external/cryoem-storage');
+    const read = await lab(req, 'GET', `/external/cryoem-pucks/${id}`);
     if (!read.ok) return refused(res, read, 'the puck could be read');
-    const listing = read.data || {};
-    const every = [...(Array.isArray(listing.loose) ? listing.loose : [])];
-    for (const shelf of Array.isArray(listing.shelves) ? listing.shelves : []) for (const slot of shelf.slots || []) if (slot.puck) every.push(slot.puck);
-    const puck = every.find(p => p && Number(p.id) === id);
-    if (!puck) return res.status(404).json({ error: 'That puck is not there any more.' });
+    const puck = read.data || {};
     const filled = (Array.isArray(puck.positions) ? puck.positions : []).filter(w => w && ID.test(String(w.boxId)));
     let version = puck.version === undefined ? null : puck.version;
     const removed = [];
