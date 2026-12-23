@@ -28,8 +28,10 @@ const GREY = '#9AA0A6';
 const HEADS = [['type', 'Type'], ['number', 'Box'], ['user', 'User'], ['group', 'Group'], ['sample', 'Sample'], ['grid', 'Grid'],
   ['device', 'Device'], ['storage', 'Stored in'], ['experiments', 'Experiments']];
 
-function GridBoxesTab({ coreApi, canManage }) {
-  const [draft, setDraft] = coreApi.usePageState('cryoem.gridboxes.draft', null, isBoxDraft);
+// `embedded` is the Storage tab's use of this window: no list and no toolbar, only the box window, opened
+// for the box in `openRequest` ({ id }) and reporting back with onOpened() and onChanged() (a save, a clear, a delete)
+function GridBoxesTab({ coreApi, canManage, embedded = false, openRequest = null, onOpened, onChanged }) {
+  const [draft, setDraft] = coreApi.usePageState(embedded ? 'cryoem.storage.boxdraft' : 'cryoem.gridboxes.draft', null, isBoxDraft);
   const [showArchived, setShowArchived] = coreApi.usePageState('cryoem.gridboxes.archived', false, v => typeof v === 'boolean');
   const [data, setData] = useState(null);
   const [samples, setSamples] = useState([]);
@@ -49,6 +51,19 @@ function GridBoxesTab({ coreApi, canManage }) {
   useEffect(() => {
     coreApi.api.get('/cryoem/gridboxes/sample-choices').then(res => setSamples(res.data)).catch(() => setSamples([]));
   }, [coreApi.api]);
+
+  // the Storage tab asks for a box's window: read the boxes again so that the window opens on the saved box
+  useEffect(() => {
+    if (!embedded || !openRequest) return;
+    coreApi.api.get('/cryoem/gridboxes')
+      .then(res => {
+        setData(res.data); setError('');
+        const box = res.data.boxes.find(b => b.id === openRequest.id);
+        if (box) { setFormError(''); setDraft(boxDraft(box)); } else setError('That grid box is not there any more.');
+      })
+      .catch(err => setError(messageOf(err)))
+      .finally(() => { if (onOpened) onOpened(); });
+  }, [embedded, openRequest]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the clearings of the box in the window (who and when)
   const openId = draft && draft.id ? draft.id : null;
@@ -93,7 +108,7 @@ function GridBoxesTab({ coreApi, canManage }) {
   function save() {
     setBusy(true);
     const sent = draft.id ? coreApi.api.put(`/cryoem/gridboxes/${draft.id}`, draft) : coreApi.api.post('/cryoem/gridboxes', draft);
-    sent.then(res => { setData(res.data); setDraft(null); setFormError(''); })
+    sent.then(res => { setData(res.data); setDraft(null); setFormError(''); if (onChanged) onChanged(); })
       .catch(err => { setFormError(messageOf(err)); if (isStale(err)) load(); })
       .finally(() => setBusy(false));
   }
@@ -103,7 +118,7 @@ function GridBoxesTab({ coreApi, canManage }) {
     if (!window.confirm('Delete this grid box for good? It is taken out of every experiment that has it, and cannot be brought back.')) return;
     setBusy(true);
     coreApi.api.delete(`/cryoem/gridboxes/${draft.id}`)
-      .then(() => { setDraft(null); setFormError(''); return load(); })
+      .then(() => { setDraft(null); setFormError(''); if (onChanged) onChanged(); return load(); })
       .catch(err => setFormError(messageOf(err)))
       .finally(() => setBusy(false));
   }
@@ -112,7 +127,7 @@ function GridBoxesTab({ coreApi, canManage }) {
   function clearBox(id, done) {
     setBusy(true);
     coreApi.api.post(`/cryoem/gridboxes/${id}/clear`)
-      .then(res => { setData(res.data); setError(''); if (done) done(); })
+      .then(res => { setData(res.data); setError(''); if (onChanged) onChanged(); if (done) done(); })
       .catch(err => { const m = messageOf(err); if (done) setFormError(m); else setError(m); })
       .finally(() => setBusy(false));
   }
@@ -148,6 +163,8 @@ function GridBoxesTab({ coreApi, canManage }) {
   return (
     <div>
       {error && <div className="mff-error" role="alert">{error}</div>}
+      {!embedded && (
+        <>
       <div className="mff-toolbar">
         {canManage && <button type="button" className="mff-btn mff-btn-primary" onClick={addBox}>+ Add grid box</button>}
         <coreApi.ui.SearchBox search={search} placeholder="Search box, person, sample…" />
@@ -201,6 +218,8 @@ function GridBoxesTab({ coreApi, canManage }) {
             </div>
           ))}
         </div>
+      )}
+        </>
       )}
       {draft && (() => {
         const readOnly = !canManage || (draft.id && current && !current.can_change);

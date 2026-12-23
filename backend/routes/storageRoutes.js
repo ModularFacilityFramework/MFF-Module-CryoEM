@@ -88,6 +88,7 @@ module.exports = function buildStorageRouter(coreApi) {
         const own = boxes.get(Number(w.boxId));
         return {
           position: Number(w.position), box_id: w.boxId === null || w.boxId === undefined ? null : Number(w.boxId),
+          own: !!own,
           number: own ? own.number : (w.boxNumber || ''), box_type: own ? own.box_type : 'standard', sample_name: own ? own.sample_name : '',
           colour: own ? own.colour : null, clipped: own ? own.clipped : [], unclipped: own ? own.unclipped : []
         };

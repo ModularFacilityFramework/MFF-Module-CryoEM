@@ -15,6 +15,7 @@
 // Page state, per user: the selected puck and the open window with what is typed.
 import React, { useCallback, useEffect, useState } from 'react';
 import BoxPicture from './BoxPicture';
+import GridBoxesTab from './GridBoxesTab';
 import { isStale, messageOf } from '../experimentFormat';
 
 const isSelected = v => v === null || (typeof v === 'object' && (Number.isInteger(v.puckId) || (Number.isInteger(v.shelfId) && Number.isInteger(v.slot))));
@@ -70,6 +71,7 @@ function StorageTab({ coreApi, canManage }) {
   const [draft, setDraft] = coreApi.usePageState('cryoem.storage.draft', null, isDraft);
   const [shelfDraft, setShelfDraft] = coreApi.usePageState('cryoem.storage.shelfDraft', null, isShelfDraft);
   const [boxes, setBoxes] = useState([]);
+  const [boxRequest, setBoxRequest] = useState(null);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
@@ -81,9 +83,12 @@ function StorageTab({ coreApi, canManage }) {
     .then(res => { setData(res.data); setError(''); })
     .catch(err => setError(messageOf(err))), [coreApi.api]);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => {
-    coreApi.api.get('/cryoem/storage/box-choices').then(res => setBoxes(res.data)).catch(() => setBoxes([]));
-  }, [coreApi.api]);
+  const loadBoxes = useCallback(() => coreApi.api.get('/cryoem/storage/box-choices').then(res => setBoxes(res.data)).catch(() => setBoxes([])), [coreApi.api]);
+  useEffect(() => { loadBoxes(); }, [loadBoxes]);
+  // a box was saved, cleared or deleted in its window: read the Storage view again, the selected puck and place stay
+  const boxChanged = () => { load(); loadBoxes(); };
+  // Clear a box from here: at once, as on the Grid boxes tab
+  const clearBox = id => coreApi.api.post(`/cryoem/gridboxes/${id}/clear`).then(boxChanged).catch(err => setError(messageOf(err)));
 
   if (!data) return error ? <div className="mff-error" role="alert">{error}</div> : <div className="mff-hint">Loading…</div>;
   if (!PuckDiagram || !coreApi.ui.DragItem || !coreApi.ui.DropZone) return <div className="mff-hint">The Storage tab needs MFF-core 0.1.436.</div>;
@@ -291,15 +296,17 @@ function StorageTab({ coreApi, canManage }) {
                   <div>
                     <PuckDiagram kind={puck.kind} positions={wellsOf(puck, canManage)} selected={well} onSelect={setWell} size={340}
                       dropAccept={canManage ? BOX_DRAG : undefined} onDropWell={(n, item) => dropOnWell(puck, n, item)} />
-                    <WellInfo coreApi={coreApi} puck={puck} well={well} />
+                    <WellInfo coreApi={coreApi} puck={puck} well={well} onEdit={id => setBoxRequest({ id })} onClear={clearBox} />
                   </div>
-                  {canManage && <BoxPool coreApi={coreApi} boxes={pool} onDropOut={item => dropOnPool(puck, item)} />}
+                  {canManage && <BoxPool coreApi={coreApi} boxes={pool} onDropOut={item => dropOnPool(puck, item)} onEdit={id => setBoxRequest({ id })} onClear={clearBox} />}
                 </div>
               </>
             ) : <div className="mff-empty">{selected.slot ? `Slot ${selected.slot} is empty.` : 'That puck is not there any more.'}</div>}
           </div>
         )}
       </div>
+      {/* the box window of the Grid boxes tab, opened from here for one box */}
+      <GridBoxesTab coreApi={coreApi} canManage={canManage} embedded openRequest={boxRequest} onOpened={() => setBoxRequest(null)} onChanged={boxChanged} />
       {shelfDraft && (
         <coreApi.ui.Dialog title={shelfDraft.id ? 'Edit shelf' : 'Add shelf'} width={460} onClose={closeAll}
           actions={[
@@ -348,7 +355,7 @@ function StorageTab({ coreApi, canManage }) {
 
 // the grid boxes that are in no puck well, each drawn small with its number and protein; drag one onto a
 // well of the puck, or drop a box from a well here to take it out
-function BoxPool({ coreApi, boxes, onDropOut }) {
+function BoxPool({ coreApi, boxes, onDropOut, onEdit, onClear }) {
   const { DragItem, DropZone, SearchBox } = coreApi.ui;
   const search = coreApi.useSearchedRows(boxes, { rememberAs: 'cryoem.storage.pool', text: b => [b.number, b.sample_name].join(' ') });
   return (
@@ -368,6 +375,7 @@ function BoxPool({ coreApi, boxes, onDropOut }) {
               <BoxPicture coreApi={coreApi} small box={{ number: b.number, box_type: b.box_type, colour: b.colour, sample_name: b.sample_name,
                 grids: [1, 2, 3, 4].map(p => ({ position: p, clipped: b.clipped.includes(p) ? true : (b.unclipped.includes(p) ? false : null), note: '' })) }} />
             </div>
+            <BoxButtons id={b.id} onEdit={onEdit} onClear={onClear} />
           </DragItem>
         ))}
       </div>
@@ -387,8 +395,18 @@ function BoxLines({ number, sample }) {
   );
 }
 
+// Edit (the box window with the grids) and Clear, on a box wherever it is shown in Storage
+function BoxButtons({ id, onEdit, onClear }) {
+  return (
+    <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
+      <button type="button" className="mff-btn mff-btn-small" onClick={() => onEdit(id)}>Edit</button>
+      <button type="button" className="mff-btn mff-btn-small" onClick={() => onClear(id)}>Clear</button>
+    </div>
+  );
+}
+
 // what is in the chosen well, or the list of the puck's grid boxes
-function WellInfo({ coreApi, puck, well }) {
+function WellInfo({ coreApi, puck, well, onEdit, onClear }) {
   const filled = (puck.positions || []).filter(w => w.box_id !== null || w.number);
   const shown = well === null ? filled : filled.filter(w => w.position === well);
   if (!shown.length) return <div className="mff-hint">{well === null ? 'No grid boxes in this puck.' : `Place ${well} is empty.`}</div>;
@@ -397,8 +415,14 @@ function WellInfo({ coreApi, puck, well }) {
       {shown.map(w => (
         <div key={w.position} style={{ width: '190px' }}>
           <BoxLines number={`Place ${w.position}: ${w.number}`} sample={w.sample_name} />
-          <BoxPicture coreApi={coreApi} small box={{ number: w.number, box_type: w.box_type, colour: w.colour, sample_name: w.sample_name,
-            grids: [1, 2, 3, 4].map(p => ({ position: p, clipped: w.clipped.includes(p) ? true : (w.unclipped.includes(p) ? false : null), note: '' })) }} />
+          {/* clicking the drawing opens the box window, where the grids are edited */}
+          <div role={w.own ? 'button' : undefined} tabIndex={w.own ? 0 : undefined} title={w.own ? 'Open this grid box' : undefined}
+            style={{ cursor: w.own ? 'pointer' : 'default' }} onClick={() => w.own && onEdit(w.box_id)}
+            onKeyDown={e => { if (w.own && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onEdit(w.box_id); } }}>
+            <BoxPicture coreApi={coreApi} small box={{ number: w.number, box_type: w.box_type, colour: w.colour, sample_name: w.sample_name,
+              grids: [1, 2, 3, 4].map(p => ({ position: p, clipped: w.clipped.includes(p) ? true : (w.unclipped.includes(p) ? false : null), note: '' })) }} />
+          </div>
+          {w.own && <BoxButtons id={w.box_id} onEdit={onEdit} onClear={onClear} />}
         </div>
       ))}
     </div>
