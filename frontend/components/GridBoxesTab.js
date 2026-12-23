@@ -170,8 +170,10 @@ function GridBoxesTab({ coreApi, canManage }) {
       )}
       {draft && (() => {
         const readOnly = !canManage || (draft.id && current && !current.can_change);
+        // Add holds the box's own fields only; its grids, grid type, glow discharge and freezing device are in Edit
+        const adding = !draft.id;
         return (
-          <coreApi.ui.Dialog title={draft.id ? `${typeWord(draft)} ${draft.number}` : 'Add grid box'} width={1100} onClose={cancel}
+          <coreApi.ui.Dialog title={draft.id ? `${typeWord(draft)} ${draft.number}` : 'Add grid box'} width={adding ? 640 : 1100} onClose={cancel}
             actions={[
               ...(draft.id && !readOnly ? [<button key="delete" type="button" className="mff-btn mff-btn-danger" disabled={busy} onClick={remove}>Delete</button>] : []),
               ...(current && current.version !== draft.version
@@ -203,16 +205,18 @@ function GridBoxesTab({ coreApi, canManage }) {
                 ), 'colour')}
                 {field('User', <UserPicker mode="single" value={draft.user_id} onChange={id => change({ user_id: id })} placeholder="Choose the user" />)}
                 {field('Group', <GroupPicker value={draft.group_id} onChange={id => change({ group_id: id })} />)}
-                {field('Sample', (
+                {!adding && field('Sample', (
                   <select className="mff-input mff-input-block" value={draft.sample_id || ''} onChange={e => change({ sample_id: e.target.value ? Number(e.target.value) : null })}>
                     <option value="">No sample chosen</option>
                     {draft.sample_id && !samples.some(s => s.id === draft.sample_id) && <option value={draft.sample_id}>{current ? current.sample_name : 'Sample'}</option>}
                     {samples.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                   </select>
                 ), 'sample')}
-                {field('Stored in', <div className="mff-hint">{current && current.storage ? storageText(current) : 'Not in a puck. The puck and position are set in Lab.'}</div>, 'storage')}
+                {!adding && field('Stored in', <div className="mff-hint">{current && current.storage ? storageText(current) : 'Not in a puck. The puck and position are set in Lab.'}</div>, 'storage')}
               </div>
 
+              {!adding && (
+                <>
               <h4 className="mff-box-title">Grid type</h4>
               <div className="mff-form-grid">
                 {field('Hole size (µm)', pick('hole_size', HOLE_SIZES))}
@@ -319,6 +323,8 @@ function GridBoxesTab({ coreApi, canManage }) {
                 grids: draft.grids
               }} />
               </div>
+                </>
+              )}
 
               <div className="mff-field">
                 <label className="mff-label" htmlFor="gridbox-notes">Notes</label>
