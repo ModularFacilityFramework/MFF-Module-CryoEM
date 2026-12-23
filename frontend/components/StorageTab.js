@@ -130,10 +130,10 @@ function StorageTab({ coreApi, canManage }) {
   const openWell = (target, position) => {
     const at = (target.positions || []).find(w => w.position === position);
     setFormError('');
-    setWellDraft({ puck_id: target.id, number: target.number, position, box_id: at && at.box_id !== null ? at.box_id : null, had: at && at.box_id !== null ? at.box_id : null });
+    setWellDraft({ puck_id: target.id, number: target.number, position, version: target.version === undefined ? null : target.version, box_id: at && at.box_id !== null ? at.box_id : null, had: at && at.box_id !== null ? at.box_id : null });
   };
   const saveWell = () => run(async () => {
-    await coreApi.api.put(`/cryoem/storage/pucks/${wellDraft.puck_id}/wells/${wellDraft.position}`, { box_id: wellDraft.box_id });
+    await coreApi.api.put(`/cryoem/storage/pucks/${wellDraft.puck_id}/wells/${wellDraft.position}`, { box_id: wellDraft.box_id, version: wellDraft.version });
   }, setWellDraft);
 
   const saveShelf = () => run(async () => {

@@ -83,6 +83,7 @@ module.exports = function buildStorageRouter(coreApi) {
       id: puck.id, number: numberOf(puck), kind: puck.kind || 'mitegen-gen2-cryoem',
       // Lab's status of the puck: "in_use" is a puck that is checked out, which cannot be put in a slot
       status: String(puck.status || ''), checked_out: puck.status === 'in_use',
+      version: puck.version === undefined ? null : puck.version,
       positions: wellsOf(puck).map(w => {
         const own = boxes.get(Number(w.boxId));
         return {
@@ -172,11 +173,14 @@ module.exports = function buildStorageRouter(coreApi) {
     if (boxId !== null && !(await conn.query('SELECT id FROM cryoem_grid_boxes WHERE id = ?', [boxId])).length) {
       return res.status(400).json({ error: 'That grid box is not there any more.' });
     }
-    const answer = await lab(req, 'PUT', `/external/cryoem-pucks/${Number(req.params.id)}/wells/${Number(req.params.position)}`, {
-      body: { boxId: boxId === null ? null : Number(boxId) }
+    // the puck's version as the page read it: Lab refuses (409, "changed") when the puck was changed since
+    const version = body.version === null || body.version === undefined || body.version === '' ? undefined : body.version;
+    const answer = await lab(req, 'PUT', `/external/cryoem-pucks/${Number(req.params.id)}/positions/${Number(req.params.position)}`, {
+      body: { boxId: boxId === null ? null : Number(boxId), ...(version === undefined ? {} : { version }) }
     });
     if (!answer.ok) return refused(res, answer, 'the grid box could be put in the well');
-    return res.json(await shelvesOf(conn, answer.data));
+    // Lab answers with the puck only; the page reads the whole list again
+    return res.json({ saved: true });
   }));
 
   return router;
