@@ -156,5 +156,28 @@ module.exports = function buildStorageRouter(coreApi) {
     return res.json(await shelvesOf(conn, answer.data));
   }));
 
+  // the grid boxes that can be put in a well: not archived (those already in a well too; the page marks them)
+  router.get('/storage/box-choices', view, handle('list the grid boxes', async (req, res, conn) => {
+    const rows = await conn.query('SELECT id, number, sample_name FROM cryoem_grid_boxes WHERE archived = 0 ORDER BY id DESC LIMIT 5000');
+    res.json(rows.map(r => ({ id: Number(r.id), number: r.number, sample_name: r.sample_name || '' })));
+  }));
+
+  // a grid box into a well of a puck, or the well emptied (box_id null); Lab says when it cannot
+  router.put('/storage/pucks/:id/wells/:position', write, handle('save the well', async (req, res, conn) => {
+    const body = req.body || {};
+    const boxId = body.box_id === null || body.box_id === undefined || body.box_id === '' ? null : body.box_id;
+    if (!ID.test(String(req.params.id)) || !ID.test(String(req.params.position)) || (boxId !== null && !ID.test(String(boxId)))) {
+      return res.status(400).json({ error: 'Choose the well and the grid box from the lists.' });
+    }
+    if (boxId !== null && !(await conn.query('SELECT id FROM cryoem_grid_boxes WHERE id = ?', [boxId])).length) {
+      return res.status(400).json({ error: 'That grid box is not there any more.' });
+    }
+    const answer = await lab(req, 'PUT', `/external/cryoem-pucks/${Number(req.params.id)}/wells/${Number(req.params.position)}`, {
+      body: { boxId: boxId === null ? null : Number(boxId) }
+    });
+    if (!answer.ok) return refused(res, answer, 'the grid box could be put in the well');
+    return res.json(await shelvesOf(conn, answer.data));
+  }));
+
   return router;
 };

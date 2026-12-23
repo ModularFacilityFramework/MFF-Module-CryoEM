@@ -5,7 +5,8 @@
 // and out of the shelf back to "no slot"; a drop saves at once. A checked-out
 // puck (Lab status in_use) cannot be put in a slot. Lab keeps the pucks, the
 // shelves and the wells (this module only asks it); clicking a puck shows the
-// grid boxes in its wells. Editing a slot or a shelf opens a window.
+// grid boxes in its wells; a click on a well opens a window to put a grid box in it
+// or take it out (Lab keeps that record). Editing a slot or a shelf opens a window.
 //
 // The drag and the drops are core's DragItem and DropZone (MFF-core 0.1.433); the side view needs 0.1.435.
 //
@@ -16,6 +17,7 @@ import { isStale, messageOf } from '../experimentFormat';
 
 const isSelected = v => v === null || (typeof v === 'object' && (Number.isInteger(v.puckId) || (Number.isInteger(v.shelfId) && Number.isInteger(v.slot))));
 const isDraft = v => v === null || (typeof v === 'object' && Number.isInteger(v.shelf_id) && Number.isInteger(v.slot));
+const isWellDraft = v => v === null || (typeof v === 'object' && Number.isInteger(v.puck_id) && Number.isInteger(v.position));
 const isShelfDraft = v => v === null || (typeof v === 'object' && typeof v.name === 'string' && typeof v.slots === 'string');
 
 const rowStyle = selected => ({
@@ -61,6 +63,8 @@ function StorageTab({ coreApi, canManage }) {
   const [selected, setSelected] = coreApi.usePageState('cryoem.storage.selected', null, isSelected);
   const [draft, setDraft] = coreApi.usePageState('cryoem.storage.draft', null, isDraft);
   const [shelfDraft, setShelfDraft] = coreApi.usePageState('cryoem.storage.shelfDraft', null, isShelfDraft);
+  const [wellDraft, setWellDraft] = coreApi.usePageState('cryoem.storage.wellDraft', null, isWellDraft);
+  const [boxes, setBoxes] = useState([]);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
@@ -72,6 +76,9 @@ function StorageTab({ coreApi, canManage }) {
     .then(res => { setData(res.data); setError(''); })
     .catch(err => setError(messageOf(err))), [coreApi.api]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    coreApi.api.get('/cryoem/storage/box-choices').then(res => setBoxes(res.data)).catch(() => setBoxes([]));
+  }, [coreApi.api]);
 
   if (!data) return error ? <div className="mff-error" role="alert">{error}</div> : <div className="mff-hint">Loading…</div>;
   if (!PuckDiagram || !coreApi.ui.DragItem || !coreApi.ui.DropZone) return <div className="mff-hint">The Storage tab needs MFF-core 0.1.435.</div>;
@@ -84,7 +91,7 @@ function StorageTab({ coreApi, canManage }) {
   const puck = chosenSlot ? chosenSlot.puck : (selected && selected.puckId !== undefined ? loose.find(p => p.id === selected.puckId) || null : null);
   const showing = !!(chosenSlot || (selected && selected.puckId !== undefined));
   const select = value => { setSelected(value); setWell(null); };
-  const closeAll = () => { setDraft(null); setShelfDraft(null); setFormError(''); };
+  const closeAll = () => { setDraft(null); setShelfDraft(null); setWellDraft(null); setFormError(''); };
   const change = patch => setDraft({ ...draft, ...patch });
   const open = (shelf, slot) => {
     setFormError('');
@@ -114,6 +121,20 @@ function StorageTab({ coreApi, canManage }) {
       await coreApi.api.put('/cryoem/storage/slots', { shelf_id: draft.shelf_id, slot: draft.slot, puck_id: draft.puck_id });
     }
   }, setDraft);
+
+  // every box that Lab says is in a well: id -> where
+  const placed = new Map();
+  for (const p of [...loose, ...shelves.flatMap(sh => sh.slots).map(sl => sl.puck).filter(Boolean)]) {
+    for (const w of p.positions || []) if (w.box_id !== null) placed.set(w.box_id, { puck: p.number, position: w.position, puck_id: p.id });
+  }
+  const openWell = (target, position) => {
+    const at = (target.positions || []).find(w => w.position === position);
+    setFormError('');
+    setWellDraft({ puck_id: target.id, number: target.number, position, box_id: at && at.box_id !== null ? at.box_id : null, had: at && at.box_id !== null ? at.box_id : null });
+  };
+  const saveWell = () => run(async () => {
+    await coreApi.api.put(`/cryoem/storage/pucks/${wellDraft.puck_id}/wells/${wellDraft.position}`, { box_id: wellDraft.box_id });
+  }, setWellDraft);
 
   const saveShelf = () => run(async () => {
     const body = { name: shelfDraft.name, slots: Number(shelfDraft.slots) };
@@ -226,7 +247,7 @@ function StorageTab({ coreApi, canManage }) {
             {puck ? (
               <>
                 <h4 className="mff-box-title">Puck {puck.number}</h4>
-                <PuckDiagram kind={puck.kind} positions={wellsOf(puck)} selected={well} onSelect={setWell} size={340} />
+                <PuckDiagram kind={puck.kind} positions={wellsOf(puck)} selected={well} onSelect={n => { setWell(n); if (canManage) openWell(puck, n); }} size={340} />
                 <WellInfo coreApi={coreApi} puck={puck} well={well} />
               </>
             ) : <div className="mff-empty">{selected.slot ? `Slot ${selected.slot} is empty.` : 'That puck is not there any more.'}</div>}
@@ -252,6 +273,29 @@ function StorageTab({ coreApi, canManage }) {
             </label>
             <input id="storage-shelf-slots" className="mff-input" type="number" min="1" max="200" step="1" value={shelfDraft.slots}
               onChange={e => setShelfDraft({ ...shelfDraft, slots: e.target.value })} />
+          </div>
+          {formError && <div className="mff-error" role="alert">{formError}</div>}
+        </coreApi.ui.Dialog>
+      )}
+      {wellDraft && (
+        <coreApi.ui.Dialog title={`Puck ${wellDraft.number}, place ${wellDraft.position}`} width={520} onClose={closeAll}
+          actions={[
+            <button key="cancel" type="button" className="mff-btn" onClick={closeAll}>Cancel</button>,
+            <button key="save" type="button" className="mff-btn mff-btn-primary" disabled={busy || wellDraft.box_id === wellDraft.had} onClick={saveWell}>Save</button>
+          ]}>
+          <div className="mff-field">
+            <label className="mff-label" htmlFor="storage-well-box">
+              <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="well">Grid box in this place</coreApi.ui.HelpTip>
+            </label>
+            <select id="storage-well-box" className="mff-input mff-input-block" value={wellDraft.box_id === null ? '' : wellDraft.box_id}
+              onChange={e => setWellDraft({ ...wellDraft, box_id: e.target.value === '' ? null : Number(e.target.value) })}>
+              <option value="">Empty</option>
+              {boxes.map(b => {
+                const where = placed.get(b.id);
+                const mark = where && !(where.puck_id === wellDraft.puck_id && where.position === wellDraft.position) ? ` (in puck ${where.puck}, place ${where.position})` : '';
+                return <option key={b.id} value={b.id}>{[b.number, b.sample_name].filter(Boolean).join(' · ')}{mark}</option>;
+              })}
+            </select>
           </div>
           {formError && <div className="mff-error" role="alert">{formError}</div>}
         </coreApi.ui.Dialog>
