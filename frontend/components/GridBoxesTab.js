@@ -72,6 +72,12 @@ function GridBoxesTab({ coreApi, canManage }) {
   const changeDevice = patch => setDraft({ ...draft, device_settings: { ...draft.device_settings, ...patch } });
   const changeGrid = (position, patch) => setDraft({ ...draft, grids: draft.grids.map(g => (g.position === position ? { ...g, ...patch } : g)) });
   const cancel = () => { setDraft(null); setFormError(''); };
+  // Add: when something was searched for and no box matches, the search text is the new box's number (its name for a 4 clipped box)
+  const addBox = () => {
+    setFormError('');
+    const typed = String(search.query || '').trim().slice(0, 40);
+    setDraft({ ...newBox(defaults, me), number: typed && !search.rows.length ? typed : '' });
+  };
   const edit = box => { setFormError(''); setDraft(boxDraft(box)); };
   const current = draft && draft.id ? all.find(b => b.id === draft.id) : null;
 
@@ -143,7 +149,7 @@ function GridBoxesTab({ coreApi, canManage }) {
     <div>
       {error && <div className="mff-error" role="alert">{error}</div>}
       <div className="mff-toolbar">
-        {canManage && <button type="button" className="mff-btn mff-btn-primary" onClick={() => { setFormError(''); setDraft(newBox(defaults, me)); }}>+ Add grid box</button>}
+        {canManage && <button type="button" className="mff-btn mff-btn-primary" onClick={addBox}>+ Add grid box</button>}
         <coreApi.ui.SearchBox search={search} placeholder="Search box, person, sample…" />
         <label className="mff-label" htmlFor="gridbox-sort" style={{ margin: 0 }}>
           <coreApi.ui.HelpTip module="cryoem" tab="gridboxes" tipKey="sortby">Sort by</coreApi.ui.HelpTip>
