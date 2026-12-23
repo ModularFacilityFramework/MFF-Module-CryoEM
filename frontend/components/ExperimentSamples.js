@@ -183,7 +183,7 @@ function ExperimentSamples({ coreApi, data, experiments, canManage, onChanged, o
         )}
         {line.boxes.length > 0 && (
           <div className="mff-toolbar" style={{ alignItems: 'flex-start' }}>
-            {line.boxes.map(b => <div key={b.id}><strong>Box {b.number}</strong><BoxPicture coreApi={coreApi} box={b} /></div>)}
+            {line.boxes.map(b => <div key={b.id}><strong>{b.box_type === 'clipped4' ? '4 clipped' : 'Box'} {b.number}</strong><BoxPicture coreApi={coreApi} box={b} /></div>)}
           </div>
         )}
         {canManage && (

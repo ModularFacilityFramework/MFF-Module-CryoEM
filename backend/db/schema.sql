@@ -945,6 +945,8 @@ CREATE TABLE IF NOT EXISTS cryoem_grid_boxes (
   notes TEXT NULL,
   -- the real box's colour: a row of cryoem_grid_box_colours; NULL = no colour said (shown grey)
   colour_id BIGINT NULL,
+  -- 'standard' (the box with a number) or 'clipped4' (4 clipped grids, known by a name kept in `number`)
+  box_type VARCHAR(12) NOT NULL DEFAULT 'standard',
   archived TINYINT NOT NULL DEFAULT 0,
   version INT NOT NULL DEFAULT 1,
   owner_id BIGINT NOT NULL,

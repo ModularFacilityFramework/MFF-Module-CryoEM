@@ -10,10 +10,11 @@ import BoxPicture from './BoxPicture';
 import { isStale, messageOf } from '../experimentFormat';
 import {
   HOLE_SIZES, SPACINGS, MESHES, GRID_MAKES, METALS, POLARITIES, DEVICES, SIDES, BLOT_MODES, SURFACES,
-  newBox, boxDraft, isBoxDraft, storageText
+  BOX_TYPES, typeWord, newBox, boxDraft, isBoxDraft, storageText
 } from '../gridBoxFormat';
 
 const COLUMNS = {
+  type: { value: b => typeWord(b), type: 'text' },
   number: { value: b => b.number, type: 'text' },
   user: { value: b => b.user_name, type: 'text' },
   group: { value: b => b.group_name, type: 'text' },
@@ -24,7 +25,7 @@ const COLUMNS = {
   experiments: { value: b => b.experiments, type: 'number' }
 };
 const GREY = '#9AA0A6';
-const HEADS = [['number', 'Box'], ['user', 'User'], ['group', 'Group'], ['sample', 'Sample'], ['grid', 'Grid'],
+const HEADS = [['type', 'Type'], ['number', 'Box'], ['user', 'User'], ['group', 'Group'], ['sample', 'Sample'], ['grid', 'Grid'],
   ['device', 'Device'], ['storage', 'Stored in'], ['experiments', 'Experiments']];
 
 function GridBoxesTab({ coreApi, canManage }) {
@@ -50,7 +51,7 @@ function GridBoxesTab({ coreApi, canManage }) {
   const all = (data && data.boxes) || [];
   const shown = all.filter(b => showArchived || !b.archived);
   const search = coreApi.useSearchedRows(shown, { rememberAs: 'cryoem.gridboxes.search',
-    text: b => [b.number, b.user_name, b.group_name, b.sample_name, b.grid_type, b.device_label, storageText(b), b.notes].join(' ') });
+    text: b => [typeWord(b), b.number, b.user_name, b.group_name, b.sample_name, b.grid_type, b.device_label, storageText(b), b.notes].join(' ') });
   const table = coreApi.useSortedRows(search.rows, COLUMNS, { rememberAs: 'cryoem.gridboxes.list', defaultSort: null });
 
   if (!data) return error ? <div className="mff-error" role="alert">{error}</div> : <div className="mff-hint">Loading…</div>;
@@ -64,6 +65,11 @@ function GridBoxesTab({ coreApi, canManage }) {
   const cancel = () => { setDraft(null); setFormError(''); };
   const edit = box => { setFormError(''); setDraft(boxDraft(box)); };
   const current = draft && draft.id ? all.find(b => b.id === draft.id) : null;
+
+  // a 4 clipped box holds four clipped grids
+  function changeType(type) {
+    change({ box_type: type, grids: type === 'clipped4' ? draft.grids.map(g => ({ ...g, clipped: true })) : draft.grids });
+  }
 
   function chooseDevice(device) {
     change({ device, device_settings: device ? { ...defaults.device[device] } : {} });
@@ -138,6 +144,7 @@ function GridBoxesTab({ coreApi, canManage }) {
             <tbody>
               {table.rows.map(b => (
                 <tr key={b.id} className={b.archived ? 'mff-row-off' : undefined}>
+                  <td>{typeWord(b)}</td>
                   <td>
                     <span aria-hidden="true" title={b.colour_name || 'No colour'} style={{
                       display: 'inline-block', width: '12px', height: '12px', borderRadius: '3px', marginRight: '6px',
@@ -164,7 +171,7 @@ function GridBoxesTab({ coreApi, canManage }) {
       {draft && (() => {
         const readOnly = !canManage || (draft.id && current && !current.can_change);
         return (
-          <coreApi.ui.Dialog title={draft.id ? `Grid box ${draft.number}` : 'Add grid box'} width={1100} onClose={cancel}
+          <coreApi.ui.Dialog title={draft.id ? `${typeWord(draft)} ${draft.number}` : 'Add grid box'} width={1100} onClose={cancel}
             actions={[
               ...(draft.id && !readOnly ? [<button key="delete" type="button" className="mff-btn mff-btn-danger" disabled={busy} onClick={remove}>Delete</button>] : []),
               ...(current && current.version !== draft.version
@@ -175,7 +182,12 @@ function GridBoxesTab({ coreApi, canManage }) {
             <fieldset disabled={!!readOnly} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
               <h4 className="mff-box-title">Whose and what</h4>
               <div className="mff-form-grid">
-                {field('Grid box number', text('number'), 'number')}
+                {field('Kind of grid box', (
+                  <select className="mff-input mff-input-block" value={draft.box_type || 'standard'} onChange={e => changeType(e.target.value)}>
+                    {BOX_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                ), 'box_type')}
+                {field(draft.box_type === 'clipped4' ? 'Name of the grid box' : 'Grid box number', text('number'), draft.box_type === 'clipped4' ? 'name' : 'number')}
                 {field('Colour of the box', (
                   <div className="mff-toolbar" style={{ flexWrap: 'nowrap' }}>
                     <span aria-hidden="true" style={{
@@ -286,7 +298,7 @@ function GridBoxesTab({ coreApi, canManage }) {
                           onChange={e => changeGrid(g.position, { conditions: e.target.value })} /></td>
                         <td>
                           <select className="mff-input" value={g.clipped === null ? '' : g.clipped ? '1' : '0'} aria-label={`Clipped, position ${g.position}`}
-                            onChange={e => changeGrid(g.position, { clipped: e.target.value === '' ? null : e.target.value === '1' })}>
+                            disabled={draft.box_type === 'clipped4'} onChange={e => changeGrid(g.position, { clipped: e.target.value === '' ? null : e.target.value === '1' })}>
                             <option value="">Not said</option>
                             <option value="1">Clipped</option>
                             <option value="0">Unclipped</option>
@@ -301,6 +313,7 @@ function GridBoxesTab({ coreApi, canManage }) {
               </div>
               <BoxPicture coreApi={coreApi} box={{
                 number: draft.number,
+                box_type: draft.box_type,
                 colour: boxColour(draft.colour_id),
                 sample_name: (samples.find(s => s.id === draft.sample_id) || {}).name || (current ? current.sample_name : ''),
                 grids: draft.grids

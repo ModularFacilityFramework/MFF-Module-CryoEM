@@ -9,10 +9,12 @@ import React from 'react';
 
 // what core's drawing is given (one place to change if core's names differ)
 export function diagramProps(box) {
+  const four = box.box_type === 'clipped4';
   const grids = (box.grids || []).filter(g => g.clipped === true || g.clipped === false);
   const label = g => [box.sample_name, g.note].filter(Boolean).join(': ');
   const place = clipped => grids.filter(g => g.clipped === clipped).map(g => ({ position: Number(g.position), label: label(g) }));
-  return { boxNumber: box.number || '', colour: box.colour || null, clipped: place(true), unclipped: place(false) };
+  // a 4 clipped box has a name instead of a number and holds clipped grids only
+  return { boxNumber: box.number || '', colour: box.colour || null, clipped: place(true), unclipped: place(false), ...(four ? { kind: 'clipped4' } : {}) };
 }
 
 function BoxPicture({ coreApi, box, small }) {

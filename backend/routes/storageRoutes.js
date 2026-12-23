@@ -59,7 +59,7 @@ module.exports = function buildStorageRouter(coreApi) {
       const own = colours.find(c => Number(c.id) === box.colour_id);
       const held = value => box.grids.filter(g => g.clipped === value).map(g => g.position);
       found.set(box.id, {
-        id: box.id, number: box.number, sample_name: box.sample_name, colour: own ? own.colour : null,
+        id: box.id, number: box.number, box_type: box.box_type, sample_name: box.sample_name, colour: own ? own.colour : null,
         clipped: held(true), unclipped: held(false)
       });
     }
@@ -88,7 +88,7 @@ module.exports = function buildStorageRouter(coreApi) {
         const own = boxes.get(Number(w.boxId));
         return {
           position: Number(w.position), box_id: w.boxId === null || w.boxId === undefined ? null : Number(w.boxId),
-          number: own ? own.number : (w.boxNumber || ''), sample_name: own ? own.sample_name : '',
+          number: own ? own.number : (w.boxNumber || ''), box_type: own ? own.box_type : 'standard', sample_name: own ? own.sample_name : '',
           colour: own ? own.colour : null, clipped: own ? own.clipped : [], unclipped: own ? own.unclipped : []
         };
       })
@@ -163,7 +163,7 @@ module.exports = function buildStorageRouter(coreApi) {
     const rows = await conn.query('SELECT id FROM cryoem_grid_boxes WHERE archived = 0 ORDER BY id DESC LIMIT 2000');
     const found = await boxesOf(conn, rows.map(r => Number(r.id)));
     res.json(rows.map(r => found.get(Number(r.id))).filter(Boolean).map(b => ({
-      id: b.id, number: b.number, sample_name: b.sample_name, colour: b.colour, clipped: b.clipped, unclipped: b.unclipped
+      id: b.id, number: b.number, box_type: b.box_type, sample_name: b.sample_name, colour: b.colour, clipped: b.clipped, unclipped: b.unclipped
     })));
   }));
 

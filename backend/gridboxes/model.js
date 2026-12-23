@@ -13,6 +13,10 @@ const SIDES = ['carbon', 'metal'];
 const BLOT_MODES = ['single', 'single_sensor', 'multiple'];
 const SURFACES = ['front', 'back'];
 const POSITIONS = [1, 2, 3, 4];
+// the kinds of box: the usual one (known by its number) and the 4 clipped one (four clipped grids only,
+// known by a name that people make up; the name is kept in the same field as the number)
+const BOX_TYPES = ['standard', 'clipped4'];
+const BOX_TYPE_LABELS = { standard: 'Grid box', clipped4: '4 clipped' };
 
 // what a new box holds, and what a new device's settings hold (the form's values)
 const GLOW_DEFAULTS = { glow_polarity: 'negative', glow_current_ma: 25, glow_time_s: 60, glow_hold_s: 10, glow_pressure_mbar: 0.3 };
@@ -81,6 +85,7 @@ function boxFrom(body) {
   const given = body || {};
   const box = {
     number: line(given.number, 40),
+    box_type: choice(given.box_type === undefined || given.box_type === null || given.box_type === '' ? 'standard' : given.box_type, BOX_TYPES),
     user_id: given.user_id === null || given.user_id === undefined || given.user_id === '' ? null : Number(given.user_id),
     group_id: given.group_id === null || given.group_id === undefined || given.group_id === '' ? null : Number(given.group_id),
     science_sample_id: given.sample_id === null || given.sample_id === undefined || given.sample_id === '' ? null : Number(given.sample_id),
@@ -100,7 +105,8 @@ function boxFrom(body) {
     colour_id: given.colour_id === null || given.colour_id === undefined || given.colour_id === '' ? null : Number(given.colour_id),
     notes: text(given.notes, 4000)
   };
-  if (!box.number) return { error: 'Give the grid box its number.' };
+  if (!box.box_type) return { error: 'Choose the kind of grid box from the list.' };
+  if (!box.number) return { error: box.box_type === 'clipped4' ? 'Give the grid box its name.' : 'Give the grid box its number.' };
   for (const key of ['user_id', 'group_id', 'science_sample_id', 'colour_id']) {
     if (box[key] !== null && !(Number.isInteger(box[key]) && box[key] > 0)) return { error: 'Choose the user, group and sample from the lists.' };
   }
@@ -135,12 +141,23 @@ function boxFrom(body) {
     if ([grid.wait_s, grid.blot_s, grid.blot_force].includes(undefined)) return { error: `Check the conditions of position ${position}.` };
     grids.push(grid);
   }
+  // a 4 clipped box holds four clipped grids, nothing else
+  if (box.box_type === 'clipped4') {
+    for (const position of POSITIONS) {
+      let grid = grids.find(g => g.position === position);
+      if (!grid) {
+        grid = { position, wait_s: null, blot_s: null, blot_force: null, conditions: '', clipped: 1, note: '' };
+        grids.push(grid);
+      }
+      grid.clipped = 1;
+    }
+  }
   return { box, grids: grids.sort((a, b) => a.position - b.position) };
 }
 
 const BOX_FIELDS = [
   'number', 'user_id', 'group_id', 'science_sample_id', 'sample_name', 'hole_size', 'spacing', 'mesh', 'grid_make', 'grid_make_other', 'grid_metal',
-  'glow_polarity', 'glow_current_ma', 'glow_time_s', 'glow_hold_s', 'glow_pressure_mbar', 'device', 'device_settings', 'side', 'colour_id', 'notes'
+  'glow_polarity', 'glow_current_ma', 'glow_time_s', 'glow_hold_s', 'glow_pressure_mbar', 'device', 'device_settings', 'side', 'colour_id', 'box_type', 'notes'
 ];
 
 const parsed = textValue => {
@@ -156,7 +173,7 @@ const num = value => (value === null || value === undefined ? null : Number(valu
 // a stored row (and its grids) as sent to the page
 function boxRecord(row, grids) {
   return {
-    id: Number(row.id), number: row.number, user_id: row.user_id === null ? null : Number(row.user_id),
+    id: Number(row.id), number: row.number, box_type: row.box_type || 'standard', user_id: row.user_id === null ? null : Number(row.user_id),
     group_id: row.group_id === null ? null : Number(row.group_id), sample_id: row.science_sample_id === null || row.science_sample_id === undefined ? null : Number(row.science_sample_id),
     sample_name: row.sample_name || '', hole_size: row.hole_size, spacing: row.spacing, mesh: row.mesh, grid_make: row.grid_make,
     grid_make_other: row.grid_make_other, grid_metal: row.grid_metal, glow_polarity: row.glow_polarity,
@@ -240,5 +257,5 @@ function factsOfBoxes(boxes) {
 
 module.exports = {
   HOLE_SIZES, SPACINGS, MESHES, GRID_MAKES, METALS, POLARITIES, DEVICES, SIDES, BLOT_MODES, SURFACES, POSITIONS,
-  GLOW_DEFAULTS, DEVICE_DEFAULTS, GRID_DEFAULTS, BOX_FIELDS, FIRST_COLOURS, colourFrom, DEVICE_LABELS, factsOfBox, factsOfBoxes, boxFrom, boxRecord, gridTypeText, deviceSettingsFrom
+  GLOW_DEFAULTS, DEVICE_DEFAULTS, GRID_DEFAULTS, BOX_FIELDS, BOX_TYPES, BOX_TYPE_LABELS, FIRST_COLOURS, colourFrom, DEVICE_LABELS, factsOfBox, factsOfBoxes, boxFrom, boxRecord, gridTypeText, deviceSettingsFrom
 };

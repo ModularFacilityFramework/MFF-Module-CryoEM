@@ -133,6 +133,7 @@ module.exports = function buildGridBoxRouter(coreApi) {
         user_name: box.user_id ? names(box.user_id) : '',
         group_name: box.group_id ? groups.get(box.group_id) || '' : '',
         owner_name: names(box.owner_id),
+        type_label: model.BOX_TYPE_LABELS[box.box_type] || '',
         grid_type: model.gridTypeText(box),
         device_label: model.DEVICE_LABELS[box.device] || '',
         storage: storage.get(box.id) || null,
@@ -286,6 +287,7 @@ module.exports = function buildGridBoxRouter(coreApi) {
 
   // ---- for Lab: the box as people read it ----
 
+  // `number` is the box's number, or its name for a 4 clipped box (`type` 'clipped4'; 'standard' otherwise).
   // `colour` is "#RRGGBB", null when the box has none (Lab draws it grey); `clipped` and
   // `unclipped` are the positions (1 to 4 from the notch) holding a clipped or an unclipped grid,
   // each { position, label }, empty when none, as core's GridBoxDiagram takes them
@@ -301,7 +303,7 @@ module.exports = function buildGridBoxRouter(coreApi) {
     return rows.map(row => {
       const own = row.colour_id === null || row.colour_id === undefined ? null : colourOf(row.colour_id);
       return {
-        id: Number(row.id), number: row.number || null, protein: row.sample_name || null,
+        id: Number(row.id), number: row.number || null, type: row.box_type || 'standard', protein: row.sample_name || null,
         userName: row.user_id ? names(row.user_id) || null : null,
         lab: row.group_id ? groups.get(Number(row.group_id)) || null : null,
         colour: own ? own.colour : null, colour_name: own ? own.name : null,

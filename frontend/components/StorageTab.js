@@ -33,7 +33,7 @@ export function wellsOf(puck, movable) {
   const out = {};
   for (const w of puck.positions || []) {
     if (w.box_id === null && !w.number) continue;
-    out[w.position] = { boxNumber: w.number, colour: w.colour || null, clipped: w.clipped || [], unclipped: w.unclipped || [], label: w.sample_name || '' };
+    out[w.position] = { ...(w.box_type === 'clipped4' ? { kind: 'clipped4' } : {}), boxNumber: w.number, colour: w.colour || null, clipped: w.clipped || [], unclipped: w.unclipped || [], label: w.sample_name || '' };
     if (movable && w.box_id !== null) {
       out[w.position].drag = { type: BOX_DRAG, id: w.box_id, data: { from: w.position }, label: `Grid box ${w.number}` };
     }
@@ -366,7 +366,7 @@ function BoxPool({ coreApi, boxes, onDropOut }) {
             <div style={{ pointerEvents: 'none' }}>
               <strong>{b.number}</strong>
               {b.sample_name && <div className="mff-hint">{b.sample_name}</div>}
-              <BoxPicture coreApi={coreApi} small box={{ number: b.number, colour: b.colour, sample_name: b.sample_name,
+              <BoxPicture coreApi={coreApi} small box={{ number: b.number, box_type: b.box_type, colour: b.colour, sample_name: b.sample_name,
                 grids: [1, 2, 3, 4].map(p => ({ position: p, clipped: b.clipped.includes(p) ? true : (b.unclipped.includes(p) ? false : null), note: '' })) }} />
             </div>
           </DragItem>
@@ -387,7 +387,7 @@ function WellInfo({ coreApi, puck, well }) {
         <div key={w.position}>
           <strong>Place {w.position}: box {w.number}</strong>
           {w.sample_name && <div className="mff-hint">{w.sample_name}</div>}
-          <BoxPicture coreApi={coreApi} small box={{ number: w.number, colour: w.colour, sample_name: w.sample_name,
+          <BoxPicture coreApi={coreApi} small box={{ number: w.number, box_type: w.box_type, colour: w.colour, sample_name: w.sample_name,
             grids: [1, 2, 3, 4].map(p => ({ position: p, clipped: w.clipped.includes(p) ? true : (w.unclipped.includes(p) ? false : null), note: '' })) }} />
         </div>
       ))}

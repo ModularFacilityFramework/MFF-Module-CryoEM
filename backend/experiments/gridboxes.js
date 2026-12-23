@@ -41,7 +41,7 @@ function addBoxes(lines, rows, by) {
     const boxes = by.get(Number(made.id)) || [];
     const facts = boxes.length ? gridModel.factsOfBoxes(boxes) : {};
     made.boxes = boxes.map(b => ({
-      id: b.id, number: b.number, grid_type: gridModel.gridTypeText(b), device: gridModel.DEVICE_LABELS[b.device] || '',
+      id: b.id, number: b.number, box_type: b.box_type, grid_type: gridModel.gridTypeText(b), device: gridModel.DEVICE_LABELS[b.device] || '',
       sample_name: b.sample_name, colour: b.colour, archived: b.archived, grids: b.grids.map(g => ({ position: g.position, clipped: g.clipped, note: g.note }))
     }));
     made.earlier = {};
@@ -62,7 +62,7 @@ function addBoxRoutes(router, { manage, view, handle, oneRow, touch, sendExperim
   // the boxes that can be put on a line: not archived (those the line has already stay)
   router.get('/experiments/:id/box-choices', view, handle('list the grid boxes', async (req, res, conn) => {
     if (!await oneRow(conn, 'cryoem_experiments', req.params.id)) return res.status(404).json({ error: 'That experiment is not there any more.' });
-    const rows = await conn.query('SELECT id, number, user_id, science_sample_id AS sample_id, sample_name, hole_size, spacing, mesh, grid_make, grid_make_other, grid_metal, archived FROM cryoem_grid_boxes ORDER BY id DESC LIMIT 5000');
+    const rows = await conn.query('SELECT id, number, user_id, science_sample_id AS sample_id, sample_name, hole_size, spacing, mesh, grid_make, grid_make_other, grid_metal, archived, box_type FROM cryoem_grid_boxes ORDER BY id DESC LIMIT 5000');
     let names = () => '';
     try {
       const users = await coreApi.listUsers();
@@ -73,7 +73,7 @@ function addBoxRoutes(router, { manage, view, handle, oneRow, touch, sendExperim
     }
     res.json(rows.map(r => ({
       id: Number(r.id), number: r.number, sample_id: r.sample_id === null ? null : Number(r.sample_id), sample_name: r.sample_name,
-      user_name: r.user_id ? names(r.user_id) : '', archived: !!r.archived, grid_type: gridModel.gridTypeText(r)
+      user_name: r.user_id ? names(r.user_id) : '', box_type: r.box_type || 'standard', archived: !!r.archived, grid_type: gridModel.gridTypeText(r)
     })));
   }));
 

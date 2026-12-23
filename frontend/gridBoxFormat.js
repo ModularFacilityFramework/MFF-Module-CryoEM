@@ -12,6 +12,9 @@ export const SIDES = [['carbon', 'Carbon side'], ['metal', 'Metal side']];
 export const BLOT_MODES = [['single', 'Single'], ['single_sensor', 'Single with sensor'], ['multiple', 'Multiple']];
 export const SURFACES = [['front', 'Front'], ['back', 'Back']];
 export const POSITIONS = [1, 2, 3, 4];
+// the kinds of box: the usual one with a number, and the 4 clipped one with a name
+export const BOX_TYPES = [['standard', 'Grid box (with a number)'], ['clipped4', '4 clipped grid box (with a name)']];
+export const typeWord = box => (box.box_type === 'clipped4' ? '4 clipped' : 'Grid box');
 
 export const FALLBACK_DEFAULTS = {
   glow: { glow_polarity: 'negative', glow_current_ma: 25, glow_time_s: 60, glow_hold_s: 10, glow_pressure_mbar: 0.3 },
@@ -31,7 +34,7 @@ const blank = value => (value === null || value === undefined ? '' : value);
 export function newBox(defaults, me) {
   const d = defaults || FALLBACK_DEFAULTS;
   return {
-    id: null, version: 1, number: '', user_id: me.id || null, group_id: me.group_id || null, sample_id: null, colour_id: null,
+    id: null, version: 1, number: '', box_type: 'standard', user_id: me.id || null, group_id: me.group_id || null, sample_id: null, colour_id: null,
     hole_size: '', spacing: '', mesh: '', grid_make: '', grid_make_other: '', grid_metal: '',
     ...d.glow, device: 'vitrobot', device_settings: { ...d.device.vitrobot }, side: '', notes: '', archived: false,
     grids: POSITIONS.map(position => ({ position, ...d.grid, conditions: '', clipped: null, note: '' }))
