@@ -7,7 +7,7 @@
 // shelves and the wells (this module only asks it); clicking a puck shows the
 // grid boxes in its wells. Editing a slot or a shelf opens a window.
 //
-// The drag uses the browser's own drag events; core has no drag helper for modules.
+// The drag and the drops are core's DragItem and DropZone (MFF-core 0.1.433).
 //
 // Page state, per user: the selected puck and the open window with what is typed.
 import React, { useCallback, useEffect, useState } from 'react';
@@ -36,16 +36,16 @@ export function wellsOf(puck) {
 }
 
 const PUCK_SIZE = 92;
-const DRAG = 'application/x-cryoem-puck';
+const DRAG = 'puck';
 
 // one puck seen from above, with its number and where it is now; dragged when `drag`
-function PuckTile({ coreApi, puck, drag, onDragStart, onDragEnd }) {
-  const { PuckDiagram } = coreApi.ui;
+function PuckTile({ coreApi, puck, drag }) {
+  const { PuckDiagram, DragItem } = coreApi.ui;
   return (
-    <div draggable={!!drag} onDragStart={drag ? onDragStart : undefined} onDragEnd={drag ? onDragEnd : undefined}
+    <DragItem type={DRAG} id={puck.id} label={`Puck ${puck.number}`} disabled={!drag}
       style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: drag ? 'grab' : 'pointer', minWidth: 0 }}>
       <div style={{ flex: '0 0 auto', pointerEvents: 'none' }}>
-        <PuckDiagram kind={puck.kind} positions={wellsOf(puck)} size={PUCK_SIZE} />
+        <PuckDiagram kind={puck.kind} positions={wellsOf(puck)} size={PUCK_SIZE} caption={puck.number} />
       </div>
       <div style={{ minWidth: 0 }}>
         <strong>{puck.number}</strong>
@@ -53,7 +53,7 @@ function PuckTile({ coreApi, puck, drag, onDragStart, onDragEnd }) {
         {puck.location && <div className="mff-hint">{puck.location}</div>}
         <div className="mff-hint">{(puck.positions || []).filter(w => w.box_id !== null || w.number).length} grid boxes</div>
       </div>
-    </div>
+    </DragItem>
   );
 }
 
@@ -67,8 +67,6 @@ function StorageTab({ coreApi, canManage }) {
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const [well, setWell] = useState(null);
-  const [dragging, setDragging] = useState(null);
-  const [over, setOver] = useState(null);
   const { PuckDiagram } = coreApi.ui;
 
   const load = useCallback(() => coreApi.api.get('/cryoem/storage')
@@ -77,7 +75,7 @@ function StorageTab({ coreApi, canManage }) {
   useEffect(() => { load(); }, [load]);
 
   if (!data) return error ? <div className="mff-error" role="alert">{error}</div> : <div className="mff-hint">Loading…</div>;
-  if (!PuckDiagram) return <div className="mff-hint">The storage picture needs MFF-core 0.1.429.</div>;
+  if (!PuckDiagram || !coreApi.ui.DragItem || !coreApi.ui.DropZone) return <div className="mff-hint">The Storage tab needs MFF-core 0.1.433.</div>;
 
   const shelves = data.shelves || [];
   const loose = data.loose || [];
@@ -143,23 +141,10 @@ function StorageTab({ coreApi, canManage }) {
     return at ? at.slot.puck : (loose.find(p => p.id === id) || null);
   };
   const mayDrag = p => canManage && !p.checked_out;
-  const dragProps = p => ({
-    drag: mayDrag(p),
-    onDragStart: e => { e.dataTransfer.setData(DRAG, String(p.id)); e.dataTransfer.effectAllowed = 'move'; setDragging(p.id); },
-    onDragEnd: () => { setDragging(null); setOver(null); }
-  });
-  const movedId = e => {
-    const raw = e.dataTransfer.getData(DRAG);
-    return /^\d+$/.test(raw) ? Number(raw) : dragging;
-  };
 
   // a drop saves at once: into an empty slot (from the list or another slot), or out of the shelf
-  async function drop(e, target) {
-    e.preventDefault();
-    setOver(null);
-    setDragging(null);
-    const id = movedId(e);
-    const moved = id === null ? null : puckOfId(id);
+  async function drop(item, target) {
+    const moved = puckOfId(Number(item.id));
     if (!moved || !canManage) return;
     const from = placeOf(moved.id);
     if (target && moved.checked_out) { setError('A checked-out puck cannot be put in a slot.'); return; }
@@ -177,13 +162,7 @@ function StorageTab({ coreApi, canManage }) {
       await load();
     }
   }
-  // what a place accepts: only an empty slot, or the list of pucks in no slot
-  const dropOn = (key, accepts, target) => ({
-    onDragOver: e => { if (dragging !== null && accepts) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (over !== key) setOver(key); } },
-    onDragLeave: () => { if (over === key) setOver(null); },
-    onDrop: e => { if (accepts) drop(e, target); else e.preventDefault(); }
-  });
-  const overStyle = key => (over === key ? { outline: '2px dashed var(--brand)', outlineOffset: '2px' } : {});
+  const { DropZone } = coreApi.ui;
 
   const savePlace = () => run(async () => {
     await coreApi.api.put(`/cryoem/storage/pucks/${placeDraft.id}/location`, { location: placeDraft.location, version: placeDraft.version });
@@ -216,27 +195,27 @@ function StorageTab({ coreApi, canManage }) {
                 {[...shelf.slots].sort((a, b) => b.slot - a.slot).map(slot => {
                   const pick = () => select({ shelfId: shelf.id, slot: slot.slot });
                   const isOn = selected && selected.shelfId === shelf.id && selected.slot === slot.slot;
-                  const key = `${shelf.id}:${slot.slot}`;
                   return (
-                    <div key={slot.slot} role="button" tabIndex={0} aria-pressed={!!isOn}
-                      style={{ ...rowStyle(isOn), ...overStyle(key), minHeight: `${PUCK_SIZE + 16}px` }}
-                      onClick={pick} onKeyDown={e => keyOpen(e, pick)}
-                      {...dropOn(key, !slot.puck && !(dragging !== null && (puckOfId(dragging) || {}).checked_out), { shelfId: shelf.id, slot: slot.slot })}>
-                      <span className="mff-chip mff-chip-muted" title="Slot, 1 is at the bottom">{slot.slot}</span>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        {slot.puck ? <PuckTile coreApi={coreApi} puck={slot.puck} {...dragProps(slot.puck)} /> : <span className="mff-hint">Empty</span>}
+                    <DropZone key={slot.slot} accept={DRAG} disabled={!canManage || !!slot.puck} label={`Slot ${slot.slot}`}
+                      onDrop={item => drop(item, { shelfId: shelf.id, slot: slot.slot })}>
+                      <div role="button" tabIndex={0} aria-pressed={!!isOn} style={{ ...rowStyle(isOn), minHeight: `${PUCK_SIZE + 16}px` }}
+                        onClick={pick} onKeyDown={e => keyOpen(e, pick)}>
+                        <span className="mff-chip mff-chip-muted" title="Slot, 1 is at the bottom">{slot.slot}</span>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          {slot.puck ? <PuckTile coreApi={coreApi} puck={slot.puck} drag={mayDrag(slot.puck)} /> : <span className="mff-hint">Empty</span>}
+                        </div>
+                        {canManage && (
+                          <button type="button" className="mff-btn mff-btn-small" onClick={e => { e.stopPropagation(); open(shelf, slot); }}>Edit</button>
+                        )}
                       </div>
-                      {canManage && (
-                        <button type="button" className="mff-btn mff-btn-small" onClick={e => { e.stopPropagation(); open(shelf, slot); }}>Edit</button>
-                      )}
-                    </div>
+                    </DropZone>
                   );
                 })}
               </div>
             </div>
           ))}
           {(!!loose.length || (canManage && !!shelves.length)) && (
-            <div {...dropOn('loose', dragging !== null && !!placeOf(dragging), null)} style={{ ...overStyle('loose'), padding: '2px' }}>
+            <DropZone accept={DRAG} disabled={!canManage} label="Pucks in no slot" onDrop={item => drop(item, null)} style={{ display: 'block', padding: '2px' }}>
               <h4 className="mff-box-title">
                 <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="away">Pucks in no slot</coreApi.ui.HelpTip>
               </h4>
@@ -248,7 +227,7 @@ function StorageTab({ coreApi, canManage }) {
                   return (
                     <div key={p.id} role="button" tabIndex={0} aria-pressed={!!isOn} style={rowStyle(isOn)}
                       onClick={pick} onKeyDown={e => keyOpen(e, pick)}>
-                      <div style={{ flex: 1, minWidth: 0 }}><PuckTile coreApi={coreApi} puck={p} {...dragProps(p)} /></div>
+                      <div style={{ flex: 1, minWidth: 0 }}><PuckTile coreApi={coreApi} puck={p} drag={mayDrag(p)} /></div>
                       {canManage && (
                         <button type="button" className="mff-btn mff-btn-small"
                           onClick={e => { e.stopPropagation(); setFormError(''); setPlaceDraft({ id: p.id, number: p.number, location: p.location, version: p.version }); }}>Edit</button>
@@ -257,7 +236,7 @@ function StorageTab({ coreApi, canManage }) {
                   );
                 })}
               </div>
-            </div>
+            </DropZone>
           )}
         </div>
         {showing && (
