@@ -982,6 +982,21 @@ CREATE TABLE IF NOT EXISTS cryoem_grid_box_clearings (
   KEY idx_box (box_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- One row each time a puck was cleared (every grid box taken out of its wells, back to the pool; the
+-- boxes keep their grids and samples): when, who, and which box came out of which place. Read only.
+-- The puck itself is Lab's; puck_number says which it was.
+CREATE TABLE IF NOT EXISTS cryoem_puck_clearings (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  puck_id BIGINT NOT NULL,
+  puck_number VARCHAR(100) NOT NULL DEFAULT '',
+  -- JSON list of { position, box_id, box_number }
+  removed MEDIUMTEXT NOT NULL,
+  cleared_by BIGINT NOT NULL,
+  cleared_by_name VARCHAR(200) NOT NULL DEFAULT '',
+  cleared_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_puck (puck_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- the four grid positions of a box, each with its own conditions
 CREATE TABLE IF NOT EXISTS cryoem_grid_box_grids (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,

@@ -88,6 +88,7 @@ function StorageTab({ coreApi, canManage }) {
   const [puckDraft, setPuckDraft] = coreApi.usePageState('cryoem.storage.puckDraft', null, isPuckDraft);
   const [boxes, setBoxes] = useState([]);
   const [boxRequest, setBoxRequest] = useState(null);
+  const [puckLog, setPuckLog] = useState([]);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
@@ -104,6 +105,20 @@ function StorageTab({ coreApi, canManage }) {
   // a box was saved, cleared or deleted in its window: read the Storage view again, the selected puck and place stay
   const boxChanged = () => { load(); loadBoxes(); };
   // Clear a box from here: at once, as on the Grid boxes tab
+  // the clearings of the puck in the Edit window
+  const logId = puckDraft ? puckDraft.id : null;
+  const loadLog = useCallback(() => (logId
+    ? coreApi.api.get(`/cryoem/storage/pucks/${logId}/clearings`).then(res => setPuckLog(res.data)).catch(() => setPuckLog([]))
+    : Promise.resolve(setPuckLog([]))), [coreApi.api, logId]);
+  useEffect(() => { loadLog(); }, [loadLog]);
+  // Clear a puck: all its grid boxes go back to the pool, at once (nothing is disposed of)
+  const clearPuck = id => {
+    setBusy(true);
+    return coreApi.api.post(`/cryoem/storage/pucks/${id}/clear`)
+      .then(() => setError(''))
+      .catch(err => setError(messageOf(err)))
+      .finally(() => { setBusy(false); boxChanged(); });
+  };
   const clearBox = id => coreApi.api.post(`/cryoem/gridboxes/${id}/clear`).then(boxChanged).catch(err => setError(messageOf(err)));
 
   if (!data) return error ? <div className="mff-error" role="alert">{error}</div> : <div className="mff-hint">Loading…</div>;
@@ -278,6 +293,10 @@ function StorageTab({ coreApi, canManage }) {
                         {canManage && (
                           <button type="button" className="mff-btn mff-btn-small" onClick={e => { e.stopPropagation(); if (slot.puck) openPuck(slot.puck); else open(shelf, slot); }}>Edit</button>
                         )}
+                        {canManage && slot.puck && (
+                          <button type="button" className="mff-btn mff-btn-small" disabled={busy} title="Take every grid box out of this puck, back to the pool"
+                            onClick={e => { e.stopPropagation(); clearPuck(slot.puck.id); }}>Clear</button>
+                        )}
                       </div>
                     </DropZone>
                   );
@@ -302,6 +321,10 @@ function StorageTab({ coreApi, canManage }) {
                       {canManage && (
                         <button type="button" className="mff-btn mff-btn-small" onClick={e => { e.stopPropagation(); openPuck(p); }}>Edit</button>
                       )}
+                      {canManage && (
+                        <button type="button" className="mff-btn mff-btn-small" disabled={busy} title="Take every grid box out of this puck, back to the pool"
+                          onClick={e => { e.stopPropagation(); clearPuck(p.id); }}>Clear</button>
+                      )}
                     </div>
                   );
                 })}
@@ -316,6 +339,10 @@ function StorageTab({ coreApi, canManage }) {
                 <h4 className="mff-box-title" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <span>Puck {puck.number}</span>
                   {canManage && <button type="button" className="mff-btn mff-btn-small" onClick={() => openPuck(puck)}>Edit puck</button>}
+                  {canManage && (
+                    <button type="button" className="mff-btn mff-btn-small" disabled={busy} title="Take every grid box out of this puck, back to the pool"
+                      onClick={() => clearPuck(puck.id)}>Clear</button>
+                  )}
                 </h4>
                 <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
                   <div>
@@ -374,6 +401,16 @@ function StorageTab({ coreApi, canManage }) {
             </label>
             <textarea id="storage-puck-notes" className="mff-input mff-input-block" style={{ minHeight: '80px' }} maxLength={16000} value={puckDraft.notes}
               onChange={e => changePuck({ notes: e.target.value })} />
+          </div>
+          <div className="mff-field">
+            <label className="mff-label"><coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="puck_clearings">Clearings</coreApi.ui.HelpTip></label>
+            {!puckLog.length && <div className="mff-hint">This puck has not been cleared.</div>}
+            {puckLog.map(c => (
+              <div key={c.id}>
+                Cleared {coreApi.dates.formatDateTime(c.cleared_at)} by {c.cleared_by_name}
+                <div className="mff-hint">{c.removed.map(r => `place ${r.position}: ${r.box_number || `box ${r.box_id}`}`).join(', ')}</div>
+              </div>
+            ))}
           </div>
           {formError && <div className="mff-error" role="alert">{formError}</div>}
         </coreApi.ui.Dialog>

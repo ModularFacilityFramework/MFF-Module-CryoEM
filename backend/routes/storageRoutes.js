@@ -6,6 +6,7 @@
 // Core's page access ("storage": read to see, write to change) decides who may.
 const express = require('express');
 const model = require('../gridboxes/model');
+const { namesOf } = require('../forms/access');
 
 const PAGE = 'storage';
 const LAB = 'lab';
@@ -210,6 +211,49 @@ module.exports = function buildStorageRouter(coreApi) {
     });
     if (!answer.ok) return refused(res, answer, 'the puck could be saved');
     return res.json({ saved: true, version: answer.data && answer.data.version !== undefined ? answer.data.version : null });
+  }));
+
+  // Clear a puck: every grid box in its wells goes back to the pool (the wells are emptied through Lab, one by one,
+  // each with the puck's newest version); the boxes keep their grids and samples. What came out of which place is
+  // logged with the date and the person, also when a well was refused part way (what did come out is logged).
+  router.post('/storage/pucks/:id/clear', write, handle('clear the puck', async (req, res, conn) => {
+    if (!ID.test(String(req.params.id))) return res.status(400).json({ error: 'That puck is not there.' });
+    const id = Number(req.params.id);
+    const read = await lab(req, 'GET', `/external/cryoem-pucks/${id}`);
+    if (!read.ok) return refused(res, read, 'the puck could be read');
+    const puck = read.data || {};
+    const filled = (Array.isArray(puck.positions) ? puck.positions : []).filter(w => w && ID.test(String(w.boxId)));
+    let version = puck.version === undefined ? null : puck.version;
+    const removed = [];
+    let failure = null;
+    for (const w of filled) {
+      const answer = await lab(req, 'PUT', `/external/cryoem-pucks/${id}/positions/${Number(w.position)}`, {
+        body: { boxId: null, ...(version === null ? {} : { version }) }
+      });
+      if (!answer.ok) { failure = answer; break; }
+      if (answer.data && answer.data.version !== undefined) version = answer.data.version;
+      removed.push({ position: Number(w.position), box_id: Number(w.boxId), box_number: String(w.boxNumber || '') });
+    }
+    if (removed.length) {
+      const by = (await namesOf(coreApi))(req.user.id) || req.user.username || `user ${req.user.id}`;
+      await conn.query(
+        'INSERT INTO cryoem_puck_clearings (puck_id, puck_number, removed, cleared_by, cleared_by_name) VALUES (?, ?, ?, ?, ?)',
+        [id, String(puck.number || ''), JSON.stringify(removed), req.user.id, by]
+      );
+    }
+    if (failure) return refused(res, failure, 'every grid box could be taken out');
+    return res.json({ saved: true, removed: removed.length });
+  }));
+
+  // the clearings of one puck, newest first
+  router.get('/storage/pucks/:id/clearings', view, handle('list the puck clearings', async (req, res, conn) => {
+    if (!ID.test(String(req.params.id))) return res.status(400).json({ error: 'That puck is not there.' });
+    const rows = await conn.query('SELECT * FROM cryoem_puck_clearings WHERE puck_id = ? ORDER BY id DESC LIMIT 200', [Number(req.params.id)]);
+    res.json(rows.map(r => {
+      let removed = [];
+      try { removed = JSON.parse(r.removed); } catch (e) { removed = []; }
+      return { id: Number(r.id), cleared_by_name: r.cleared_by_name, cleared_at: r.cleared_at, removed };
+    }));
   }));
 
   return router;
