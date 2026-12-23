@@ -36,6 +36,8 @@ function GridBoxesTab({ coreApi, canManage }) {
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [history, setHistory] = useState([]);
+  const [opened, setOpened] = useState(null);
   const { userData } = coreApi.useAuth();
   const me = userData && userData.user ? { id: Number(userData.user.id), group_id: userData.user.group_id || null } : {};
   const { UserPicker, GroupPicker } = coreApi.ui;
@@ -47,6 +49,13 @@ function GridBoxesTab({ coreApi, canManage }) {
   useEffect(() => {
     coreApi.api.get('/cryoem/gridboxes/sample-choices').then(res => setSamples(res.data)).catch(() => setSamples([]));
   }, [coreApi.api]);
+
+  // the clearings of the box in the window (who and when)
+  const openId = draft && draft.id ? draft.id : null;
+  const loadHistory = useCallback(() => (openId
+    ? coreApi.api.get(`/cryoem/gridboxes/${openId}/clearings`).then(res => setHistory(res.data)).catch(() => setHistory([]))
+    : Promise.resolve(setHistory([]))), [coreApi.api, openId]);
+  useEffect(() => { loadHistory(); }, [loadHistory]);
 
   const all = (data && data.boxes) || [];
   const shown = all.filter(b => showArchived || !b.archived);
@@ -92,6 +101,17 @@ function GridBoxesTab({ coreApi, canManage }) {
       .catch(err => setFormError(messageOf(err)))
       .finally(() => setBusy(false));
   }
+
+  // Clear: at once, nothing is deleted; what was in the box is kept in its history with who and when
+  function clearBox(id, done) {
+    setBusy(true);
+    coreApi.api.post(`/cryoem/gridboxes/${id}/clear`)
+      .then(res => { setData(res.data); setError(''); if (done) done(); })
+      .catch(err => { const m = messageOf(err); if (done) setFormError(m); else setError(m); })
+      .finally(() => setBusy(false));
+  }
+  const openClearing = clearing => coreApi.api.get(`/cryoem/gridboxes/${draft.id}/clearings/${clearing.id}`)
+    .then(res => setOpened(res.data)).catch(err => setFormError(messageOf(err)));
 
   const field = (label, control, tip) => (
     <div className="mff-field">
@@ -161,6 +181,9 @@ function GridBoxesTab({ coreApi, canManage }) {
                   <td><BoxPicture coreApi={coreApi} box={b} small /></td>
                   <td>
                     <button type="button" className="mff-btn mff-btn-small" onClick={() => edit(b)}>{canManage && b.can_change ? 'Edit' : 'Details'}</button>
+                    {canManage && b.can_change && (
+                      <button type="button" className="mff-btn mff-btn-small" style={{ marginLeft: '6px' }} disabled={busy} onClick={() => clearBox(b.id)}>Clear</button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -176,6 +199,8 @@ function GridBoxesTab({ coreApi, canManage }) {
           <coreApi.ui.Dialog title={draft.id ? `${typeWord(draft)} ${draft.number}` : 'Add grid box'} width={adding ? 640 : 1100} onClose={cancel}
             actions={[
               ...(draft.id && !readOnly ? [<button key="delete" type="button" className="mff-btn mff-btn-danger" disabled={busy} onClick={remove}>Delete</button>] : []),
+              ...(draft.id && !readOnly ? [<button key="clear" type="button" className="mff-btn" disabled={busy} title="Dispose of its grids and sample and make it ready again"
+                onClick={() => clearBox(draft.id, () => { setDraft(null); setFormError(''); loadHistory(); })}>Clear</button>] : []),
               ...(current && current.version !== draft.version
                 ? [<button key="load" type="button" className="mff-btn" onClick={() => edit(current)}>Load the saved one</button>] : []),
               <button key="cancel" type="button" className="mff-btn" onClick={cancel}>{readOnly ? 'Close' : 'Cancel'}</button>,
@@ -326,6 +351,20 @@ function GridBoxesTab({ coreApi, canManage }) {
                 </>
               )}
 
+              {!adding && (
+                <div className="mff-field">
+                  <label className="mff-label">
+                    <coreApi.ui.HelpTip module="cryoem" tab="gridboxes" tipKey="clearings">Clearings</coreApi.ui.HelpTip>
+                  </label>
+                  {!history.length && <div className="mff-hint">This box has not been cleared.</div>}
+                  {history.map(c => (
+                    <div key={c.id} className="mff-toolbar">
+                      <span>Cleared {coreApi.dates.formatDateTime(c.cleared_at)} by {c.cleared_by_name}</span>
+                      <button type="button" className="mff-btn mff-btn-small" onClick={() => openClearing(c)}>Open</button>
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="mff-field">
                 <label className="mff-label" htmlFor="gridbox-notes">Notes</label>
                 <textarea id="gridbox-notes" className="mff-input mff-input-block" style={{ minHeight: '60px' }} value={draft.notes} onChange={e => change({ notes: e.target.value })} />
@@ -341,7 +380,46 @@ function GridBoxesTab({ coreApi, canManage }) {
           </coreApi.ui.Dialog>
         );
       })()}
+      {opened && <ClearingView coreApi={coreApi} clearing={opened} onClose={() => setOpened(null)} />}
     </div>
+  );
+}
+
+// what a box held when it was cleared: read only, kept for documentation
+function ClearingView({ coreApi, clearing, onClose }) {
+  const b = clearing.snapshot || {};
+  const said = v => (v === null || v === undefined || v === '' ? 'Not said' : String(v));
+  return (
+    <coreApi.ui.Dialog title={`Disposed ${coreApi.dates.formatDateTime(clearing.cleared_at)}: ${clearing.box_number}`} width={820} onClose={onClose}
+      actions={[<button key="close" type="button" className="mff-btn" onClick={onClose}>Close</button>]}>
+      <div className="mff-hint">Cleared {coreApi.dates.formatDateTime(clearing.cleared_at)} by {clearing.cleared_by_name}. This record cannot be changed.</div>
+      <div className="mff-form-grid">
+        <div className="mff-field"><label className="mff-label">Sample</label><div>{said(b.sample_name)}</div></div>
+        <div className="mff-field"><label className="mff-label">Grid type</label><div>{said(b.grid_type)}</div></div>
+        <div className="mff-field"><label className="mff-label">Side the sample went on</label><div>{said(b.side)}</div></div>
+        <div className="mff-field"><label className="mff-label">Freezing device</label><div>{said(b.device_label)}</div></div>
+        <div className="mff-field"><label className="mff-label">Glow discharge</label>
+          <div>{[b.glow_polarity, b.glow_current_ma !== null && b.glow_current_ma !== undefined ? `${b.glow_current_ma} mA` : '', b.glow_time_s !== null && b.glow_time_s !== undefined ? `${b.glow_time_s} s` : '',
+            b.glow_hold_s !== null && b.glow_hold_s !== undefined ? `${b.glow_hold_s} s hold` : '', b.glow_pressure_mbar !== null && b.glow_pressure_mbar !== undefined ? `${b.glow_pressure_mbar} mbar` : ''].filter(Boolean).join(', ') || 'Not said'}</div></div>
+        <div className="mff-field"><label className="mff-label">Device settings</label>
+          <div>{Object.entries(b.device_settings || {}).filter(([, v]) => v !== null && v !== '').map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`).join(', ') || 'Not said'}</div></div>
+      </div>
+      <div className="mff-table-wrap">
+        <table className="mff-table mff-table-compact">
+          <thead><tr><th>Position</th><th>Clipped</th><th>Wait (s)</th><th>Blot (s)</th><th>Blot force</th><th>Conditions</th><th>Note</th></tr></thead>
+          <tbody>
+            {(b.grids || []).map(g => (
+              <tr key={g.position}>
+                <td className="mff-num">{g.position}</td>
+                <td>{g.clipped === null || g.clipped === undefined ? 'Not said' : g.clipped ? 'Clipped' : 'Unclipped'}</td>
+                <td>{said(g.wait_s)}</td><td>{said(g.blot_s)}</td><td>{said(g.blot_force)}</td><td>{g.conditions}</td><td>{g.note}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {b.notes && <div className="mff-field"><label className="mff-label">Notes of the box</label><div>{b.notes}</div></div>}
+    </coreApi.ui.Dialog>
   );
 }
 

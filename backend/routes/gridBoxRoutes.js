@@ -244,6 +244,62 @@ module.exports = function buildGridBoxRouter(coreApi) {
     return res.json({ deleted: true });
   }));
 
+  // ---- clearing a box: its grids and sample are disposed of and the box is ready again ----
+  // What was in it is kept, read only, in cryoem_grid_box_clearings with the date and who did it.
+  // Nothing in Science is deleted, and the box stays where it is in Lab.
+
+  router.post('/gridboxes/:id/clear', write, handle('clear the grid box', async (req, res, conn) => {
+    const existing = await oneRow(conn, req.params.id);
+    if (!existing) return res.status(404).json({ error: 'That grid box is not there any more.' });
+    if (!mayChange(req.user, existing)) return res.status(403).json({ error: 'Only its owner, its user, its group or an administrator can clear this grid box.' });
+    const grids = await gridsOf(conn, [Number(existing.id)]);
+    const was = model.boxRecord(existing, grids.get(Number(existing.id)) || []);
+    const by = (await namesOf(coreApi))(req.user.id) || req.user.username || `user ${req.user.id}`;
+    await conn.beginTransaction();
+    try {
+      await conn.query(
+        'INSERT INTO cryoem_grid_box_clearings (box_id, box_number, snapshot, cleared_by, cleared_by_name) VALUES (?, ?, ?, ?, ?)',
+        [existing.id, existing.number, JSON.stringify({ ...was, grid_type: model.gridTypeText(was), device_label: model.DEVICE_LABELS[was.device] || '' }), req.user.id, by]
+      );
+      // the box is as a new one is, except for its number or name, kind, colour, people and notes
+      await conn.query(
+        `UPDATE cryoem_grid_boxes SET science_sample_id = NULL, sample_name = '', hole_size = '', spacing = '', mesh = '', grid_make = '',
+           grid_make_other = '', grid_metal = '', side = '', glow_polarity = ?, glow_current_ma = ?, glow_time_s = ?, glow_hold_s = ?,
+           glow_pressure_mbar = ?, device = 'vitrobot', device_settings = ?, version = version + 1 WHERE id = ?`,
+        [model.GLOW_DEFAULTS.glow_polarity, model.GLOW_DEFAULTS.glow_current_ma, model.GLOW_DEFAULTS.glow_time_s, model.GLOW_DEFAULTS.glow_hold_s,
+          model.GLOW_DEFAULTS.glow_pressure_mbar, JSON.stringify(model.DEVICE_DEFAULTS.vitrobot), existing.id]
+      );
+      await conn.query('DELETE FROM cryoem_grid_box_grids WHERE box_id = ?', [existing.id]);
+      for (const position of model.POSITIONS) {
+        await conn.query(
+          'INSERT INTO cryoem_grid_box_grids (box_id, position, wait_s, blot_s, blot_force, conditions, clipped, note) VALUES (?, ?, ?, ?, ?, NULL, ?, ?)',
+          [existing.id, position, model.GRID_DEFAULTS.wait_s, model.GRID_DEFAULTS.blot_s, model.GRID_DEFAULTS.blot_force, existing.box_type === 'clipped4' ? 1 : null, '']
+        );
+      }
+      await conn.commit();
+    } catch (err) {
+      await conn.rollback().catch(() => null);
+      throw err;
+    }
+    return send(req, res, conn, await conn.query('SELECT * FROM cryoem_grid_boxes WHERE id = ?', [existing.id]));
+  }));
+
+  // the clearings of one box, newest first: who and when (what was in it is read one at a time)
+  router.get('/gridboxes/:id/clearings', view, handle('list the clearings', async (req, res, conn) => {
+    if (!ID.test(String(req.params.id))) return res.status(400).json({ error: 'That grid box is not there.' });
+    const rows = await conn.query('SELECT id, cleared_by, cleared_by_name, cleared_at FROM cryoem_grid_box_clearings WHERE box_id = ? ORDER BY id DESC LIMIT 500', [req.params.id]);
+    res.json(rows.map(r => ({ id: Number(r.id), cleared_by_name: r.cleared_by_name, cleared_at: r.cleared_at })));
+  }));
+
+  router.get('/gridboxes/:id/clearings/:clearingId', view, handle('read the clearing', async (req, res, conn) => {
+    if (!ID.test(String(req.params.id)) || !ID.test(String(req.params.clearingId))) return res.status(400).json({ error: 'That clearing is not there.' });
+    const [row] = await conn.query('SELECT * FROM cryoem_grid_box_clearings WHERE id = ? AND box_id = ?', [req.params.clearingId, req.params.id]);
+    if (!row) return res.status(404).json({ error: 'That clearing is not there.' });
+    let snapshot = {};
+    try { snapshot = JSON.parse(row.snapshot); } catch (e) { snapshot = {}; }
+    res.json({ id: Number(row.id), cleared_by_name: row.cleared_by_name, cleared_at: row.cleared_at, box_number: row.box_number, snapshot });
+  }));
+
   // ---- the colour list (Setup tab) ----
 
   router.get('/gridbox-colours', setup, handle('list the colours', async (req, res, conn) => res.json(await coloursOf(conn))));
