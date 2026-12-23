@@ -253,7 +253,7 @@ module.exports = function buildGridBoxRouter(coreApi) {
     return res.json({ deleted: true });
   }));
 
-  // ---- clearing a box: its sample is disposed of (the box, its grids and their settings stay) ----
+  // ---- clearing a box: its grids and sample are disposed of and the box is ready again ----
   // What was in it is kept, read only, in cryoem_grid_box_clearings with the date and who did it.
   // Nothing in Science is deleted, and the box stays where it is in Lab.
 
@@ -275,9 +275,21 @@ module.exports = function buildGridBoxRouter(coreApi) {
         'UPDATE cryoem_experiment_line_boxes SET frozen_clearing_id = ? WHERE box_id = ? AND frozen_clearing_id IS NULL',
         [Number(made.insertId), existing.id]
       );
-      // only the sample goes; the grid type, glow discharge, freezing device and its settings, the grids (clipped or
-      // not, conditions, notes), colour, people and notes stay as they are
-      await conn.query("UPDATE cryoem_grid_boxes SET science_sample_id = NULL, sample_name = '', version = version + 1 WHERE id = ?", [existing.id]);
+      // the box is as a new one is, except for its number or name, kind, colour, people and notes
+      await conn.query(
+        `UPDATE cryoem_grid_boxes SET science_sample_id = NULL, sample_name = '', hole_size = '', spacing = '', mesh = '', grid_make = '',
+           grid_make_other = '', grid_metal = '', side = '', glow_polarity = ?, glow_current_ma = ?, glow_time_s = ?, glow_hold_s = ?,
+           glow_pressure_mbar = ?, device = 'vitrobot', device_settings = ?, version = version + 1 WHERE id = ?`,
+        [model.GLOW_DEFAULTS.glow_polarity, model.GLOW_DEFAULTS.glow_current_ma, model.GLOW_DEFAULTS.glow_time_s, model.GLOW_DEFAULTS.glow_hold_s,
+          model.GLOW_DEFAULTS.glow_pressure_mbar, JSON.stringify(model.DEVICE_DEFAULTS.vitrobot), existing.id]
+      );
+      await conn.query('DELETE FROM cryoem_grid_box_grids WHERE box_id = ?', [existing.id]);
+      for (const position of model.POSITIONS) {
+        await conn.query(
+          'INSERT INTO cryoem_grid_box_grids (box_id, position, wait_s, blot_s, blot_force, conditions, clipped, note) VALUES (?, ?, ?, ?, ?, NULL, ?, ?)',
+          [existing.id, position, model.GRID_DEFAULTS.wait_s, model.GRID_DEFAULTS.blot_s, model.GRID_DEFAULTS.blot_force, existing.box_type === 'clipped4' ? 1 : null, '']
+        );
+      }
       await conn.commit();
     } catch (err) {
       await conn.rollback().catch(() => null);
