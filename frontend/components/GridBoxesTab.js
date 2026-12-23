@@ -229,7 +229,7 @@ function GridBoxesTab({ coreApi, canManage, embedded = false, openRequest = null
           <coreApi.ui.Dialog title={draft.id ? `${typeWord(draft)} ${draft.number}` : 'Add grid box'} width={adding ? 640 : 1100} onClose={cancel}
             actions={[
               ...(draft.id && !readOnly ? [<button key="delete" type="button" className="mff-btn mff-btn-danger" disabled={busy} onClick={remove}>Delete</button>] : []),
-              ...(draft.id && !readOnly ? [<button key="clear" type="button" className="mff-btn" disabled={busy} title="Dispose of its grids and sample and make it ready again"
+              ...(draft.id && !readOnly ? [<button key="clear" type="button" className="mff-btn" disabled={busy} title="Dispose of the sample on this box; the box and its grids stay"
                 onClick={() => clearBox(draft.id, () => { setDraft(null); setFormError(''); loadHistory(); })}>Clear</button>] : []),
               ...(current && current.version !== draft.version
                 ? [<button key="load" type="button" className="mff-btn" onClick={() => edit(current)}>Load the saved one</button>] : []),
