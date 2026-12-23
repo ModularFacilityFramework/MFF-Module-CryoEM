@@ -82,6 +82,8 @@ module.exports = function buildStorageRouter(coreApi) {
     const numberOf = puck => String(puck.number || '');
     const puckOf = puck => ({
       id: puck.id, number: numberOf(puck), kind: puck.kind || 'mitegen-gen2-cryoem',
+      // Lab's status of the puck: "in_use" is a puck that is checked out, which cannot be put in a slot
+      status: String(puck.status || ''), checked_out: puck.status === 'in_use',
       location: puck.location || '', version: puck.version === undefined ? null : puck.version,
       positions: wellsOf(puck).map(w => {
         const own = boxes.get(Number(w.boxId));
@@ -93,7 +95,7 @@ module.exports = function buildStorageRouter(coreApi) {
       })
     });
     return {
-      pucks: all.map(p => ({ id: p.id, number: numberOf(p), loose: loose.includes(p) }))
+      pucks: all.map(p => ({ id: p.id, number: numberOf(p), loose: loose.includes(p), checked_out: p.status === 'in_use' }))
         .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true, sensitivity: 'base' })),
       shelves: shelves.map(shelf => ({
         id: shelf.id, name: shelf.name || '',
@@ -110,17 +112,36 @@ module.exports = function buildStorageRouter(coreApi) {
     return res.json(await shelvesOf(conn, answer.data));
   }));
 
-  // a new shelf with a name and a number of slots (made by Lab, which keeps the shelves)
-  router.post('/storage/shelves', write, handle('add the shelf', async (req, res) => {
+  // a shelf's name and number of slots, for a new shelf and for changing one (Lab keeps the shelves)
+  function shelfBody(req, res) {
     const body = req.body || {};
     const name = text(body.name, MAX_NAME);
     const slots = Number(body.slots);
-    if (!name) return res.status(400).json({ error: 'Give the shelf a name.' });
-    if (!Number.isInteger(slots) || slots < 1 || slots > MAX_SLOTS) return res.status(400).json({ error: `The number of slots is 1 to ${MAX_SLOTS}.` });
-    const answer = await lab(req, 'POST', '/external/cryoem-storage/shelves', { body: { name, capacity: slots } });
+    if (!name) { res.status(400).json({ error: 'Give the shelf a name.' }); return null; }
+    if (!Number.isInteger(slots) || slots < 1 || slots > MAX_SLOTS) {
+      res.status(400).json({ error: `The number of slots is 1 to ${MAX_SLOTS}.` });
+      return null;
+    }
+    return { name, capacity: slots };
+  }
+
+  router.post('/storage/shelves', write, handle('add the shelf', async (req, res) => {
+    const made = shelfBody(req, res);
+    if (!made) return null;
+    const answer = await lab(req, 'POST', '/external/cryoem-storage/shelves', { body: made });
     if (!answer.ok) return refused(res, answer, 'the shelf could be added');
     // Lab answers with the new shelf only; the page reads the whole list again
     return res.status(201).json({ saved: true, shelf_id: answer.data ? answer.data.id : null });
+  }));
+
+  // fewer slots than the pucks in it need: Lab refuses and says so
+  router.put('/storage/shelves/:id', write, handle('save the shelf', async (req, res) => {
+    if (!ID.test(String(req.params.id))) return res.status(400).json({ error: 'That shelf is not there.' });
+    const made = shelfBody(req, res);
+    if (!made) return null;
+    const answer = await lab(req, 'PUT', `/external/cryoem-storage/shelves/${Number(req.params.id)}`, { body: made });
+    if (!answer.ok) return refused(res, answer, 'the shelf could be saved');
+    return res.json({ saved: true });
   }));
 
   // a puck into a slot of a shelf, or the slot emptied (puck_id null)
