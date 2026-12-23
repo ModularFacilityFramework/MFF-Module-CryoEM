@@ -104,6 +104,15 @@ module.exports = function buildGridBoxRouter(coreApi) {
           .catch(err => { if (err.code !== DUPLICATE) throw err; });
       }
       await conn.query('INSERT IGNORE INTO cryoem_cs_state (name, value) VALUES (?, ?)', [SEEDED, '1']);
+      for (const later of model.LATER_COLOURS) await conn.query('INSERT IGNORE INTO cryoem_cs_state (name, value) VALUES (?, ?)', [later.mark, '1']);
+    }
+    // a colour added to the first list after this list was started: put in once, never again (so it can be removed)
+    for (const later of model.LATER_COLOURS) {
+      const done = await conn.query('SELECT 1 AS one FROM cryoem_cs_state WHERE name = ?', [later.mark]);
+      if (done.length) continue;
+      await conn.query('INSERT INTO cryoem_grid_box_colours (name, colour) VALUES (?, ?)', [later.name, later.colour])
+        .catch(err => { if (err.code !== DUPLICATE) throw err; });
+      await conn.query('INSERT IGNORE INTO cryoem_cs_state (name, value) VALUES (?, ?)', [later.mark, '1']);
     }
     const rows = await conn.query(
       `SELECT c.*, (SELECT COUNT(*) FROM cryoem_grid_boxes b WHERE b.colour_id = c.id) AS boxes FROM cryoem_grid_box_colours c ORDER BY c.name`

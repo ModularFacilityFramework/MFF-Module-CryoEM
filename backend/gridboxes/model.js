@@ -213,8 +213,10 @@ function colourFrom(body) {
 // the colours the list starts with (the user completes them in Setup)
 const FIRST_COLOURS = [
   { name: 'Pink', colour: '#ECC0C7' }, { name: 'Blue', colour: '#A9D0EE' },
-  { name: 'Green', colour: '#9BDB84' }, { name: 'Yellow', colour: '#F7D447' }
+  { name: 'Green', colour: '#9BDB84' }, { name: 'Yellow', colour: '#F7D447' }, { name: 'White', colour: '#FFFFFF' }
 ];
+// colours added to the first list later: put once into lists that were started before them
+const LATER_COLOURS = [{ mark: 'gridbox_colour_white_added', name: 'White', colour: '#FFFFFF' }];
 
 const DEVICE_LABELS = { vitrobot: 'Vitrobot', gp2: 'Leica GP2' };
 
@@ -257,5 +259,5 @@ function factsOfBoxes(boxes) {
 
 module.exports = {
   HOLE_SIZES, SPACINGS, MESHES, GRID_MAKES, METALS, POLARITIES, DEVICES, SIDES, BLOT_MODES, SURFACES, POSITIONS,
-  GLOW_DEFAULTS, DEVICE_DEFAULTS, GRID_DEFAULTS, BOX_FIELDS, BOX_TYPES, BOX_TYPE_LABELS, FIRST_COLOURS, colourFrom, DEVICE_LABELS, factsOfBox, factsOfBoxes, boxFrom, boxRecord, gridTypeText, deviceSettingsFrom
+  GLOW_DEFAULTS, DEVICE_DEFAULTS, GRID_DEFAULTS, BOX_FIELDS, BOX_TYPES, BOX_TYPE_LABELS, FIRST_COLOURS, LATER_COLOURS, colourFrom, DEVICE_LABELS, factsOfBox, factsOfBoxes, boxFrom, boxRecord, gridTypeText, deviceSettingsFrom
 };
