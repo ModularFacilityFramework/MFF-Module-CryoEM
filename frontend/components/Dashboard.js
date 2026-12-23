@@ -23,6 +23,7 @@ import CryosparcTab from './CryosparcTab';
 import RawdataTab from './RawdataTab';
 import EpuTab from './EpuTab';
 import SetupTab from './SetupTab';
+import StorageTab from './StorageTab';
 import { pageScope } from '../projects';
 
 // Grid boxes: the online grid box form. Samples are kept in Science, so there is no Sample tab here.
@@ -44,6 +45,8 @@ const CRYOSPARC_TAB = { key: 'cryosparc', label: 'cryoSPARC', component: Cryospa
 const RAWDATA_TAB = { key: 'rawdata', label: 'Raw data', component: RawdataTab };
 // EPU import comes before Raw data: where an EPU session arrives and is copied from
 const EPU_TAB = { key: 'epu', label: 'EPU import', component: EpuTab };
+// Storage: where the cryo-EM pucks are (Lab keeps the pucks; this tab asks it)
+const STORAGE_TAB = { key: 'storage', label: 'Storage', component: StorageTab };
 // Setup: the lists the facility keeps (for now the colours of the grid boxes). Last tab.
 const SETUP_TAB = { key: 'setup', label: 'Setup', component: SetupTab };
 const isRawOpen = v => v === null || (typeof v === 'object' && Number.isInteger(v.datasetId) &&
@@ -85,6 +88,7 @@ function Dashboard({ coreApi }) {
   const canRawdata = has('rawdata_manage') || has(RAWDATA_TAB.key);
   const canExport = writes('cryosparc_export');
   const canSetup = has(SETUP_TAB.key);
+  const canStorage = has(STORAGE_TAB.key);
   const canGridBoxes = has(GRIDBOXES_TAB.key);
   const canForms = has(FORMS_TAB.key);
   const canManageExperiments = writes('experiments_manage');
@@ -97,6 +101,7 @@ function Dashboard({ coreApi }) {
 
   const visibleTabs = [
     [canGridBoxes, GRIDBOXES_TAB],
+    [canStorage, STORAGE_TAB],
     [canForms, FORMS_TAB],
     [canExperiments, EXPERIMENTS_TAB],
     [canTemControl, TEMCONTROL_TAB],
@@ -135,6 +140,7 @@ function Dashboard({ coreApi }) {
               setActiveTab(RAWDATA_TAB.key);
             } : null} />
           )}
+          {currentTab.key === STORAGE_TAB.key && <StorageTab coreApi={coreApi} canManage={writes(STORAGE_TAB.key)} />}
           {currentTab.key === SETUP_TAB.key && <SetupTab coreApi={coreApi} canManage={writes(SETUP_TAB.key)} />}
           {currentTab.key === GRIDBOXES_TAB.key && <GridBoxesTab coreApi={coreApi} canManage={writes(GRIDBOXES_TAB.key)} />}
           {currentTab.key === EXPERIMENTS_TAB.key && <ExperimentsTab coreApi={coreApi} canManage={canManageExperiments} />}

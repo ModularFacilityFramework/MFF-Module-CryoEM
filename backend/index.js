@@ -14,6 +14,7 @@ const buildFolderRouter = require('./routes/folderRoutes');
 const buildEpuRouter = require('./routes/epuRoutes');
 const buildExperimentRouter = require('./routes/experimentRoutes');
 const buildGridBoxRouter = require('./routes/gridBoxRoutes');
+const buildStorageRouter = require('./routes/storageRoutes');
 const { buildClassifyRouter } = require('./routes/classifyRoutes');
 const { usernameChange } = require('./utils/usernameChange');
 const { stopWithServer } = require('./cryosparc/runWorker');
@@ -37,6 +38,7 @@ module.exports = function register(coreApi) {
   router.use(buildFolderRouter(moduleApi));
   router.use(buildEpuRouter(moduleApi));
   router.use(buildGridBoxRouter(moduleApi));
+  router.use(buildStorageRouter(moduleApi));
   router.use(buildExperimentRouter(moduleApi, { raw: rawdataRouter.data }));
   // training examples for the AI module's bank, sent in the background
   const training = startTraining(moduleApi);

@@ -1,0 +1,182 @@
+// The Storage tab: where the cryo-EM pucks are kept, as one column of slots with
+// the top slot at the top and slot 1 at the bottom. Each slot shows its puck and
+// where that puck is now. Lab keeps the pucks, the shelf and the wells (this
+// module only asks it); clicking a puck shows it with the grid boxes in its
+// wells, drawn by core's PuckDiagram. Editing a slot opens a window.
+//
+// Page state, per user: the selected puck and the open window with what is typed.
+import React, { useCallback, useEffect, useState } from 'react';
+import BoxPicture from './BoxPicture';
+import { isStale, messageOf } from '../experimentFormat';
+
+const isSelected = v => v === null || (typeof v === 'object' && Number.isInteger(v.shelfId) && Number.isInteger(v.slot));
+const isDraft = v => v === null || (typeof v === 'object' && Number.isInteger(v.shelf_id) && Number.isInteger(v.slot) && typeof v.location === 'string');
+
+const rowStyle = selected => ({
+  display: 'flex', alignItems: 'center', gap: '12px', padding: '8px 12px', cursor: 'pointer',
+  border: '1px solid var(--line)', borderRadius: '6px', background: selected ? 'var(--surface-alt)' : 'var(--surface)',
+  boxShadow: selected ? 'inset 3px 0 0 var(--brand)' : 'none'
+});
+
+// what core's puck drawing is given for one puck
+export function wellsOf(puck) {
+  const out = {};
+  for (const w of puck.positions || []) {
+    if (w.box_id === null && !w.number) continue;
+    out[w.position] = { boxNumber: w.number, colour: w.colour || null, clipped: w.clipped || [], unclipped: w.unclipped || [], label: w.sample_name || '' };
+  }
+  return out;
+}
+
+function StorageTab({ coreApi, canManage }) {
+  const [selected, setSelected] = coreApi.usePageState('cryoem.storage.selected', null, isSelected);
+  const [draft, setDraft] = coreApi.usePageState('cryoem.storage.draft', null, isDraft);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  const [formError, setFormError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [well, setWell] = useState(null);
+  const { PuckDiagram } = coreApi.ui;
+
+  const load = useCallback(() => coreApi.api.get('/cryoem/storage')
+    .then(res => { setData(res.data); setError(''); })
+    .catch(err => setError(messageOf(err))), [coreApi.api]);
+  useEffect(() => { load(); }, [load]);
+
+  if (!data) return error ? <div className="mff-error" role="alert">{error}</div> : <div className="mff-hint">Loading…</div>;
+  if (!PuckDiagram) return <div className="mff-hint">The storage picture needs MFF-core 0.1.429.</div>;
+
+  const shelves = data.shelves || [];
+  const slotOf = (shelfId, slot) => ((shelves.find(s => s.id === shelfId) || { slots: [] }).slots.find(s => s.slot === slot)) || null;
+  const chosen = selected ? slotOf(selected.shelfId, selected.slot) : null;
+  const puck = chosen ? chosen.puck : null;
+  const change = patch => setDraft({ ...draft, ...patch });
+  const cancel = () => { setDraft(null); setFormError(''); };
+  const open = (shelf, slot) => {
+    setFormError('');
+    setDraft({ shelf_id: shelf.id, slot: slot.slot, puck_id: slot.puck ? slot.puck.id : null, location: slot.puck ? slot.puck.location : '', version: slot.puck ? slot.puck.version : null, had: slot.puck ? slot.puck.id : null });
+  };
+  const edited = draft ? slotOf(draft.shelf_id, draft.slot) : null;
+
+  // the puck of the slot first, then the place of the puck that stays in it
+  async function save() {
+    setBusy(true);
+    try {
+      if (draft.puck_id !== draft.had) {
+        await coreApi.api.put('/cryoem/storage/slots', { shelf_id: draft.shelf_id, slot: draft.slot, puck_id: draft.puck_id });
+      }
+      // a puck newly put here keeps the place Lab has for it unless one is typed
+      const same = draft.puck_id === draft.had;
+      if (draft.puck_id !== null && (same ? draft.location !== (edited && edited.puck ? edited.puck.location : '') : draft.location !== '')) {
+        await coreApi.api.put(`/cryoem/storage/pucks/${draft.puck_id}/location`, {
+          location: draft.location, version: same ? draft.version : null
+        });
+      }
+      setDraft(null);
+      setFormError('');
+      await load();
+    } catch (err) {
+      setFormError(messageOf(err));
+      if (isStale(err)) load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      {error && <div className="mff-error" role="alert">{error}</div>}
+      {!shelves.length && <div className="mff-empty">No cryo-EM puck shelf has been set up in Lab yet.</div>}
+      {shelves.map(shelf => (
+        <div key={shelf.id} style={{ display: 'flex', gap: '24px', alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: '16px' }}>
+          <div style={{ flex: '1 1 340px', maxWidth: '520px' }}>
+            <h4 className="mff-box-title">
+              <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="shelf">{shelf.name || 'Cryo-EM pucks'}</coreApi.ui.HelpTip>
+            </h4>
+            <div className="mff-hint">Top of the list is the top slot. Slot 1 is at the bottom.</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '8px' }}>
+              {[...shelf.slots].sort((a, b) => b.slot - a.slot).map(slot => {
+                const isOn = selected && selected.shelfId === shelf.id && selected.slot === slot.slot;
+                return (
+                  <div key={slot.slot} role="button" tabIndex={0} aria-pressed={!!isOn} style={rowStyle(isOn)}
+                    onClick={() => { setSelected({ shelfId: shelf.id, slot: slot.slot }); setWell(null); }}
+                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected({ shelfId: shelf.id, slot: slot.slot }); setWell(null); } }}>
+                    <span className="mff-chip mff-chip-muted" title="Slot, 1 is at the bottom">{slot.slot}</span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <strong>{slot.puck ? slot.puck.name : 'Empty'}</strong>
+                      {slot.puck && slot.puck.location && <div className="mff-hint">{slot.puck.location}</div>}
+                    </div>
+                    {slot.puck && <span className="mff-hint">{slot.puck.positions.filter(w => w.box_id !== null || w.number).length} grid boxes</span>}
+                    {canManage && (
+                      <button type="button" className="mff-btn mff-btn-small" onClick={e => { e.stopPropagation(); open(shelf, slot); }}>Edit</button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          {selected && selected.shelfId === shelf.id && chosen && (
+            <div style={{ flex: '1 1 340px' }}>
+              {puck ? (
+                <>
+                  <h4 className="mff-box-title">Puck {puck.name}</h4>
+                  <PuckDiagram kind={puck.kind} positions={wellsOf(puck)} selected={well} onSelect={setWell} size={340} />
+                  <WellInfo coreApi={coreApi} puck={puck} well={well} />
+                </>
+              ) : <div className="mff-empty">Slot {chosen.slot} is empty.</div>}
+            </div>
+          )}
+        </div>
+      ))}
+      {draft && edited && (
+        <coreApi.ui.Dialog title={`Slot ${draft.slot}`} width={520} onClose={cancel}
+          actions={[
+            <button key="cancel" type="button" className="mff-btn" onClick={cancel}>Cancel</button>,
+            <button key="save" type="button" className="mff-btn mff-btn-primary" disabled={busy} onClick={save}>Save slot</button>
+          ]}>
+          <div className="mff-field">
+            <label className="mff-label" htmlFor="storage-puck">
+              <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="puck">Puck in this slot</coreApi.ui.HelpTip>
+            </label>
+            <select id="storage-puck" className="mff-input mff-input-block" value={draft.puck_id === null ? '' : draft.puck_id}
+              onChange={e => change({ puck_id: e.target.value === '' ? null : Number(e.target.value), location: e.target.value !== '' && Number(e.target.value) === draft.had ? (edited.puck ? edited.puck.location : '') : '' })}>
+              <option value="">Empty</option>
+              {(data.pucks || []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </div>
+          {draft.puck_id !== null && (
+            <div className="mff-field">
+              <label className="mff-label" htmlFor="storage-location">
+                <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="location">Where it is now</coreApi.ui.HelpTip>
+              </label>
+              <input id="storage-location" className="mff-input mff-input-block" maxLength={500} value={draft.location}
+                placeholder="Leave empty to keep what is there" onChange={e => change({ location: e.target.value })} />
+            </div>
+          )}
+          {formError && <div className="mff-error" role="alert">{formError}</div>}
+        </coreApi.ui.Dialog>
+      )}
+    </div>
+  );
+}
+
+// what is in the chosen well, or the list of the puck's grid boxes
+function WellInfo({ coreApi, puck, well }) {
+  const filled = (puck.positions || []).filter(w => w.box_id !== null || w.number);
+  const shown = well === null ? filled : filled.filter(w => w.position === well);
+  if (!shown.length) return <div className="mff-hint">{well === null ? 'No grid boxes in this puck.' : `Place ${well} is empty.`}</div>;
+  return (
+    <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', marginTop: '8px' }}>
+      {shown.map(w => (
+        <div key={w.position}>
+          <strong>Place {w.position}: box {w.number}</strong>
+          {w.sample_name && <div className="mff-hint">{w.sample_name}</div>}
+          <BoxPicture coreApi={coreApi} small box={{ number: w.number, colour: w.colour, sample_name: w.sample_name,
+            grids: [1, 2, 3, 4].map(p => ({ position: p, clipped: w.clipped.includes(p) ? true : (w.unclipped.includes(p) ? false : null), note: '' })) }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default StorageTab;
