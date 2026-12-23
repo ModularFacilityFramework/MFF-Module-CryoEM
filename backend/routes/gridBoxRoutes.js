@@ -218,8 +218,8 @@ module.exports = function buildGridBoxRouter(coreApi) {
         [id, g.position, g.wait_s, g.blot_s, g.blot_force, g.conditions || null, g.clipped, g.note]
       );
     }
-    const rows = await conn.query('SELECT * FROM cryoem_grid_boxes WHERE id = ?', [id]);
-    return send(req, res, conn, rows, existing ? 200 : 201);
+    // the page replaces its whole list with the answer: send every box, not only this one
+    return send(req, res, conn, await allRows(conn), existing ? 200 : 201);
   }
 
   router.post('/gridboxes', write, handle('save the grid box', (req, res, conn) => save(req, res, conn, null)));
@@ -286,7 +286,7 @@ module.exports = function buildGridBoxRouter(coreApi) {
       await conn.rollback().catch(() => null);
       throw err;
     }
-    return send(req, res, conn, await conn.query('SELECT * FROM cryoem_grid_boxes WHERE id = ?', [existing.id]));
+    return send(req, res, conn, await allRows(conn));
   }));
 
   // the clearings of one box, newest first: who and when (what was in it is read one at a time)
