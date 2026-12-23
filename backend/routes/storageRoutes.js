@@ -11,7 +11,6 @@ const PAGE = 'storage';
 const LAB = 'lab';
 const TIMEOUT = 10000;
 const ID = /^\d{1,15}$/;
-const MAX_TEXT = 255;
 const MAX_NAME = 255;
 const MAX_SLOTS = 200;
 
@@ -84,7 +83,6 @@ module.exports = function buildStorageRouter(coreApi) {
       id: puck.id, number: numberOf(puck), kind: puck.kind || 'mitegen-gen2-cryoem',
       // Lab's status of the puck: "in_use" is a puck that is checked out, which cannot be put in a slot
       status: String(puck.status || ''), checked_out: puck.status === 'in_use',
-      location: puck.location || '', version: puck.version === undefined ? null : puck.version,
       positions: wellsOf(puck).map(w => {
         const own = boxes.get(Number(w.boxId));
         return {
@@ -156,17 +154,6 @@ module.exports = function buildStorageRouter(coreApi) {
     });
     if (!answer.ok) return refused(res, answer, 'the puck could be put in the slot');
     return res.json(await shelvesOf(conn, answer.data));
-  }));
-
-  // where a puck is now: a few words, e.g. "at another facility over the break"
-  router.put('/storage/pucks/:id/location', write, handle('save the place', async (req, res) => {
-    if (!ID.test(String(req.params.id))) return res.status(400).json({ error: 'That puck is not there.' });
-    const body = req.body || {};
-    const answer = await lab(req, 'PUT', `/external/cryoem-pucks/${Number(req.params.id)}/location`, {
-      body: { location: text(body.location, MAX_TEXT), version: body.version === null || body.version === undefined ? null : body.version }
-    });
-    if (!answer.ok) return refused(res, answer, 'the place could be saved');
-    return res.json({ saved: true });
   }));
 
   return router;
