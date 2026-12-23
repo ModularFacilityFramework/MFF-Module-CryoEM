@@ -62,22 +62,24 @@ function StorageTab({ coreApi, canManage }) {
   async function save() {
     setBusy(true);
     try {
+      let version = draft.version;
       if (draft.puck_id !== draft.had) {
-        await coreApi.api.put('/cryoem/storage/slots', { shelf_id: draft.shelf_id, slot: draft.slot, puck_id: draft.puck_id });
+        const res = await coreApi.api.put('/cryoem/storage/slots', { shelf_id: draft.shelf_id, slot: draft.slot, puck_id: draft.puck_id });
+        // Lab's answer carries the puck's version as it is now
+        const placed = draft.puck_id === null ? null : res.data.shelves.flatMap(sh => sh.slots).map(sl => sl.puck).find(p => p && p.id === draft.puck_id);
+        version = placed ? placed.version : null;
       }
       // a puck newly put here keeps the place Lab has for it unless one is typed
       const same = draft.puck_id === draft.had;
       if (draft.puck_id !== null && (same ? draft.location !== (edited && edited.puck ? edited.puck.location : '') : draft.location !== '')) {
-        await coreApi.api.put(`/cryoem/storage/pucks/${draft.puck_id}/location`, {
-          location: draft.location, version: same ? draft.version : null
-        });
+        await coreApi.api.put(`/cryoem/storage/pucks/${draft.puck_id}/location`, { location: draft.location, version });
       }
       setDraft(null);
       setFormError('');
       await load();
     } catch (err) {
       setFormError(messageOf(err));
-      if (isStale(err)) load();
+      if (isStale(err) || (err.response && err.response.status === 409)) load();
     } finally {
       setBusy(false);
     }
@@ -141,7 +143,7 @@ function StorageTab({ coreApi, canManage }) {
             <select id="storage-puck" className="mff-input mff-input-block" value={draft.puck_id === null ? '' : draft.puck_id}
               onChange={e => change({ puck_id: e.target.value === '' ? null : Number(e.target.value), location: e.target.value !== '' && Number(e.target.value) === draft.had ? (edited.puck ? edited.puck.location : '') : '' })}>
               <option value="">Empty</option>
-              {(data.pucks || []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              {(data.pucks || []).map(p => <option key={p.id} value={p.id}>{p.name}{p.loose ? '' : ' (in another slot: it moves here)'}</option>)}
             </select>
           </div>
           {draft.puck_id !== null && (
@@ -149,7 +151,7 @@ function StorageTab({ coreApi, canManage }) {
               <label className="mff-label" htmlFor="storage-location">
                 <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="location">Where it is now</coreApi.ui.HelpTip>
               </label>
-              <input id="storage-location" className="mff-input mff-input-block" maxLength={500} value={draft.location}
+              <input id="storage-location" className="mff-input mff-input-block" maxLength={255} value={draft.location}
                 placeholder="Leave empty to keep what is there" onChange={e => change({ location: e.target.value })} />
             </div>
           )}

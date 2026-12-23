@@ -11,7 +11,7 @@ const PAGE = 'storage';
 const LAB = 'lab';
 const TIMEOUT = 10000;
 const ID = /^\d{1,15}$/;
-const MAX_TEXT = 500;
+const MAX_TEXT = 255;
 
 module.exports = function buildStorageRouter(coreApi) {
   const router = express.Router();
@@ -65,36 +65,38 @@ module.exports = function buildStorageRouter(coreApi) {
     return found;
   }
 
-  // Lab's shelves as the page uses them: every well with its box (ours when we know it)
+  // Lab's shelves as the page uses them: every well with its box (ours when we know it).
+  // `pucks` are all the cryo-EM pucks, the ones in no slot (`loose`) and those in a slot.
   async function shelvesOf(conn, data) {
     const shelves = Array.isArray(data && data.shelves) ? data.shelves : [];
-    const pucks = Array.isArray(data && data.pucks) ? data.pucks : [];
-    const ids = new Set();
+    const loose = Array.isArray(data && data.loose) ? data.loose : [];
     const wellsOf = puck => (Array.isArray(puck && puck.positions) ? puck.positions : []);
-    for (const shelf of shelves) {
-      for (const slot of shelf.slots || []) for (const w of wellsOf(slot.puck)) if (w && ID.test(String(w.boxId))) ids.add(Number(w.boxId));
-    }
+    const ids = new Set();
+    const all = [...loose];
+    for (const shelf of shelves) for (const slot of shelf.slots || []) if (slot.puck) all.push(slot.puck);
+    for (const puck of all) for (const w of wellsOf(puck)) if (w && ID.test(String(w.boxId))) ids.add(Number(w.boxId));
     const boxes = await boxesOf(conn, [...ids]);
+    // the puck's number is "asset" (the number on the paper form); name is Lab's own name
+    const puckOf = puck => ({
+      id: puck.id, name: puck.asset || puck.name || '', lab_name: puck.name || '', kind: puck.kind || 'mitegen-gen2-cryoem',
+      location: puck.location || '', version: puck.version === undefined ? null : puck.version,
+      positions: wellsOf(puck).map(w => {
+        const own = boxes.get(Number(w.boxId));
+        return {
+          position: Number(w.position), box_id: w.boxId === null || w.boxId === undefined ? null : Number(w.boxId),
+          number: own ? own.number : (w.boxNumber || ''), sample_name: own ? own.sample_name : '',
+          colour: own ? own.colour : null, clipped: own ? own.clipped : [], unclipped: own ? own.unclipped : []
+        };
+      })
+    });
     return {
-      pucks: pucks.map(p => ({ id: p.id, name: p.name || '' })),
+      pucks: all.map(p => ({ id: p.id, name: p.asset || p.name || '', loose: loose.includes(p) })),
       shelves: shelves.map(shelf => ({
         id: shelf.id, name: shelf.name || '',
-        slots: (shelf.slots || []).map(slot => ({
-          slot: Number(slot.slot),
-          puck: slot.puck ? {
-            id: slot.puck.id, name: slot.puck.name || '', asset: slot.puck.asset || null, kind: slot.puck.kind || 'mitegen-gen2-cryoem',
-            location: slot.puck.location || '', version: slot.puck.version === undefined ? null : slot.puck.version,
-            positions: wellsOf(slot.puck).map(w => {
-              const own = boxes.get(Number(w.boxId));
-              return {
-                position: Number(w.position), box_id: w.boxId === null || w.boxId === undefined ? null : Number(w.boxId),
-                number: own ? own.number : (w.boxNumber || ''), sample_name: own ? own.sample_name : '',
-                colour: own ? own.colour : null, clipped: own ? own.clipped : [], unclipped: own ? own.unclipped : []
-              };
-            })
-          } : null
-        })).sort((a, b) => a.slot - b.slot)
-      }))
+        slots: (shelf.slots || []).map(slot => ({ slot: Number(slot.slot), puck: slot.puck ? puckOf(slot.puck) : null }))
+          .sort((a, b) => a.slot - b.slot)
+      })),
+      loose: loose.map(puckOf)
     };
   }
 
@@ -105,7 +107,7 @@ module.exports = function buildStorageRouter(coreApi) {
   }));
 
   // a puck into a slot of a shelf, or the slot emptied (puck_id null)
-  router.put('/storage/slots', write, handle('save the slot', async (req, res) => {
+  router.put('/storage/slots', write, handle('save the slot', async (req, res, conn) => {
     const body = req.body || {};
     const puckId = body.puck_id === null || body.puck_id === undefined || body.puck_id === '' ? null : body.puck_id;
     if (!ID.test(String(body.shelf_id)) || !ID.test(String(body.slot)) || (puckId !== null && !ID.test(String(puckId)))) {
@@ -115,7 +117,7 @@ module.exports = function buildStorageRouter(coreApi) {
       body: { shelfId: Number(body.shelf_id), slot: Number(body.slot), puckId: puckId === null ? null : Number(puckId) }
     });
     if (!answer.ok) return refused(res, answer, 'the puck could be put in the slot');
-    return res.json({ saved: true });
+    return res.json(await shelvesOf(conn, answer.data));
   }));
 
   // where a puck is now: a few words, e.g. "at another facility over the break"
