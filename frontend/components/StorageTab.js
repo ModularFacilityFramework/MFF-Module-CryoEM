@@ -9,8 +9,10 @@ import React, { useCallback, useEffect, useState } from 'react';
 import BoxPicture from './BoxPicture';
 import { isStale, messageOf } from '../experimentFormat';
 
-const isSelected = v => v === null || (typeof v === 'object' && Number.isInteger(v.shelfId) && Number.isInteger(v.slot));
+const isSelected = v => v === null || (typeof v === 'object' && (Number.isInteger(v.puckId) || (Number.isInteger(v.shelfId) && Number.isInteger(v.slot))));
 const isDraft = v => v === null || (typeof v === 'object' && Number.isInteger(v.shelf_id) && Number.isInteger(v.slot) && typeof v.location === 'string');
+const isShelfDraft = v => v === null || (typeof v === 'object' && typeof v.name === 'string' && typeof v.slots === 'string');
+const isPlaceDraft = v => v === null || (typeof v === 'object' && Number.isInteger(v.id) && typeof v.location === 'string');
 
 const rowStyle = selected => ({
   display: 'flex', alignItems: 'center', gap: '12px', padding: '8px 12px', cursor: 'pointer',
@@ -31,6 +33,8 @@ export function wellsOf(puck) {
 function StorageTab({ coreApi, canManage }) {
   const [selected, setSelected] = coreApi.usePageState('cryoem.storage.selected', null, isSelected);
   const [draft, setDraft] = coreApi.usePageState('cryoem.storage.draft', null, isDraft);
+  const [shelfDraft, setShelfDraft] = coreApi.usePageState('cryoem.storage.shelfDraft', null, isShelfDraft);
+  const [placeDraft, setPlaceDraft] = coreApi.usePageState('cryoem.storage.placeDraft', null, isPlaceDraft);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
@@ -47,34 +51,27 @@ function StorageTab({ coreApi, canManage }) {
   if (!PuckDiagram) return <div className="mff-hint">The storage picture needs MFF-core 0.1.429.</div>;
 
   const shelves = data.shelves || [];
+  const loose = data.loose || [];
   const slotOf = (shelfId, slot) => ((shelves.find(s => s.id === shelfId) || { slots: [] }).slots.find(s => s.slot === slot)) || null;
-  const chosen = selected ? slotOf(selected.shelfId, selected.slot) : null;
-  const puck = chosen ? chosen.puck : null;
+  // the puck on show: one in a slot, or one in no slot
+  const chosenSlot = selected && selected.shelfId !== undefined ? slotOf(selected.shelfId, selected.slot) : null;
+  const puck = chosenSlot ? chosenSlot.puck : (selected && selected.puckId !== undefined ? loose.find(p => p.id === selected.puckId) || null : null);
+  const showing = !!(chosenSlot || (selected && selected.puckId !== undefined));
+  const select = value => { setSelected(value); setWell(null); };
+  const closeAll = () => { setDraft(null); setShelfDraft(null); setPlaceDraft(null); setFormError(''); };
   const change = patch => setDraft({ ...draft, ...patch });
-  const cancel = () => { setDraft(null); setFormError(''); };
   const open = (shelf, slot) => {
     setFormError('');
     setDraft({ shelf_id: shelf.id, slot: slot.slot, puck_id: slot.puck ? slot.puck.id : null, location: slot.puck ? slot.puck.location : '', version: slot.puck ? slot.puck.version : null, had: slot.puck ? slot.puck.id : null });
   };
   const edited = draft ? slotOf(draft.shelf_id, draft.slot) : null;
 
-  // the puck of the slot first, then the place of the puck that stays in it
-  async function save() {
+  // runs a save: closes the window, reads again; a refusal stays in the window
+  async function run(act, done) {
     setBusy(true);
     try {
-      let version = draft.version;
-      if (draft.puck_id !== draft.had) {
-        const res = await coreApi.api.put('/cryoem/storage/slots', { shelf_id: draft.shelf_id, slot: draft.slot, puck_id: draft.puck_id });
-        // Lab's answer carries the puck's version as it is now
-        const placed = draft.puck_id === null ? null : res.data.shelves.flatMap(sh => sh.slots).map(sl => sl.puck).find(p => p && p.id === draft.puck_id);
-        version = placed ? placed.version : null;
-      }
-      // a puck newly put here keeps the place Lab has for it unless one is typed
-      const same = draft.puck_id === draft.had;
-      if (draft.puck_id !== null && (same ? draft.location !== (edited && edited.puck ? edited.puck.location : '') : draft.location !== '')) {
-        await coreApi.api.put(`/cryoem/storage/pucks/${draft.puck_id}/location`, { location: draft.location, version });
-      }
-      setDraft(null);
+      await act();
+      done(null);
       setFormError('');
       await load();
     } catch (err) {
@@ -85,55 +82,154 @@ function StorageTab({ coreApi, canManage }) {
     }
   }
 
+  // the puck of the slot first, then the place of the puck that stays in it
+  const save = () => run(async () => {
+    let version = draft.version;
+    if (draft.puck_id !== draft.had) {
+      const res = await coreApi.api.put('/cryoem/storage/slots', { shelf_id: draft.shelf_id, slot: draft.slot, puck_id: draft.puck_id });
+      // Lab's answer carries the puck's version as it is now
+      const placed = draft.puck_id === null ? null : res.data.shelves.flatMap(sh => sh.slots).map(sl => sl.puck).find(p => p && p.id === draft.puck_id);
+      version = placed ? placed.version : null;
+    }
+    // a puck newly put here keeps the place Lab has for it unless one is typed
+    const same = draft.puck_id === draft.had;
+    if (draft.puck_id !== null && (same ? draft.location !== (edited && edited.puck ? edited.puck.location : '') : draft.location !== '')) {
+      await coreApi.api.put(`/cryoem/storage/pucks/${draft.puck_id}/location`, { location: draft.location, version });
+    }
+  }, setDraft);
+
+  const addShelf = () => run(async () => {
+    await coreApi.api.post('/cryoem/storage/shelves', { name: shelfDraft.name, slots: Number(shelfDraft.slots) });
+  }, setShelfDraft);
+
+  const savePlace = () => run(async () => {
+    await coreApi.api.put(`/cryoem/storage/pucks/${placeDraft.id}/location`, { location: placeDraft.location, version: placeDraft.version });
+  }, setPlaceDraft);
+
+  const keyOpen = (e, act) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } };
+
   return (
     <div>
       {error && <div className="mff-error" role="alert">{error}</div>}
-      {!shelves.length && <div className="mff-empty">No cryo-EM puck shelf has been set up in Lab yet.</div>}
-      {shelves.map(shelf => (
-        <div key={shelf.id} style={{ display: 'flex', gap: '24px', alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: '16px' }}>
-          <div style={{ flex: '1 1 340px', maxWidth: '520px' }}>
-            <h4 className="mff-box-title">
-              <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="shelf">{shelf.name || 'Cryo-EM pucks'}</coreApi.ui.HelpTip>
-            </h4>
-            <div className="mff-hint">Top of the list is the top slot. Slot 1 is at the bottom.</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '8px' }}>
-              {[...shelf.slots].sort((a, b) => b.slot - a.slot).map(slot => {
-                const isOn = selected && selected.shelfId === shelf.id && selected.slot === slot.slot;
-                return (
-                  <div key={slot.slot} role="button" tabIndex={0} aria-pressed={!!isOn} style={rowStyle(isOn)}
-                    onClick={() => { setSelected({ shelfId: shelf.id, slot: slot.slot }); setWell(null); }}
-                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected({ shelfId: shelf.id, slot: slot.slot }); setWell(null); } }}>
-                    <span className="mff-chip mff-chip-muted" title="Slot, 1 is at the bottom">{slot.slot}</span>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <strong>{slot.puck ? slot.puck.number : 'Empty'}</strong>
-                      {slot.puck && slot.puck.location && <div className="mff-hint">{slot.puck.location}</div>}
+      <div className="mff-toolbar">
+        {canManage && (
+          <button type="button" className="mff-btn mff-btn-primary" onClick={() => { setFormError(''); setShelfDraft({ name: '', slots: '10' }); }}>+ Add shelf</button>
+        )}
+      </div>
+      {!shelves.length && <div className="mff-empty">No cryo-EM puck shelf has been made yet.{canManage ? ' Use Add shelf.' : ''}</div>}
+      <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+        <div style={{ flex: '1 1 340px', maxWidth: '520px' }}>
+          {shelves.map(shelf => (
+            <div key={shelf.id} style={{ marginBottom: '16px' }}>
+              <h4 className="mff-box-title">
+                <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="shelf">{shelf.name || 'Cryo-EM pucks'}</coreApi.ui.HelpTip>
+              </h4>
+              <div className="mff-hint">Top of the list is the top slot. Slot 1 is at the bottom.</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '8px' }}>
+                {[...shelf.slots].sort((a, b) => b.slot - a.slot).map(slot => {
+                  const pick = () => select({ shelfId: shelf.id, slot: slot.slot });
+                  const isOn = selected && selected.shelfId === shelf.id && selected.slot === slot.slot;
+                  return (
+                    <div key={slot.slot} role="button" tabIndex={0} aria-pressed={!!isOn} style={rowStyle(isOn)}
+                      onClick={pick} onKeyDown={e => keyOpen(e, pick)}>
+                      <span className="mff-chip mff-chip-muted" title="Slot, 1 is at the bottom">{slot.slot}</span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <strong>{slot.puck ? slot.puck.number : 'Empty'}</strong>
+                        {slot.puck && slot.puck.location && <div className="mff-hint">{slot.puck.location}</div>}
+                      </div>
+                      {slot.puck && <span className="mff-hint">{slot.puck.positions.filter(w => w.box_id !== null || w.number).length} grid boxes</span>}
+                      {canManage && (
+                        <button type="button" className="mff-btn mff-btn-small" onClick={e => { e.stopPropagation(); open(shelf, slot); }}>Edit</button>
+                      )}
                     </div>
-                    {slot.puck && <span className="mff-hint">{slot.puck.positions.filter(w => w.box_id !== null || w.number).length} grid boxes</span>}
-                    {canManage && (
-                      <button type="button" className="mff-btn mff-btn-small" onClick={e => { e.stopPropagation(); open(shelf, slot); }}>Edit</button>
-                    )}
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
-          </div>
-          {selected && selected.shelfId === shelf.id && chosen && (
-            <div style={{ flex: '1 1 340px' }}>
-              {puck ? (
-                <>
-                  <h4 className="mff-box-title">Puck {puck.number}</h4>
-                  <PuckDiagram kind={puck.kind} positions={wellsOf(puck)} selected={well} onSelect={setWell} size={340} />
-                  <WellInfo coreApi={coreApi} puck={puck} well={well} />
-                </>
-              ) : <div className="mff-empty">Slot {chosen.slot} is empty.</div>}
+          ))}
+          {!!loose.length && (
+            <div>
+              <h4 className="mff-box-title">
+                <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="away">Pucks in no slot</coreApi.ui.HelpTip>
+              </h4>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                {loose.map(p => {
+                  const pick = () => select({ puckId: p.id });
+                  const isOn = selected && selected.puckId === p.id;
+                  return (
+                    <div key={p.id} role="button" tabIndex={0} aria-pressed={!!isOn} style={rowStyle(isOn)}
+                      onClick={pick} onKeyDown={e => keyOpen(e, pick)}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <strong>{p.number}</strong>
+                        {p.location && <div className="mff-hint">{p.location}</div>}
+                      </div>
+                      <span className="mff-hint">{p.positions.filter(w => w.box_id !== null || w.number).length} grid boxes</span>
+                      {canManage && (
+                        <button type="button" className="mff-btn mff-btn-small"
+                          onClick={e => { e.stopPropagation(); setFormError(''); setPlaceDraft({ id: p.id, number: p.number, location: p.location, version: p.version }); }}>Edit</button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
-      ))}
-      {draft && edited && (
-        <coreApi.ui.Dialog title={`Slot ${draft.slot}`} width={520} onClose={cancel}
+        {showing && (
+          <div style={{ flex: '1 1 340px' }}>
+            {puck ? (
+              <>
+                <h4 className="mff-box-title">Puck {puck.number}</h4>
+                <PuckDiagram kind={puck.kind} positions={wellsOf(puck)} selected={well} onSelect={setWell} size={340} />
+                <WellInfo coreApi={coreApi} puck={puck} well={well} />
+              </>
+            ) : <div className="mff-empty">{selected.slot ? `Slot ${selected.slot} is empty.` : 'That puck is not there any more.'}</div>}
+          </div>
+        )}
+      </div>
+      {shelfDraft && (
+        <coreApi.ui.Dialog title="Add shelf" width={460} onClose={closeAll}
           actions={[
-            <button key="cancel" type="button" className="mff-btn" onClick={cancel}>Cancel</button>,
+            <button key="cancel" type="button" className="mff-btn" onClick={closeAll}>Cancel</button>,
+            <button key="save" type="button" className="mff-btn mff-btn-primary" disabled={busy} onClick={addShelf}>Add shelf</button>
+          ]}>
+          <div className="mff-field">
+            <label className="mff-label" htmlFor="storage-shelf-name">
+              <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="shelf_name">Name of the shelf</coreApi.ui.HelpTip>
+            </label>
+            <input id="storage-shelf-name" className="mff-input mff-input-block" maxLength={100} value={shelfDraft.name}
+              onChange={e => setShelfDraft({ ...shelfDraft, name: e.target.value })} />
+          </div>
+          <div className="mff-field">
+            <label className="mff-label" htmlFor="storage-shelf-slots">
+              <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="shelf_slots">Number of slots</coreApi.ui.HelpTip>
+            </label>
+            <input id="storage-shelf-slots" className="mff-input" type="number" min="1" max="100" step="1" value={shelfDraft.slots}
+              onChange={e => setShelfDraft({ ...shelfDraft, slots: e.target.value })} />
+          </div>
+          {formError && <div className="mff-error" role="alert">{formError}</div>}
+        </coreApi.ui.Dialog>
+      )}
+      {placeDraft && (
+        <coreApi.ui.Dialog title={`Puck ${placeDraft.number}`} width={520} onClose={closeAll}
+          actions={[
+            <button key="cancel" type="button" className="mff-btn" onClick={closeAll}>Cancel</button>,
+            <button key="save" type="button" className="mff-btn mff-btn-primary" disabled={busy} onClick={savePlace}>Save</button>
+          ]}>
+          <div className="mff-field">
+            <label className="mff-label" htmlFor="storage-place">
+              <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="location">Where it is now</coreApi.ui.HelpTip>
+            </label>
+            <input id="storage-place" className="mff-input mff-input-block" maxLength={255} value={placeDraft.location}
+              onChange={e => setPlaceDraft({ ...placeDraft, location: e.target.value })} />
+          </div>
+          {formError && <div className="mff-error" role="alert">{formError}</div>}
+        </coreApi.ui.Dialog>
+      )}
+      {draft && edited && (
+        <coreApi.ui.Dialog title={`Slot ${draft.slot}`} width={520} onClose={closeAll}
+          actions={[
+            <button key="cancel" type="button" className="mff-btn" onClick={closeAll}>Cancel</button>,
             <button key="save" type="button" className="mff-btn mff-btn-primary" disabled={busy} onClick={save}>Save slot</button>
           ]}>
           <div className="mff-field">
