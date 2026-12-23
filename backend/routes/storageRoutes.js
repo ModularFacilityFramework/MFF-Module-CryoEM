@@ -83,6 +83,8 @@ module.exports = function buildStorageRouter(coreApi) {
       id: puck.id, number: numberOf(puck), kind: puck.kind || 'mitegen-gen2-cryoem',
       // Lab's status of the puck: "in_use" is a puck that is checked out, which cannot be put in a slot
       status: String(puck.status || ''), checked_out: puck.status === 'in_use',
+      barcode: puck.barcode === null || puck.barcode === undefined ? '' : String(puck.barcode),
+      notes: puck.notes === null || puck.notes === undefined ? '' : String(puck.notes),
       version: puck.version === undefined ? null : puck.version,
       positions: wellsOf(puck).map(w => {
         const own = boxes.get(Number(w.boxId));
@@ -185,6 +187,28 @@ module.exports = function buildStorageRouter(coreApi) {
     });
     if (!answer.ok) return refused(res, answer, 'the grid box could be put in the well');
     // Lab answers with the puck; its new version is for the next write, the page reads the list again
+    return res.json({ saved: true, version: answer.data && answer.data.version !== undefined ? answer.data.version : null });
+  }));
+
+  // the puck's own fields (number, barcode, kind, status, notes), saved by Lab, which keeps the pucks and says when it refuses
+  // (a stale version: 409 "changed"; a barcode in use; a kind with fewer wells than the boxes in it)
+  router.put('/storage/pucks/:id', write, handle('save the puck', async (req, res) => {
+    if (!ID.test(String(req.params.id))) return res.status(400).json({ error: 'That puck is not there.' });
+    const body = req.body || {};
+    const number = String(body.number === null || body.number === undefined ? '' : body.number).trim();
+    if (!number) return res.status(400).json({ error: 'Give the puck its number.' });
+    const version = body.version === null || body.version === undefined || body.version === '' ? undefined : body.version;
+    const answer = await lab(req, 'PUT', `/external/cryoem-pucks/${Number(req.params.id)}`, {
+      body: {
+        number,
+        barcode: body.barcode === null || body.barcode === undefined ? '' : String(body.barcode).trim(),
+        kind: body.kind,
+        status: body.status,
+        notes: body.notes === null || body.notes === undefined ? '' : String(body.notes),
+        ...(version === undefined ? {} : { version })
+      }
+    });
+    if (!answer.ok) return refused(res, answer, 'the puck could be saved');
     return res.json({ saved: true, version: answer.data && answer.data.version !== undefined ? answer.data.version : null });
   }));
 

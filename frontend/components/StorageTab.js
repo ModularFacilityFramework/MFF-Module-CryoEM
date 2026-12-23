@@ -22,6 +22,15 @@ const isSelected = v => v === null || (typeof v === 'object' && (Number.isIntege
 const isDraft = v => v === null || (typeof v === 'object' && Number.isInteger(v.shelf_id) && Number.isInteger(v.slot));
 const isShelfDraft = v => v === null || (typeof v === 'object' && typeof v.name === 'string' && typeof v.slots === 'string');
 
+const isPuckDraft = v => v === null || (typeof v === 'object' && Number.isInteger(v.id) && typeof v.number === 'string');
+// what Lab allows for a puck: kinds (wells) and states
+const PUCK_KINDS = [['mitegen-gen2-cryoem', 'MiTeGen puck (12 places)'], ['moldim-cryoem', 'Molecular Dimensions puck (11 places)']];
+const PUCK_STATES = [['available', 'Available'], ['in_use', 'Checked out'], ['maintenance', 'In maintenance'], ['retired', 'Retired'], ['broken', 'Broken']];
+const puckDraftOf = puck => ({
+  id: puck.id, number: puck.number || '', barcode: puck.barcode || '', kind: puck.kind || 'mitegen-gen2-cryoem',
+  status: puck.status || 'available', notes: puck.notes || '', version: puck.version === undefined ? null : puck.version
+});
+
 const rowStyle = selected => ({
   display: 'flex', alignItems: 'center', gap: '12px', padding: '8px 12px', cursor: 'pointer',
   border: '1px solid var(--line)', borderRadius: '6px', background: selected ? 'var(--surface-alt)' : 'var(--surface)',
@@ -61,6 +70,12 @@ function PuckTile({ coreApi, puck, drag, side }) {
         <strong>{puck.number}</strong>
         {puck.checked_out && <span className="mff-chip mff-chip-warn" style={{ marginLeft: '6px' }} title="Checked out: it cannot be put in a slot">Checked out</span>}
         <div className="mff-hint">{(puck.positions || []).filter(w => w.box_id !== null || w.number).length} grid boxes</div>
+        {/* the puck's note, one or two lines, the whole text on hover; nothing when there is none */}
+        {puck.notes && (
+          <div className="mff-hint" title={puck.notes} style={{
+            display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'pre-line'
+          }}>{puck.notes}</div>
+        )}
       </div>
     </DragItem>
   );
@@ -70,6 +85,7 @@ function StorageTab({ coreApi, canManage }) {
   const [selected, setSelected] = coreApi.usePageState('cryoem.storage.selected', null, isSelected);
   const [draft, setDraft] = coreApi.usePageState('cryoem.storage.draft', null, isDraft);
   const [shelfDraft, setShelfDraft] = coreApi.usePageState('cryoem.storage.shelfDraft', null, isShelfDraft);
+  const [puckDraft, setPuckDraft] = coreApi.usePageState('cryoem.storage.puckDraft', null, isPuckDraft);
   const [boxes, setBoxes] = useState([]);
   const [boxRequest, setBoxRequest] = useState(null);
   const [data, setData] = useState(null);
@@ -101,7 +117,10 @@ function StorageTab({ coreApi, canManage }) {
   const puck = chosenSlot ? chosenSlot.puck : (selected && selected.puckId !== undefined ? loose.find(p => p.id === selected.puckId) || null : null);
   const showing = !!(chosenSlot || (selected && selected.puckId !== undefined));
   const select = value => { setSelected(value); setWell(null); };
-  const closeAll = () => { setDraft(null); setShelfDraft(null); setFormError(''); };
+  const closeAll = () => { setDraft(null); setShelfDraft(null); setPuckDraft(null); setFormError(''); };
+  const openPuck = p => { setFormError(''); setPuckDraft(puckDraftOf(p)); };
+  const changePuck = patch => setPuckDraft({ ...puckDraft, ...patch });
+  const savePuck = () => run(() => coreApi.api.put(`/cryoem/storage/pucks/${puckDraft.id}`, puckDraft), setPuckDraft);
   const change = patch => setDraft({ ...draft, ...patch });
   const open = (shelf, slot) => {
     setFormError('');
@@ -257,7 +276,7 @@ function StorageTab({ coreApi, canManage }) {
                           {slot.puck ? <PuckTile coreApi={coreApi} puck={slot.puck} drag={mayDrag(slot.puck)} side /> : <span className="mff-hint">Empty</span>}
                         </div>
                         {canManage && (
-                          <button type="button" className="mff-btn mff-btn-small" onClick={e => { e.stopPropagation(); open(shelf, slot); }}>Edit</button>
+                          <button type="button" className="mff-btn mff-btn-small" onClick={e => { e.stopPropagation(); if (slot.puck) openPuck(slot.puck); else open(shelf, slot); }}>Edit</button>
                         )}
                       </div>
                     </DropZone>
@@ -280,6 +299,9 @@ function StorageTab({ coreApi, canManage }) {
                     <div key={p.id} role="button" tabIndex={0} aria-pressed={!!isOn} style={rowStyle(isOn)}
                       onClick={pick} onKeyDown={e => keyOpen(e, pick)}>
                       <div style={{ flex: 1, minWidth: 0 }}><PuckTile coreApi={coreApi} puck={p} drag={mayDrag(p)} /></div>
+                      {canManage && (
+                        <button type="button" className="mff-btn mff-btn-small" onClick={e => { e.stopPropagation(); openPuck(p); }}>Edit</button>
+                      )}
                     </div>
                   );
                 })}
@@ -291,7 +313,10 @@ function StorageTab({ coreApi, canManage }) {
           <div style={{ flex: '1 1 340px' }}>
             {puck ? (
               <>
-                <h4 className="mff-box-title">Puck {puck.number}</h4>
+                <h4 className="mff-box-title" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <span>Puck {puck.number}</span>
+                  {canManage && <button type="button" className="mff-btn mff-btn-small" onClick={() => openPuck(puck)}>Edit puck</button>}
+                </h4>
                 <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
                   <div>
                     <PuckDiagram kind={puck.kind} positions={wellsOf(puck, canManage)} selected={well} onSelect={setWell} size={340}
@@ -307,6 +332,52 @@ function StorageTab({ coreApi, canManage }) {
       </div>
       {/* the box window of the Grid boxes tab, opened from here for one box */}
       <GridBoxesTab coreApi={coreApi} canManage={canManage} embedded openRequest={boxRequest} onOpened={() => setBoxRequest(null)} onChanged={boxChanged} />
+      {puckDraft && (
+        <coreApi.ui.Dialog title={`Puck ${puckDraft.number || ''}`} width={560} onClose={closeAll}
+          actions={[
+            <button key="cancel" type="button" className="mff-btn" onClick={closeAll}>Cancel</button>,
+            <button key="save" type="button" className="mff-btn mff-btn-primary" disabled={busy} onClick={savePuck}>Save puck</button>
+          ]}>
+          <div className="mff-field">
+            <label className="mff-label" htmlFor="storage-puck-number">
+              <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="puck_number">Puck number</coreApi.ui.HelpTip>
+            </label>
+            <input id="storage-puck-number" className="mff-input mff-input-block" maxLength={50} value={puckDraft.number} onChange={e => changePuck({ number: e.target.value })} />
+          </div>
+          <div className="mff-field">
+            <label className="mff-label" htmlFor="storage-puck-barcode">
+              <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="puck_barcode">Barcode</coreApi.ui.HelpTip>
+            </label>
+            <input id="storage-puck-barcode" className="mff-input mff-input-block" maxLength={100} value={puckDraft.barcode} onChange={e => changePuck({ barcode: e.target.value })} />
+          </div>
+          <div className="mff-form-grid">
+            <div className="mff-field">
+              <label className="mff-label" htmlFor="storage-puck-kind">
+                <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="puck_kind">Kind of puck</coreApi.ui.HelpTip>
+              </label>
+              <select id="storage-puck-kind" className="mff-input mff-input-block" value={puckDraft.kind} onChange={e => changePuck({ kind: e.target.value })}>
+                {PUCK_KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </div>
+            <div className="mff-field">
+              <label className="mff-label" htmlFor="storage-puck-status">
+                <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="puck_status">State</coreApi.ui.HelpTip>
+              </label>
+              <select id="storage-puck-status" className="mff-input mff-input-block" value={puckDraft.status} onChange={e => changePuck({ status: e.target.value })}>
+                {PUCK_STATES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="mff-field">
+            <label className="mff-label" htmlFor="storage-puck-notes">
+              <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="puck_notes">Note</coreApi.ui.HelpTip>
+            </label>
+            <textarea id="storage-puck-notes" className="mff-input mff-input-block" style={{ minHeight: '80px' }} maxLength={16000} value={puckDraft.notes}
+              onChange={e => changePuck({ notes: e.target.value })} />
+          </div>
+          {formError && <div className="mff-error" role="alert">{formError}</div>}
+        </coreApi.ui.Dialog>
+      )}
       {shelfDraft && (
         <coreApi.ui.Dialog title={shelfDraft.id ? 'Edit shelf' : 'Add shelf'} width={460} onClose={closeAll}
           actions={[
