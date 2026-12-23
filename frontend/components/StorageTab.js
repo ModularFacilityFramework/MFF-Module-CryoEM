@@ -105,7 +105,7 @@ function StorageTab({ coreApi, canManage }) {
                     onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected({ shelfId: shelf.id, slot: slot.slot }); setWell(null); } }}>
                     <span className="mff-chip mff-chip-muted" title="Slot, 1 is at the bottom">{slot.slot}</span>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <strong>{slot.puck ? slot.puck.name : 'Empty'}</strong>
+                      <strong>{slot.puck ? slot.puck.number : 'Empty'}</strong>
                       {slot.puck && slot.puck.location && <div className="mff-hint">{slot.puck.location}</div>}
                     </div>
                     {slot.puck && <span className="mff-hint">{slot.puck.positions.filter(w => w.box_id !== null || w.number).length} grid boxes</span>}
@@ -121,7 +121,7 @@ function StorageTab({ coreApi, canManage }) {
             <div style={{ flex: '1 1 340px' }}>
               {puck ? (
                 <>
-                  <h4 className="mff-box-title">Puck {puck.name}</h4>
+                  <h4 className="mff-box-title">Puck {puck.number}</h4>
                   <PuckDiagram kind={puck.kind} positions={wellsOf(puck)} selected={well} onSelect={setWell} size={340} />
                   <WellInfo coreApi={coreApi} puck={puck} well={well} />
                 </>
@@ -143,7 +143,7 @@ function StorageTab({ coreApi, canManage }) {
             <select id="storage-puck" className="mff-input mff-input-block" value={draft.puck_id === null ? '' : draft.puck_id}
               onChange={e => change({ puck_id: e.target.value === '' ? null : Number(e.target.value), location: e.target.value !== '' && Number(e.target.value) === draft.had ? (edited.puck ? edited.puck.location : '') : '' })}>
               <option value="">Empty</option>
-              {(data.pucks || []).map(p => <option key={p.id} value={p.id}>{p.name}{p.loose ? '' : ' (in another slot: it moves here)'}</option>)}
+              {(data.pucks || []).map(p => <option key={p.id} value={p.id}>{p.number}{p.loose ? '' : ' (in another slot: it moves here)'}</option>)}
             </select>
           </div>
           {draft.puck_id !== null && (

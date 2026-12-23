@@ -76,9 +76,10 @@ module.exports = function buildStorageRouter(coreApi) {
     for (const shelf of shelves) for (const slot of shelf.slots || []) if (slot.puck) all.push(slot.puck);
     for (const puck of all) for (const w of wellsOf(puck)) if (w && ID.test(String(w.boxId))) ids.add(Number(w.boxId));
     const boxes = await boxesOf(conn, [...ids]);
-    // the puck's number is "asset" (the number on the paper form); name is Lab's own name
+    // a puck is known by its number only, as it was entered in Lab
+    const numberOf = puck => String(puck.number || '');
     const puckOf = puck => ({
-      id: puck.id, name: puck.asset || puck.name || '', lab_name: puck.name || '', kind: puck.kind || 'mitegen-gen2-cryoem',
+      id: puck.id, number: numberOf(puck), kind: puck.kind || 'mitegen-gen2-cryoem',
       location: puck.location || '', version: puck.version === undefined ? null : puck.version,
       positions: wellsOf(puck).map(w => {
         const own = boxes.get(Number(w.boxId));
@@ -90,13 +91,14 @@ module.exports = function buildStorageRouter(coreApi) {
       })
     });
     return {
-      pucks: all.map(p => ({ id: p.id, name: p.asset || p.name || '', loose: loose.includes(p) })),
+      pucks: all.map(p => ({ id: p.id, number: numberOf(p), loose: loose.includes(p) }))
+        .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true, sensitivity: 'base' })),
       shelves: shelves.map(shelf => ({
         id: shelf.id, name: shelf.name || '',
         slots: (shelf.slots || []).map(slot => ({ slot: Number(slot.slot), puck: slot.puck ? puckOf(slot.puck) : null }))
           .sort((a, b) => a.slot - b.slot)
       })),
-      loose: loose.map(puckOf)
+      loose: loose.map(puckOf).sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true, sensitivity: 'base' }))
     };
   }
 
