@@ -1,7 +1,7 @@
 {
   "id": "cryoem",
   "label": "CryoEM",
-  "version": "0.1.228",
+  "version": "0.1.229",
   "tablePrefix": "cryoem_",
   "mountPath": "/cryoem",
   "accessLevels": true,

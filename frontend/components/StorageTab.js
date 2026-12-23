@@ -362,10 +362,9 @@ function BoxPool({ coreApi, boxes, onDropOut }) {
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', maxHeight: '520px', overflowY: 'auto', marginTop: '6px' }}>
         {search.rows.map(b => (
           <DragItem key={b.id} type={BOX_DRAG} id={b.id} data={{ from: null }} label={`Grid box ${b.number}`}
-            style={{ border: '1px solid var(--line)', borderRadius: '6px', padding: '4px 6px', background: 'var(--surface)', cursor: 'grab' }}>
+            style={{ border: '1px solid var(--line)', borderRadius: '6px', padding: '4px 6px', background: 'var(--surface)', cursor: 'grab', width: '190px', boxSizing: 'border-box' }}>
             <div style={{ pointerEvents: 'none' }}>
-              <strong>{b.number}</strong>
-              {b.sample_name && <div className="mff-hint">{b.sample_name}</div>}
+              <BoxLines number={b.number} sample={b.sample_name} />
               <BoxPicture coreApi={coreApi} small box={{ number: b.number, box_type: b.box_type, colour: b.colour, sample_name: b.sample_name,
                 grids: [1, 2, 3, 4].map(p => ({ position: p, clipped: b.clipped.includes(p) ? true : (b.unclipped.includes(p) ? false : null), note: '' })) }} />
             </div>
@@ -373,6 +372,18 @@ function BoxPool({ coreApi, boxes, onDropOut }) {
         ))}
       </div>
     </DropZone>
+  );
+}
+
+// the same two lines on every grid box card, whatever it holds: the number or name, then the sample
+// (an empty line of the same height when there is none), each on one line
+function BoxLines({ number, sample }) {
+  const one = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: '1.4em', height: '1.4em' };
+  return (
+    <>
+      <div style={{ ...one, fontWeight: 'bold' }} title={number}>{number}</div>
+      <div className="mff-hint" style={{ ...one, margin: 0 }} title={sample || ''}>{sample || '\u00a0'}</div>
+    </>
   );
 }
 
@@ -384,9 +395,8 @@ function WellInfo({ coreApi, puck, well }) {
   return (
     <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', marginTop: '8px' }}>
       {shown.map(w => (
-        <div key={w.position}>
-          <strong>Place {w.position}: box {w.number}</strong>
-          {w.sample_name && <div className="mff-hint">{w.sample_name}</div>}
+        <div key={w.position} style={{ width: '190px' }}>
+          <BoxLines number={`Place ${w.position}: ${w.number}`} sample={w.sample_name} />
           <BoxPicture coreApi={coreApi} small box={{ number: w.number, box_type: w.box_type, colour: w.colour, sample_name: w.sample_name,
             grids: [1, 2, 3, 4].map(p => ({ position: p, clipped: w.clipped.includes(p) ? true : (w.unclipped.includes(p) ? false : null), note: '' })) }} />
         </div>

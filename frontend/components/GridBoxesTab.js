@@ -179,8 +179,8 @@ function GridBoxesTab({ coreApi, canManage }) {
               <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
                 <BoxPicture coreApi={coreApi} box={b} small />
                 <div style={{ minWidth: 0, flex: 1 }}>
-                  <div className="mff-card-title" style={{ fontSize: '1.05rem' }}>{b.number}</div>
-                  <div className="mff-meta">
+                  <div className="mff-card-title" style={{ fontSize: '1.05rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={b.number}>{b.number}</div>
+                  <div className="mff-meta" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {typeWord(b)}{b.colour_name ? `, ${b.colour_name}` : ''}
                     {b.archived && <span className="mff-chip mff-chip-muted"> archived</span>}
                   </div>
