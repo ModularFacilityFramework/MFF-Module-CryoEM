@@ -157,10 +157,14 @@ module.exports = function buildStorageRouter(coreApi) {
     return res.json(await shelvesOf(conn, answer.data));
   }));
 
-  // the grid boxes that can be put in a well: not archived (those already in a well too; the page marks them)
+  // the grid boxes that can be put in a well: not archived, each with what the picture of a box needs;
+  // the page keeps those already in a well out of the pool
   router.get('/storage/box-choices', view, handle('list the grid boxes', async (req, res, conn) => {
-    const rows = await conn.query('SELECT id, number, sample_name FROM cryoem_grid_boxes WHERE archived = 0 ORDER BY id DESC LIMIT 5000');
-    res.json(rows.map(r => ({ id: Number(r.id), number: r.number, sample_name: r.sample_name || '' })));
+    const rows = await conn.query('SELECT id FROM cryoem_grid_boxes WHERE archived = 0 ORDER BY id DESC LIMIT 2000');
+    const found = await boxesOf(conn, rows.map(r => Number(r.id)));
+    res.json(rows.map(r => found.get(Number(r.id))).filter(Boolean).map(b => ({
+      id: b.id, number: b.number, sample_name: b.sample_name, colour: b.colour, clipped: b.clipped, unclipped: b.unclipped
+    })));
   }));
 
   // a grid box into a well of a puck, or the well emptied (box_id null); Lab says when it cannot
@@ -179,8 +183,8 @@ module.exports = function buildStorageRouter(coreApi) {
       body: { boxId: boxId === null ? null : Number(boxId), ...(version === undefined ? {} : { version }) }
     });
     if (!answer.ok) return refused(res, answer, 'the grid box could be put in the well');
-    // Lab answers with the puck only; the page reads the whole list again
-    return res.json({ saved: true });
+    // Lab answers with the puck; its new version is for the next write, the page reads the list again
+    return res.json({ saved: true, version: answer.data && answer.data.version !== undefined ? answer.data.version : null });
   }));
 
   return router;

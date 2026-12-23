@@ -5,8 +5,10 @@
 // and out of the shelf back to "no slot"; a drop saves at once. A checked-out
 // puck (Lab status in_use) cannot be put in a slot. Lab keeps the pucks, the
 // shelves and the wells (this module only asks it); clicking a puck shows the
-// grid boxes in its wells; a click on a well opens a window to put a grid box in it
-// or take it out (Lab keeps that record). Editing a slot or a shelf opens a window.
+// grid boxes in its wells. Next to the clicked puck is a pool of the grid boxes that are
+// in no well: drag one onto a well and it snaps in (saved at once through Lab, which keeps
+// that record), drag a box out of a well back to the pool to empty the well, or from well
+// to well to move it. Editing a slot or a shelf opens a window.
 //
 // The drag and the drops are core's DragItem and DropZone (MFF-core 0.1.433); the side view needs 0.1.435.
 //
@@ -17,7 +19,6 @@ import { isStale, messageOf } from '../experimentFormat';
 
 const isSelected = v => v === null || (typeof v === 'object' && (Number.isInteger(v.puckId) || (Number.isInteger(v.shelfId) && Number.isInteger(v.slot))));
 const isDraft = v => v === null || (typeof v === 'object' && Number.isInteger(v.shelf_id) && Number.isInteger(v.slot));
-const isWellDraft = v => v === null || (typeof v === 'object' && Number.isInteger(v.puck_id) && Number.isInteger(v.position));
 const isShelfDraft = v => v === null || (typeof v === 'object' && typeof v.name === 'string' && typeof v.slots === 'string');
 
 const rowStyle = selected => ({
@@ -27,11 +28,15 @@ const rowStyle = selected => ({
 });
 
 // what core's puck drawing is given for one puck
-export function wellsOf(puck) {
+// `movable`: the box in a well can be picked up and dragged (to another well or to the pool)
+export function wellsOf(puck, movable) {
   const out = {};
   for (const w of puck.positions || []) {
     if (w.box_id === null && !w.number) continue;
     out[w.position] = { boxNumber: w.number, colour: w.colour || null, clipped: w.clipped || [], unclipped: w.unclipped || [], label: w.sample_name || '' };
+    if (movable && w.box_id !== null) {
+      out[w.position].drag = { type: BOX_DRAG, id: w.box_id, data: { from: w.position }, label: `Grid box ${w.number}` };
+    }
   }
   return out;
 }
@@ -40,6 +45,7 @@ const PUCK_SIZE = 92;
 // on the shelf a puck is seen from the side (the drawing is 1 : 0.36, width : height)
 const SIDE_SIZE = 190;
 const DRAG = 'puck';
+const BOX_DRAG = 'gridbox';
 
 // one puck seen from above, with its number and where it is now; dragged when `drag`
 function PuckTile({ coreApi, puck, drag, side }) {
@@ -63,7 +69,6 @@ function StorageTab({ coreApi, canManage }) {
   const [selected, setSelected] = coreApi.usePageState('cryoem.storage.selected', null, isSelected);
   const [draft, setDraft] = coreApi.usePageState('cryoem.storage.draft', null, isDraft);
   const [shelfDraft, setShelfDraft] = coreApi.usePageState('cryoem.storage.shelfDraft', null, isShelfDraft);
-  const [wellDraft, setWellDraft] = coreApi.usePageState('cryoem.storage.wellDraft', null, isWellDraft);
   const [boxes, setBoxes] = useState([]);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -91,7 +96,7 @@ function StorageTab({ coreApi, canManage }) {
   const puck = chosenSlot ? chosenSlot.puck : (selected && selected.puckId !== undefined ? loose.find(p => p.id === selected.puckId) || null : null);
   const showing = !!(chosenSlot || (selected && selected.puckId !== undefined));
   const select = value => { setSelected(value); setWell(null); };
-  const closeAll = () => { setDraft(null); setShelfDraft(null); setWellDraft(null); setFormError(''); };
+  const closeAll = () => { setDraft(null); setShelfDraft(null); setFormError(''); };
   const change = patch => setDraft({ ...draft, ...patch });
   const open = (shelf, slot) => {
     setFormError('');
@@ -127,14 +132,49 @@ function StorageTab({ coreApi, canManage }) {
   for (const p of [...loose, ...shelves.flatMap(sh => sh.slots).map(sl => sl.puck).filter(Boolean)]) {
     for (const w of p.positions || []) if (w.box_id !== null) placed.set(w.box_id, { puck: p.number, position: w.position, puck_id: p.id });
   }
-  const openWell = (target, position) => {
-    const at = (target.positions || []).find(w => w.position === position);
-    setFormError('');
-    setWellDraft({ puck_id: target.id, number: target.number, position, version: target.version === undefined ? null : target.version, box_id: at && at.box_id !== null ? at.box_id : null, had: at && at.box_id !== null ? at.box_id : null });
+  // the grid boxes that are in no well: the pool
+  const pool = boxes.filter(b => !placed.has(b.id));
+
+  // one change of the displayed puck's wells; Lab's refusal shows in red and the list is read again
+  async function changeWells(act) {
+    setBusy(true);
+    try {
+      await act();
+      setError('');
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      setBusy(false);
+      await load();
+    }
+  }
+  const putWell = async (target, position, boxId, version) => {
+    const res = await coreApi.api.put(`/cryoem/storage/pucks/${target.id}/wells/${position}`, { box_id: boxId, version });
+    return res.data.version;
   };
-  const saveWell = () => run(async () => {
-    await coreApi.api.put(`/cryoem/storage/pucks/${wellDraft.puck_id}/wells/${wellDraft.position}`, { box_id: wellDraft.box_id, version: wellDraft.version });
-  }, setWellDraft);
+  // a box dropped on well `position` of the displayed puck: from the pool, or from another well of it
+  const dropOnWell = (target, position, item) => {
+    if (!canManage || !target || !/^\d+$/.test(String(item.id))) return null;
+    const boxId = Number(item.id);
+    const from = item.data && Number.isInteger(item.data.from) ? item.data.from : null;
+    if (from === position) return null;
+    return changeWells(async () => {
+      let version = target.version === undefined ? null : target.version;
+      // a box leaves its old well first: Lab does not take one box in two wells of a puck
+      if (from !== null) version = await putWell(target, from, null, version);
+      try {
+        await putWell(target, position, boxId, version);
+      } catch (err) {
+        if (from !== null) await putWell(target, from, boxId, null).catch(() => null);
+        throw err;
+      }
+    });
+  };
+  // a box dragged from a well back to the pool empties that well
+  const dropOnPool = (target, item) => {
+    if (!canManage || !target || !item.data || !Number.isInteger(item.data.from)) return null;
+    return changeWells(async () => { await putWell(target, item.data.from, null, target.version === undefined ? null : target.version); });
+  };
 
   const saveShelf = () => run(async () => {
     const body = { name: shelfDraft.name, slots: Number(shelfDraft.slots) };
@@ -247,8 +287,14 @@ function StorageTab({ coreApi, canManage }) {
             {puck ? (
               <>
                 <h4 className="mff-box-title">Puck {puck.number}</h4>
-                <PuckDiagram kind={puck.kind} positions={wellsOf(puck)} selected={well} onSelect={n => { setWell(n); if (canManage) openWell(puck, n); }} size={340} />
-                <WellInfo coreApi={coreApi} puck={puck} well={well} />
+                <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                  <div>
+                    <PuckDiagram kind={puck.kind} positions={wellsOf(puck, canManage)} selected={well} onSelect={setWell} size={340}
+                      dropAccept={canManage ? BOX_DRAG : undefined} onDropWell={(n, item) => dropOnWell(puck, n, item)} />
+                    <WellInfo coreApi={coreApi} puck={puck} well={well} />
+                  </div>
+                  {canManage && <BoxPool coreApi={coreApi} boxes={pool} onDropOut={item => dropOnPool(puck, item)} />}
+                </div>
               </>
             ) : <div className="mff-empty">{selected.slot ? `Slot ${selected.slot} is empty.` : 'That puck is not there any more.'}</div>}
           </div>
@@ -277,29 +323,6 @@ function StorageTab({ coreApi, canManage }) {
           {formError && <div className="mff-error" role="alert">{formError}</div>}
         </coreApi.ui.Dialog>
       )}
-      {wellDraft && (
-        <coreApi.ui.Dialog title={`Puck ${wellDraft.number}, place ${wellDraft.position}`} width={520} onClose={closeAll}
-          actions={[
-            <button key="cancel" type="button" className="mff-btn" onClick={closeAll}>Cancel</button>,
-            <button key="save" type="button" className="mff-btn mff-btn-primary" disabled={busy || wellDraft.box_id === wellDraft.had} onClick={saveWell}>Save</button>
-          ]}>
-          <div className="mff-field">
-            <label className="mff-label" htmlFor="storage-well-box">
-              <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="well">Grid box in this place</coreApi.ui.HelpTip>
-            </label>
-            <select id="storage-well-box" className="mff-input mff-input-block" value={wellDraft.box_id === null ? '' : wellDraft.box_id}
-              onChange={e => setWellDraft({ ...wellDraft, box_id: e.target.value === '' ? null : Number(e.target.value) })}>
-              <option value="">Empty</option>
-              {boxes.map(b => {
-                const where = placed.get(b.id);
-                const mark = where && !(where.puck_id === wellDraft.puck_id && where.position === wellDraft.position) ? ` (in puck ${where.puck}, place ${where.position})` : '';
-                return <option key={b.id} value={b.id}>{[b.number, b.sample_name].filter(Boolean).join(' · ')}{mark}</option>;
-              })}
-            </select>
-          </div>
-          {formError && <div className="mff-error" role="alert">{formError}</div>}
-        </coreApi.ui.Dialog>
-      )}
       {draft && edited && (
         <coreApi.ui.Dialog title={`Slot ${draft.slot}`} width={520} onClose={closeAll}
           actions={[
@@ -320,6 +343,36 @@ function StorageTab({ coreApi, canManage }) {
         </coreApi.ui.Dialog>
       )}
     </div>
+  );
+}
+
+// the grid boxes that are in no puck well, each drawn small with its number and protein; drag one onto a
+// well of the puck, or drop a box from a well here to take it out
+function BoxPool({ coreApi, boxes, onDropOut }) {
+  const { DragItem, DropZone, SearchBox } = coreApi.ui;
+  const search = coreApi.useSearchedRows(boxes, { rememberAs: 'cryoem.storage.pool', text: b => [b.number, b.sample_name].join(' ') });
+  return (
+    <DropZone accept={BOX_DRAG} label="Grid boxes in no puck" onDrop={onDropOut} style={{ display: 'block', flex: '1 1 260px', minWidth: '260px' }}>
+      <h4 className="mff-box-title">
+        <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="pool">Grid boxes in no puck</coreApi.ui.HelpTip>
+      </h4>
+      <SearchBox search={search} placeholder="Search box or protein…" />
+      <div className="mff-hint">Drag a grid box onto a place of the puck.</div>
+      {!search.rows.length && <div className="mff-hint">{boxes.length ? 'No grid box matches.' : 'Every grid box is in a puck.'}</div>}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', maxHeight: '520px', overflowY: 'auto', marginTop: '6px' }}>
+        {search.rows.map(b => (
+          <DragItem key={b.id} type={BOX_DRAG} id={b.id} data={{ from: null }} label={`Grid box ${b.number}`}
+            style={{ border: '1px solid var(--line)', borderRadius: '6px', padding: '4px 6px', background: 'var(--surface)', cursor: 'grab' }}>
+            <div style={{ pointerEvents: 'none' }}>
+              <strong>{b.number}</strong>
+              {b.sample_name && <div className="mff-hint">{b.sample_name}</div>}
+              <BoxPicture coreApi={coreApi} small box={{ number: b.number, colour: b.colour, sample_name: b.sample_name,
+                grids: [1, 2, 3, 4].map(p => ({ position: p, clipped: b.clipped.includes(p) ? true : (b.unclipped.includes(p) ? false : null), note: '' })) }} />
+            </div>
+          </DragItem>
+        ))}
+      </div>
+    </DropZone>
   );
 }
 
