@@ -7,7 +7,7 @@
 // shelves and the wells (this module only asks it); clicking a puck shows the
 // grid boxes in its wells. Editing a slot or a shelf opens a window.
 //
-// The drag and the drops are core's DragItem and DropZone (MFF-core 0.1.433); the side view needs 0.1.434.
+// The drag and the drops are core's DragItem and DropZone (MFF-core 0.1.433); the side view needs 0.1.435.
 //
 // Page state, per user: the selected puck and the open window with what is typed.
 import React, { useCallback, useEffect, useState } from 'react';
@@ -77,7 +77,7 @@ function StorageTab({ coreApi, canManage }) {
   useEffect(() => { load(); }, [load]);
 
   if (!data) return error ? <div className="mff-error" role="alert">{error}</div> : <div className="mff-hint">Loading…</div>;
-  if (!PuckDiagram || !coreApi.ui.DragItem || !coreApi.ui.DropZone) return <div className="mff-hint">The Storage tab needs MFF-core 0.1.434.</div>;
+  if (!PuckDiagram || !coreApi.ui.DragItem || !coreApi.ui.DropZone) return <div className="mff-hint">The Storage tab needs MFF-core 0.1.435.</div>;
 
   const shelves = data.shelves || [];
   const loose = data.loose || [];
