@@ -145,7 +145,9 @@ function GridBoxesTab({ coreApi, canManage }) {
       <div className="mff-toolbar">
         {canManage && <button type="button" className="mff-btn mff-btn-primary" onClick={() => { setFormError(''); setDraft(newBox(defaults, me)); }}>+ Add grid box</button>}
         <coreApi.ui.SearchBox search={search} placeholder="Search box, person, sample…" />
-        <label className="mff-label" htmlFor="gridbox-sort" style={{ margin: 0 }}>Sort by</label>
+        <label className="mff-label" htmlFor="gridbox-sort" style={{ margin: 0 }}>
+          <coreApi.ui.HelpTip module="cryoem" tab="gridboxes" tipKey="sortby">Sort by</coreApi.ui.HelpTip>
+        </label>
         <select id="gridbox-sort" className="mff-input" value={table.sort && table.sort.column ? table.sort.column : ''}
           onChange={e => e.target.value && table.toggle(e.target.value, table.sort && table.sort.direction ? table.sort.direction : 'asc')}>
           {!(table.sort && table.sort.column) && <option value="">Order of adding</option>}
