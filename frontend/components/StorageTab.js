@@ -10,7 +10,7 @@
 // that record), drag a box out of a well back to the pool to empty the well, or from well
 // to well to move it. Editing a slot or a shelf opens a window.
 //
-// The drag and the drops are core's DragItem and DropZone (MFF-core 0.1.433); the side view needs 0.1.435 and dragging boxes onto the wells needs 0.1.436.
+// The drag and the drops are core's DragItem and DropZone (MFF-core 0.1.433); the side view needs 0.1.435 and dragging boxes onto the wells needs 0.1.436 and the 4 clipped box 0.1.437.
 //
 // Page state, per user: the selected puck and the open window with what is typed.
 import React, { useCallback, useEffect, useState } from 'react';
@@ -33,7 +33,7 @@ export function wellsOf(puck, movable) {
   const out = {};
   for (const w of puck.positions || []) {
     if (w.box_id === null && !w.number) continue;
-    out[w.position] = { ...(w.box_type === 'clipped4' ? { kind: 'clipped4' } : {}), boxNumber: w.number, colour: w.colour || null, clipped: w.clipped || [], unclipped: w.unclipped || [], label: w.sample_name || '' };
+    out[w.position] = { ...(w.box_type === 'clipped4' ? { kind: 'clipped4', boxName: w.number } : {}), boxNumber: w.number, colour: w.colour || null, clipped: w.clipped || [], unclipped: w.unclipped || [], label: w.sample_name || '' };
     if (movable && w.box_id !== null) {
       out[w.position].drag = { type: BOX_DRAG, id: w.box_id, data: { from: w.position }, label: `Grid box ${w.number}` };
     }
