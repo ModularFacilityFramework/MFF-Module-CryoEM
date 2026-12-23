@@ -197,14 +197,14 @@ function StorageTab({ coreApi, canManage }) {
             <label className="mff-label" htmlFor="storage-shelf-name">
               <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="shelf_name">Name of the shelf</coreApi.ui.HelpTip>
             </label>
-            <input id="storage-shelf-name" className="mff-input mff-input-block" maxLength={100} value={shelfDraft.name}
+            <input id="storage-shelf-name" className="mff-input mff-input-block" maxLength={255} value={shelfDraft.name}
               onChange={e => setShelfDraft({ ...shelfDraft, name: e.target.value })} />
           </div>
           <div className="mff-field">
             <label className="mff-label" htmlFor="storage-shelf-slots">
               <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="shelf_slots">Number of slots</coreApi.ui.HelpTip>
             </label>
-            <input id="storage-shelf-slots" className="mff-input" type="number" min="1" max="100" step="1" value={shelfDraft.slots}
+            <input id="storage-shelf-slots" className="mff-input" type="number" min="1" max="200" step="1" value={shelfDraft.slots}
               onChange={e => setShelfDraft({ ...shelfDraft, slots: e.target.value })} />
           </div>
           {formError && <div className="mff-error" role="alert">{formError}</div>}
