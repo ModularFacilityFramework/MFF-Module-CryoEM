@@ -1,13 +1,13 @@
 // The Storage tab: where the cryo-EM pucks are kept, as one column of slots with
 // the top slot at the top and slot 1 at the bottom. Every puck is drawn as the
-// puck seen from above (core's PuckDiagram) with its number and where it is now.
+// puck seen from above (core's PuckDiagram) with its number and where it is now; on the shelf from the side, stacked from slot 1 at the bottom.
 // A puck is dragged from "Pucks in no slot" into an empty slot, from slot to slot,
 // and out of the shelf back to "no slot"; a drop saves at once. A checked-out
 // puck (Lab status in_use) cannot be put in a slot. Lab keeps the pucks, the
 // shelves and the wells (this module only asks it); clicking a puck shows the
 // grid boxes in its wells. Editing a slot or a shelf opens a window.
 //
-// The drag and the drops are core's DragItem and DropZone (MFF-core 0.1.433).
+// The drag and the drops are core's DragItem and DropZone (MFF-core 0.1.433); the side view needs 0.1.434.
 //
 // Page state, per user: the selected puck and the open window with what is typed.
 import React, { useCallback, useEffect, useState } from 'react';
@@ -36,16 +36,18 @@ export function wellsOf(puck) {
 }
 
 const PUCK_SIZE = 92;
+// on the shelf a puck is seen from the side (the drawing is 1 : 0.36, width : height)
+const SIDE_SIZE = 190;
 const DRAG = 'puck';
 
 // one puck seen from above, with its number and where it is now; dragged when `drag`
-function PuckTile({ coreApi, puck, drag }) {
+function PuckTile({ coreApi, puck, drag, side }) {
   const { PuckDiagram, DragItem } = coreApi.ui;
   return (
     <DragItem type={DRAG} id={puck.id} label={`Puck ${puck.number}`} disabled={!drag}
       style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: drag ? 'grab' : 'pointer', minWidth: 0 }}>
       <div style={{ flex: '0 0 auto', pointerEvents: 'none' }}>
-        <PuckDiagram kind={puck.kind} positions={wellsOf(puck)} size={PUCK_SIZE} caption={puck.number} />
+        <PuckDiagram kind={puck.kind} positions={wellsOf(puck)} size={side ? SIDE_SIZE : PUCK_SIZE} caption={puck.number} view={side ? 'side' : 'top'} />
       </div>
       <div style={{ minWidth: 0 }}>
         <strong>{puck.number}</strong>
@@ -75,7 +77,7 @@ function StorageTab({ coreApi, canManage }) {
   useEffect(() => { load(); }, [load]);
 
   if (!data) return error ? <div className="mff-error" role="alert">{error}</div> : <div className="mff-hint">Loading…</div>;
-  if (!PuckDiagram || !coreApi.ui.DragItem || !coreApi.ui.DropZone) return <div className="mff-hint">The Storage tab needs MFF-core 0.1.433.</div>;
+  if (!PuckDiagram || !coreApi.ui.DragItem || !coreApi.ui.DropZone) return <div className="mff-hint">The Storage tab needs MFF-core 0.1.434.</div>;
 
   const shelves = data.shelves || [];
   const loose = data.loose || [];
@@ -198,11 +200,11 @@ function StorageTab({ coreApi, canManage }) {
                   return (
                     <DropZone key={slot.slot} accept={DRAG} disabled={!canManage || !!slot.puck} label={`Slot ${slot.slot}`}
                       onDrop={item => drop(item, { shelfId: shelf.id, slot: slot.slot })}>
-                      <div role="button" tabIndex={0} aria-pressed={!!isOn} style={{ ...rowStyle(isOn), minHeight: `${PUCK_SIZE + 16}px` }}
+                      <div role="button" tabIndex={0} aria-pressed={!!isOn} style={{ ...rowStyle(isOn), minHeight: `${Math.round(SIDE_SIZE * 0.36) + 24}px` }}
                         onClick={pick} onKeyDown={e => keyOpen(e, pick)}>
                         <span className="mff-chip mff-chip-muted" title="Slot, 1 is at the bottom">{slot.slot}</span>
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          {slot.puck ? <PuckTile coreApi={coreApi} puck={slot.puck} drag={mayDrag(slot.puck)} /> : <span className="mff-hint">Empty</span>}
+                          {slot.puck ? <PuckTile coreApi={coreApi} puck={slot.puck} drag={mayDrag(slot.puck)} side /> : <span className="mff-hint">Empty</span>}
                         </div>
                         {canManage && (
                           <button type="button" className="mff-btn mff-btn-small" onClick={e => { e.stopPropagation(); open(shelf, slot); }}>Edit</button>
