@@ -145,6 +145,19 @@ function GridBoxesTab({ coreApi, canManage }) {
       <div className="mff-toolbar">
         {canManage && <button type="button" className="mff-btn mff-btn-primary" onClick={() => { setFormError(''); setDraft(newBox(defaults, me)); }}>+ Add grid box</button>}
         <coreApi.ui.SearchBox search={search} placeholder="Search box, person, sample…" />
+        <label className="mff-label" htmlFor="gridbox-sort" style={{ margin: 0 }}>Sort by</label>
+        <select id="gridbox-sort" className="mff-input" value={table.sort && table.sort.column ? table.sort.column : ''}
+          onChange={e => e.target.value && table.toggle(e.target.value, table.sort && table.sort.direction ? table.sort.direction : 'asc')}>
+          {!(table.sort && table.sort.column) && <option value="">Order of adding</option>}
+          {HEADS.map(([column, label]) => <option key={column} value={column}>{label}</option>)}
+        </select>
+        {['asc', 'desc'].map(direction => (
+          <button key={direction} type="button" className="mff-btn mff-btn-small" aria-pressed={!!table.sort && table.sort.direction === direction}
+            aria-label={`Sort ${direction === 'asc' ? 'ascending' : 'descending'}`} title={direction === 'asc' ? 'Ascending' : 'Descending'}
+            onClick={() => table.toggle(table.sort && table.sort.column ? table.sort.column : 'number', direction)}>
+            {direction === 'asc' ? '↑' : '↓'}
+          </button>
+        ))}
         <label className="mff-check">
           <input type="checkbox" checked={showArchived} onChange={e => setShowArchived(e.target.checked)} />
           Show archived
@@ -152,43 +165,33 @@ function GridBoxesTab({ coreApi, canManage }) {
       </div>
       {!all.length && <div className="mff-empty">No grid boxes yet.</div>}
       {!!all.length && (
-        <div className="mff-table-wrap">
-          <table className="mff-table">
-            <thead>
-              <tr>
-                {HEADS.map(([column, label]) => <coreApi.ui.SortHeader key={column} table={table} column={column} label={label}>{label}</coreApi.ui.SortHeader>)}
-                <th>Positions</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {table.rows.map(b => (
-                <tr key={b.id} className={b.archived ? 'mff-row-off' : undefined}>
-                  <td>{typeWord(b)}</td>
-                  <td>
-                    <span aria-hidden="true" title={b.colour_name || 'No colour'} style={{
-                      display: 'inline-block', width: '12px', height: '12px', borderRadius: '3px', marginRight: '6px',
-                      border: '1px solid var(--line)', background: b.colour || GREY
-                    }} />
-                    {b.number}{b.archived && <span className="mff-chip mff-chip-muted"> archived</span>}</td>
-                  <td>{b.user_name}</td>
-                  <td>{b.group_name}</td>
-                  <td>{b.sample_name}</td>
-                  <td>{b.grid_type}</td>
-                  <td>{b.device_label}</td>
-                  <td>{storageText(b)}</td>
-                  <td className="mff-num">{b.experiments}</td>
-                  <td><BoxPicture coreApi={coreApi} box={b} small /></td>
-                  <td>
-                    <button type="button" className="mff-btn mff-btn-small" onClick={() => edit(b)}>{canManage && b.can_change ? 'Edit' : 'Details'}</button>
-                    {canManage && b.can_change && (
-                      <button type="button" className="mff-btn mff-btn-small" style={{ marginLeft: '6px' }} disabled={busy} onClick={() => clearBox(b.id)}>Clear</button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '12px', marginTop: '12px' }}>
+          {table.rows.map(b => (
+            <div key={b.id} className={`mff-box${b.archived ? ' mff-row-off' : ''}`} style={{ display: 'flex', flexDirection: 'column', gap: '6px', margin: 0 }}>
+              <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
+                <BoxPicture coreApi={coreApi} box={b} small />
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div className="mff-card-title" style={{ fontSize: '1.05rem' }}>{b.number}</div>
+                  <div className="mff-meta">
+                    {typeWord(b)}{b.colour_name ? `, ${b.colour_name}` : ''}
+                    {b.archived && <span className="mff-chip mff-chip-muted"> archived</span>}
+                  </div>
+                </div>
+              </div>
+              <dl className="mff-facts" style={{ margin: 0 }}>
+                {[['User', b.user_name], ['Group', b.group_name], ['Sample', b.sample_name], ['Device', b.device_label],
+                  ['Stored in', storageText(b)], ['Experiments', b.experiments]].map(([label, value]) => (
+                  <React.Fragment key={label}><dt>{label}</dt><dd>{value === '' || value === null ? '–' : value}</dd></React.Fragment>
+                ))}
+              </dl>
+              <div className="mff-actions" style={{ justifyContent: 'flex-start', marginTop: 'auto' }}>
+                <button type="button" className="mff-btn mff-btn-small" onClick={() => edit(b)}>{canManage && b.can_change ? 'Edit' : 'Details'}</button>
+                {canManage && b.can_change && (
+                  <button type="button" className="mff-btn mff-btn-small" disabled={busy} onClick={() => clearBox(b.id)}>Clear</button>
+                )}
+              </div>
+            </div>
+          ))}
         </div>
       )}
       {draft && (() => {
