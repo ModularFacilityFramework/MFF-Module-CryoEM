@@ -100,8 +100,8 @@ function Dashboard({ coreApi }) {
   if (awaitingPages) return <div className="mff-loading">Loading...</div>;
 
   const visibleTabs = [
-    [canGridBoxes, GRIDBOXES_TAB],
     [canStorage, STORAGE_TAB],
+    [canGridBoxes, GRIDBOXES_TAB],
     [canForms, FORMS_TAB],
     [canExperiments, EXPERIMENTS_TAB],
     [canTemControl, TEMCONTROL_TAB],
