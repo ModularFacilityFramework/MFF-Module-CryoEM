@@ -364,7 +364,7 @@ function BoxPool({ coreApi, boxes, onDropOut, onEdit, onClear }) {
         <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="pool">Grid boxes in no puck</coreApi.ui.HelpTip>
       </h4>
       <SearchBox search={search} placeholder="Search box or protein…" />
-      <div className="mff-hint">Drag a grid box onto a place of the puck.</div>
+      <div className="mff-hint">Drag a grid box onto a place of the puck. <coreApi.ui.HelpTip module="cryoem" tab="storage" tipKey="box_edit">Edit opens the box with its grids.</coreApi.ui.HelpTip></div>
       {!search.rows.length && <div className="mff-hint">{boxes.length ? 'No grid box matches.' : 'Every grid box is in a puck.'}</div>}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', maxHeight: '520px', overflowY: 'auto', marginTop: '6px' }}>
         {search.rows.map(b => (
