@@ -967,8 +967,8 @@ CREATE TABLE IF NOT EXISTS cryoem_grid_box_colours (
   UNIQUE KEY uq_name (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- One row for each time a grid box was cleared (its grids and sample disposed of, the box ready for
--- reuse): what was in it as it was, who cleared it and when. Read only, kept for documentation, and
+-- One row for each time a grid box was cleared (its sample taken off; the box, its grids and their settings
+-- stay): what was in it as it was, who cleared it and when. Read only, kept for documentation, and
 -- kept when the box is deleted (box_number says which it was).
 CREATE TABLE IF NOT EXISTS cryoem_grid_box_clearings (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
