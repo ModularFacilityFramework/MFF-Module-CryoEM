@@ -213,10 +213,14 @@ function colourFrom(body) {
 // the colours the list starts with (the user completes them in Setup)
 const FIRST_COLOURS = [
   { name: 'Pink', colour: '#ECC0C7' }, { name: 'Blue', colour: '#A9D0EE' },
-  { name: 'Green', colour: '#9BDB84' }, { name: 'Yellow', colour: '#F7D447' }, { name: 'White', colour: '#FFFFFF' }
+  { name: 'Green', colour: '#9BDB84' }, { name: 'Yellow', colour: '#F7D447' }, { name: 'White', colour: '#FFFFFF' },
+  { name: 'Light purple', colour: '#D6C4EC' }
 ];
 // colours added to the first list later: put once into lists that were started before them
-const LATER_COLOURS = [{ mark: 'gridbox_colour_white_added', name: 'White', colour: '#FFFFFF' }];
+const LATER_COLOURS = [
+  { mark: 'gridbox_colour_white_added', name: 'White', colour: '#FFFFFF' },
+  { mark: 'gridbox_colour_light_purple_added', name: 'Light purple', colour: '#D6C4EC' }
+];
 
 const DEVICE_LABELS = { vitrobot: 'Vitrobot', gp2: 'Leica GP2' };
 
